@@ -1,0 +1,17 @@
+{
+    "name": "Tiny.Samples",
+    "rootNamespace": "Tiny.Samples",
+    "references": [
+        "Tiny.Compiler",
+        "Tiny.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
