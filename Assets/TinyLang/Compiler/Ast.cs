@@ -1,0 +1,233 @@
+using System.Collections.Generic;
+
+namespace Tiny.Compiler
+{
+    // The syntax tree. The parser builds it; the type checker fills the "bound" fields
+    // (Type, Symbol, Function, conversions) so that a later interpreter can run it directly.
+
+    public abstract class Node
+    {
+        public TextSpan Span;
+        /// <summary>Nesting height of this subtree, used to reject absurdly deep input before it can overflow the stack.</summary>
+        internal int Height = 1;
+    }
+
+    public sealed class NameToken
+    {
+        public readonly string Text;
+        public readonly TextSpan Span;
+
+        public NameToken(string text, TextSpan span)
+        {
+            Text = text;
+            Span = span;
+        }
+
+        public override string ToString() => Text;
+    }
+
+    public sealed class Script : Node
+    {
+        public readonly List<HeaderRow> Header = new List<HeaderRow>();
+        public readonly List<Statement> Statements = new List<Statement>();
+    }
+
+    /// <summary>[In] Vector2 hitDir = (1, 0)  or  [Out] float damage = 0</summary>
+    public sealed class HeaderRow : Node
+    {
+        public bool IsOutput;
+        public NameToken TypeName;
+        public NameToken Name;
+        /// <summary>Null when the row has no "= value".</summary>
+        public Expression Default;
+
+        // Bound
+        public VariableSymbol Symbol;
+    }
+
+    // ---- Statements -------------------------------------------------------------------------
+
+    public abstract class Statement : Node { }
+
+    public sealed class Block : Node
+    {
+        public readonly List<Statement> Statements = new List<Statement>();
+    }
+
+    /// <summary>int count = 10 / ILight lamp = @UniRef / task t = fork Spawn(...) / float f</summary>
+    public sealed class VariableDeclaration : Statement
+    {
+        public NameToken TypeName;
+        public NameToken Name;
+        /// <summary>Null when there is no initializer. May be a <see cref="UniRefExpression"/> or <see cref="ForkExpression"/>.</summary>
+        public Expression Initializer;
+
+        // Bound
+        public VariableSymbol Symbol;
+    }
+
+    public enum AssignmentOperator
+    {
+        Assign,
+        Add,
+        Subtract,
+        Multiply,
+        Divide,
+    }
+
+    public sealed class Assignment : Statement
+    {
+        public NameToken Target;
+        public AssignmentOperator Operator;
+        public TextSpan OperatorSpan;
+        /// <summary>May be a <see cref="ForkExpression"/> for plain '='.</summary>
+        public Expression Value;
+
+        // Bound
+        public VariableSymbol Symbol;
+        /// <summary>For compound assignments: the operator function when it is a registered operator, otherwise null.</summary>
+        public FunctionSymbol OperatorFunction;
+        /// <summary>For compound assignments: true when "+=" is string concatenation.</summary>
+        public bool IsStringConcat;
+    }
+
+    /// <summary>A function call or a fork used as a whole statement.</summary>
+    public sealed class ExpressionStatement : Statement
+    {
+        public Expression Expression;
+    }
+
+    public sealed class IfBranch
+    {
+        public Expression Condition;
+        public Block Body;
+        public TextSpan KeywordSpan;
+    }
+
+    /// <summary>if (…) { } else if (…) { } else { }. The else-if chain is flat, not nested.</summary>
+    public sealed class IfStatement : Statement
+    {
+        public readonly List<IfBranch> Branches = new List<IfBranch>();
+        /// <summary>Null when there is no final else.</summary>
+        public Block Else;
+    }
+
+    public sealed class WhileStatement : Statement
+    {
+        public Expression Condition;
+        public Block Body;
+    }
+
+    /// <summary>for (int i = 1; i &lt;= n; i += 1) { }. Each of the three parts may be empty.</summary>
+    public sealed class ForStatement : Statement
+    {
+        public Statement Initializer;
+        public Expression Condition;
+        public Statement Step;
+        public Block Body;
+    }
+
+    /// <summary>Placeholder for a statement that could not be parsed.</summary>
+    public sealed class ErrorStatement : Statement { }
+
+    // ---- Expressions ------------------------------------------------------------------------
+
+    public abstract class Expression : Node
+    {
+        /// <summary>The expression's own type, set by the type checker.</summary>
+        public TinyType Type;
+        /// <summary>
+        /// The type the value is implicitly converted to where it is used (int → float, task → bool,
+        /// vector literal → Vector2 ...). Equals <see cref="Type"/> when there is no conversion.
+        /// </summary>
+        public TinyType ConvertedType;
+    }
+
+    public enum LiteralKind
+    {
+        Int,
+        Float,
+        Bool,
+        String,
+    }
+
+    public sealed class LiteralExpression : Expression
+    {
+        public LiteralKind Kind;
+        /// <summary>int, float, bool or string.</summary>
+        public object Value;
+    }
+
+    public sealed class NameExpression : Expression
+    {
+        public NameToken Name;
+
+        // Bound: exactly one of these is set when checking succeeds.
+        public VariableSymbol Variable;
+        public GlobalSymbol Global;
+    }
+
+    public sealed class CallExpression : Expression
+    {
+        public NameToken Name;
+        public readonly List<Expression> Arguments = new List<Expression>();
+
+        // Bound
+        public FunctionSymbol Function;
+    }
+
+    public sealed class UnaryExpression : Expression
+    {
+        public UnaryOperator Operator;
+        public TextSpan OperatorSpan;
+        public Expression Operand;
+
+        // Bound: a registered operator, or null for the built-in numeric / bool meaning.
+        public FunctionSymbol OperatorFunction;
+    }
+
+    public sealed class BinaryExpression : Expression
+    {
+        public BinaryOperator Operator;
+        public TextSpan OperatorSpan;
+        public Expression Left;
+        public Expression Right;
+
+        // Bound
+        /// <summary>A registered operator, or null for the built-in meaning.</summary>
+        public FunctionSymbol OperatorFunction;
+        /// <summary>"+" with a string on either side.</summary>
+        public bool IsStringConcat;
+    }
+
+    public sealed class ConditionalExpression : Expression
+    {
+        public Expression Condition;
+        public Expression WhenTrue;
+        public Expression WhenFalse;
+    }
+
+    /// <summary>A vector literal (1, 2) or (1, 2, 3), typed from its target.</summary>
+    public sealed class VectorExpression : Expression
+    {
+        public readonly List<Expression> Elements = new List<Expression>();
+
+        // Bound
+        public ConstructorSymbol Constructor;
+    }
+
+    /// <summary>@UniRef as the whole initializer of a declaration or an [In] default.</summary>
+    public sealed class UniRefExpression : Expression { }
+
+    /// <summary>fork Spawn(...) or fork { ... }. Its type is task.</summary>
+    public sealed class ForkExpression : Expression
+    {
+        /// <summary>Set for "fork Call(...)".</summary>
+        public CallExpression Call;
+        /// <summary>Set for "fork { ... }".</summary>
+        public Block Body;
+    }
+
+    /// <summary>Placeholder for an expression that could not be parsed. Its type is the error type.</summary>
+    public sealed class ErrorExpression : Expression { }
+}

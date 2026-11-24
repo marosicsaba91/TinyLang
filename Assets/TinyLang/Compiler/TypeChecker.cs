@@ -1,0 +1,1036 @@
+using System.Collections.Generic;
+using System.Text;
+
+namespace Tiny.Compiler
+{
+    public enum ScriptKind
+    {
+        /// <summary>TinyMethod: runs to completion in one call. Waits and fork are compile errors.</summary>
+        Method,
+        /// <summary>TinyCoroutine: runs over frames. Waits and fork are allowed.</summary>
+        Coroutine,
+    }
+
+    public sealed class CompileOptions
+    {
+        public ScriptKind Kind = ScriptKind.Method;
+        /// <summary>When set, the [In] rows must have exactly these types, by position.</summary>
+        public IReadOnlyList<TinyType> ExpectedInputs;
+        /// <summary>When set, the [Out] rows must have exactly these types, by position.</summary>
+        public IReadOnlyList<TinyType> ExpectedOutputs;
+        /// <summary>Warn about local variables whose value is never read.</summary>
+        public bool WarnUnusedVariables = true;
+    }
+
+    /// <summary>
+    /// Resolves names and types and fills the bound fields of the syntax tree. Checks
+    /// declare-before-use, no shadowing (of globals, types or outer variables), block scoping,
+    /// coroutine-only waits / fork / blocking calls, and type mismatches.
+    /// </summary>
+    public sealed class TypeChecker
+    {
+        sealed class Scope
+        {
+            public readonly Scope Parent;
+            public readonly int Depth;
+            public readonly Dictionary<string, VariableSymbol> Variables = new Dictionary<string, VariableSymbol>();
+            public readonly List<VariableSymbol> InOrder = new List<VariableSymbol>();
+
+            public Scope(Scope parent)
+            {
+                Parent = parent;
+                Depth = parent == null ? 0 : parent.Depth + 1;
+            }
+        }
+
+        readonly LanguageSchema _schema;
+        readonly CompileOptions _options;
+        readonly DiagnosticBag _diagnostics;
+        readonly HashSet<string> _allDeclaredNames = new HashSet<string>();
+        readonly HashSet<string> _endedScopeNames = new HashSet<string>();
+        // Names used where they were not visible: no "never used" warning on top of that error.
+        readonly HashSet<string> _unresolvedNames = new HashSet<string>();
+        Scope _scope;
+        int _suppressCoroutineErrors;
+
+        public readonly List<VariableSymbol> Inputs = new List<VariableSymbol>();
+        public readonly List<VariableSymbol> Outputs = new List<VariableSymbol>();
+        public readonly List<VariableSymbol> UniRefs = new List<VariableSymbol>();
+        public readonly List<VariableSymbol> Variables = new List<VariableSymbol>();
+
+        public TypeChecker(LanguageSchema schema, CompileOptions options, DiagnosticBag diagnostics)
+        {
+            _schema = schema;
+            _options = options ?? new CompileOptions();
+            _diagnostics = diagnostics;
+        }
+
+        bool IsCoroutine => _options.Kind == ScriptKind.Coroutine;
+
+        void Error(TextSpan span, string message) => _diagnostics.Error(span, message);
+
+        // ---- Script -------------------------------------------------------------------------
+
+        public void Check(Script script)
+        {
+            foreach (HeaderRow row in script.Header)
+                if (row.Name != null) _allDeclaredNames.Add(row.Name.Text);
+            CollectDeclaredNames(script.Statements);
+
+            _scope = new Scope(null);
+            foreach (HeaderRow row in script.Header) CheckHeaderRow(row);
+            CheckSignature(script);
+            foreach (Statement s in script.Statements) CheckStatement(s);
+            PopScope();
+        }
+
+        void CollectDeclaredNames(List<Statement> statements)
+        {
+            foreach (Statement s in statements) CollectDeclaredNames(s);
+        }
+
+        void CollectDeclaredNames(Statement s)
+        {
+            switch (s)
+            {
+                case VariableDeclaration d:
+                    _allDeclaredNames.Add(d.Name.Text);
+                    if (d.Initializer is ForkExpression df && df.Body != null) CollectDeclaredNames(df.Body.Statements);
+                    break;
+                case Assignment a:
+                    if (a.Value is ForkExpression af && af.Body != null) CollectDeclaredNames(af.Body.Statements);
+                    break;
+                case ExpressionStatement e:
+                    if (e.Expression is ForkExpression ef && ef.Body != null) CollectDeclaredNames(ef.Body.Statements);
+                    break;
+                case IfStatement i:
+                    foreach (IfBranch b in i.Branches) CollectDeclaredNames(b.Body.Statements);
+                    if (i.Else != null) CollectDeclaredNames(i.Else.Statements);
+                    break;
+                case WhileStatement w:
+                    CollectDeclaredNames(w.Body.Statements);
+                    break;
+                case ForStatement f:
+                    if (f.Initializer != null) CollectDeclaredNames(f.Initializer);
+                    if (f.Body != null) CollectDeclaredNames(f.Body.Statements);
+                    break;
+            }
+        }
+
+        void CheckHeaderRow(HeaderRow row)
+        {
+            TinyType type = ResolveType(row.TypeName);
+            string side = row.IsOutput ? "[Out]" : "[In]";
+            bool isUniRef = false;
+            Expression value = row.Default;
+            if (value is UniRefExpression)
+            {
+                isUniRef = true;
+                value.Type = value.ConvertedType = type;
+                if (row.IsOutput)
+                    Error(value.Span, "@UniRef is only allowed in [In] rows");
+                else if (!type.IsError && type.Kind != TypeKind.Reference)
+                    Error(value.Span, $"@UniRef needs an interface or Object type, but '{type.Name}' is not one");
+            }
+            else if (value != null)
+            {
+                if (!IsLiteral(value))
+                {
+                    Error(value.Span, $"An {side} default must be a literal, such as 3, true, \"text\", (1, 2) or @UniRef");
+                    CheckExpression(value);
+                }
+                else
+                {
+                    CheckExpression(value);
+                    Convert(value, type);
+                }
+            }
+
+            VariableSymbol v = Declare(row.Name, type, row.IsOutput ? VariableKind.Output : VariableKind.Input, isUniRef);
+            row.Symbol = v;
+            (row.IsOutput ? Outputs : Inputs).Add(v);
+        }
+
+        static bool IsLiteral(Expression e)
+        {
+            if (e is LiteralExpression) return true;
+            if (e is VectorExpression v)
+            {
+                foreach (Expression el in v.Elements)
+                    if (!(el is LiteralExpression lit) || (lit.Kind != LiteralKind.Int && lit.Kind != LiteralKind.Float))
+                        return false;
+                return true;
+            }
+            return false;
+        }
+
+        void CheckSignature(Script script)
+        {
+            CheckSignatureSide(script, false, _options.ExpectedInputs, Inputs);
+            CheckSignatureSide(script, true, _options.ExpectedOutputs, Outputs);
+        }
+
+        void CheckSignatureSide(Script script, bool output, IReadOnlyList<TinyType> expected, List<VariableSymbol> actual)
+        {
+            if (expected == null) return;
+            string side = output ? "[Out]" : "[In]";
+            var rows = new List<HeaderRow>();
+            foreach (HeaderRow r in script.Header)
+                if (r.IsOutput == output) rows.Add(r);
+
+            if (rows.Count != expected.Count)
+            {
+                TextSpan span = rows.Count > 0 ? rows[rows.Count - 1].Span : new TextSpan(0, 0, 1, 1);
+                Error(span, $"The C# signature has {expected.Count} {side} row{(expected.Count == 1 ? "" : "s")}, but the code has {rows.Count}");
+            }
+            int n = rows.Count < expected.Count ? rows.Count : expected.Count;
+            for (int i = 0; i < n; i++)
+            {
+                TinyType want = expected[i];
+                TinyType got = rows[i].Symbol != null ? rows[i].Symbol.Type : TinyType.Error;
+                if (got.IsError || want == null || got == want) continue;
+                Error(rows[i].TypeName.Span, $"This {side} row must be '{want.Name}' to match the C# signature");
+            }
+        }
+
+        // ---- Scopes and names ---------------------------------------------------------------
+
+        void PushScope() => _scope = new Scope(_scope);
+
+        void PopScope()
+        {
+            foreach (VariableSymbol v in _scope.InOrder)
+            {
+                if (_scope.Parent != null) _endedScopeNames.Add(v.Name);
+                if (_options.WarnUnusedVariables && v.Kind == VariableKind.Local && !v.IsRead && !v.Type.IsError && !_unresolvedNames.Contains(v.Name))
+                    _diagnostics.Warning(v.DeclarationSpan, $"'{v.Name}' is never used");
+            }
+            _scope = _scope.Parent;
+        }
+
+        VariableSymbol FindVariable(string name)
+        {
+            for (Scope s = _scope; s != null; s = s.Parent)
+                if (s.Variables.TryGetValue(name, out VariableSymbol v)) return v;
+            return null;
+        }
+
+        TinyType ResolveType(NameToken name)
+        {
+            TinyType t = _schema.FindType(name.Text);
+            if (t != null) return t;
+            if (name.Text == "void")
+                Error(name.Span, "'void' is not a variable type");
+            else if (name.Text == "var")
+                Error(name.Span, "'var' is not supported: write the type, for example int or float");
+            else if (name.Text == "double")
+                Error(name.Span, "Unknown type 'double': TinyLang uses float");
+            else
+                Error(name.Span, $"Unknown type '{name.Text}'");
+            return TinyType.Error;
+        }
+
+        VariableSymbol Declare(NameToken name, TinyType type, VariableKind kind, bool isUniRef)
+        {
+            var v = new VariableSymbol(name.Text, type, kind, name.Span, isUniRef, _scope.Depth);
+            bool ok = true;
+            if (Lexer.IsKeyword(name.Text))
+            {
+                ok = false; // already reported by the parser
+            }
+            else if (_schema.FindType(name.Text) != null)
+            {
+                Error(name.Span, $"'{name.Text}' is a type name and can't be used as a variable name");
+                ok = false;
+            }
+            else if (_schema.FindGlobal(name.Text) != null)
+            {
+                Error(name.Span, $"'{name.Text}' is already a global of this language");
+                ok = false;
+            }
+            else
+            {
+                VariableSymbol existing = FindVariable(name.Text);
+                if (existing != null)
+                {
+                    if (_scope.Variables.ContainsKey(name.Text))
+                        Error(name.Span, $"'{name.Text}' is already declared on line {existing.DeclarationSpan.Line}");
+                    else
+                        Error(name.Span, $"'{name.Text}' is already declared in an outer block on line {existing.DeclarationSpan.Line}; a name always means one variable");
+                    ok = false;
+                }
+            }
+            if (ok)
+            {
+                _scope.Variables.Add(v.Name, v);
+                _scope.InOrder.Add(v);
+                Variables.Add(v);
+                if (isUniRef && kind == VariableKind.Local) UniRefs.Add(v);
+            }
+            return v;
+        }
+
+        void ReportUnknownName(NameToken name)
+        {
+            string n = name.Text;
+            _unresolvedNames.Add(n);
+            if (_schema.FindFunctions(n).Count > 0)
+                Error(name.Span, $"'{n}' is a function: call it with ( )");
+            else if (_schema.FindType(n) != null)
+                Error(name.Span, $"'{n}' is a type, not a value");
+            else if (_endedScopeNames.Contains(n))
+                Error(name.Span, $"'{n}' is not visible here: it was declared inside a block that has ended");
+            else if (_allDeclaredNames.Contains(n))
+                Error(name.Span, $"'{n}' is used before it is declared");
+            else
+                Error(name.Span, $"Unknown name '{n}'");
+        }
+
+        // ---- Statements ---------------------------------------------------------------------
+
+        void CheckStatement(Statement statement)
+        {
+            switch (statement)
+            {
+                case VariableDeclaration d: CheckDeclaration(d); break;
+                case Assignment a: CheckAssignment(a); break;
+                case ExpressionStatement e: CheckExpressionStatement(e); break;
+                case IfStatement i: CheckIf(i); break;
+                case WhileStatement w: CheckWhile(w); break;
+                case ForStatement f: CheckFor(f); break;
+                case ErrorStatement _: break;
+            }
+        }
+
+        void CheckBlock(Block block)
+        {
+            if (block == null) return;
+            PushScope();
+            foreach (Statement s in block.Statements) CheckStatement(s);
+            PopScope();
+        }
+
+        void CheckDeclaration(VariableDeclaration d)
+        {
+            TinyType type = ResolveType(d.TypeName);
+            bool isUniRef = false;
+            Expression init = d.Initializer;
+            if (init is UniRefExpression)
+            {
+                isUniRef = true;
+                init.Type = init.ConvertedType = type;
+                if (_scope.Depth != 0)
+                    Error(init.Span, "@UniRef variables must be declared at the top level of the code, not inside a block");
+                else if (!type.IsError && type.Kind != TypeKind.Reference)
+                    Error(init.Span, $"@UniRef needs an interface or Object type, but '{type.Name}' is not one");
+            }
+            else if (init is ForkExpression fork)
+            {
+                CheckFork(fork);
+                if (!type.IsError && type != TinyType.Task)
+                    Error(d.TypeName.Span, $"'fork' gives a task, so '{d.Name.Text}' must be declared as 'task', not '{type.Name}'");
+            }
+            else if (init != null)
+            {
+                CheckExpression(init);
+                Convert(init, type);
+            }
+            d.Symbol = Declare(d.Name, type, VariableKind.Local, isUniRef);
+        }
+
+        void CheckAssignment(Assignment a)
+        {
+            VariableSymbol target = FindVariable(a.Target.Text);
+            if (target == null)
+            {
+                if (_schema.FindGlobal(a.Target.Text) != null)
+                    Error(a.Target.Span, $"'{a.Target.Text}' is a read-only global");
+                else
+                    ReportUnknownName(a.Target);
+            }
+            a.Symbol = target;
+            TinyType targetType = target != null ? target.Type : TinyType.Error;
+
+            Expression value = a.Value;
+            if (value is UniRefExpression)
+            {
+                value.Type = value.ConvertedType = TinyType.Error; // reported by the parser
+                return;
+            }
+            if (value is ForkExpression fork)
+            {
+                CheckFork(fork);
+                if (a.Operator != AssignmentOperator.Assign)
+                    Error(a.OperatorSpan, "A fork can only be assigned with '='");
+                else if (!targetType.IsError && targetType != TinyType.Task)
+                    Error(fork.Span, $"'fork' gives a task, but '{a.Target.Text}' is {Article(targetType)}");
+                return;
+            }
+
+            CheckExpression(value);
+            if (a.Operator == AssignmentOperator.Assign)
+            {
+                Convert(value, targetType);
+                return;
+            }
+
+            if (targetType.IsError || value.Type.IsError) return;
+            if (!RequireValue(value)) return;
+
+            if (a.Operator == AssignmentOperator.Add && targetType == TinyType.String)
+            {
+                if (!RequireTyped(value)) return;
+                value.ConvertedType = value.Type;
+                a.IsStringConcat = true;
+                return;
+            }
+
+            var left = new NameExpression { Name = a.Target, Span = a.Target.Span, Variable = target, Type = targetType, ConvertedType = targetType };
+            var bin = new BinaryExpression
+            {
+                Operator = ToBinary(a.Operator),
+                OperatorSpan = a.OperatorSpan,
+                Left = left,
+                Right = value,
+                Span = a.Span,
+            };
+            CheckBinaryOperator(bin, LanguageSchema.OperatorText(ToBinary(a.Operator)) + "=");
+            a.OperatorFunction = bin.OperatorFunction;
+            if (bin.Type.IsError) return;
+            if (ConversionCost(bin.Type, targetType) < 0)
+                Error(a.Span, $"'{a.Target.Text} {LanguageSchema.OperatorText(ToBinary(a.Operator))}= …' gives {Article(bin.Type)}, which can't be stored in {Article(targetType)} variable");
+        }
+
+        static BinaryOperator ToBinary(AssignmentOperator op)
+        {
+            switch (op)
+            {
+                case AssignmentOperator.Add: return BinaryOperator.Add;
+                case AssignmentOperator.Subtract: return BinaryOperator.Subtract;
+                case AssignmentOperator.Multiply: return BinaryOperator.Multiply;
+                default: return BinaryOperator.Divide;
+            }
+        }
+
+        void CheckExpressionStatement(ExpressionStatement s)
+        {
+            switch (s.Expression)
+            {
+                case CallExpression call:
+                    CheckCall(call, true);
+                    break;
+                case ForkExpression fork:
+                    CheckFork(fork);
+                    break;
+                case ErrorExpression e:
+                    e.Type = e.ConvertedType = TinyType.Error;
+                    break;
+                default:
+                    if (s.Expression != null) CheckExpression(s.Expression);
+                    break;
+            }
+        }
+
+        void CheckCondition(Expression condition, string keyword)
+        {
+            if (condition == null) return;
+            CheckExpression(condition);
+            if (condition.Type.IsError) return;
+            if (condition.Type == TinyType.Void || ConversionCost(condition, TinyType.Bool) < 0)
+            {
+                Error(condition.Span, $"The condition of '{keyword}' must be a bool, not {Article(condition.Type)}");
+                return;
+            }
+            ApplyConversion(condition, TinyType.Bool);
+        }
+
+        void CheckIf(IfStatement s)
+        {
+            foreach (IfBranch b in s.Branches)
+            {
+                CheckCondition(b.Condition, "if");
+                CheckBlock(b.Body);
+            }
+            CheckBlock(s.Else);
+        }
+
+        void CheckWhile(WhileStatement s)
+        {
+            CheckCondition(s.Condition, "while");
+            CheckBlock(s.Body);
+        }
+
+        void CheckFor(ForStatement s)
+        {
+            PushScope(); // the loop variable lives here, outside the body
+            if (s.Initializer != null) CheckStatement(s.Initializer);
+            CheckCondition(s.Condition, "for");
+            if (s.Step != null) CheckStatement(s.Step);
+            CheckBlock(s.Body);
+            PopScope();
+        }
+
+        void CheckFork(ForkExpression fork)
+        {
+            fork.Type = fork.ConvertedType = TinyType.Task;
+            bool reported = false;
+            if (!IsCoroutine && _suppressCoroutineErrors == 0)
+            {
+                Error(new TextSpan(fork.Span.Start, 4, fork.Span.Line, fork.Span.Column),
+                    "'fork' is only allowed in a TinyCoroutine");
+                reported = true;
+            }
+            if (reported) _suppressCoroutineErrors++;
+            try
+            {
+                if (fork.Call != null)
+                {
+                    CheckCall(fork.Call, true);
+                    FunctionSymbol fn = fork.Call.Function;
+                    if (fn != null && fn.Kind == FunctionKind.Normal)
+                        Error(fork.Call.Name.Span, $"'fork' needs a coroutine or a wait, but '{fn.Name}' finishes at once");
+                }
+                else if (fork.Body != null)
+                {
+                    CheckBlock(fork.Body);
+                }
+            }
+            finally
+            {
+                if (reported) _suppressCoroutineErrors--;
+            }
+        }
+
+        // ---- Expressions --------------------------------------------------------------------
+
+        TinyType CheckExpression(Expression e)
+        {
+            TinyType t = CheckExpressionCore(e);
+            e.Type = t;
+            e.ConvertedType = t;
+            return t;
+        }
+
+        TinyType CheckExpressionCore(Expression e)
+        {
+            switch (e)
+            {
+                case LiteralExpression lit:
+                    switch (lit.Kind)
+                    {
+                        case LiteralKind.Int: return TinyType.Int;
+                        case LiteralKind.Float: return TinyType.Float;
+                        case LiteralKind.Bool: return TinyType.Bool;
+                        default: return TinyType.String;
+                    }
+
+                case NameExpression name:
+                {
+                    VariableSymbol v = FindVariable(name.Name.Text);
+                    if (v != null)
+                    {
+                        v.IsRead = true;
+                        name.Variable = v;
+                        return v.Type;
+                    }
+                    GlobalSymbol g = _schema.FindGlobal(name.Name.Text);
+                    if (g != null)
+                    {
+                        name.Global = g;
+                        return g.Type;
+                    }
+                    ReportUnknownName(name.Name);
+                    return TinyType.Error;
+                }
+
+                case CallExpression call:
+                    CheckCall(call, false);
+                    return call.Type;
+
+                case UnaryExpression u:
+                    CheckExpression(u.Operand);
+                    return CheckUnaryOperator(u);
+
+                case BinaryExpression b:
+                    CheckExpression(b.Left);
+                    CheckExpression(b.Right);
+                    CheckBinaryOperator(b, LanguageSchema.OperatorText(b.Operator));
+                    return b.Type;
+
+                case ConditionalExpression c:
+                    return CheckConditional(c);
+
+                case VectorExpression v:
+                {
+                    bool ok = true;
+                    foreach (Expression el in v.Elements)
+                    {
+                        CheckExpression(el);
+                        if (el.Type.IsError || !RequireValue(el)) ok = false;
+                    }
+                    return ok ? TinyType.UntypedVector : TinyType.Error;
+                }
+
+                case ForkExpression fork:
+                    // The parser only lets fork appear where it belongs; be defensive anyway.
+                    CheckFork(fork);
+                    return TinyType.Task;
+
+                default: // ErrorExpression, UniRefExpression in a wrong place (already reported)
+                    return TinyType.Error;
+            }
+        }
+
+        void CheckCall(CallExpression call, bool isStatement)
+        {
+            foreach (Expression arg in call.Arguments) CheckExpression(arg);
+            call.Type = call.ConvertedType = TinyType.Error;
+
+            string name = call.Name.Text;
+            IReadOnlyList<FunctionSymbol> candidates = _schema.FindFunctions(name);
+            if (candidates.Count == 0)
+            {
+                if (FindVariable(name) != null || _schema.FindGlobal(name) != null)
+                    Error(call.Name.Span, $"'{name}' is a variable, not a function");
+                else if (_schema.FindType(name) != null && _schema.FindType(name).Constructors.Count > 0)
+                    Error(call.Name.Span, $"'{name}' is a type. Write a vector literal instead, for example {name} v = (1, 2)");
+                else if (_schema.FindType(name) != null)
+                    Error(call.Name.Span, $"'{name}' is a type, not a function");
+                else
+                    Error(call.Name.Span, $"Unknown function '{name}'");
+                return;
+            }
+
+            FunctionSymbol fn = ResolveOverload(candidates, call.Arguments, call.Name, $"'{name}'");
+            if (fn == null)
+            {
+                TinyType common = candidates[0].ReturnType;
+                foreach (FunctionSymbol c in candidates)
+                    if (c.ReturnType != common) common = TinyType.Error;
+                call.Type = call.ConvertedType = common == TinyType.Void ? TinyType.Error : common;
+                return;
+            }
+
+            call.Function = fn;
+            call.Type = call.ConvertedType = fn.ReturnType;
+            for (int i = 0; i < call.Arguments.Count; i++)
+                ApplyConversion(call.Arguments[i], fn.ParameterTypeAt(i));
+
+            if (fn.Kind == FunctionKind.Normal) return;
+            if (!IsCoroutine)
+            {
+                if (_suppressCoroutineErrors == 0)
+                    Error(call.Name.Span, fn.Kind == FunctionKind.Wait
+                        ? $"'{name}' is only allowed in a TinyCoroutine"
+                        : $"'{name}' is a coroutine, so it can only be called in a TinyCoroutine");
+            }
+            else if (!isStatement)
+            {
+                Error(call.Name.Span, fn.Kind == FunctionKind.Wait
+                    ? $"'{name}' must be a whole statement: waits happen only between statements"
+                    : $"'{name}' is a coroutine and must be a whole statement (or use 'fork')");
+            }
+        }
+
+        /// <summary>
+        /// Picks the candidate with the fewest implicit conversions. Reports and returns null when
+        /// nothing fits or two candidates fit equally well. Returns null silently when an argument
+        /// already has an error.
+        /// </summary>
+        FunctionSymbol ResolveOverload(IReadOnlyList<FunctionSymbol> candidates, List<Expression> args, NameToken at, string what)
+        {
+            bool valid = true;
+            foreach (Expression a in args)
+            {
+                if (a.Type.IsError) valid = false;
+                else if (!RequireValue(a)) valid = false;
+            }
+            if (!valid) return null;
+
+            FunctionSymbol best = null;
+            FunctionSymbol tie = null;
+            int bestCost = int.MaxValue;
+            bool anyArity = false;
+            foreach (FunctionSymbol f in candidates)
+            {
+                if (!f.AcceptsArgumentCount(args.Count)) continue;
+                anyArity = true;
+                int total = 0;
+                for (int i = 0; i < args.Count && total >= 0; i++)
+                {
+                    int c = ConversionCost(args[i], f.ParameterTypeAt(i));
+                    total = c < 0 ? -1 : total + c;
+                }
+                if (total < 0) continue;
+                if (total < bestCost)
+                {
+                    best = f;
+                    bestCost = total;
+                    tie = null;
+                }
+                else if (total == bestCost)
+                {
+                    tie = f;
+                }
+            }
+
+            if (best != null && tie == null) return best;
+            if (best != null)
+            {
+                Error(at.Span, $"The call to {what} is ambiguous between {best} and {tie}");
+                return null;
+            }
+
+            if (!anyArity && candidates.Count == 1)
+            {
+                FunctionSymbol only = candidates[0];
+                string count = only.IsVariadic ? $"at least {only.Parameters.Length}" : only.Parameters.Length.ToString();
+                Error(at.Span, $"{what} takes {count} argument{(only.Parameters.Length == 1 && !only.IsVariadic ? "" : "s")}, but {args.Count} {(args.Count == 1 ? "was" : "were")} given");
+                return null;
+            }
+
+            var sb = new StringBuilder();
+            sb.Append("No version of ").Append(what).Append(" takes (");
+            for (int i = 0; i < args.Count; i++)
+            {
+                if (i > 0) sb.Append(", ");
+                sb.Append(args[i].Type.Name);
+            }
+            sb.Append("). Available: ");
+            for (int i = 0; i < candidates.Count && i < 6; i++)
+            {
+                if (i > 0) sb.Append(", ");
+                sb.Append(candidates[i]);
+            }
+            if (candidates.Count > 6) sb.Append(", …");
+            Error(at.Span, sb.ToString());
+            return null;
+        }
+
+        TinyType CheckUnaryOperator(UnaryExpression u)
+        {
+            TinyType t = u.Operand.Type;
+            if (t.IsError || !RequireValue(u.Operand)) return TinyType.Error;
+            string op = LanguageSchema.OperatorText(u.Operator);
+
+            if (u.Operator == UnaryOperator.Not)
+            {
+                if (ConversionCost(u.Operand, TinyType.Bool) >= 0)
+                {
+                    ApplyConversion(u.Operand, TinyType.Bool);
+                    return TinyType.Bool;
+                }
+                Error(u.OperatorSpan, $"'!' needs a bool, not {Article(t)}");
+                return TinyType.Error;
+            }
+
+            if (t.IsNumeric) return t;
+            IReadOnlyList<FunctionSymbol> ops = _schema.FindOperators(u.Operator);
+            if (ops.Count > 0)
+            {
+                FunctionSymbol fn = PickSilently(ops, new List<Expression> { u.Operand });
+                if (fn != null)
+                {
+                    u.OperatorFunction = fn;
+                    ApplyConversion(u.Operand, fn.Parameters[0]);
+                    return fn.ReturnType;
+                }
+            }
+            if (t == TinyType.UntypedVector) { RequireTyped(u.Operand); return TinyType.Error; }
+            Error(u.OperatorSpan, $"Operator '{op}' can't be applied to {Article(t)}");
+            return TinyType.Error;
+        }
+
+        /// <summary>Sets b.Type (and the conversions of both sides). Both sides must be checked already.</summary>
+        void CheckBinaryOperator(BinaryExpression b, string opText)
+        {
+            b.Type = b.ConvertedType = TinyType.Error;
+            Expression l = b.Left, r = b.Right;
+            if (l.Type.IsError || r.Type.IsError) return;
+            bool lv = RequireValue(l), rv = RequireValue(r);
+            if (!lv || !rv) return;
+            TinyType lt = l.Type, rt = r.Type;
+            TinyType result = TinyType.Error;
+
+            switch (b.Operator)
+            {
+                case BinaryOperator.And:
+                case BinaryOperator.Or:
+                    if (ConversionCost(l, TinyType.Bool) >= 0 && ConversionCost(r, TinyType.Bool) >= 0)
+                    {
+                        ApplyConversion(l, TinyType.Bool);
+                        ApplyConversion(r, TinyType.Bool);
+                        result = TinyType.Bool;
+                    }
+                    else
+                    {
+                        Error(b.OperatorSpan, $"'{opText}' needs bool values on both sides, not {lt.Name} and {rt.Name}");
+                        return;
+                    }
+                    break;
+
+                case BinaryOperator.Add when lt == TinyType.String || rt == TinyType.String:
+                    if (!RequireTyped(l) || !RequireTyped(r)) return;
+                    b.IsStringConcat = true;
+                    result = TinyType.String;
+                    break;
+
+                default:
+                    if (lt == TinyType.UntypedVector && rt == TinyType.UntypedVector)
+                    {
+                        RequireTyped(l);
+                        return;
+                    }
+                    result = ResolveBuiltInBinary(b, lt, rt);
+                    if (result == null)
+                    {
+                        IReadOnlyList<FunctionSymbol> ops = _schema.FindOperators(b.Operator);
+                        FunctionSymbol fn = ops.Count > 0 ? PickSilently(ops, new List<Expression> { l, r }) : null;
+                        if (fn != null)
+                        {
+                            b.OperatorFunction = fn;
+                            ApplyConversion(l, fn.Parameters[0]);
+                            ApplyConversion(r, fn.Parameters[1]);
+                            result = fn.ReturnType;
+                        }
+                    }
+                    if (result == null)
+                    {
+                        if (lt == TinyType.UntypedVector) { RequireTyped(l); return; }
+                        if (rt == TinyType.UntypedVector) { RequireTyped(r); return; }
+                        Error(b.OperatorSpan, $"Operator '{opText}' can't be applied to {lt.Name} and {rt.Name}");
+                        return;
+                    }
+                    break;
+            }
+            b.Type = b.ConvertedType = result;
+        }
+
+        /// <summary>The built-in numeric, comparison and equality rules. Null when they don't apply.</summary>
+        TinyType ResolveBuiltInBinary(BinaryExpression b, TinyType lt, TinyType rt)
+        {
+            Expression l = b.Left, r = b.Right;
+            bool numeric = lt.IsNumeric && rt.IsNumeric;
+            TinyType common = lt == TinyType.Int && rt == TinyType.Int ? TinyType.Int : TinyType.Float;
+            switch (b.Operator)
+            {
+                case BinaryOperator.Add:
+                case BinaryOperator.Subtract:
+                case BinaryOperator.Multiply:
+                case BinaryOperator.Divide:
+                case BinaryOperator.Modulo:
+                    if (!numeric) return null;
+                    ApplyConversion(l, common);
+                    ApplyConversion(r, common);
+                    return common;
+
+                case BinaryOperator.Less:
+                case BinaryOperator.LessEqual:
+                case BinaryOperator.Greater:
+                case BinaryOperator.GreaterEqual:
+                    if (!numeric) return null;
+                    ApplyConversion(l, common);
+                    ApplyConversion(r, common);
+                    return TinyType.Bool;
+
+                case BinaryOperator.Equal:
+                case BinaryOperator.NotEqual:
+                    if (numeric)
+                    {
+                        ApplyConversion(l, common);
+                        ApplyConversion(r, common);
+                        return TinyType.Bool;
+                    }
+                    if (lt != TinyType.UntypedVector && ConversionCost(r, lt) >= 0)
+                    {
+                        ApplyConversion(r, lt);
+                        return TinyType.Bool;
+                    }
+                    if (rt != TinyType.UntypedVector && ConversionCost(l, rt) >= 0)
+                    {
+                        ApplyConversion(l, rt);
+                        return TinyType.Bool;
+                    }
+                    return null;
+
+                default:
+                    return null;
+            }
+        }
+
+        FunctionSymbol PickSilently(IReadOnlyList<FunctionSymbol> candidates, List<Expression> args)
+        {
+            FunctionSymbol best = null;
+            int bestCost = int.MaxValue;
+            bool tie = false;
+            foreach (FunctionSymbol f in candidates)
+            {
+                if (!f.AcceptsArgumentCount(args.Count)) continue;
+                int total = 0;
+                for (int i = 0; i < args.Count && total >= 0; i++)
+                {
+                    int c = ConversionCost(args[i], f.ParameterTypeAt(i));
+                    total = c < 0 ? -1 : total + c;
+                }
+                if (total < 0) continue;
+                if (total < bestCost) { best = f; bestCost = total; tie = false; }
+                else if (total == bestCost) tie = true;
+            }
+            return tie ? null : best;
+        }
+
+        TinyType CheckConditional(ConditionalExpression c)
+        {
+            CheckCondition(c.Condition, "?:");
+            TinyType a = CheckExpression(c.WhenTrue);
+            TinyType b = CheckExpression(c.WhenFalse);
+            if (a.IsError || b.IsError) return TinyType.Error;
+            bool av = RequireValue(c.WhenTrue), bv = RequireValue(c.WhenFalse);
+            if (!av || !bv) return TinyType.Error;
+
+            if (a == TinyType.UntypedVector && b == TinyType.UntypedVector) return TinyType.UntypedVector;
+            if (a == b) return a;
+            if (a.IsNumeric && b.IsNumeric)
+            {
+                ApplyConversion(c.WhenTrue, TinyType.Float);
+                ApplyConversion(c.WhenFalse, TinyType.Float);
+                return TinyType.Float;
+            }
+            if (a != TinyType.UntypedVector && ConversionCost(c.WhenFalse, a) >= 0 && (b == TinyType.UntypedVector || ConversionCost(c.WhenTrue, b) < 0))
+            {
+                ApplyConversion(c.WhenFalse, a);
+                return a;
+            }
+            if (b != TinyType.UntypedVector && ConversionCost(c.WhenTrue, b) >= 0)
+            {
+                ApplyConversion(c.WhenTrue, b);
+                return b;
+            }
+            Error(c.Span, $"The two results of '?:' have different types: {a.Name} and {b.Name}");
+            return TinyType.Error;
+        }
+
+        // ---- Conversions --------------------------------------------------------------------
+
+        bool RequireValue(Expression e)
+        {
+            if (e.Type != TinyType.Void) return true;
+            string name = e is CallExpression call ? $"'{call.Name.Text}'" : "This";
+            Error(e.Span, $"{name} doesn't return a value");
+            e.Type = e.ConvertedType = TinyType.Error;
+            return false;
+        }
+
+        bool RequireTyped(Expression e)
+        {
+            if (e.Type != TinyType.UntypedVector) return true;
+            Error(e.Span, "The type of this vector literal is unknown here. Store it in a typed variable first, for example Vector2 v = (1, 2)");
+            e.Type = e.ConvertedType = TinyType.Error;
+            return false;
+        }
+
+        static int ConversionCost(TinyType from, TinyType to)
+        {
+            if (from.IsError || to.IsError) return 0;
+            if (from == to) return 0;
+            if (from == TinyType.Int && to == TinyType.Float) return 1;
+            if (from == TinyType.Task && to == TinyType.Bool) return 1;
+            return -1;
+        }
+
+        /// <summary>The cost of implicitly converting e to target: 0 = exact, -1 = impossible.</summary>
+        static int ConversionCost(Expression e, TinyType target)
+        {
+            TinyType t = e.Type;
+            if (t == null || t.IsError || target.IsError) return 0;
+            if (t != TinyType.UntypedVector) return ConversionCost(t, target);
+            if (e is VectorExpression v) return BestConstructor(v, target, out _);
+            if (e is ConditionalExpression c)
+            {
+                int a = ConversionCost(c.WhenTrue, target);
+                int b = ConversionCost(c.WhenFalse, target);
+                if (a < 0 || b < 0) return -1;
+                return a > b ? a : b;
+            }
+            return -1;
+        }
+
+        static int BestConstructor(VectorExpression v, TinyType target, out ConstructorSymbol best)
+        {
+            best = null;
+            int bestCost = -1;
+            foreach (ConstructorSymbol ctor in target.Constructors)
+            {
+                if (ctor.Parameters.Length != v.Elements.Count) continue;
+                int total = 1;
+                for (int i = 0; i < ctor.Parameters.Length && total >= 0; i++)
+                {
+                    int c = ConversionCost(v.Elements[i], ctor.Parameters[i]);
+                    total = c < 0 ? -1 : total + c;
+                }
+                if (total < 0) continue;
+                if (bestCost < 0 || total < bestCost)
+                {
+                    best = ctor;
+                    bestCost = total;
+                }
+            }
+            return bestCost;
+        }
+
+        static void ApplyConversion(Expression e, TinyType target)
+        {
+            if (e.Type == null || e.Type.IsError || target.IsError) return;
+            if (e.Type == TinyType.UntypedVector)
+            {
+                if (e is VectorExpression v)
+                {
+                    BestConstructor(v, target, out ConstructorSymbol ctor);
+                    if (ctor == null) return;
+                    v.Constructor = ctor;
+                    for (int i = 0; i < v.Elements.Count; i++) ApplyConversion(v.Elements[i], ctor.Parameters[i]);
+                }
+                else if (e is ConditionalExpression c)
+                {
+                    ApplyConversion(c.WhenTrue, target);
+                    ApplyConversion(c.WhenFalse, target);
+                }
+                e.Type = target;
+            }
+            e.ConvertedType = target;
+        }
+
+        /// <summary>Converts e to target, or reports why it can't.</summary>
+        void Convert(Expression e, TinyType target)
+        {
+            if (e.Type.IsError || target.IsError) return;
+            if (!RequireValue(e)) return;
+            if (ConversionCost(e, target) >= 0)
+            {
+                ApplyConversion(e, target);
+                return;
+            }
+            if (e.Type == TinyType.UntypedVector)
+            {
+                if (e is VectorExpression v && target.Constructors.Count > 0)
+                    Error(e.Span, $"Can't make {Article(target)} from this vector literal of {v.Elements.Count} values");
+                else
+                    Error(e.Span, $"A vector literal can't be {Article(target)}");
+                return;
+            }
+            if (e.Type == TinyType.Float && target == TinyType.Int)
+                Error(e.Span, "Cannot convert float to int: there is no automatic rounding (use Round)");
+            else
+                Error(e.Span, $"Cannot convert {e.Type.Name} to {target.Name}");
+        }
+
+        static string Article(TinyType t)
+        {
+            string n = t.Name;
+            if (n.Length == 0) return n;
+            char c = char.ToLowerInvariant(n[0]);
+            bool vowel = c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';
+            return (vowel ? "an " : "a ") + n;
+        }
+    }
+}
