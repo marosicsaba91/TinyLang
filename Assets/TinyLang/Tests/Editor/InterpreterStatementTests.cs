@@ -212,7 +212,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(r.Error.Message, Does.Contain("Stopped after 100000 statements"));
             Assert.That(r.Steps, Is.EqualTo(100000));
             Assert.That((int)r.Outputs[0], Is.GreaterThan(1000));
-            Assert.That(r.Error.Line, Is.AnyOf(2, 3));
+            Assert.That(new[] { 2, 3 }, Does.Contain(r.Error.Line));
         }
 
         [Test]
