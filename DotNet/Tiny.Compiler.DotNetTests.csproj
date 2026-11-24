@@ -16,6 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Assets/TinyLang/Compiler/**/*.cs" />
+    <Compile Include="../Assets/TinyLang/Runtime/**/*.cs" />
     <Compile Include="../Assets/TinyLang/Tests/Editor/**/*.cs" />
   </ItemGroup>
   <ItemGroup>

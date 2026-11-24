@@ -1,0 +1,76 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Tiny.Runtime;
+
+namespace Tiny.Compiler.Tests
+{
+    /// <summary>A stand-in for a real IStats implementation.</summary>
+    sealed class FakeStats
+    {
+        public float Attack;
+        public float Armor;
+        public readonly List<TinyVector2> Pushes = new List<TinyVector2>();
+        public override string ToString() => "Stats";
+    }
+
+    /// <summary>
+    /// A minimal registration stub: the CombatLang of the design doc with implementations, until the
+    /// real TinyLang / TinyLangBuilder exists.
+    /// </summary>
+    sealed class CombatRuntime
+    {
+        public readonly LanguageSchema Lang;
+        public readonly List<string> Log = new List<string>();
+        public float Time = 10;
+
+        public CombatRuntime()
+        {
+            Lang = TestUtil.CombatLang();
+            TinyType v2 = TinyType.Vector2;
+            Fn("X", v2).Implement(a => ((TinyVector2)a[0]).X);
+            Fn("Y", v2).Implement(a => ((TinyVector2)a[0]).Y);
+            TinyType stats = Lang.FindType("IStats");
+            stats.HostType = typeof(FakeStats);
+            Fn("Attack", stats).Implement(a => ((FakeStats)a[0]).Attack);
+            Fn("Armor", stats).Implement(a => ((FakeStats)a[0]).Armor);
+            Fn("Push", stats, v2).Implement(a => { ((FakeStats)a[0]).Pushes.Add((TinyVector2)a[1]); return null; });
+            Fn("Log", TinyType.String, TinyType.Float).Implement(a => { Log.Add((string)a[0] + " " + ValueText.Float((float)a[1])); return null; });
+            Lang.FindGlobal("time").Implement(() => Time);
+        }
+
+        FunctionSymbol Fn(string name, params TinyType[] parameters) =>
+            Lang.FindFunctions(name).Single(f => f.Parameters.SequenceEqual(parameters));
+    }
+
+    static class RunUtil
+    {
+        public static CompiledScript CompileOk(string source, LanguageSchema lang, ScriptKind kind = ScriptKind.Method)
+        {
+            CompiledScript script = CompiledScript.Compile(source, lang, new CompileOptions { Kind = kind, WarnUnusedVariables = false }, out CompileResult r);
+            Assert.That(script, Is.Not.Null, "Expected the script to compile:\n" + TestUtil.Dump(r));
+            return script;
+        }
+
+        public static MethodResult Run(string source, LanguageSchema lang, params object[] inputs)
+        {
+            CompiledScript script = CompileOk(source, lang);
+            return MethodRunner.Run(script, inputs.Length == 0 ? null : inputs);
+        }
+
+        public static MethodResult RunOk(string source, LanguageSchema lang, params object[] inputs)
+        {
+            MethodResult r = Run(source, lang, inputs);
+            Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Finished), r.Error?.ToString());
+            return r;
+        }
+
+        /// <summary>Evaluates one expression into an [Out] of the given type.</summary>
+        public static object Eval(string type, string expression, LanguageSchema lang = null)
+        {
+            string defaultValue = type == "string" ? "\"\"" : type == "bool" ? "false" : type.StartsWith("Vector2") ? "(0, 0)" : type.StartsWith("Vector3") ? "(0, 0, 0)" : "0";
+            string source = $"[In] int i3 = 3\n[In] int i7 = 7\n[In] float f2 = 2.5\n[In] bool yes = true\n[In] bool no = false\n[Out] {type} o = {defaultValue}\no = {expression}";
+            return RunOk(source, lang ?? new CombatRuntime().Lang).Outputs[0];
+        }
+    }
+}

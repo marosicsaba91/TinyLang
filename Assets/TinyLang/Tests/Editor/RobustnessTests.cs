@@ -159,6 +159,36 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void MutatedScriptsThatCompileRunWithoutInternalErrors()
+        {
+            const string baseText = "[In] int n = 5\n[In] float f = 2.5\n[In] bool b = true\n[Out] int o = 0\n[Out] string s = \"\"\n" +
+                                    "for (int i = 0; i < n; i += 1) {\n  if (i % 2 == 0 & b) {\n    o += i * 2\n  } else if (f > i) {\n    o -= 1\n  }\n}\n" +
+                                    "int k = 3\nwhile (k > 0) {\n  k -= 1\n  s += \"\" + k + f / k\n}\no = Max(o, 0) + (b ? 1 : 2)\n";
+            var rng = new Random(4242);
+            var lang = new CombatRuntime().Lang;
+            int ran = 0;
+            for (int iteration = 0; iteration < 3000; iteration++)
+            {
+                var sb = new StringBuilder(baseText);
+                int edits = 1 + rng.Next(3);
+                for (int e = 0; e < edits; e++)
+                {
+                    int pos = rng.Next(sb.Length);
+                    if (rng.Next(2) == 0) sb.Remove(pos, 1);
+                    else sb.Insert(pos, "0123456789+-*/%<>=!&|()-"[rng.Next(24)]);
+                }
+                Runtime.CompiledScript script = Runtime.CompiledScript.Compile(sb.ToString(), lang);
+                if (script == null) continue;
+                ran++;
+                Runtime.MethodResult r = null;
+                Assert.DoesNotThrow(() => r = Runtime.MethodRunner.Run(script, null, new Runtime.ExecutionOptions { MaxSteps = 2000 }), sb.ToString());
+                if (r.Error != null)
+                    Assert.That(r.Error.Message, Does.Not.StartWith("Internal runtime error"), sb + "\n" + r.Error);
+            }
+            Assert.That(ran, Is.GreaterThan(100));
+        }
+
+        [Test]
         public void RandomTokenSoupNeverThrows()
         {
             var rng = new Random(777);

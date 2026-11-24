@@ -3,6 +3,7 @@
     "rootNamespace": "Tiny.Compiler.Tests",
     "references": [
         "Tiny.Compiler",
+        "Tiny.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
