@@ -31,6 +31,11 @@ namespace Tiny.Compiler
         public readonly TypeKind Kind;
         /// <summary>Optional host type (for example typeof(UnityEngine.Vector2)), set by the engine layer.</summary>
         public object HostType;
+        /// <summary>
+        /// The runtime default of a registered <see cref="TypeKind.Value"/> type (for example a boxed default(Color)),
+        /// set by the engine layer. Built-in and reference types have fixed defaults.
+        /// </summary>
+        public object DefaultValue;
 
         readonly List<ConstructorSymbol> _constructors = new List<ConstructorSymbol>();
         public IReadOnlyList<ConstructorSymbol> Constructors => _constructors;
