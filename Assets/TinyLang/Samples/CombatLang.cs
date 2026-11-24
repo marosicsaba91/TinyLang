@@ -1,3 +1,4 @@
+using System.Collections;
 using Tiny.Compiler;
 using UnityEngine;
 
@@ -32,6 +33,16 @@ namespace Tiny.Samples
             b.AddFunction("Log", (string text) => Debug.Log(text));
             b.AddFunction("Log", (string text, float value) => Debug.Log($"{text} {value}"));
             b.AddGlobal("time", () => Time.time); // read-only global
+
+            // A blocking C# coroutine: a TinyCoroutine waits for it (a TinyMethod may not call it).
+            b.AddCoroutine("Shake", (float seconds) => Shake(seconds));
+        }
+
+        static IEnumerator Shake(float seconds)
+        {
+            Debug.Log("Shaking...");
+            yield return new WaitForSeconds(seconds);
+            Debug.Log("...done shaking");
         }
     }
 }

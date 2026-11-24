@@ -248,20 +248,112 @@ namespace Tiny.Unity.Tests
         }
 
         [Test]
-        public void CoroutineShellRunsUntilTheFirstWait()
+        public void CoroutineWithoutWaitsFinishesInRun()
         {
             var f = new TinyCoroutine<CombatLang, int, int> { Code = "out1 = in1 * 2" };
             f.SyncRows(null);
             TinyRun<int> run = f.Run(21);
             Assert.That(run.IsDone, Is.True);
             Assert.That(run.Result, Is.EqualTo(42));
+            Assert.That(TinyRunner.IsRegistered(f.LastRun), Is.False);
+        }
 
-            var waits = new TinyCoroutine<CombatLang, int, int> { Code = "out1 = 1\nWaitSeconds(1)\nout1 = 2" };
-            waits.SyncRows(null);
-            LogAssert.Expect(LogType.Error, new Regex("needs the coroutine runner"));
-            TinyRun<int> r2 = waits.Run(0);
-            Assert.That(r2.Failed, Is.True);
-            Assert.Throws<InvalidOperationException>(() => { int unused = r2.Result; });
+        [Test]
+        public void CoroutineWaitsAndIsTickedByTheRunner()
+        {
+            var f = new TinyCoroutine<CombatLang, int, int> { Code = "out1 = 1\nWaitSeconds(1)\nout1 = in1" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(7);
+            try
+            {
+                Assert.That(run.IsRunning, Is.True);
+                Assert.That(run.keepWaiting, Is.True);
+                Assert.Throws<InvalidOperationException>(() => { int unused = run.Result; });
+                TinyRunner.TickAll(0.6f);
+                run.Pause();
+                Assert.That(run.IsPaused, Is.True);
+                Assert.That(f.IsPaused, Is.True);
+                TinyRunner.TickAll(5f); // paused: time is frozen
+                Assert.That(run.IsDone, Is.False);
+                run.Continue();
+                TinyRunner.TickAll(0.6f);
+                Assert.That(run.IsDone, Is.True);
+                Assert.That(run.Result, Is.EqualTo(7));
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
+        public void RunAgainRestartsAndOldHandlesKnowIt()
+        {
+            var f = new TinyCoroutine<CombatLang, int, int> { Code = "WaitSeconds(1)\nout1 = in1" };
+            f.SyncRows(null);
+            TinyRun<int> first = f.Run(1);
+            TinyRun<int> second = f.Run(2);
+            try
+            {
+                Assert.That(first.IsRunning, Is.False);
+                Assert.That(first.keepWaiting, Is.False);
+                Assert.That(second.IsRunning, Is.True);
+                TinyRunner.TickAll(2f);
+                Assert.That(second.Result, Is.EqualTo(2));
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
+        public void DestroyedOwnerStopsTheRun()
+        {
+            var go = new GameObject("owner");
+            var f = new TinyCoroutine<CombatLang, int, int> { Code = "WaitSeconds(1)\nout1 = 1" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(0, go);
+            UnityEngine.Object.DestroyImmediate(go);
+            TinyRunner.TickAll(0.1f);
+            Assert.That(run.IsRunning, Is.False);
+            Assert.That(f.LastRun.Status, Is.EqualTo(ExecutionStatus.Stopped));
+        }
+
+        [Test]
+        public void UnityYieldInstructionsInRegisteredCoroutines()
+        {
+            // CombatLang's Shake yields a WaitForSeconds: the runner reads its seconds.
+            var f = new TinyCoroutine<CombatLang, None, int> { Code = "Shake(0.5)\nout1 = 1" };
+            f.SyncRows(null);
+            LogAssert.Expect(LogType.Log, "Shaking...");
+            TinyRun<int> run = f.Run(default);
+            try
+            {
+                TinyRunner.TickAll(0.3f);
+                Assert.That(run.IsDone, Is.False);
+                LogAssert.Expect(LogType.Log, "...done shaking");
+                TinyRunner.TickAll(0.3f);
+                Assert.That(run.IsDone, Is.True);
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
+        public void RuntimeErrorInACoroutineIsLoggedWhenItEnds()
+        {
+            var f = new TinyCoroutine<CombatLang, int, int> { Code = "WaitFrame()\nout1 = 1 / in1" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(0);
+            LogAssert.Expect(LogType.Error, new Regex("Line 2: Division by zero"));
+            TinyRunner.TickAll(0.1f);
+            Assert.That(run.Failed, Is.True);
         }
 
         [Test]

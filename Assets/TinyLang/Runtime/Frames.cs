@@ -102,6 +102,7 @@ namespace Tiny.Runtime
 
         /// <summary>Outermost first.</summary>
         public IReadOnlyList<Frame> Frames => _frames;
+        /// <summary>No statements left. (A last wait may still be running: see <see cref="Wait"/>.)</summary>
         public bool IsFinished => _frames.Count == 0;
         internal Frame Top => _frames[_frames.Count - 1];
 
@@ -114,9 +115,16 @@ namespace Tiny.Runtime
             return f;
         }
 
-        internal void Clear() => _frames.Clear();
+        internal void Clear()
+        {
+            _frames.Clear();
+            Wait = null;
+        }
+
+        /// <summary>The wait this flow is in (its pointer stays on the wait statement), or null.</summary>
+        public ActiveWait Wait { get; internal set; }
 
         /// <summary>The statement the innermost level points at, or null when the flow has finished.</summary>
-        public Statement CurrentStatement => _frames.Count == 0 ? null : Top.Current;
+        public Statement CurrentStatement => Wait != null ? Wait.Statement : _frames.Count == 0 ? null : Top.Current;
     }
 }

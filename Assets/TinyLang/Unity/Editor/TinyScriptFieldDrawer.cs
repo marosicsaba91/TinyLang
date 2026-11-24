@@ -75,7 +75,10 @@ namespace Tiny.Editor
             public int CodeLineCount;
 
             public bool HasErrors => SignatureError != null || (Result != null && !Result.Success);
-            public bool Paused => Run != null && Run.Status == ExecutionStatus.Running;
+            /// <summary>A TinyMethod run in the Inspector only exists between steps, so it is always paused.</summary>
+            public bool Paused => Run != null && Run.Status == ExecutionStatus.Running && (Field.Kind == ScriptKind.Method || Run.IsPaused);
+            public bool Running => Run != null && Run.Status == ExecutionStatus.Running && !Paused;
+            public bool Active => Run != null && Run.Status == ExecutionStatus.Running;
         }
 
         // ---- Model ----------------------------------------------------------------------------
@@ -265,6 +268,7 @@ namespace Tiny.Editor
             string glyph;
             if (m.HasErrors) glyph = $"<color={Hex(CodeStyles.ErrorColor)}>✕</color>";
             else if (m.Paused) glyph = $"<color={Hex(CodeStyles.PausedTint)}>❚❚</color>";
+            else if (m.Running) glyph = $"<color={Hex(CodeStyles.RunningTint)}>▶</color>";
             else glyph = $"<color={Hex(CodeStyles.RunningTint)}>✓</color>";
 
             string lang;
@@ -284,37 +288,63 @@ namespace Tiny.Editor
         {
             const float w = 44;
             bool compiled = m.Script != null;
-            bool paused = m.Paused;
+            bool paused = m.Paused, running = m.Running;
+            bool coroutine = m.Field.Kind == ScriptKind.Coroutine;
 
-            if (Button(new Rect(r.x, r.y, w, r.height), paused ? "▶" : "▶", paused ? "Continue to the end" : "Run with the [In] values", compiled, false))
+            string runTip = paused ? "Continue" : running ? "Running" : "Run with the [In] values";
+            if (Button(new Rect(r.x, r.y, w, r.height), "▶", runTip, compiled && !running, running ? CodeStyles.RunningTint : (Color?)null))
                 Act(property, m, run =>
                 {
+                    if (coroutine)
+                    {
+                        if (run.Status == ExecutionStatus.Running) run.Continue();
+                        else Begin(m, run, false);
+                        return;
+                    }
                     if (run.Status != ExecutionStatus.Running) run.Start(m.Field.EditorInputs(run.Program));
                     run.RunToEnd();
                 });
-            // A TinyMethod never waits, so an Inspector run is either finished or paused: Pause has nothing to pause.
-            Button(new Rect(r.x + w + 2, r.y, w, r.height), "❚❚", "Pause (a TinyMethod run is always paused or done)", false, paused);
-            if (Button(new Rect(r.x + 2 * (w + 2), r.y, w, r.height), "▶|", paused ? "Step: run one statement" : "Step: start and stop before the first statement", compiled, false))
+
+            // A TinyMethod never waits, so its Inspector run is always paused or done: there is nothing to pause.
+            if (Button(new Rect(r.x + w + 2, r.y, w, r.height), "❚❚", coroutine ? "Pause" : "Pause (a TinyMethod run is always paused or done)",
+                    coroutine && running, paused ? CodeStyles.PausedTint : (Color?)null) && running)
+                m.Run.Pause();
+
+            if (Button(new Rect(r.x + 2 * (w + 2), r.y, w, r.height), "▶|", m.Active ? "Step: run one statement (a wait ends at once)" : "Step: start and stop before the first statement", compiled, null))
                 Act(property, m, run =>
                 {
-                    if (run.Status == ExecutionStatus.Running) run.Step();
-                    else run.Start(m.Field.EditorInputs(run.Program));
+                    if (run.Status != ExecutionStatus.Running)
+                    {
+                        if (coroutine) Begin(m, run, true);
+                        else run.Start(m.Field.EditorInputs(run.Program));
+                        return;
+                    }
+                    run.Pause();
+                    run.Step();
                 });
-            if (Button(new Rect(r.x + 3 * (w + 2) + 8, r.y, w, r.height), "↺", "Reset values: stop and clear the run values", m.Run != null, false))
+            if (Button(new Rect(r.x + 3 * (w + 2) + 8, r.y, w, r.height), "↺", "Reset values: stop and clear the run values", m.Run != null, null))
             {
                 m.Field.ClearRun();
                 GUI.changed = true;
             }
-            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "■", "Stop", paused, false))
+            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "■", "Stop", m.Active, null))
                 m.Run.Stop();
         }
 
-        static bool Button(Rect r, string text, string tooltip, bool enabled, bool highlighted)
+        /// <summary>Starts an Inspector run of a coroutine, ticked by the editor (in real time) until it ends.</summary>
+        static void Begin(Model m, Execution run, bool paused)
         {
-            using (new EditorGUI.DisabledScope(!enabled))
+            run.Start(m.Field.EditorInputs(run.Program));
+            if (paused) run.Pause();
+            m.Field.StartTicking(run, null);
+        }
+
+        static bool Button(Rect r, string text, string tooltip, bool enabled, Color? highlight)
+        {
+            using (new EditorGUI.DisabledScope(!enabled && highlight == null))
             {
                 Color old = GUI.backgroundColor;
-                if (highlighted) GUI.backgroundColor = CodeStyles.PausedTint;
+                if (highlight.HasValue) GUI.backgroundColor = highlight.Value;
                 bool clicked = GUI.Button(r, new GUIContent(text, tooltip));
                 GUI.backgroundColor = old;
                 return clicked;
@@ -446,7 +476,7 @@ namespace Tiny.Editor
         {
             property.serializedObject.ApplyModifiedProperties();
             // Remapping a paused run onto edited code is a later step; for now an edit ends the run.
-            if (m.Paused) m.Run.Stop();
+            if (m.Active) m.Run.Stop();
         }
 
         void DrawCode(Rect area, float valueWidth, SerializedProperty property, Model m)
@@ -473,7 +503,7 @@ namespace Tiny.Editor
                     if (i + 1 == pointerLine)
                     {
                         var p = new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.UpperLeft, padding = new RectOffset(2, 0, 0, 0) };
-                        p.normal.textColor = CodeStyles.PausedTint;
+                        p.normal.textColor = m.Paused ? CodeStyles.PausedTint : CodeStyles.RunningTint;
                         GUI.Label(g, "▶", p);
                     }
                 }
@@ -526,6 +556,15 @@ namespace Tiny.Editor
                     if (d.Initializer is UniRefExpression) DrawUniRefCell(cell, property, m, d.Symbol);
                     else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.Type);
                 }
+
+                // The current wait shows its progress on its own line.
+                ActiveWait wait = m.Run?.CurrentWait;
+                if (wait != null)
+                {
+                    int line = wait.Statement.Span.Line - m.HeaderLines;
+                    if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
+                        DrawWaitCell(new Rect(cellX, (line - 1) * lineH + 1, valueWidth, lineH - 2), m, wait);
+                }
             }
             finally
             {
@@ -535,7 +574,7 @@ namespace Tiny.Editor
 
         static int PointerLine(Model m)
         {
-            if (!m.Paused) return -1;
+            if (!m.Active) return -1;
             Statement s = m.Run.CurrentStatement;
             return s == null ? -1 : s.Span.Line - m.HeaderLines;
         }
@@ -570,6 +609,54 @@ namespace Tiny.Editor
         }
 
         // ---- Value cells ----------------------------------------------------------------------
+
+        /// <summary>
+        /// WaitSeconds: a progress bar with "1.2 / 2 s", draggable while paused to change the time left.
+        /// WaitUntil: the condition's value. A C# coroutine: its name. WaitFrame: nothing (spec 4.1).
+        /// </summary>
+        void DrawWaitCell(Rect cell, Model m, ActiveWait wait)
+        {
+            if (wait.Kind == WaitKind.Frame) return;
+            bool paused = m.Paused;
+            EditorGUI.DrawRect(cell, paused ? CodeStyles.PausedCell : CodeStyles.RunningCell);
+            if (wait.Kind != WaitKind.Seconds)
+            {
+                GUI.Label(cell, wait.Text, CodeStyles.Cell);
+                return;
+            }
+
+            var fill = new Rect(cell.x, cell.y, cell.width * wait.Progress, cell.height);
+            EditorGUI.DrawRect(fill, paused ? CodeStyles.PausedTint * new Color(1, 1, 1, 0.45f) : CodeStyles.RunningTint * new Color(1, 1, 1, 0.45f));
+            GUI.Label(cell, wait.Text, CodeStyles.Cell);
+
+            if (!paused) return;
+            int id = GUIUtility.GetControlID(FocusType.Passive, cell);
+            Event e = Event.current;
+            EditorGUIUtility.AddCursorRect(cell, MouseCursor.SlideArrow);
+            switch (e.GetTypeForControl(id))
+            {
+                case EventType.MouseDown when e.button == 0 && cell.Contains(e.mousePosition):
+                    GUIUtility.hotControl = id;
+                    SetElapsed(cell, wait, e.mousePosition.x);
+                    e.Use();
+                    break;
+                case EventType.MouseDrag when GUIUtility.hotControl == id:
+                    SetElapsed(cell, wait, e.mousePosition.x);
+                    e.Use();
+                    break;
+                case EventType.MouseUp when GUIUtility.hotControl == id:
+                    GUIUtility.hotControl = 0;
+                    e.Use();
+                    break;
+            }
+        }
+
+        static void SetElapsed(Rect cell, ActiveWait wait, float mouseX)
+        {
+            float t = Mathf.Clamp01((mouseX - cell.x) / Mathf.Max(1, cell.width));
+            wait.Remaining = wait.Duration * (1 - t);
+            GUI.changed = true;
+        }
 
         /// <summary>Runtime (green / yellow), default, or "-" (spec 4.5).</summary>
         void DrawValueCell(Rect cell, Model m, VariableSymbol symbol, Expression initializer, TinyType type)

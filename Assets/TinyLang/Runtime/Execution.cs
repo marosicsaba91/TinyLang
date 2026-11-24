@@ -51,6 +51,12 @@ namespace Tiny.Runtime
         /// endless loop can't freeze the game. Loop and if headers count as statements.
         /// </summary>
         public int MaxSteps = 100_000;
+
+        /// <summary>
+        /// <see cref="Execution.Tick"/> runs at most this many statements per frame without a wait, then
+        /// yields to the next frame, so a coroutine loop that never waits can't freeze the game.
+        /// </summary>
+        public int MaxStepsPerTick = 10_000;
     }
 
     /// <summary>
@@ -85,6 +91,8 @@ namespace Tiny.Runtime
         public RuntimeError Error { get; private set; }
         /// <summary>Statements executed since the last <see cref="Start"/>.</summary>
         public int StepCount { get; private set; }
+        /// <summary>Counts <see cref="Start"/> calls, so a handle from an earlier run can tell it was restarted.</summary>
+        public int RunId { get; private set; }
 
         public Execution(CompiledScript program, ExecutionOptions options = null)
         {
@@ -103,6 +111,7 @@ namespace Tiny.Runtime
         public void Start(IReadOnlyList<object> inputs = null)
         {
             Reset();
+            RunId++;
             Status = ExecutionStatus.Running;
             try
             {
@@ -149,6 +158,7 @@ namespace Tiny.Runtime
             Status = ExecutionStatus.NotStarted;
             Error = null;
             StepCount = 0;
+            IsPaused = false;
         }
 
         static string Describe(object v) => v == null ? "null" : v.GetType().Name;
@@ -160,10 +170,34 @@ namespace Tiny.Runtime
         }
 
         /// <summary>
-        /// Runs exactly one statement (a loop or if header counts as one) and stops on the next.
+        /// Runs exactly one statement (a loop or if header counts as one) and stops on the next: the
+        /// Inspector's ⏭. Works while paused. When the run is waiting, the step finishes the wait
+        /// instead (a blocking C# coroutine is advanced by one of its own steps), so the pointer moves on.
         /// Returns true while the run can continue.
         /// </summary>
         public bool Step()
+        {
+            if (Status != ExecutionStatus.Running) return false;
+            if (Main.Wait != null)
+            {
+                Statement at = Main.Wait.Statement;
+                try
+                {
+                    if (SkipWait(Main.Wait)) Main.Wait = null;
+                    StepCount++;
+                    if (Main.Wait == null && Main.IsFinished) Status = ExecutionStatus.Finished;
+                }
+                catch (Exception e)
+                {
+                    Fail(e, at.Span);
+                }
+                return Status == ExecutionStatus.Running;
+            }
+            return StepUnit();
+        }
+
+        /// <summary>Executes the unit the pointer is on. A wait statement starts its wait and returns.</summary>
+        bool StepUnit()
         {
             if (Status != ExecutionStatus.Running) return false;
             Statement at = Main.CurrentStatement;
@@ -172,13 +206,55 @@ namespace Tiny.Runtime
                 ExecuteUnit(Main);
                 StepCount++;
                 Settle(Main);
-                if (Main.IsFinished) Status = ExecutionStatus.Finished;
+                if (Main.IsFinished && Main.Wait == null) Status = ExecutionStatus.Finished;
             }
             catch (Exception e)
             {
                 Fail(e, at != null ? at.Span : new TextSpan(0, 0, 1, 1));
             }
             return Status == ExecutionStatus.Running;
+        }
+
+        /// <summary>True between <see cref="Pause"/> and <see cref="Continue"/>: <see cref="Tick"/> does nothing.</summary>
+        public bool IsPaused { get; private set; }
+
+        public void Pause()
+        {
+            if (Status == ExecutionStatus.Running) IsPaused = true;
+        }
+
+        public void Continue() => IsPaused = false;
+
+        /// <summary>The wait the run is in, or null.</summary>
+        public ActiveWait CurrentWait => Status == ExecutionStatus.Running ? Main.Wait : null;
+
+        /// <summary>
+        /// Advances a coroutine run by one frame: first the current wait gets <paramref name="deltaTime"/>
+        /// (scaled seconds), then statements run until the next wait starts, the run ends, or
+        /// <see cref="ExecutionOptions.MaxStepsPerTick"/> statements ran without waiting, in which case the
+        /// run yields to the next frame instead of freezing the game. Does nothing while paused.
+        /// </summary>
+        public ExecutionStatus Tick(float deltaTime)
+        {
+            if (Status != ExecutionStatus.Running || IsPaused) return Status;
+            if (Main.Wait != null)
+            {
+                Statement at = Main.Wait.Statement;
+                try
+                {
+                    if (!AdvanceWait(Main.Wait, deltaTime)) return Status;
+                    Main.Wait = null;
+                    if (Main.IsFinished) Status = ExecutionStatus.Finished;
+                }
+                catch (Exception e)
+                {
+                    Fail(e, at.Span);
+                    return Status;
+                }
+            }
+            for (int budget = Options.MaxStepsPerTick; budget > 0 && Status == ExecutionStatus.Running && Main.Wait == null && !IsPaused; budget--)
+                StepUnit();
+            return Status;
         }
 
         /// <summary>
@@ -199,7 +275,12 @@ namespace Tiny.Runtime
                     Status = ExecutionStatus.Failed;
                     break;
                 }
-                Step();
+                StepUnit();
+                if (Main.Wait != null)
+                {
+                    Error = new RuntimeError("This script waits: only a TinyCoroutine can run it", Main.Wait.Statement.Span);
+                    Status = ExecutionStatus.Failed;
+                }
             }
             return Status;
         }
@@ -349,7 +430,7 @@ namespace Tiny.Runtime
                     Statement s = b.Statements[b.Index];
                     b.Index++;
                     if (s is IfStatement i) ExecuteIf(flow, i);
-                    else ExecuteSimple(s);
+                    else ExecuteSimple(flow, s);
                     break;
                 }
 
@@ -369,11 +450,11 @@ namespace Tiny.Runtime
                     switch (f.Phase)
                     {
                         case LoopPhase.Initializer:
-                            ExecuteSimple(f.Loop.Initializer);
+                            ExecuteSimple(flow, f.Loop.Initializer);
                             f.Phase = LoopPhase.Condition;
                             break;
                         case LoopPhase.Step:
-                            ExecuteSimple(f.Loop.Step);
+                            ExecuteSimple(flow, f.Loop.Step);
                             f.Phase = LoopPhase.Condition;
                             break;
                         default:
@@ -408,7 +489,7 @@ namespace Tiny.Runtime
 
         // ---- Simple statements --------------------------------------------------------------
 
-        void ExecuteSimple(Statement s)
+        void ExecuteSimple(Flow flow, Statement s)
         {
             switch (s)
             {
@@ -420,6 +501,11 @@ namespace Tiny.Runtime
                     break;
                 case ExpressionStatement e:
                     if (e.Expression is ForkExpression fork) throw NotYet(fork.Span, "'fork'");
+                    if (e.Expression is CallExpression call && call.Function != null && call.Function.Kind != FunctionKind.Normal)
+                    {
+                        BeginWait(flow, s, call);
+                        break;
+                    }
                     Evaluate(e.Expression);
                     break;
                 case ErrorStatement _:

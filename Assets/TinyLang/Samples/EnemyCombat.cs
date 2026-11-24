@@ -5,7 +5,7 @@ namespace Tiny.Samples
 {
     /// <summary>
     /// Try TinyLang in the Inspector: add this component to a GameObject, drop a Stats asset into the
-    /// @UniRef fields, then press ▶ or ⏭ on a field. Use the component's ⋮ menu to call the
+    /// @UniRef fields, then press â¶ or â­ on a field. Use the component's â® menu to call the
     /// methods from C# ("Hit from the right").
     /// </summary>
     public class EnemyCombat : MonoBehaviour
@@ -44,6 +44,17 @@ namespace Tiny.Samples
             Code = "Log(name, count)",
         };
 
+        // A coroutine: it waits, and can be paused and stepped in the Inspector (try ▶ and ▶| here).
+        public TinyCoroutine<CombatLang, int, None> taunt = new TinyCoroutine<CombatLang, int, None>
+        {
+            Code = "for (int i = in1; i > 0; i -= 1) {\n" +
+                   "    Log(\"Attack in \" + i)\n" +
+                   "    WaitSeconds(1)\n" +
+                   "}\n" +
+                   "Shake(0.5)\n" +
+                   "Log(\"Attack!\")",
+        };
+
         [ContextMenu("Hit from the right")]
         void HitFromTheRight()
         {
@@ -53,6 +64,9 @@ namespace Tiny.Samples
 
         [ContextMenu("Is 4 even?")]
         void IsFourEven() => Debug.Log($"isEven(4) = {isEven.Run(4, this)}", this);
+
+        [ContextMenu("Start taunt (Play mode)")]
+        void StartTaunt() => taunt.Run(3, this);
 
         [ContextMenu("Sum up")]
         void SumUp()

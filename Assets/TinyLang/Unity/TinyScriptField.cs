@@ -287,6 +287,21 @@ namespace Tiny
         // ---- Running ------------------------------------------------------------------------
 
         /// <summary>The run state of this field instance, kept for the Inspector. Recreated when the code changed.</summary>
+        /// <summary>
+        /// Hands a started coroutine run to the <see cref="TinyRunner"/>. Unless it is paused, it runs at
+        /// once until its first wait. A runtime error is logged when the run ends.
+        /// </summary>
+        public void StartTicking(Execution run, Object owner)
+        {
+            TinyRunner.Register(run, owner, ended =>
+            {
+                if (ended.Status != ExecutionStatus.Failed || ended.Error == null) return;
+                BuildSource(inputs, outputs, code, out int header);
+                Debug.LogError($"TinyLang runtime error. {Describe(ended.Error.Span.Line, header)}: {ended.Error.Message}", owner);
+            });
+            if (!run.IsPaused) TinyRunner.TickRun(run, 0);
+        }
+
         public Execution GetExecution(CompiledScript script)
         {
             if (_execution == null || _executionScript != script)

@@ -48,9 +48,9 @@ namespace Tiny
     }
 
     /// <summary>
-    /// A script that runs over frames and may wait (section 5 of the design). This is the shell:
-    /// the coroutine runner (waits, pause, fork) comes in a later step, so for now Run executes until
-    /// the end or until the first wait, which reports that the runner is missing.
+    /// A script that runs over frames: it may wait (WaitSeconds, WaitFrame, WaitUntil, blocking C#
+    /// coroutines) and can be paused, stepped and stopped. <see cref="Run"/> returns a handle; the
+    /// shared <see cref="TinyRunner"/> ticks the run once per frame.
     /// </summary>
     [Serializable]
     public class TinyCoroutine<TLang, TIn, TOut> : TinyScriptField where TLang : TinyLang, new()
@@ -60,54 +60,32 @@ namespace Tiny
         public override Type OutputType => typeof(TOut);
         public override ScriptKind Kind => ScriptKind.Coroutine;
 
-        public TinyRun<TOut> Run(TIn input, UnityEngine.Object context = null)
+        /// <summary>
+        /// Starts the script from the beginning (a run in progress restarts; there is no queue). Like
+        /// StartCoroutine, it runs right away until the first wait, then once per frame.
+        /// <paramref name="owner"/> ties the run to an object: destroyed stops it, a disabled Behaviour holds it.
+        /// </summary>
+        public TinyRun<TOut> Run(TIn input, UnityEngine.Object owner = null)
         {
             CompiledScript script = GetCompiled();
             if (script == null)
             {
-                LogCompileProblem(context);
+                LogCompileProblem(owner);
                 return new TinyRun<TOut>(null, this);
             }
             Execution run = GetExecution(script);
-            MethodRunner.Run(run, ToRuntimeInputs(InputShape.Unpack(input)));
-            if (run.Status == ExecutionStatus.Failed && run.Error != null)
-            {
-                BuildSource(inputs, outputs, code, out int header);
-                Debug.LogError($"TinyLang runtime error. {Describe(run.Error.Span.Line, header)}: {run.Error.Message}", context);
-            }
+            run.Start(ToRuntimeInputs(InputShape.Unpack(input)));
+            StartTicking(run, owner);
             return new TinyRun<TOut>(run, this);
         }
-    }
 
-    /// <summary>The handle of a coroutine run. Yield it from a Unity coroutine to wait for it.</summary>
-    public sealed class TinyRun<TOut> : CustomYieldInstruction
-    {
-        readonly Execution _run;
-        readonly TinyScriptField _field;
+        /// <summary>The handle of the current (or last) run.</summary>
+        public TinyRun<TOut> Current => new TinyRun<TOut>(LastRun, this);
 
-        internal TinyRun(Execution run, TinyScriptField field)
-        {
-            _run = run;
-            _field = field;
-        }
-
-        public bool IsRunning => _run != null && _run.Status == ExecutionStatus.Running;
-        public bool IsPaused => false;
-        public bool IsDone => _run != null && _run.Status == ExecutionStatus.Finished;
-        public bool Failed => _run == null || _run.Status == ExecutionStatus.Failed;
-
-        public override bool keepWaiting => IsRunning;
-
-        /// <summary>The outputs. Reading them before the run is done throws.</summary>
-        public TOut Result
-        {
-            get
-            {
-                if (!IsDone) throw new InvalidOperationException("The run is not done yet");
-                return (TOut)_field.PackOutputs(_run.GetOutputs());
-            }
-        }
-
-        public void Stop() => _run?.Stop();
+        public bool IsRunning => LastRun != null && LastRun.Status == ExecutionStatus.Running && !LastRun.IsPaused;
+        public bool IsPaused => LastRun != null && LastRun.Status == ExecutionStatus.Running && LastRun.IsPaused;
+        public void Pause() => LastRun?.Pause();
+        public void Continue() => LastRun?.Continue();
+        public void Stop() => LastRun?.Stop();
     }
 }

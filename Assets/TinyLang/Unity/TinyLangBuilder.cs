@@ -169,7 +169,7 @@ namespace Tiny
 
         TinyLangBuilder Co(string name, Type[] ps, Func<object[], IEnumerator> start)
         {
-            Schema.AddCoroutine(name, Ts(ps)).Implement(a => start(a));
+            Schema.AddCoroutine(name, Ts(ps)).Implement(a => TinyRunner.Adapt(start(a)));
             return this;
         }
 

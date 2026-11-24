@@ -325,13 +325,13 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void WaitsReportThatTheyNeedTheCoroutineRunner()
+        public void RunToEndRefusesToWait()
         {
             LanguageSchema lang = TestUtil.LevelLang();
             CompiledScript script = CompileOk("[Out] int o = 0\no = 1\nWaitSeconds(1)\no = 2", lang, ScriptKind.Coroutine);
             MethodResult r = MethodRunner.Run(script);
             Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Failed));
-            Assert.That(r.Error.Message, Does.Contain("needs the coroutine runner"));
+            Assert.That(r.Error.Message, Does.Contain("only a TinyCoroutine can run it"));
             Assert.That(r.Outputs[0], Is.EqualTo(1));
         }
     }
