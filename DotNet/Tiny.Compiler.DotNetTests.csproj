@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs the Unity EditMode tests of the engine-agnostic compiler outside Unity:
+      dotnet test DotNet
+    It compiles the same source files Unity uses. Unity ignores this folder (it is outside Assets).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Assets/TinyLang/Compiler/**/*.cs" />
+    <Compile Include="../Assets/TinyLang/Tests/Editor/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NUnit 3 to match the NUnit that ships with the Unity Test Framework. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+</Project>

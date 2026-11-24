@@ -1,0 +1,587 @@
+using System.Linq;
+using NUnit.Framework;
+using static Tiny.Compiler.Tests.TestUtil;
+
+namespace Tiny.Compiler.Tests
+{
+    public class TypeCheckerTests
+    {
+        // ---- Declarations and scoping -------------------------------------------------------
+
+        [Test]
+        public void DeclareBeforeUse()
+        {
+            CompileResult r = Method("[Out] int result = 0\nresult = bonus * 2\nint bonus = 3");
+            AssertError(r, "'bonus' is used before it is declared", 2, 10);
+        }
+
+        [Test]
+        public void UseBeforeDeclareGivesNoExtraUnusedWarning()
+        {
+            CompileResult r = Coroutine("Flash(lamp, 1)\nILight lamp = @UniRef");
+            Assert.That(r.Diagnostics.Count, Is.EqualTo(1), Dump(r));
+        }
+
+        [Test]
+        public void SelfReferenceInInitializerIsUseBeforeDeclare()
+        {
+            AssertError(Method("int x = x + 1"), "'x' is used before it is declared");
+        }
+
+        [Test]
+        public void UnknownName()
+        {
+            AssertSingleError(Method("float f = nope\nLog(\"\", f)"), "Unknown name 'nope'", 1, 11);
+        }
+
+        [Test]
+        public void ShadowingAGlobalIsAnError()
+        {
+            CompileResult r = Coroutine("ITimeSetting time = @UniRef");
+            AssertError(r, "'time' is already a global");
+        }
+
+        [Test]
+        public void ShadowingAnOuterVariableIsAnError()
+        {
+            CompileResult r = Method("[Out] int n = 0\nint a = 1\nif (true) {\n  int a = 2\n  n = a\n}\nn += a");
+            AssertError(r, "'a' is already declared in an outer block on line 2", 4, 7);
+        }
+
+        [Test]
+        public void ShadowingAHeaderRowIsAnError()
+        {
+            AssertError(Method("[In] int a = 1\nfloat a = 2"), "'a' is already declared on line 1");
+        }
+
+        [Test]
+        public void DuplicateInSameScope()
+        {
+            AssertError(Method("int a = 1\nint a = 2"), "'a' is already declared on line 1");
+        }
+
+        [Test]
+        public void TypeNameAsVariableName()
+        {
+            AssertError(Method("int float = 1"), "'float' is a type name");
+        }
+
+        [Test]
+        public void BlockVariablesAreNotVisibleAfterTheBlock()
+        {
+            CompileResult r = Method("[Out] int n = 0\nif (true) {\n  int a = 2\n  n = a\n}\nn = a");
+            AssertSingleError(r, "'a' is not visible here", 6, 5);
+        }
+
+        [Test]
+        public void SiblingBlocksMayReuseNames()
+        {
+            AssertClean(Method("[Out] int n = 0\nif (true) {\n  int a = 1\n  n = a\n} else {\n  int a = 2\n  n = a\n}"));
+        }
+
+        [Test]
+        public void NameMayBeReusedAfterItsBlockEnded()
+        {
+            AssertClean(Method("[Out] int n = 0\nif (true) {\n  int a = 1\n  n = a\n}\nint a = 5\nn += a"));
+        }
+
+        [Test]
+        public void ForLoopVariableIsScopedToTheLoop()
+        {
+            CompileResult r = Method("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  n += i\n}\nn = i");
+            AssertSingleError(r, "'i' is not visible here", 5, 5);
+        }
+
+        [Test]
+        public void ForBodyCannotShadowLoopVariable()
+        {
+            CompileResult r = Method("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  int i = 2\n  n += i\n}");
+            AssertError(r, "'i' is already declared in an outer block");
+        }
+
+        [Test]
+        public void TwoLoopsMayUseTheSameCounterName()
+        {
+            AssertClean(Method("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  n += i\n}\nfor (int i = 0; i < 3; i += 1) {\n  n += i\n}"));
+        }
+
+        [Test]
+        public void AssigningAGlobalIsAnError()
+        {
+            AssertSingleError(Method("time = 3"), "'time' is a read-only global");
+        }
+
+        [Test]
+        public void UnknownType()
+        {
+            AssertSingleError(Method("Foo x = 1"), "Unknown type 'Foo'", 1, 1);
+            AssertError(Method("var x = 1"), "'var' is not supported");
+            AssertError(Method("double x = 1"), "TinyLang uses float");
+        }
+
+        [Test]
+        public void ErrorTypedVariableDoesNotCascade()
+        {
+            CompileResult r = Method("[Out] float o = 0\nFoo x = 1\no = x * 2 + Attack(x)");
+            AssertSingleError(r, "Unknown type 'Foo'");
+        }
+
+        [Test]
+        public void DeclarationWithoutInitializer()
+        {
+            AssertClean(Method("[Out] float o = 0\nfloat f\no = f"));
+        }
+
+        [Test]
+        public void UnusedVariableWarning()
+        {
+            CompileResult r = Method("int unused = 1");
+            AssertOk(r);
+            AssertWarning(r, "'unused' is never used");
+        }
+
+        [Test]
+        public void UnusedWarningCanBeTurnedOff()
+        {
+            CompileResult r = TinyCompiler.Compile("int unused = 1", CombatLang(),
+                new CompileOptions { WarnUnusedVariables = false });
+            AssertClean(r);
+        }
+
+        [Test]
+        public void HeaderRowsAreNotWarnedAsUnused()
+        {
+            AssertClean(Method("[In] int a = 1\n[Out] int b = 2"));
+        }
+
+        // ---- Types and conversions ----------------------------------------------------------
+
+        [Test]
+        public void IntConvertsToFloat()
+        {
+            CompileResult r = Method("[Out] float o = 0\nfloat f = 5\no = f + 1");
+            AssertClean(r);
+            var decl = (VariableDeclaration)r.Script.Statements[0];
+            Assert.That(decl.Initializer.Type, Is.EqualTo(TinyType.Int));
+            Assert.That(decl.Initializer.ConvertedType, Is.EqualTo(TinyType.Float));
+        }
+
+        [Test]
+        public void FloatDoesNotConvertToInt()
+        {
+            AssertSingleError(Method("[Out] int o = 0\no = 2.5"), "Cannot convert float to int", 2, 5);
+        }
+
+        [Test]
+        public void TypeMismatches()
+        {
+            AssertSingleError(Method("[Out] string o = \"\"\no = 3"), "Cannot convert int to string");
+            AssertSingleError(Method("[Out] bool o = false\no = 1"), "Cannot convert int to bool");
+            AssertSingleError(Method("[Out] int o = 0\no = true"), "Cannot convert bool to int");
+        }
+
+        [Test]
+        public void IntArithmeticStaysInt()
+        {
+            CompileResult r = Method("[Out] int o = 0\no = 7 / 2 + 7 % 2 * 3 - 1");
+            AssertClean(r);
+        }
+
+        [Test]
+        public void MixedArithmeticIsFloat()
+        {
+            CompileResult r = Method("[Out] int o = 0\no = 7 / 2.0");
+            AssertSingleError(r, "Cannot convert float to int");
+        }
+
+        [Test]
+        public void Comparisons()
+        {
+            AssertClean(Method("[Out] bool o = false\no = 1 < 2.5 & 3 >= 3 | 1 != 2 & 1.0 == 1"));
+            AssertSingleError(Method("[Out] bool o = false\no = \"a\" < \"b\""), "Operator '<' can't be applied to string and string");
+            AssertClean(Method("[Out] bool o = false\no = \"a\" == \"b\""));
+            AssertSingleError(Method("[Out] bool o = false\no = \"a\" == 1"), "Operator '==' can't be applied to string and int");
+        }
+
+        [Test]
+        public void LogicNeedsBool()
+        {
+            AssertSingleError(Method("[Out] bool o = false\no = 1 & true"), "'&' needs bool values on both sides, not int and bool");
+            AssertSingleError(Method("[Out] bool o = false\no = !3"), "'!' needs a bool");
+            AssertClean(Method("[Out] bool o = false\no = !(1 < 2) && true || false"));
+        }
+
+        [Test]
+        public void StringConcatenation()
+        {
+            CompileResult r = Method("[In] int wave = 1\n[Out] string o = \"\"\no = \"Wave \" + wave + \" at \" + 1.5 + \" \" + true\no += 3\no += \"!\"");
+            AssertClean(r);
+            var a = (Assignment)r.Script.Statements[0];
+            var b = (BinaryExpression)a.Value;
+            Assert.That(b.IsStringConcat, Is.True);
+            Assert.That(b.Type, Is.EqualTo(TinyType.String));
+        }
+
+        [Test]
+        public void NumberPlusNumberThenStringIsArithmeticFirst()
+        {
+            // Same as C#: 1 + 2 + "x" is "3x".
+            CompileResult r = Method("[Out] string o = \"\"\no = 1 + 2 + \"x\"");
+            AssertClean(r);
+            var b = (BinaryExpression)((Assignment)r.Script.Statements[0]).Value;
+            var left = (BinaryExpression)b.Left;
+            Assert.That(left.IsStringConcat, Is.False);
+            Assert.That(left.Type, Is.EqualTo(TinyType.Int));
+        }
+
+        [Test]
+        public void StringMinusIsAnError()
+        {
+            AssertSingleError(Method("[Out] string o = \"\"\no -= \"a\""), "Operator '-=' can't be applied to string and string");
+        }
+
+        [Test]
+        public void Conditional()
+        {
+            AssertClean(Method("[In] bool h = false\n[Out] int o = 0\no = 10 + (h ? 8 : 4)"));
+            AssertClean(Method("[In] bool h = false\n[Out] float o = 0\no = h ? 1 : 2.5"));
+            AssertSingleError(Method("[In] bool h = false\n[Out] int o = 0\no = h ? 1 : 2.5"), "Cannot convert float to int");
+            AssertSingleError(Method("[In] bool h = false\n[Out] int o = 0\no = h ? 1 : \"x\""), "different types: int and string");
+            AssertSingleError(Method("[Out] int o = 0\no = 1 ? 2 : 3"), "condition of '?:' must be a bool");
+        }
+
+        [Test]
+        public void CompoundAssignment()
+        {
+            AssertClean(Method("[Out] float f = 0\nf += 1\nf -= 0.5\nf *= 2\nf /= 3"));
+            AssertClean(Method("[Out] int i = 0\ni += 1\ni -= 2\ni *= 3\ni /= 4"));
+            AssertSingleError(Method("[Out] int i = 0\ni += 1.5"), "gives a float, which can't be stored in an int");
+            AssertSingleError(Method("[Out] bool b = false\nb += 1"), "Operator '+=' can't be applied to bool and int");
+        }
+
+        [Test]
+        public void IfAndWhileConditionsMustBeBool()
+        {
+            AssertSingleError(Method("[Out] int o = 0\nif (o) {\n  o = 1\n}"), "The condition of 'if' must be a bool, not an int", 2, 5);
+            AssertSingleError(Method("[Out] int o = 0\nwhile (\"x\") {\n  o = 1\n}"), "The condition of 'while' must be a bool");
+            AssertSingleError(Method("[Out] int o = 0\nfor (int i = 0; i; i += 1) {\n  o = i\n}"), "The condition of 'for' must be a bool");
+        }
+
+        [Test]
+        public void NameOfFunctionOrTypeUsedAsValue()
+        {
+            AssertError(Method("[Out] float o = 0\no = Max"), "'Max' is a function: call it with ( )");
+            AssertError(Method("[Out] float o = 0\no = float"), "'float' is a type, not a value");
+        }
+
+        // ---- Vector literals ----------------------------------------------------------------
+
+        [Test]
+        public void VectorLiteralsAreTypedFromTheirTarget()
+        {
+            CompileResult r = Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\no = X(v) + X((1, 2))\nif (p == (1, 2, 3)) {\n  o = 1\n}");
+            AssertClean(r);
+            var v = (VectorExpression)((VariableDeclaration)r.Script.Statements[0]).Initializer;
+            Assert.That(v.Type, Is.EqualTo(TinyType.Vector2));
+            Assert.That(v.Constructor.Type, Is.EqualTo(TinyType.Vector2));
+            Assert.That(v.Elements[0].ConvertedType, Is.EqualTo(TinyType.Float));
+        }
+
+        [Test]
+        public void ParenthesizedNumberIsNotAVector()
+        {
+            AssertClean(Method("[Out] int o = 0\no = (5)"));
+        }
+
+        [Test]
+        public void VectorLiteralArityMustMatch()
+        {
+            AssertSingleError(Method("Vector2 v = (1, 2, 3)\nLog(\"\", X(v))"), "Can't make a Vector2 from this vector literal of 3 values");
+            AssertSingleError(Method("int v = (1, 2)\nLog(\"\", v)"), "A vector literal can't be an int");
+        }
+
+        [Test]
+        public void VectorLiteralWithoutTargetIsAnError()
+        {
+            AssertSingleError(Method("[Out] string o = \"\"\no = \"v\" + (1, 2)"), "type of this vector literal is unknown here");
+        }
+
+        [Test]
+        public void VectorLiteralInConditionalTakesTheTarget()
+        {
+            CompileResult r = Method("[In] bool h = false\n[Out] Vector2 o = (0, 0)\no = h ? (1, 2) : (3, 4)");
+            AssertClean(r);
+            var c = (ConditionalExpression)((Assignment)r.Script.Statements[0]).Value;
+            Assert.That(c.Type, Is.EqualTo(TinyType.Vector2));
+            Assert.That(((VectorExpression)c.WhenTrue).Constructor, Is.Not.Null);
+        }
+
+        [Test]
+        public void VectorLiteralElementsMustBeNumbers()
+        {
+            AssertSingleError(Method("Vector2 v = (1, \"a\")\nLog(\"\", X(v))"), "Can't make a Vector2");
+        }
+
+        [Test]
+        public void CustomValueTypeWithConstructorAndOperators()
+        {
+            LanguageSchema lang = CombatLang();
+            TinyType color = lang.AddValueType("Color");
+            lang.AddConstructor(color, TinyType.Float, TinyType.Float, TinyType.Float);
+            lang.AddConstructor(color, TinyType.Float, TinyType.Float, TinyType.Float, TinyType.Float);
+            lang.AddOperator(BinaryOperator.Add, TinyType.Vector2, TinyType.Vector2, TinyType.Vector2);
+            lang.AddOperator(BinaryOperator.Multiply, TinyType.Vector2, TinyType.Float, TinyType.Vector2);
+            lang.AddOperator(UnaryOperator.Negate, TinyType.Vector2, TinyType.Vector2);
+            lang.AddFunction("Tint", TinyType.Void, color);
+
+            CompileResult r = Method("Color c = (1, 0.5, 0, 1)\nTint(c)\nTint((1, 1, 1))", lang);
+            AssertClean(r);
+
+            r = Method("[In] Vector2 a = (1, 0)\n[Out] Vector2 o = (0, 0)\no = -(a + (1, 2)) * 2\no += a", lang);
+            AssertClean(r);
+            var bin = (BinaryExpression)((Assignment)r.Script.Statements[0]).Value;
+            Assert.That(bin.OperatorFunction, Is.Not.Null);
+            Assert.That(bin.Type, Is.EqualTo(TinyType.Vector2));
+
+            AssertSingleError(Method("[In] Vector2 a = (1, 0)\n[Out] Vector2 o = (0, 0)\no = a - a", lang), "Operator '-' can't be applied to Vector2 and Vector2");
+        }
+
+        // ---- Calls --------------------------------------------------------------------------
+
+        [Test]
+        public void OverloadResolutionPrefersExactMatch()
+        {
+            CompileResult r = Method("[Out] int o = 0\no = Max(1, 2)");
+            AssertClean(r);
+            var call = (CallExpression)((Assignment)r.Script.Statements[0]).Value;
+            Assert.That(call.Function.ReturnType, Is.EqualTo(TinyType.Int));
+
+            r = Method("[Out] float o = 0\no = Max(1, 2.5) + Clamp(o, 0, 1) + Round(o, 2) + Abs(-3)");
+            AssertClean(r);
+            call = (CallExpression)((BinaryExpression)((BinaryExpression)((BinaryExpression)((Assignment)r.Script.Statements[0]).Value).Left).Left).Left;
+            Assert.That(call.Function.ReturnType, Is.EqualTo(TinyType.Float));
+            Assert.That(call.Arguments[0].ConvertedType, Is.EqualTo(TinyType.Float));
+        }
+
+        [Test]
+        public void Select()
+        {
+            AssertClean(Method("[In] bool c = true\n[Out] string o = \"\"\no = Select(c, \"a\", \"b\")"));
+            AssertClean(Method("[In] bool c = true\n[Out] float o = 0\no = Select(c, 1, 2.5)"));
+        }
+
+        [Test]
+        public void UnknownFunction()
+        {
+            AssertSingleError(Method("Foo(1)"), "Unknown function 'Foo'", 1, 1);
+        }
+
+        [Test]
+        public void WrongArgumentCount()
+        {
+            AssertSingleError(Method("[Out] float o = 0\no = Attack()"), "'Attack' takes 1 argument, but 0 were given");
+            AssertSingleError(Method("Stop()"), "'Stop' takes at least 1 arguments, but 0 were given");
+        }
+
+        [Test]
+        public void NoMatchingOverloadListsTheCandidates()
+        {
+            Diagnostic d = AssertSingleError(Method("[Out] float o = 0\no = Max(\"a\", 1)"), "No version of 'Max' takes (string, int)");
+            Assert.That(d.Message, Does.Contain("Max(int, int) → int"));
+            Assert.That(d.Message, Does.Contain("Max(float, float) → float"));
+        }
+
+        [Test]
+        public void AmbiguousOverload()
+        {
+            LanguageSchema lang = CombatLang();
+            lang.AddFunction("F", TinyType.Void, TinyType.Float, TinyType.Int);
+            lang.AddFunction("F", TinyType.Void, TinyType.Int, TinyType.Float);
+            AssertSingleError(Method("F(1, 1)", lang), "ambiguous");
+        }
+
+        [Test]
+        public void VoidCallHasNoValue()
+        {
+            AssertSingleError(Method("[Out] float o = 0\no = Log(\"a\", 1)"), "'Log' doesn't return a value");
+            AssertSingleError(Method("[Out] float o = 0\no = 1 + Log(\"a\", 1)"), "'Log' doesn't return a value");
+        }
+
+        [Test]
+        public void CallingAVariableOrType()
+        {
+            AssertSingleError(Method("[In] float a = 1\na(2)"), "'a' is a variable, not a function");
+            AssertSingleError(Method("[Out] Vector2 o = (0, 0)\no = Vector2(1, 2)"), "Write a vector literal instead");
+        }
+
+        [Test]
+        public void ErrorsInArgumentsDoNotCascade()
+        {
+            AssertSingleError(Method("[Out] float o = 0\no = Max(nope, 1) + 2"), "Unknown name 'nope'");
+        }
+
+        [Test]
+        public void ReferenceTypesArePassedToFunctions()
+        {
+            AssertClean(Method("[In] IStats target = @UniRef\n[Out] float o = 0\no = Attack(target) - Armor(target)\nPush(target, (1, 0))"));
+            AssertSingleError(Method("[In] IStats target = @UniRef\n[Out] float o = 0\no = target + 1"), "Operator '+' can't be applied to IStats and int");
+        }
+
+        // ---- @UniRef ------------------------------------------------------------------------
+
+        [Test]
+        public void UniRefNeedsAReferenceType()
+        {
+            AssertSingleError(Coroutine("int x = @UniRef\nLog(\"\" + x)"), "@UniRef needs an interface or Object type, but 'int' is not one");
+            AssertSingleError(Method("[In] float x = @UniRef"), "@UniRef needs an interface or Object type");
+            AssertSingleError(Method("[Out] IStats x = @UniRef"), "@UniRef is only allowed in [In] rows");
+        }
+
+        [Test]
+        public void UniRefOnlyAtTopLevel()
+        {
+            AssertError(Coroutine("if (true) {\n  ILight l = @UniRef\n  Flash(l, 1)\n}"), "must be declared at the top level");
+        }
+
+        [Test]
+        public void UniRefsAreListed()
+        {
+            CompileResult r = Coroutine("[In] ILight a = @UniRef\nILight lamp = @UniRef\nIDoor door = @UniRef\nFlash(lamp, 1)\nWaitUntil(IsOpen(door))\nFlash(a, 2)");
+            AssertClean(r);
+            Assert.That(r.UniRefs.Select(u => u.Name), Is.EqualTo(new[] { "lamp", "door" }));
+            Assert.That(r.Inputs.Single().IsUniRef, Is.True);
+        }
+
+        // ---- Header rows --------------------------------------------------------------------
+
+        [Test]
+        public void HeaderDefaultsMustBeLiterals()
+        {
+            AssertClean(Method("[In] int a = -3\n[In] float b = 2\n[In] string s = \"x\"\n[In] bool c = true\n[In] Vector2 v = (1, -0.5)\n[Out] float o = 0.5"));
+            AssertSingleError(Method("[In] float a = time"), "default must be a literal");
+            AssertSingleError(Method("[In] float a = 1 + 2"), "default must be a literal");
+            AssertSingleError(Method("[In] int a = 1.5"), "Cannot convert float to int");
+        }
+
+        [Test]
+        public void InputsAndOutputsAreListedByPosition()
+        {
+            CompileResult r = Method("[In] Vector2 hitDir = (1, 0)\n[In] IStats target = @UniRef\n[Out] float damage = 0\n[Out] bool crit = false");
+            AssertClean(r);
+            Assert.That(r.Inputs.Select(v => v.Name), Is.EqualTo(new[] { "hitDir", "target" }));
+            Assert.That(r.Outputs.Select(v => v.Type), Is.EqualTo(new[] { TinyType.Float, TinyType.Bool }));
+            Assert.That(r.Outputs[0].Kind, Is.EqualTo(VariableKind.Output));
+        }
+
+        [Test]
+        public void HeaderMustMatchTheCSharpSignature()
+        {
+            LanguageSchema lang = CombatLang();
+            var options = new CompileOptions
+            {
+                ExpectedInputs = new[] { TinyType.Vector2, TinyType.Bool },
+                ExpectedOutputs = new[] { TinyType.Float },
+            };
+            AssertClean(TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[In] bool crit = false\n[Out] float dmg = 0", lang, options));
+
+            CompileResult r = TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[In] int crit = 0\n[Out] float dmg = 0", lang, options);
+            AssertSingleError(r, "This [In] row must be 'bool' to match the C# signature", 2, 6);
+
+            r = TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[Out] float dmg = 0", lang, options);
+            AssertSingleError(r, "The C# signature has 2 [In] rows, but the code has 1");
+
+            r = TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[In] bool crit = false", lang, options);
+            AssertSingleError(r, "The C# signature has 1 [Out] row, but the code has 0");
+        }
+
+        // ---- Method vs coroutine ------------------------------------------------------------
+
+        [TestCase("WaitSeconds(2)", "'WaitSeconds' is only allowed in a TinyCoroutine")]
+        [TestCase("WaitFrame()", "'WaitFrame' is only allowed in a TinyCoroutine")]
+        [TestCase("WaitUntil(true)", "'WaitUntil' is only allowed in a TinyCoroutine")]
+        [TestCase("[In] ISpawnPoint p = @UniRef\n[In] IEnemy e = @UniRef\nSpawn(p, e, 1, 0)", "'Spawn' is a coroutine, so it can only be called in a TinyCoroutine")]
+        [TestCase("task t = fork { WaitFrame() }\nStop(t)", "'fork' is only allowed in a TinyCoroutine")]
+        public void CoroutineOnlyFeaturesInAMethod(string source, string error)
+        {
+            AssertSingleError(Method(source, LevelLang()), error);
+        }
+
+        [Test]
+        public void ForkErrorIsReportedOnTheKeyword()
+        {
+            Diagnostic d = AssertSingleError(Method("[In] ISpawnPoint p = @UniRef\n[In] IEnemy e = @UniRef\nfork Spawn(p, e, 1, 0)", LevelLang()), "'fork' is only allowed");
+            Assert.That(d.Line, Is.EqualTo(3));
+            Assert.That(d.Column, Is.EqualTo(1));
+            Assert.That(d.Span.Length, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void WaitsAreAllowedInACoroutine()
+        {
+            AssertClean(Coroutine("[In] IDoor door = @UniRef\nWaitSeconds(2)\nWaitFrame()\nWaitUntil(IsOpen(door))\nOpenSlowly(door)"));
+        }
+
+        [Test]
+        public void WaitsMustBeWholeStatements()
+        {
+            AssertError(Coroutine("Log(\"\" + WaitFrame())"), "'WaitFrame' must be a whole statement: waits happen only between statements");
+            AssertError(Coroutine("[In] IDoor door = @UniRef\nLog(\"x\" + OpenSlowly(door))"), "'OpenSlowly' is a coroutine and must be a whole statement (or use 'fork')");
+            AssertClean(Coroutine("[In] bool b = true\nif (b) {\n  WaitSeconds(1)\n}"));
+        }
+
+        [Test]
+        public void ForkNeedsACoroutineOrAWait()
+        {
+            AssertSingleError(Coroutine("task t = fork Log(\"a\")\nStop(t)"), "'fork' needs a coroutine or a wait, but 'Log' finishes at once");
+            AssertClean(Coroutine("task t = fork WaitSeconds(3)\nWaitAll(t)"));
+        }
+
+        [Test]
+        public void ForkGivesATask()
+        {
+            AssertSingleError(Coroutine("float t = fork WaitSeconds(1)\nLog(\"\" + t)"), "'fork' gives a task, so 't' must be declared as 'task'");
+            AssertSingleError(Coroutine("[Out] int n = 0\nn = fork WaitSeconds(1)"), "'fork' gives a task, but 'n' is an int");
+            AssertSingleError(Coroutine("task t\nt += fork WaitSeconds(1)\nStop(t)"), "A fork can only be assigned with '='");
+        }
+
+        [Test]
+        public void TaskConvertsToBoolAndString()
+        {
+            CompileResult r = Coroutine("task a = fork WaitSeconds(1)\ntask b = fork WaitSeconds(2)\nWaitUntil(a & b)\nWaitUntil(a)\nLog(\"a: \" + a)\nif (!b) {\n  Stop(a, b)\n}\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1) {\n  WaitAny(a, b)\n}");
+            AssertClean(r);
+        }
+
+        [Test]
+        public void ForkBlockReadsOuterVariablesAndKeepsItsOwnLocal()
+        {
+            CompileResult r = Coroutine("[In] ILight alarm = @UniRef\nfloat d = 1\ntask fx = fork {\n  float local = d * 2\n  Flash(alarm, local)\n  WaitSeconds(d)\n}\nWaitAll(fx)\nLog(\"\" + local)");
+            AssertSingleError(r, "'local' is not visible here", 9, 10);
+        }
+
+        [Test]
+        public void ForkBlockCannotShadowOuterVariables()
+        {
+            AssertError(Coroutine("float d = 1\nfork {\n  float d = 2\n  WaitSeconds(d)\n}\nWaitSeconds(d)"), "'d' is already declared in an outer block");
+        }
+
+        // ---- Bound tree ---------------------------------------------------------------------
+
+        [Test]
+        public void NamesAreBoundToSymbols()
+        {
+            CompileResult r = Method("[In] float a = 1\n[Out] float o = 0\no = a + time");
+            AssertClean(r);
+            var b = (BinaryExpression)((Assignment)r.Script.Statements[0]).Value;
+            Assert.That(((NameExpression)b.Left).Variable, Is.SameAs(r.Inputs[0]));
+            Assert.That(((NameExpression)b.Right).Global.Name, Is.EqualTo("time"));
+            Assert.That(((Assignment)r.Script.Statements[0]).Symbol, Is.SameAs(r.Outputs[0]));
+        }
+
+        [Test]
+        public void DiagnosticsAreSortedByPosition()
+        {
+            CompileResult r = Method("int a = 1.5\nint b = \"x\"\nint c = true");
+            Assert.That(r.Errors.Select(e => e.Line), Is.EqualTo(new[] { 1, 2, 3 }));
+        }
+    }
+}

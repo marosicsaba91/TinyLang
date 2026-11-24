@@ -1,0 +1,95 @@
+using System.Linq;
+using NUnit.Framework;
+
+namespace Tiny.Compiler.Tests
+{
+    /// <summary>Languages and helpers shared by the tests.</summary>
+    static class TestUtil
+    {
+        /// <summary>The CombatLang of the design doc, section 2.</summary>
+        public static LanguageSchema CombatLang()
+        {
+            var b = new LanguageSchema().UseStandardLibrary();
+            TinyType f = TinyType.Float, v2 = TinyType.Vector2, s = TinyType.String;
+            b.AddFunction("X", f, v2);
+            b.AddFunction("Y", f, v2);
+            TinyType stats = b.AddReferenceType("IStats");
+            b.AddFunction("Attack", f, stats);
+            b.AddFunction("Armor", f, stats);
+            b.AddFunction("Push", TinyType.Void, stats, v2);
+            b.AddFunction("Log", TinyType.Void, s, f);
+            b.AddGlobal("time", f);
+            return b;
+        }
+
+        /// <summary>The LevelLang used by the coroutine examples (sections 5.1 and 5.4).</summary>
+        public static LanguageSchema LevelLang()
+        {
+            var b = new LanguageSchema().UseStandardLibrary();
+            TinyType f = TinyType.Float, i = TinyType.Int, s = TinyType.String;
+            TinyType spawn = b.AddReferenceType("ISpawnPoint");
+            TinyType enemy = b.AddReferenceType("IEnemy");
+            TinyType light = b.AddReferenceType("ILight");
+            TinyType door = b.AddReferenceType("IDoor");
+            b.AddReferenceType("ITimeSetting");
+            b.AddFunction("Flash", TinyType.Void, light, f);
+            b.AddCoroutine("Spawn", spawn, enemy, i, f);
+            b.AddCoroutine("OpenSlowly", door);
+            b.AddFunction("IsOpen", TinyType.Bool, door);
+            b.AddFunction("Log", TinyType.Void, s);
+            b.AddGlobal("time", f);
+            return b;
+        }
+
+        public static CompileResult Method(string source, LanguageSchema lang = null) =>
+            TinyCompiler.Compile(source, lang ?? CombatLang(), new CompileOptions { Kind = ScriptKind.Method });
+
+        public static CompileResult Coroutine(string source, LanguageSchema lang = null) =>
+            TinyCompiler.Compile(source, lang ?? LevelLang(), new CompileOptions { Kind = ScriptKind.Coroutine });
+
+        public static string Dump(CompileResult r) =>
+            r.Diagnostics.Count == 0 ? "(no diagnostics)" : string.Join("\n", r.Diagnostics.Select(d => d.ToString()));
+
+        public static void AssertClean(CompileResult r)
+        {
+            Assert.That(r.Diagnostics.Count, Is.EqualTo(0), Dump(r));
+            Assert.That(r.Success, Is.True);
+        }
+
+        public static void AssertOk(CompileResult r)
+        {
+            Assert.That(r.Success, Is.True, Dump(r));
+        }
+
+        /// <summary>Asserts exactly one error, containing <paramref name="fragment"/>, optionally at a line and column.</summary>
+        public static Diagnostic AssertSingleError(CompileResult r, string fragment, int line = -1, int column = -1)
+        {
+            var errors = r.Errors.ToList();
+            Assert.That(errors.Count, Is.EqualTo(1), Dump(r));
+            return AssertError(r, fragment, line, column);
+        }
+
+        /// <summary>Asserts there is an error containing <paramref name="fragment"/>, optionally at a line and column.</summary>
+        public static Diagnostic AssertError(CompileResult r, string fragment, int line = -1, int column = -1)
+        {
+            Assert.That(r.Success, Is.False, "Expected an error. " + Dump(r));
+            Diagnostic d = r.Errors.FirstOrDefault(e => e.Message.Contains(fragment));
+            Assert.That(d, Is.Not.Null, $"No error contains \"{fragment}\".\n{Dump(r)}");
+            if (line >= 0) Assert.That(d.Line, Is.EqualTo(line), "line of: " + d);
+            if (column >= 0) Assert.That(d.Column, Is.EqualTo(column), "column of: " + d);
+            return d;
+        }
+
+        public static Diagnostic AssertWarning(CompileResult r, string fragment)
+        {
+            Diagnostic d = r.Warnings.FirstOrDefault(e => e.Message.Contains(fragment));
+            Assert.That(d, Is.Not.Null, $"No warning contains \"{fragment}\".\n{Dump(r)}");
+            return d;
+        }
+
+        public static void AssertNoInternalError(CompileResult r)
+        {
+            Assert.That(r.Diagnostics.Any(d => d.Message.StartsWith("Internal compiler error")), Is.False, Dump(r));
+        }
+    }
+}

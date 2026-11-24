@@ -1,0 +1,189 @@
+using System;
+using System.Text;
+using NUnit.Framework;
+using static Tiny.Compiler.Tests.TestUtil;
+
+namespace Tiny.Compiler.Tests
+{
+    /// <summary>Bad input never throws and never produces an internal compiler error.</summary>
+    public class RobustnessTests
+    {
+        static void Survives(string source)
+        {
+            CompileResult r = null;
+            Assert.DoesNotThrow(() => r = Coroutine(source), source);
+            AssertNoInternalError(r);
+            Assert.DoesNotThrow(() => r = Method(source, LevelLang()), source);
+            AssertNoInternalError(r);
+            foreach (Diagnostic d in r.Diagnostics)
+            {
+                Assert.That(d.Line, Is.GreaterThanOrEqualTo(1), d.ToString());
+                Assert.That(d.Column, Is.GreaterThanOrEqualTo(1), d.ToString());
+                Assert.That(d.Span.Start, Is.InRange(0, source.Length), d.ToString());
+                Assert.That(d.Span.End, Is.InRange(0, source.Length), d.ToString());
+            }
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   \n\n  ")]
+        [TestCase("(")]
+        [TestCase(")")]
+        [TestCase("{")]
+        [TestCase("}")]
+        [TestCase("[")]
+        [TestCase("[In]")]
+        [TestCase("[In] int")]
+        [TestCase("[In] int a =")]
+        [TestCase("[Out] int a = @UniRef")]
+        [TestCase("int")]
+        [TestCase("int a =")]
+        [TestCase("a +=")]
+        [TestCase("if")]
+        [TestCase("if (")]
+        [TestCase("if (true")]
+        [TestCase("if (true) {")]
+        [TestCase("if (true) { } else")]
+        [TestCase("if (true) { } else if")]
+        [TestCase("for")]
+        [TestCase("for (")]
+        [TestCase("for (int i = 0")]
+        [TestCase("for (int i = 0;")]
+        [TestCase("for (int i = 0; i < 3")]
+        [TestCase("for (int i = 0; i < 3; i += 1")]
+        [TestCase("for (int i = 0; i < 3; i += 1)")]
+        [TestCase("for (int i = 0; i < 3; int j = 1) { }")]
+        [TestCase("while (")]
+        [TestCase("fork")]
+        [TestCase("fork {")]
+        [TestCase("task t = fork")]
+        [TestCase("task t = fork { task u = fork { WaitFrame() } }")]
+        [TestCase("x = a ? b")]
+        [TestCase("x = a ? b :")]
+        [TestCase("x = ? :")]
+        [TestCase("x = (1, )")]
+        [TestCase("x = (,)")]
+        [TestCase("x = F(,)")]
+        [TestCase("x = F(1,")]
+        [TestCase("\"unterminated")]
+        [TestCase("@")]
+        [TestCase("@@@@")]
+        [TestCase("Log(\"\\")]
+        [TestCase("}}}{{{")]
+        [TestCase(")))(((")]
+        [TestCase(";;;;")]
+        [TestCase("else else else")]
+        [TestCase("int int int = int")]
+        [TestCase("Vector2 v = ((1, 2), (3, 4))")]
+        [TestCase("Vector2 v = (1, 2) + (3, 4)")]
+        [TestCase("x = -(1, 2)")]
+        [TestCase("x = !(1, 2)")]
+        [TestCase("bool b = (1, 2) == (1, 2)")]
+        [TestCase("Log(\"\" + (true ? (1, 2) : (3, 4)))")]
+        [TestCase("WaitAll()")]
+        [TestCase("Stop(1, 2)")]
+        [TestCase("task t = fork WaitAll(t)")]
+        [TestCase("\0\u0001ÿ￿")]
+        [TestCase("ü = 3")]
+        public void EdgeCases(string source)
+        {
+            Survives(source ?? "");
+            Assert.DoesNotThrow(() => TinyCompiler.Compile(null, LevelLang()));
+        }
+
+        [Test]
+        public void DeepNestingIsRejectedWithoutStackOverflow()
+        {
+            int n = 100000;
+            Survives("x = " + new string('(', n) + "1" + new string(')', n));
+            Survives(Repeat("if (true) {\n", n) + Repeat("}\n", n));
+            Survives("x = " + Repeat("!", n) + "true");
+            Survives("x = " + Repeat("-", n) + "1");
+            Survives("x = " + Repeat("F(", n));
+            Survives(Repeat("fork {", n));
+            Survives("x = " + Repeat("a ? ", n) + "1" + Repeat(" : 2", n));
+        }
+
+        [Test]
+        public void LongFlatInputIsFine()
+        {
+            // Long left-associative chains: rejected as too complex past the limit, never a crash.
+            Survives("x = 1" + Repeat(" + 1", 100000));
+            Survives("x = a" + Repeat(" & a", 100000));
+            Survives(Repeat("Log(\"x\")\n", 20000));
+            Survives(Repeat("} else if (a) {\n", 10000));
+        }
+
+        [Test]
+        public void ReasonablyDeepCodeStillCompiles()
+        {
+            string ifs = Repeat("if (true) {\n", 40) + "WaitFrame()\n" + Repeat("}\n", 40);
+            AssertClean(Coroutine(ifs));
+            string sum = "[Out] int o = 0\no = 1" + Repeat(" + 1", 100);
+            AssertClean(Method(sum));
+        }
+
+        [Test]
+        public void RandomMutationsOfTheDocExampleNeverThrow()
+        {
+            var rng = new Random(12345);
+            string baseText = DocExampleTests.WaveScript;
+            const string alphabet = "(){}[];,.?:+-*/%!&|=<>\"@ \n\tabcxyz019_";
+            for (int iteration = 0; iteration < 1500; iteration++)
+            {
+                var sb = new StringBuilder(baseText);
+                int edits = 1 + rng.Next(8);
+                for (int e = 0; e < edits; e++)
+                {
+                    int pos = rng.Next(sb.Length + 1);
+                    switch (rng.Next(3))
+                    {
+                        case 0:
+                            if (pos < sb.Length) sb.Remove(pos, Math.Min(1 + rng.Next(6), sb.Length - pos));
+                            break;
+                        case 1:
+                            sb.Insert(pos, alphabet[rng.Next(alphabet.Length)]);
+                            break;
+                        default:
+                            if (sb.Length > 0)
+                            {
+                                int from = rng.Next(sb.Length);
+                                int len = Math.Min(1 + rng.Next(20), sb.Length - from);
+                                sb.Insert(pos, sb.ToString(from, len));
+                            }
+                            break;
+                    }
+                }
+                Survives(sb.ToString());
+            }
+        }
+
+        [Test]
+        public void RandomTokenSoupNeverThrows()
+        {
+            var rng = new Random(777);
+            string[] words =
+            {
+                "if", "else", "while", "for", "fork", "true", "false", "@UniRef", "[In]", "[Out]", "int", "float",
+                "bool", "string", "Vector2", "Vector3", "task", "ILight", "x", "y", "time", "Max", "WaitSeconds",
+                "WaitAll", "Stop", "Spawn", "Log", "(", ")", "{", "}", "[", "]", ",", ";", "?", ":", "+", "-", "*",
+                "/", "%", "!", "&", "&&", "|", "||", "=", "+=", "-=", "*=", "/=", "==", "!=", "<", "<=", ">", ">=",
+                "1", "2.5", "\"s\"", "\n", "\n", "\n",
+            };
+            for (int iteration = 0; iteration < 1500; iteration++)
+            {
+                var sb = new StringBuilder();
+                int n = rng.Next(60);
+                for (int k = 0; k < n; k++) sb.Append(words[rng.Next(words.Length)]).Append(' ');
+                Survives(sb.ToString());
+            }
+        }
+
+        static string Repeat(string s, int n)
+        {
+            var sb = new StringBuilder(s.Length * n);
+            for (int i = 0; i < n; i++) sb.Append(s);
+            return sb.ToString();
+        }
+    }
+}
