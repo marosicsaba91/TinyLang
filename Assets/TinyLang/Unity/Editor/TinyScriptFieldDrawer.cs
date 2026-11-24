@@ -1,0 +1,876 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Tiny.Compiler;
+using Tiny.Runtime;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Tiny.Editor
+{
+    /// <summary>
+    /// The Inspector of TinyMethod / TinyCoroutine fields (design doc, section 4): a foldout header with
+    /// the language, signature and state glyph; a control bar; one box with the [In] / [Out] rows and
+    /// the code, a gutter with line numbers and the pointer, and a value column; a resize grip; and an
+    /// error panel that appears only when there is something to report.
+    /// </summary>
+    [CustomPropertyDrawer(typeof(TinyScriptField), true)]
+    public sealed class TinyScriptFieldDrawer : PropertyDrawer
+    {
+        const float Pad = 4;
+        const float GutterWidth = 30;
+        const float GripHeight = 8;
+        const float Spacing = 2;
+        const float ButtonHeight = 20;
+        const int MinLines = 3;
+        const int MaxLines = 200;
+
+        static float Line => EditorGUIUtility.singleLineHeight;
+        static float CodeLine => CodeStyles.LineHeight;
+        static float RowHeight => Mathf.Max(CodeLine + 4, 18);
+
+        sealed class State
+        {
+            public Vector2 Scroll;
+            public List<KeyValuePair<string, string>> LastRefs; // (name, type) of the last good compile
+            public bool EditedHere;
+            public int DragStartLines;
+            public float DragStartY;
+        }
+
+        static readonly Dictionary<string, State> States = new Dictionary<string, State>();
+
+        static State StateOf(SerializedProperty p)
+        {
+            string key = p.serializedObject.targetObject.GetEntityId() + "/" + p.propertyPath;
+            if (!States.TryGetValue(key, out State s)) States[key] = s = new State();
+            return s;
+        }
+
+        enum ItemKind { Error, Warning, Orphan }
+
+        sealed class PanelItem
+        {
+            public ItemKind Kind;
+            public string Text;
+            public int OrphanIndex = -1;
+        }
+
+        /// <summary>Everything the drawer needs for one frame.</summary>
+        sealed class Model
+        {
+            public TinyScriptField Field;
+            public CompiledScript Script;
+            public CompileResult Result;
+            public string SignatureError;
+            public TinyType[] InTypes, OutTypes;
+            public string Code;
+            public int HeaderLines;
+            public int HeaderChars;
+            public Execution Run; // the last run, if it belongs to the current compiled script
+            public readonly List<PanelItem> Panel = new List<PanelItem>();
+            public readonly Dictionary<int, VariableDeclaration> DeclarationsByLine = new Dictionary<int, VariableDeclaration>();
+            public int CodeLineCount;
+
+            public bool HasErrors => SignatureError != null || (Result != null && !Result.Success);
+            public bool Paused => Run != null && Run.Status == ExecutionStatus.Running;
+        }
+
+        // ---- Model ----------------------------------------------------------------------------
+
+        Model Build(SerializedProperty property)
+        {
+            if (!(PropertyUtil.GetTargetObject(property) is TinyScriptField field)) return null;
+            var m = new Model { Field = field };
+
+            if (field.RowsNeedSync(fieldInfo))
+            {
+                Object target = property.serializedObject.targetObject;
+                Undo.RecordObject(target, "Update TinyLang signature rows");
+                field.SyncRows(fieldInfo);
+                EditorUtility.SetDirty(target);
+                if (PrefabUtility.IsPartOfPrefabInstance(target)) PrefabUtility.RecordPrefabInstancePropertyModifications(target);
+                property.serializedObject.Update();
+            }
+
+            field.TryGetSignature(out m.InTypes, out m.OutTypes, out _);
+            m.Script = field.GetCompiled();
+            m.Result = field.LastCompileResult;
+            m.SignatureError = field.SignatureError;
+            m.Code = field.Code ?? "";
+            string source = TinyScriptField.BuildSource(field.Inputs, field.Outputs, m.Code, out m.HeaderLines);
+            m.HeaderChars = source.Length - m.Code.Length;
+            m.CodeLineCount = 1;
+            foreach (char c in m.Code) if (c == '\n') m.CodeLineCount++;
+
+            Execution run = field.LastRun;
+            if (run != null && m.Script != null && run.Program == m.Script && run.Status != ExecutionStatus.NotStarted) m.Run = run;
+
+            if (m.Result != null) CollectDeclarations(m.Result.Script.Statements, m);
+            BuildPanel(m);
+            return m;
+        }
+
+        static void CollectDeclarations(List<Statement> statements, Model m)
+        {
+            foreach (Statement s in statements) CollectDeclarations(s, m);
+        }
+
+        static void CollectDeclarations(Statement s, Model m)
+        {
+            switch (s)
+            {
+                case VariableDeclaration d:
+                    int line = d.Span.Line - m.HeaderLines;
+                    if (!m.DeclarationsByLine.ContainsKey(line)) m.DeclarationsByLine[line] = d;
+                    if (d.Initializer is ForkExpression f && f.Body != null) CollectDeclarations(f.Body.Statements, m);
+                    break;
+                case IfStatement i:
+                    foreach (IfBranch b in i.Branches) CollectDeclarations(b.Body.Statements, m);
+                    if (i.Else != null) CollectDeclarations(i.Else.Statements, m);
+                    break;
+                case WhileStatement w:
+                    CollectDeclarations(w.Body.Statements, m);
+                    break;
+                case ForStatement fo:
+                    if (fo.Initializer != null) CollectDeclarations(fo.Initializer, m);
+                    if (fo.Body != null) CollectDeclarations(fo.Body.Statements, m);
+                    break;
+                case ExpressionStatement e when e.Expression is ForkExpression fe && fe.Body != null:
+                    CollectDeclarations(fe.Body.Statements, m);
+                    break;
+                case Assignment a when a.Value is ForkExpression fa && fa.Body != null:
+                    CollectDeclarations(fa.Body.Statements, m);
+                    break;
+            }
+        }
+
+        string WhereIs(Model m, int sourceLine)
+        {
+            if (sourceLine > m.HeaderLines) return "Line " + (sourceLine - m.HeaderLines);
+            int index = sourceLine - 1;
+            var ins = m.Field.Inputs;
+            if (index < ins.Count) return "[In] " + ins[index].name;
+            index -= ins.Count;
+            var outs = m.Field.Outputs;
+            return index >= 0 && index < outs.Count ? "[Out] " + outs[index].name : "Signature";
+        }
+
+        void BuildPanel(Model m)
+        {
+            if (m.SignatureError != null) m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = "✕ " + m.SignatureError });
+            if (m.Result != null)
+            {
+                foreach (Diagnostic d in m.Result.Diagnostics)
+                    m.Panel.Add(new PanelItem
+                    {
+                        Kind = d.IsError ? ItemKind.Error : ItemKind.Warning,
+                        Text = (d.IsError ? "✕ " : "⚠ ") + WhereIs(m, d.Line) + ": " + d.Message,
+                    });
+
+                var declared = new HashSet<string>(m.Result.UniRefs.Select(v => v.Name));
+                IReadOnlyList<TinyUniRef> refs = m.Field.UniRefs;
+                for (int i = 0; i < refs.Count; i++)
+                {
+                    TinyUniRef r = refs[i];
+                    if (string.IsNullOrEmpty(r.name) || declared.Contains(r.name)) continue;
+                    string obj = r.value != null ? $" ({r.value.name})" : "";
+                    m.Panel.Add(new PanelItem { Kind = ItemKind.Orphan, Text = $"⚠ Orphaned @UniRef '{r.name}'{obj}: no line declares it", OrphanIndex = i });
+                }
+            }
+            if (m.Run != null && m.Run.Status == ExecutionStatus.Failed && m.Run.Error != null)
+                m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = "✕ Runtime error, " + WhereIs(m, m.Run.Error.Line) + ": " + m.Run.Error.Message });
+        }
+
+        // ---- Height ---------------------------------------------------------------------------
+
+        public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
+        {
+            if (property.serializedObject.isEditingMultipleObjects) return Line * 2 + Spacing;
+            if (!property.isExpanded) return Line;
+            Model m = Build(property);
+            if (m == null) return Line;
+            return Line + Spacing + ButtonHeight + Spacing + BoxHeight(m) + PanelHeight(m) + Spacing;
+        }
+
+        static int VisibleLines(Model m) => Mathf.Clamp(m.Field.VisibleLines, MinLines, MaxLines);
+
+        static float RowsHeight(Model m)
+        {
+            int rows = m.Field.Inputs.Count + m.Field.Outputs.Count;
+            return rows == 0 ? 0 : rows * RowHeight + Pad * 2;
+        }
+
+        static float BoxHeight(Model m) => RowsHeight(m) + Pad + VisibleLines(m) * CodeLine + Pad + GripHeight;
+
+        static float PanelHeight(Model m) => m.Panel.Count == 0 ? 0 : Spacing * 2 + m.Panel.Count * (Line + 1);
+
+        // ---- Drawing --------------------------------------------------------------------------
+
+        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
+        {
+            EditorGUI.BeginProperty(position, label, property);
+            try
+            {
+                if (property.serializedObject.isEditingMultipleObjects)
+                {
+                    EditorGUI.LabelField(new Rect(position.x, position.y, position.width, Line), label);
+                    EditorGUI.HelpBox(new Rect(position.x, position.y + Line, position.width, Line), "TinyLang fields can't be edited on several objects at once", MessageType.None);
+                    return;
+                }
+
+                Model m = Build(property);
+                var headerRect = new Rect(position.x, position.y, position.width, Line);
+                property.isExpanded = EditorGUI.Foldout(headerRect, property.isExpanded, label, true);
+                if (m == null) return;
+                DrawSummary(headerRect, m);
+                if (!property.isExpanded) return;
+
+                int indent = EditorGUI.indentLevel;
+                Rect body = EditorGUI.IndentedRect(new Rect(position.x, position.y + Line + Spacing, position.width, position.height - Line - Spacing));
+                EditorGUI.indentLevel = 0;
+                try
+                {
+                    MaintainUniRefs(property, m);
+                    float y = body.y;
+                    DrawControls(new Rect(body.x, y, body.width, ButtonHeight), property, m);
+                    y += ButtonHeight + Spacing;
+                    float boxHeight = BoxHeight(m);
+                    DrawBox(new Rect(body.x, y, body.width, boxHeight), property, m);
+                    y += boxHeight + Spacing;
+                    DrawPanel(new Rect(body.x, y, body.width, PanelHeight(m)), property, m);
+                }
+                finally
+                {
+                    EditorGUI.indentLevel = indent;
+                }
+            }
+            finally
+            {
+                EditorGUI.EndProperty();
+            }
+        }
+
+        static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
+
+        void DrawSummary(Rect headerRect, Model m)
+        {
+            string types(TinyType[] ts) => ts == null ? "?" : string.Join(", ", ts.Select(t => t == null ? "?" : t.Name));
+            string signature = types(m.InTypes);
+            if (m.OutTypes != null && m.OutTypes.Length > 0) signature += " → " + types(m.OutTypes);
+            if (m.InTypes != null && m.InTypes.Length == 0) signature = signature.TrimStart();
+
+            string glyph;
+            if (m.HasErrors) glyph = $"<color={Hex(CodeStyles.ErrorColor)}>✕</color>";
+            else if (m.Paused) glyph = $"<color={Hex(CodeStyles.PausedTint)}>❚❚</color>";
+            else glyph = $"<color={Hex(CodeStyles.RunningTint)}>✓</color>";
+
+            string lang;
+            try { lang = m.Field.Language.DisplayName; }
+            catch (Exception) { lang = m.Field.LanguageType.Name; }
+            string text = lang + " · " + (m.Field.Kind == ScriptKind.Coroutine ? "coroutine · " : "") +
+                          (signature.Length > 0 ? signature + " · " : "") + glyph;
+
+            var style = new GUIStyle(CodeStyles.Summary) { richText = true };
+            float x = headerRect.x + EditorGUIUtility.labelWidth;
+            GUI.Label(new Rect(x, headerRect.y, headerRect.xMax - x, headerRect.height), text, style);
+        }
+
+        // ---- Controls -------------------------------------------------------------------------
+
+        void DrawControls(Rect r, SerializedProperty property, Model m)
+        {
+            const float w = 44;
+            bool compiled = m.Script != null;
+            bool paused = m.Paused;
+
+            if (Button(new Rect(r.x, r.y, w, r.height), paused ? "▶" : "▶", paused ? "Continue to the end" : "Run with the [In] values", compiled, false))
+                Act(property, m, run =>
+                {
+                    if (run.Status != ExecutionStatus.Running) run.Start(m.Field.EditorInputs(run.Program));
+                    run.RunToEnd();
+                });
+            // A TinyMethod never waits, so an Inspector run is either finished or paused: Pause has nothing to pause.
+            Button(new Rect(r.x + w + 2, r.y, w, r.height), "❚❚", "Pause (a TinyMethod run is always paused or done)", false, paused);
+            if (Button(new Rect(r.x + 2 * (w + 2), r.y, w, r.height), "▶|", paused ? "Step: run one statement" : "Step: start and stop before the first statement", compiled, false))
+                Act(property, m, run =>
+                {
+                    if (run.Status == ExecutionStatus.Running) run.Step();
+                    else run.Start(m.Field.EditorInputs(run.Program));
+                });
+            if (Button(new Rect(r.x + 3 * (w + 2) + 8, r.y, w, r.height), "↺", "Reset values: stop and clear the run values", m.Run != null, false))
+            {
+                m.Field.ClearRun();
+                GUI.changed = true;
+            }
+            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "■", "Stop", paused, false))
+                m.Run.Stop();
+        }
+
+        static bool Button(Rect r, string text, string tooltip, bool enabled, bool highlighted)
+        {
+            using (new EditorGUI.DisabledScope(!enabled))
+            {
+                Color old = GUI.backgroundColor;
+                if (highlighted) GUI.backgroundColor = CodeStyles.PausedTint;
+                bool clicked = GUI.Button(r, new GUIContent(text, tooltip));
+                GUI.backgroundColor = old;
+                return clicked;
+            }
+        }
+
+        void Act(SerializedProperty property, Model m, Action<Execution> action)
+        {
+            property.serializedObject.ApplyModifiedProperties();
+            CompiledScript script = m.Field.GetCompiled();
+            if (script == null) return;
+            Execution run = m.Field.GetExecution(script);
+            action(run);
+            GUI.changed = true;
+        }
+
+        // ---- The box: rows and code -----------------------------------------------------------
+
+        void DrawBox(Rect box, SerializedProperty property, Model m)
+        {
+            EditorGUI.DrawRect(box, CodeStyles.BoxBackground);
+            float valueWidth = Mathf.Clamp(box.width * 0.36f, 80, 260);
+            float y = box.y;
+
+            float rowsHeight = RowsHeight(m);
+            if (rowsHeight > 0)
+            {
+                EditorGUI.DrawRect(new Rect(box.x, y, box.width, rowsHeight), CodeStyles.HeaderBackground);
+                y += Pad;
+                SerializedProperty ins = property.FindPropertyRelative("inputs");
+                SerializedProperty outs = property.FindPropertyRelative("outputs");
+                for (int i = 0; i < m.Field.Inputs.Count && i < ins.arraySize; i++, y += RowHeight)
+                    DrawRow(new Rect(box.x, y, box.width, RowHeight), valueWidth, property, ins.GetArrayElementAtIndex(i), m, false, i);
+                for (int i = 0; i < m.Field.Outputs.Count && i < outs.arraySize; i++, y += RowHeight)
+                    DrawRow(new Rect(box.x, y, box.width, RowHeight), valueWidth, property, outs.GetArrayElementAtIndex(i), m, true, i);
+                y += Pad;
+                EditorGUI.DrawRect(new Rect(box.x, y - 1, box.width, 1), CodeStyles.Separator);
+            }
+
+            y += Pad;
+            float codeHeight = VisibleLines(m) * CodeLine;
+            DrawCode(new Rect(box.x, y, box.width, codeHeight), valueWidth, property, m);
+            y += codeHeight + Pad;
+            DrawGrip(new Rect(box.x, y, box.width, GripHeight), property, m);
+        }
+
+        void DrawRow(Rect r, float valueWidth, SerializedProperty property, SerializedProperty row, Model m, bool output, int index)
+        {
+            TinyType[] types = output ? m.OutTypes : m.InTypes;
+            TinyType type = types != null && index < types.Length ? types[index] : null;
+            SerializedProperty nameProp = row.FindPropertyRelative("name");
+            SerializedProperty valueProp = row.FindPropertyRelative("value");
+            bool isRef = type != null && type.Kind == TypeKind.Reference;
+
+            float x = r.x + GutterWidth;
+            float textRight = r.xMax - valueWidth - 8;
+            GUIStyle text = CodeStyles.RowText;
+
+            string side = output ? "[Out]" : "[In]";
+            string typeName = type != null ? type.Name : row.FindPropertyRelative("typeName").stringValue;
+            float w = text.CalcSize(new GUIContent(side + " " + typeName + " ")).x;
+            GUI.Label(new Rect(x, r.y, w, r.height), CodeStyles.Colored(side, CodeStyles.SideHex) + " " + CodeStyles.Colored(typeName, CodeStyles.TypeHex), text);
+            x += w;
+
+            // Name: edited inline. The type is locked: it comes from the C# signature.
+            float nameWidth = Mathf.Max(24, CodeStyles.RowField.CalcSize(new GUIContent(nameProp.stringValue)).x + 8);
+            EditorGUI.BeginChangeCheck();
+            string newName = EditorGUI.TextField(new Rect(x, r.y + 1, Mathf.Min(nameWidth, textRight - x), r.height - 2), nameProp.stringValue, CodeStyles.RowField);
+            if (EditorGUI.EndChangeCheck())
+            {
+                nameProp.stringValue = newName.Trim();
+                ApplyAndStop(property, m);
+            }
+            x += nameWidth;
+
+            float eq = text.CalcSize(new GUIContent(" = ")).x;
+            GUI.Label(new Rect(x, r.y, eq, r.height), CodeStyles.Colored(" = ", CodeStyles.PlainHex), text);
+            x += eq;
+
+            int sourceLine = (output ? m.Field.Inputs.Count : 0) + index + 1;
+            if (isRef)
+            {
+                GUI.Label(new Rect(x, r.y, Mathf.Max(0, textRight - x), r.height), CodeStyles.Colored("@UniRef", CodeStyles.UniRefHex), text);
+            }
+            else
+            {
+                var valueRect = new Rect(x, r.y + 1, Mathf.Max(20, textRight - x), r.height - 2);
+                EditorGUI.BeginChangeCheck();
+                string newValue = EditorGUI.TextField(valueRect, valueProp.stringValue, CodeStyles.RowField);
+                if (EditorGUI.EndChangeCheck())
+                {
+                    valueProp.stringValue = newValue;
+                    ApplyAndStop(property, m);
+                }
+                if (HasErrorOnLine(m, sourceLine))
+                    Squiggle(valueRect.x, Mathf.Min(valueRect.xMax, valueRect.x + CodeStyles.RowField.CalcSize(new GUIContent(valueProp.stringValue)).x + 4), valueRect.yMax - 2);
+            }
+            if (HasErrorOnLine(m, sourceLine) && isRef) Squiggle(r.x + GutterWidth, textRight, r.yMax - 3);
+
+            // Value column
+            var cell = new Rect(r.xMax - valueWidth - 4, r.y + 2, valueWidth, r.height - 4);
+            VariableSymbol symbol = null;
+            HeaderRow headerRow = null;
+            if (m.Script != null)
+            {
+                IReadOnlyList<VariableSymbol> list = output ? m.Script.Outputs : m.Script.Inputs;
+                if (index < list.Count) symbol = list[index];
+                IReadOnlyList<HeaderRow> rows = output ? m.Script.OutputRows : m.Script.InputRows;
+                if (index < rows.Count) headerRow = rows[index];
+            }
+
+            if (isRef && !output)
+            {
+                SerializedProperty refProp = row.FindPropertyRelative("reference");
+                DrawObjectField(cell, property, type, refProp.objectReferenceValue, picked =>
+                {
+                    refProp.objectReferenceValue = picked;
+                    property.serializedObject.ApplyModifiedProperties();
+                });
+                return;
+            }
+            DrawValueCell(cell, m, symbol, headerRow?.Default, type);
+        }
+
+        static bool HasErrorOnLine(Model m, int sourceLine) =>
+            m.Result != null && m.Result.Errors.Any(d => d.Line == sourceLine);
+
+        void ApplyAndStop(SerializedProperty property, Model m)
+        {
+            property.serializedObject.ApplyModifiedProperties();
+            // Remapping a paused run onto edited code is a later step; for now an edit ends the run.
+            if (m.Paused) m.Run.Stop();
+        }
+
+        void DrawCode(Rect area, float valueWidth, SerializedProperty property, Model m)
+        {
+            State state = StateOf(property);
+            float lineH = CodeLine;
+            int visible = VisibleLines(m);
+            bool scrolling = m.CodeLineCount > visible;
+            float contentHeight = Mathf.Max(m.CodeLineCount, visible) * lineH;
+            float innerWidth = area.width - (scrolling ? 14 : 0);
+
+            state.Scroll = GUI.BeginScrollView(area, state.Scroll, new Rect(0, 0, innerWidth, contentHeight));
+            try
+            {
+                var textRect = new Rect(GutterWidth, 0, Mathf.Max(40, innerWidth - GutterWidth - valueWidth - 10), contentHeight);
+                int pointerLine = PointerLine(m);
+
+                int first = Mathf.Max(0, Mathf.FloorToInt(state.Scroll.y / lineH));
+                int last = Mathf.Min(m.CodeLineCount, first + visible + 1);
+                for (int i = first; i < last; i++)
+                {
+                    var g = new Rect(0, i * lineH, GutterWidth, lineH);
+                    GUI.Label(g, (i + 1).ToString(CultureInfo.InvariantCulture), CodeStyles.Gutter);
+                    if (i + 1 == pointerLine)
+                    {
+                        var p = new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.UpperLeft, padding = new RectOffset(2, 0, 0, 0) };
+                        p.normal.textColor = CodeStyles.PausedTint;
+                        GUI.Label(g, "▶", p);
+                    }
+                }
+
+                // Highlighted text behind, the real (invisible-text) TextArea on top.
+                string schemaCode = m.Code;
+                LanguageSchema schema = null;
+                try { schema = m.Field.Language.Schema; }
+                catch (Exception) { }
+                if (Event.current.type == EventType.Repaint)
+                    CodeStyles.Code.Draw(textRect, new GUIContent(CodeStyles.Highlight(schemaCode, schema)), false, false, false, false);
+
+                string controlName = "TinyCode_" + property.serializedObject.targetObject.GetEntityId() + "_" + property.propertyPath;
+                string code = m.Code;
+                bool changed = false;
+                Event e = Event.current;
+                if (e.type == EventType.KeyDown && GUI.GetNameOfFocusedControl() == controlName && (e.keyCode == KeyCode.Tab || e.character == '\t'))
+                {
+                    if (e.keyCode == KeyCode.Tab && GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)
+                    {
+                        te.ReplaceSelection("    ");
+                        code = te.text;
+                        changed = true;
+                    }
+                    e.Use();
+                }
+
+                GUI.SetNextControlName(controlName);
+                EditorGUI.BeginChangeCheck();
+                string edited = GUI.TextArea(textRect, code, CodeStyles.CodeInput);
+                if (EditorGUI.EndChangeCheck() || changed)
+                {
+                    SerializedProperty codeProp = property.FindPropertyRelative("code");
+                    codeProp.stringValue = changed ? code : edited;
+                    state.EditedHere = true;
+                    ApplyAndStop(property, m);
+                }
+
+                if (e.type == EventType.Repaint) DrawCodeSquiggles(textRect, m);
+
+                // Value column, one cell per declaration line
+                float cellX = innerWidth - valueWidth - 4;
+                foreach (KeyValuePair<int, VariableDeclaration> kv in m.DeclarationsByLine)
+                {
+                    int line = kv.Key;
+                    if (line < 1 || line - 1 < first - 1 || line - 1 > last) continue;
+                    var cell = new Rect(cellX, (line - 1) * lineH + 1, valueWidth, lineH - 2);
+                    VariableDeclaration d = kv.Value;
+                    if (d.Symbol == null) continue;
+                    if (d.Initializer is UniRefExpression) DrawUniRefCell(cell, property, m, d.Symbol);
+                    else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.Type);
+                }
+            }
+            finally
+            {
+                GUI.EndScrollView();
+            }
+        }
+
+        static int PointerLine(Model m)
+        {
+            if (!m.Paused) return -1;
+            Statement s = m.Run.CurrentStatement;
+            return s == null ? -1 : s.Span.Line - m.HeaderLines;
+        }
+
+        void DrawCodeSquiggles(Rect textRect, Model m)
+        {
+            if (m.Result == null) return;
+            var content = new GUIContent(m.Code);
+            GUIStyle style = CodeStyles.CodeInput;
+            foreach (Diagnostic d in m.Result.Diagnostics)
+            {
+                if (d.Line <= m.HeaderLines) continue;
+                int start = Mathf.Clamp(d.Span.Start - m.HeaderChars, 0, m.Code.Length);
+                int lineEnd = m.Code.IndexOf('\n', start);
+                if (lineEnd < 0) lineEnd = m.Code.Length;
+                int end = Mathf.Min(start + d.Span.Length, lineEnd);
+                Vector2 a = style.GetCursorPixelPosition(textRect, content, start);
+                float x1 = d.Span.Length == 0 || end <= start ? a.x + 8 : style.GetCursorPixelPosition(textRect, content, end).x;
+                float x0 = d.Span.Length == 0 ? a.x + 1 : a.x;
+                Squiggle(x0, Mathf.Max(x1, x0 + 4), a.y + CodeLine - 2, d.IsError ? CodeStyles.ErrorColor : CodeStyles.WarningColor);
+            }
+        }
+
+        static void Squiggle(float x0, float x1, float y) => Squiggle(x0, x1, y, CodeStyles.ErrorColor);
+
+        static void Squiggle(float x0, float x1, float y, Color color)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            int k = 0;
+            for (float x = x0; x < x1; x += 2, k++)
+                EditorGUI.DrawRect(new Rect(x, y + ((k & 1) == 0 ? 0 : 1), 2, 1), color);
+        }
+
+        // ---- Value cells ----------------------------------------------------------------------
+
+        /// <summary>Runtime (green / yellow), default, or "-" (spec 4.5).</summary>
+        void DrawValueCell(Rect cell, Model m, VariableSymbol symbol, Expression initializer, TinyType type)
+        {
+            if (symbol != null && m.Run != null && m.Run.TryGetShownValue(symbol, out object value))
+            {
+                bool paused = m.Paused;
+                EditorGUI.DrawRect(cell, paused ? CodeStyles.PausedCell : CodeStyles.RunningCell);
+                if (paused && m.Run.TryGetValue(symbol, out _) && TryEditValue(cell, symbol.Type, value, out object edited))
+                {
+                    try { m.Run.SetValue(symbol, edited); }
+                    catch (ArgumentException) { }
+                    return;
+                }
+                if (symbol.Type.Kind == TypeKind.Reference)
+                {
+                    using (new EditorGUI.DisabledScope(true))
+                        EditorGUI.ObjectField(cell, value as Object, typeof(Object), true);
+                    return;
+                }
+                GUI.Label(cell, new GUIContent(ValueText.Of(value, symbol.Type)), CodeStyles.Cell);
+                return;
+            }
+
+            EditorGUI.DrawRect(cell, CodeStyles.NeutralCell);
+            string text = DefaultText(initializer, type);
+            var style = new GUIStyle(CodeStyles.Cell);
+            style.normal.textColor = CodeStyles.Muted;
+            GUI.Label(cell, text, style);
+        }
+
+        /// <summary>The shown default: the constant initializer's value, default(T) when there is none, otherwise "-".</summary>
+        static string DefaultText(Expression initializer, TinyType type)
+        {
+            if (type == null) return "-";
+            if (initializer == null) return ValueText.Of(RuntimeValues.Default(type), type) is string s && s.Length > 0 ? s : (type == TinyType.String ? "" : "-");
+            if (initializer is LiteralExpression lit)
+            {
+                object v = lit.Value;
+                if (lit.Kind == LiteralKind.Int && type == TinyType.Float) v = (float)(int)v;
+                return ValueText.Of(v, lit.Kind == LiteralKind.Int && type == TinyType.Float ? TinyType.Float : LiteralType(lit));
+            }
+            if (initializer is VectorExpression vec && vec.Elements.All(el => el is LiteralExpression l && (l.Kind == LiteralKind.Int || l.Kind == LiteralKind.Float)))
+            {
+                return "(" + string.Join(", ", vec.Elements.Select(el =>
+                {
+                    object v = ((LiteralExpression)el).Value;
+                    return ValueText.Float(v is int i ? i : (float)v);
+                })) + ")";
+            }
+            return "-";
+        }
+
+        static TinyType LiteralType(LiteralExpression lit)
+        {
+            switch (lit.Kind)
+            {
+                case LiteralKind.Int: return TinyType.Int;
+                case LiteralKind.Float: return TinyType.Float;
+                case LiteralKind.Bool: return TinyType.Bool;
+                default: return TinyType.String;
+            }
+        }
+
+        /// <summary>An editable field for a paused value. Returns true when the user changed it.</summary>
+        static bool TryEditValue(Rect cell, TinyType type, object value, out object edited)
+        {
+            edited = value;
+            EditorGUI.BeginChangeCheck();
+            switch (type.Kind)
+            {
+                case TypeKind.Int: edited = EditorGUI.DelayedIntField(cell, (int)value); break;
+                case TypeKind.Float: edited = EditorGUI.DelayedFloatField(cell, (float)value); break;
+                case TypeKind.Bool: edited = EditorGUI.Toggle(cell, (bool)value); break;
+                case TypeKind.String: edited = EditorGUI.DelayedTextField(cell, (string)value ?? ""); break;
+                case TypeKind.Vector2:
+                case TypeKind.Vector3:
+                {
+                    string text = EditorGUI.DelayedTextField(cell, value.ToString());
+                    if (!EditorGUI.EndChangeCheck()) return false;
+                    return TryParseVector(text, type, out edited);
+                }
+                default:
+                    EditorGUI.EndChangeCheck();
+                    return false;
+            }
+            return EditorGUI.EndChangeCheck();
+        }
+
+        static bool TryParseVector(string text, TinyType type, out object value)
+        {
+            value = null;
+            string[] parts = text.Trim().TrimStart('(').TrimEnd(')').Split(',');
+            int n = type.Kind == TypeKind.Vector2 ? 2 : 3;
+            if (parts.Length != n) return false;
+            var f = new float[n];
+            for (int i = 0; i < n; i++)
+                if (!float.TryParse(parts[i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out f[i])) return false;
+            value = n == 2 ? (object)new TinyVector2(f[0], f[1]) : new TinyVector3(f[0], f[1], f[2]);
+            return true;
+        }
+
+        // ---- @UniRef --------------------------------------------------------------------------
+
+        void DrawUniRefCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
+        {
+            SerializedProperty list = property.FindPropertyRelative("uniRefs");
+            int index = FindRef(list, symbol.Name);
+            Object current = index >= 0 ? list.GetArrayElementAtIndex(index).FindPropertyRelative("value").objectReferenceValue : null;
+            DrawObjectField(cell, property, symbol.Type, current, picked =>
+            {
+                int i = FindRef(list, symbol.Name);
+                if (i < 0)
+                {
+                    i = list.arraySize;
+                    list.InsertArrayElementAtIndex(i);
+                    list.GetArrayElementAtIndex(i).FindPropertyRelative("name").stringValue = symbol.Name;
+                }
+                SerializedProperty entry = list.GetArrayElementAtIndex(i);
+                entry.FindPropertyRelative("value").objectReferenceValue = picked;
+                entry.FindPropertyRelative("typeName").stringValue = symbol.Type.Name;
+                property.serializedObject.ApplyModifiedProperties();
+            });
+        }
+
+        static int FindRef(SerializedProperty list, string name)
+        {
+            for (int i = 0; i < list.arraySize; i++)
+                if (list.GetArrayElementAtIndex(i).FindPropertyRelative("name").stringValue == name) return i;
+            return -1;
+        }
+
+        /// <summary>An Object field that only accepts objects of the reference type (an interface: a component or asset implementing it).</summary>
+        static void DrawObjectField(Rect cell, SerializedProperty property, TinyType type, Object current, Action<Object> set)
+        {
+            Type host = type?.HostType as Type;
+            Type fieldType = host != null && typeof(Object).IsAssignableFrom(host) ? host : typeof(Object);
+            bool allowScene = !EditorUtility.IsPersistent(property.serializedObject.targetObject);
+            EditorGUI.BeginChangeCheck();
+            Object picked = EditorGUI.ObjectField(cell, current, fieldType, allowScene);
+            if (!EditorGUI.EndChangeCheck()) return;
+            if (picked != null && host != null && !host.IsInstanceOfType(picked))
+            {
+                Component c = picked is GameObject go ? go.GetComponent(host) : (picked as Component)?.GetComponent(host);
+                if (c == null)
+                {
+                    Debug.LogWarning($"TinyLang: {picked.name} is not {type.Name}");
+                    return;
+                }
+                picked = c;
+            }
+            set(picked);
+        }
+
+        /// <summary>
+        /// Keeps the @UniRef objects attached to their lines while code is edited in this drawer: a ref
+        /// renamed in place (same type, same position) keeps its object, and deleting a ref's line
+        /// removes its object (with Undo). Edits made elsewhere never delete anything: they leave orphans.
+        /// </summary>
+        void MaintainUniRefs(SerializedProperty property, Model m)
+        {
+            if (m.Result == null || !m.Result.Success) return;
+            State state = StateOf(property);
+            var current = m.Result.UniRefs.Select(v => new KeyValuePair<string, string>(v.Name, v.Type.Name)).ToList();
+            SerializedProperty list = property.FindPropertyRelative("uniRefs");
+            bool dirty = false;
+
+            if (state.EditedHere && state.LastRefs != null)
+            {
+                var removed = new HashSet<string>(state.LastRefs.Select(r => r.Key).Where(n => current.All(c => c.Key != n)));
+                for (int i = 0; i < current.Count; i++)
+                {
+                    string name = current[i].Key;
+                    if (state.LastRefs.Any(r => r.Key == name) || FindRef(list, name) >= 0) continue;
+                    if (i >= state.LastRefs.Count) continue;
+                    KeyValuePair<string, string> old = state.LastRefs[i];
+                    if (old.Value != current[i].Value || !removed.Contains(old.Key)) continue;
+                    int oldIndex = FindRef(list, old.Key);
+                    if (oldIndex < 0) continue;
+                    list.GetArrayElementAtIndex(oldIndex).FindPropertyRelative("name").stringValue = name;
+                    removed.Remove(old.Key);
+                    dirty = true;
+                }
+                foreach (string name in removed)
+                {
+                    int index = FindRef(list, name);
+                    if (index < 0) continue;
+                    list.DeleteArrayElementAtIndex(index);
+                    dirty = true;
+                }
+            }
+            state.EditedHere = false;
+
+            foreach (KeyValuePair<string, string> r in current)
+            {
+                int index = FindRef(list, r.Key);
+                if (index < 0) continue;
+                SerializedProperty typeProp = list.GetArrayElementAtIndex(index).FindPropertyRelative("typeName");
+                if (typeProp.stringValue == r.Value) continue;
+                typeProp.stringValue = r.Value;
+                dirty = true;
+            }
+            state.LastRefs = current;
+            if (dirty) property.serializedObject.ApplyModifiedProperties();
+        }
+
+        // ---- Grip and panel -------------------------------------------------------------------
+
+        void DrawGrip(Rect r, SerializedProperty property, Model m)
+        {
+            State state = StateOf(property);
+            int id = GUIUtility.GetControlID(FocusType.Passive);
+            EditorGUIUtility.AddCursorRect(r, MouseCursor.ResizeVertical);
+            Event e = Event.current;
+            switch (e.GetTypeForControl(id))
+            {
+                case EventType.Repaint:
+                    float cx = r.center.x;
+                    EditorGUI.DrawRect(new Rect(cx - 10, r.y + 2, 20, 1), CodeStyles.Muted);
+                    EditorGUI.DrawRect(new Rect(cx - 10, r.y + 4, 20, 1), CodeStyles.Muted);
+                    break;
+                case EventType.MouseDown:
+                    if (e.button == 0 && r.Contains(e.mousePosition))
+                    {
+                        GUIUtility.hotControl = id;
+                        state.DragStartY = e.mousePosition.y;
+                        state.DragStartLines = VisibleLines(m);
+                        e.Use();
+                    }
+                    break;
+                case EventType.MouseDrag:
+                    if (GUIUtility.hotControl == id)
+                    {
+                        // Snaps to whole lines.
+                        int lines = Mathf.Clamp(state.DragStartLines + Mathf.RoundToInt((e.mousePosition.y - state.DragStartY) / CodeLine), MinLines, MaxLines);
+                        SerializedProperty p = property.FindPropertyRelative("visibleLines");
+                        if (p.intValue != lines)
+                        {
+                            p.intValue = lines;
+                            property.serializedObject.ApplyModifiedProperties();
+                        }
+                        e.Use();
+                    }
+                    break;
+                case EventType.MouseUp:
+                    if (GUIUtility.hotControl == id)
+                    {
+                        GUIUtility.hotControl = 0;
+                        e.Use();
+                    }
+                    break;
+            }
+        }
+
+        void DrawPanel(Rect r, SerializedProperty property, Model m)
+        {
+            if (m.Panel.Count == 0) return;
+            float y = r.y + Spacing;
+            var style = new GUIStyle(EditorStyles.label) { clipping = TextClipping.Clip };
+            foreach (PanelItem item in m.Panel)
+            {
+                var row = new Rect(r.x, y, r.width, Line);
+                style.normal.textColor = item.Kind == ItemKind.Error ? CodeStyles.ErrorColor : CodeStyles.WarningColor;
+                float buttons = item.Kind == ItemKind.Orphan ? 3 * 24 : 0;
+                GUI.Label(new Rect(row.x, row.y, row.width - buttons, row.height), new GUIContent(item.Text, item.Text), style);
+                if (item.Kind == ItemKind.Orphan) DrawOrphanButtons(new Rect(row.xMax - buttons, row.y, buttons, row.height), property, m, item.OrphanIndex);
+                y += Line + 1;
+            }
+        }
+
+        void DrawOrphanButtons(Rect r, SerializedProperty property, Model m, int index)
+        {
+            SerializedProperty list = property.FindPropertyRelative("uniRefs");
+            if (index < 0 || index >= list.arraySize) return;
+            SerializedProperty entry = list.GetArrayElementAtIndex(index);
+            Object value = entry.FindPropertyRelative("value").objectReferenceValue;
+            string name = entry.FindPropertyRelative("name").stringValue;
+            string typeName = entry.FindPropertyRelative("typeName").stringValue;
+
+            using (new EditorGUI.DisabledScope(value == null))
+            {
+                if (GUI.Button(new Rect(r.x, r.y, 22, r.height), new GUIContent("→", "Select the stored object")))
+                {
+                    EditorGUIUtility.PingObject(value);
+                    Selection.activeObject = value;
+                }
+            }
+            using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(typeName)))
+            {
+                if (GUI.Button(new Rect(r.x + 24, r.y, 22, r.height), new GUIContent("⇑", $"Restore: insert '{typeName} {name} = @UniRef' as the first line")))
+                {
+                    SerializedProperty codeProp = property.FindPropertyRelative("code");
+                    codeProp.stringValue = $"{typeName} {name} = @UniRef\n" + codeProp.stringValue;
+                    ApplyAndStop(property, m);
+                }
+            }
+            if (GUI.Button(new Rect(r.x + 48, r.y, 22, r.height), new GUIContent("×", "Delete the stored entry")))
+            {
+                list.DeleteArrayElementAtIndex(index);
+                property.serializedObject.ApplyModifiedProperties();
+            }
+        }
+    }
+}

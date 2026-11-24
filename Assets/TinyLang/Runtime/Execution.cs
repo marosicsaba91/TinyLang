@@ -13,6 +13,8 @@ namespace Tiny.Runtime
         Finished,
         /// <summary>Stopped by a runtime error, see <see cref="Execution.Error"/>.</summary>
         Failed,
+        /// <summary>Ended by <see cref="Execution.Stop"/>. The last values stay readable.</summary>
+        Stopped,
     }
 
     public sealed class RuntimeError
@@ -67,6 +69,11 @@ namespace Tiny.Runtime
 
         readonly Dictionary<VariableSymbol, object> _values = new Dictionary<VariableSymbol, object>();
         readonly object[] _inputs;
+        // Values written in this run, kept after their scope ends: what the Inspector shows.
+        readonly Dictionary<VariableSymbol, object> _shown = new Dictionary<VariableSymbol, object>();
+
+        /// <summary>Pass this as an input to use the [In] row's default value instead.</summary>
+        public static readonly object UseDefault = new object();
 
         /// <summary>
         /// The objects of the code's "T name = @UniRef" lines, by variable name. Filled by the engine
@@ -103,7 +110,7 @@ namespace Tiny.Runtime
                 {
                     HeaderRow row = Program.InputRows[i];
                     object value;
-                    if (inputs != null && i < inputs.Count)
+                    if (inputs != null && i < inputs.Count && !ReferenceEquals(inputs[i], UseDefault))
                     {
                         if (!RuntimeValues.Fits(inputs[i], row.Symbol.Type, out value))
                             throw new TinyRuntimeException(row.Span,
@@ -113,14 +120,14 @@ namespace Tiny.Runtime
                     {
                         value = RowDefault(row);
                     }
-                    _values[row.Symbol] = value;
+                    Write(row.Symbol, value);
                     _inputs[i] = value;
                 }
                 if (inputs != null && inputs.Count > Program.InputRows.Count)
                     throw new TinyRuntimeException(new TextSpan(0, 0, 1, 1),
                         $"The script takes {Program.InputRows.Count} input(s), but {inputs.Count} were given");
                 foreach (HeaderRow row in Program.OutputRows)
-                    _values[row.Symbol] = RowDefault(row);
+                    Write(row.Symbol, RowDefault(row));
 
                 Main.Push(Enter(new BlockFrame(null, Program.Script.Statements, Program.RootLocals)));
                 Settle(Main);
@@ -137,6 +144,7 @@ namespace Tiny.Runtime
         {
             Main.Clear();
             _values.Clear();
+            _shown.Clear();
             Array.Clear(_inputs, 0, _inputs.Length);
             Status = ExecutionStatus.NotStarted;
             Error = null;
@@ -222,11 +230,40 @@ namespace Tiny.Runtime
             if (!_values.ContainsKey(variable)) throw new InvalidOperationException($"'{variable.Name}' is not in scope");
             if (!RuntimeValues.Fits(value, variable.Type, out object converted))
                 throw new ArgumentException($"'{variable.Name}' is {variable.Type.Name}, not {Describe(value)}");
-            _values[variable] = converted;
+            Write(variable, converted);
         }
 
         /// <summary>The variables in scope right now, with their values.</summary>
         public IEnumerable<KeyValuePair<VariableSymbol, object>> Values => _values;
+
+        void Write(VariableSymbol v, object value)
+        {
+            _values[v] = value;
+            _shown[v] = value;
+        }
+
+        /// <summary>
+        /// The value to show for a variable: its live value while in scope, otherwise the last value it
+        /// had in this run. False when its declaration hasn't run yet (or nothing ran).
+        /// </summary>
+        public bool TryGetShownValue(VariableSymbol variable, out object value)
+        {
+            if (!_shown.ContainsKey(variable))
+            {
+                value = null;
+                return false;
+            }
+            if (!_values.TryGetValue(variable, out value)) value = _shown[variable];
+            return true;
+        }
+
+        /// <summary>Ends a running run. Its last values stay readable until <see cref="Start"/> or <see cref="Reset"/>.</summary>
+        public void Stop()
+        {
+            if (Status != ExecutionStatus.Running) return;
+            Main.Clear();
+            Status = ExecutionStatus.Stopped;
+        }
 
         /// <summary>The [Out] values by position (their current values: final once the run has finished).</summary>
         public object[] GetOutputs()
@@ -415,7 +452,7 @@ namespace Tiny.Runtime
                     value = Evaluate(d.Initializer);
                     break;
             }
-            _values[v] = value;
+            Write(v, value);
         }
 
         void ExecuteAssignment(Assignment a)
@@ -425,7 +462,7 @@ namespace Tiny.Runtime
             object right = Evaluate(a.Value);
             if (a.Operator == AssignmentOperator.Assign)
             {
-                _values[v] = right;
+                Write(v, right);
                 return;
             }
 
@@ -457,7 +494,7 @@ namespace Tiny.Runtime
                     : FloatArithmetic(op, ToFloat(current), ToFloat(right));
                 result = Convert(result, asInt ? TinyType.Int : TinyType.Float, v.Type);
             }
-            _values[v] = result;
+            Write(v, result);
         }
     }
 }

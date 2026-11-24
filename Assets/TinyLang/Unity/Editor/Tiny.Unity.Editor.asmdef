@@ -1,0 +1,20 @@
+{
+    "name": "Tiny.Unity.Editor",
+    "rootNamespace": "Tiny.Editor",
+    "references": [
+        "Tiny.Compiler",
+        "Tiny.Runtime",
+        "Tiny.Unity"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
