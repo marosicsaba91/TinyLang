@@ -332,6 +332,31 @@ namespace Tiny.Unity.Tests
         }
 
         [Test]
+        public void EditingThePausedCodeKeepsTheRunGoing()
+        {
+            var f = new TinyCoroutine<CombatLang, int, int> { Code = "int a = in1\nWaitSeconds(1)\nout1 = a" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(5);
+            try
+            {
+                run.Pause();
+                Execution before = f.LastRun;
+                f.Code = "int a = in1\nWaitSeconds(1)\nout1 = a * 100";
+                Execution after = f.GetExecution(f.GetCompiled());
+                Assert.That(after, Is.SameAs(before));
+                Assert.That(after.CurrentWait, Is.Not.Null);
+                run.Continue();
+                TinyRunner.TickAll(1.1f);
+                Assert.That(run.Result, Is.EqualTo(500));
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
         public void DestroyedOwnerStopsTheRun()
         {
             var go = new GameObject("owner");

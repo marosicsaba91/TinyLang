@@ -17,6 +17,10 @@ namespace Tiny.Runtime
         public readonly IReadOnlyList<VariableSymbol> Outputs;
         public readonly IReadOnlyList<HeaderRow> InputRows;
         public readonly IReadOnlyList<HeaderRow> OutputRows;
+        /// <summary>The compiled text (header rows and code), or null when unknown. Needed to remap a paused run onto edited code.</summary>
+        public readonly string Source;
+        /// <summary>Every variable, header rows included, in declaration order.</summary>
+        public readonly IReadOnlyList<VariableSymbol> Variables;
 
         static readonly VariableSymbol[] NoLocals = new VariableSymbol[0];
 
@@ -26,9 +30,11 @@ namespace Tiny.Runtime
         readonly Dictionary<ForStatement, VariableSymbol[]> _forLocals = new Dictionary<ForStatement, VariableSymbol[]>();
         internal readonly VariableSymbol[] RootLocals;
 
-        CompiledScript(CompileResult result, LanguageSchema language, ScriptKind kind)
+        CompiledScript(CompileResult result, LanguageSchema language, ScriptKind kind, string source)
         {
             Script = result.Script;
+            Source = source;
+            Variables = result.Variables;
             Language = language;
             Kind = kind;
             Inputs = result.Inputs;
@@ -50,7 +56,7 @@ namespace Tiny.Runtime
         {
             options = options ?? new CompileOptions();
             result = TinyCompiler.Compile(source, language, options);
-            return result.Success ? new CompiledScript(result, language, options.Kind) : null;
+            return result.Success ? new CompiledScript(result, language, options.Kind, source ?? "") : null;
         }
 
         public static CompiledScript Compile(string source, LanguageSchema language, CompileOptions options = null) =>
@@ -61,7 +67,7 @@ namespace Tiny.Runtime
         {
             if (result == null) throw new ArgumentNullException(nameof(result));
             if (!result.Success) throw new InvalidOperationException("A script with compile errors can't run");
-            return new CompiledScript(result, language, kind);
+            return new CompiledScript(result, language, kind, null);
         }
 
         internal VariableSymbol[] LocalsOf(Block block) =>

@@ -16,8 +16,8 @@ namespace Tiny.Runtime
         /// <summary>The variable it was assigned to, or the forked function's name.</summary>
         public readonly string Name;
         /// <summary>The statement with the fork (the Inspector marks its line with ▷ while the task runs).</summary>
-        public readonly Statement ForkStatement;
-        public readonly ForkExpression Fork;
+        public Statement ForkStatement { get; internal set; }
+        public ForkExpression Fork { get; internal set; }
         readonly int _runId;
 
         internal ForkTask(Execution run, Flow flow, string name, Statement statement, ForkExpression fork)

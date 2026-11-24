@@ -79,6 +79,8 @@ namespace Tiny.Editor
             public bool Paused => Run != null && Run.Status == ExecutionStatus.Running && (Field.Kind == ScriptKind.Method || Run.IsPaused);
             public bool Running => Run != null && Run.Status == ExecutionStatus.Running && !Paused;
             public bool Active => Run != null && Run.Status == ExecutionStatus.Running;
+            /// <summary>A paused run whose code no longer compiles: it can only be stopped.</summary>
+            public Execution Broken;
         }
 
         // ---- Model ----------------------------------------------------------------------------
@@ -109,7 +111,12 @@ namespace Tiny.Editor
             foreach (char c in m.Code) if (c == '\n') m.CodeLineCount++;
 
             Execution run = field.LastRun;
+            // A paused run follows edited code as soon as it compiles again (spec 5.3).
+            if (run != null && m.Script != null && run.Program != m.Script && run.Status == ExecutionStatus.Running)
+                run = field.GetExecution(m.Script);
             if (run != null && m.Script != null && run.Program == m.Script && run.Status != ExecutionStatus.NotStarted) m.Run = run;
+            // While the code doesn't compile, the run waits (paused) on its old version.
+            if (run != null && m.Script == null && run.Status == ExecutionStatus.Running) m.Broken = run;
 
             if (m.Result != null) CollectDeclarations(m.Result.Script.Statements, m);
             BuildPanel(m);
@@ -327,8 +334,8 @@ namespace Tiny.Editor
                 m.Field.ClearRun();
                 GUI.changed = true;
             }
-            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "■", "Stop", m.Active, null))
-                m.Run.Stop();
+            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "■", "Stop", m.Active || m.Broken != null, null))
+                (m.Run ?? m.Broken).Stop();
         }
 
         /// <summary>Starts an Inspector run of a coroutine, ticked by the editor (in real time) until it ends.</summary>
@@ -472,11 +479,12 @@ namespace Tiny.Editor
         static bool HasErrorOnLine(Model m, int sourceLine) =>
             m.Result != null && m.Result.Errors.Any(d => d.Line == sourceLine);
 
+        /// <summary>Touching the code pauses the run (spec 5.3); it follows the edit once the code compiles.</summary>
         void ApplyAndStop(SerializedProperty property, Model m)
         {
             property.serializedObject.ApplyModifiedProperties();
-            // Remapping a paused run onto edited code is a later step; for now an edit ends the run.
-            if (m.Active) m.Run.Stop();
+            if (m.Active) m.Run.Pause();
+            m.Broken?.Pause();
         }
 
         void DrawCode(Rect area, float valueWidth, SerializedProperty property, Model m)

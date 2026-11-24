@@ -1,0 +1,300 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Tiny.Runtime;
+using static Tiny.Compiler.Tests.RunUtil;
+
+namespace Tiny.Compiler.Tests
+{
+    /// <summary>Editing the code of a paused run (spec 5.3).</summary>
+    public class RemapTests
+    {
+        sealed class Level
+        {
+            public readonly LanguageSchema Lang = TestUtil.LevelLang();
+            public readonly List<string> Log = new List<string>();
+
+            public Level()
+            {
+                Lang.FindFunctions("Log")[0].Implement(a => { Log.Add((string)a[0]); return null; });
+                Lang.FindFunctions("Flash")[0].Implement(a => { Log.Add("flash " + ValueText.Float((float)a[1])); return null; });
+                Lang.FindGlobal("time").Implement(() => 0f);
+            }
+
+            public CompiledScript Compile(string source) => CompileOk(source, Lang, ScriptKind.Coroutine);
+
+            public Execution Start(string source)
+            {
+                var run = new Execution(Compile(source));
+                run.Start();
+                return run;
+            }
+
+            public void Edit(Execution run, string source) => Assert.That(run.Recompile(Compile(source)), Is.True);
+
+            public void Finish(Execution run)
+            {
+                run.Continue();
+                for (int i = 0; i < 10_000 && run.Status == ExecutionStatus.Running; i++) run.Tick(0.1f);
+                Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());
+            }
+        }
+
+        static int Line(Execution run) => run.CurrentStatement?.Span.Line ?? -1;
+
+        static object Value(Execution run, string name)
+        {
+            VariableSymbol v = run.Program.Variables.First(x => x.Name == name);
+            return run.TryGetValue(v, out object value) ? value : "<not in scope>";
+        }
+
+        [Test]
+        public void EditingALaterLineKeepsThePointerAndTheValues()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("[Out] int o = 0\nint a = 1\nWaitFrame()\no = a + 1");
+            run.Tick(0);
+            run.Pause();
+            Assert.That(Line(run), Is.EqualTo(3));
+            lv.Edit(run, "[Out] int o = 0\nint a = 1\nWaitFrame()\no = a + 100");
+            Assert.That(Line(run), Is.EqualTo(3));
+            Assert.That(run.CurrentWait, Is.Not.Null);
+            Assert.That(Value(run, "a"), Is.EqualTo(1));
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(101));
+        }
+
+        [Test]
+        public void EditedValuesSurviveTheRecompile()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("[Out] int o = 0\nint a = 1\nWaitFrame()\no = a");
+            run.Tick(0);
+            run.Pause();
+            run.SetValue(run.Program.Variables.First(v => v.Name == "a"), 42);
+            lv.Edit(run, "[Out] int o = 0\nint a = 1\nWaitFrame()\no = a * 2");
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(84));
+        }
+
+        [Test]
+        public void ANewVariableAboveThePointerIsInitializedNow()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("[Out] int o = 0\nint a = 3\nWaitFrame()\no = a");
+            run.Tick(0);
+            run.Pause();
+            lv.Edit(run, "[Out] int o = 0\nint a = 3\nint b = a * 5\nWaitFrame()\no = a + b");
+            Assert.That(Value(run, "b"), Is.EqualTo(15));
+            Assert.That(Line(run), Is.EqualTo(4));
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(18));
+        }
+
+        [Test]
+        public void ANewVariableBelowThePointerStartsAtItsDefaultAndRunsLater()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("[Out] int o = 0\nWaitFrame()\no = 1");
+            run.Tick(0);
+            run.Pause();
+            lv.Edit(run, "[Out] int o = 0\nWaitFrame()\nint later = 7\no = later");
+            Assert.That(Value(run, "later"), Is.EqualTo(0));
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(7));
+        }
+
+        [Test]
+        public void AChangedTypeResetsTheVariable()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("[Out] string o = \"\"\nint x = 5\nWaitFrame()\no = \"\" + x");
+            run.Tick(0);
+            run.Pause();
+            lv.Edit(run, "[Out] string o = \"\"\nfloat x = 2.5\nWaitFrame()\no = \"\" + x");
+            Assert.That(Value(run, "x"), Is.EqualTo(2.5f));
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo("2.5"));
+        }
+
+        [Test]
+        public void EditingTheWaitLineRunsItAgain()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("WaitSeconds(100)\nLog(\"after\")");
+            run.Tick(0);
+            run.Tick(1);
+            run.Pause();
+            lv.Edit(run, "WaitSeconds(1)\nLog(\"after\")");
+            Assert.That(run.CurrentWait, Is.Null);
+            Assert.That(Line(run), Is.EqualTo(1));
+            run.Continue();
+            run.Tick(0); // starts the new 1 s wait
+            run.Tick(1);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "after" }));
+        }
+
+        [Test]
+        public void DeletingThePointersStatementMovesToTheNextOne()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("Log(\"a\")\nLog(\"b\")\nLog(\"c\")");
+            run.Pause();
+            run.Step(); // a
+            Assert.That(Line(run), Is.EqualTo(2));
+            lv.Edit(run, "Log(\"a\")\nLog(\"c\")");
+            Assert.That(Line(run), Is.EqualTo(2));
+            lv.Finish(run);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "a", "c" }));
+        }
+
+        [Test]
+        public void InsideALoopThePointerStaysInTheSameIteration()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("for (int i = 0; i < 4; i += 1) {\n  WaitFrame()\n  Log(\"i\" + i)\n}");
+            run.Tick(0); // i = 0, waiting
+            run.Tick(0); // logs i0, i = 1, waiting
+            run.Tick(0); // logs i1, i = 2, waiting
+            run.Pause();
+            Assert.That(Value(run, "i"), Is.EqualTo(2));
+            lv.Edit(run, "for (int i = 0; i < 4; i += 1) {\n  WaitFrame()\n  Log(\"edited\" + i)\n}");
+            Assert.That(Value(run, "i"), Is.EqualTo(2));
+            Assert.That(Line(run), Is.EqualTo(2));
+            lv.Finish(run);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "i0", "i1", "edited2", "edited3" }));
+        }
+
+        [Test]
+        public void RemovingTheLoopAroundThePointerKeepsItsStatement()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("while (true) {\n  WaitFrame()\n  Log(\"loop\")\n}\nLog(\"end\")");
+            run.Tick(0);
+            run.Pause();
+            lv.Edit(run, "WaitFrame()\nLog(\"loop\")\nLog(\"end\")");
+            Assert.That(Line(run), Is.EqualTo(1));
+            Assert.That(run.CurrentWait, Is.Not.Null);
+            lv.Finish(run);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "loop", "end" }));
+        }
+
+        [Test]
+        public void DeletingTheLastStatementOfALoopBodyGoesBackToTheLoop()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  n += 1\n  Log(\"x\")\n}");
+            run.Pause();
+            run.Step(); // for init
+            run.Step(); // condition
+            run.Step(); // n += 1 -> pointer on Log
+            Assert.That(Line(run), Is.EqualTo(4));
+            lv.Edit(run, "[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  n += 1\n}");
+            Assert.That(Value(run, "i"), Is.EqualTo(0));
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(3));
+            Assert.That(lv.Log, Is.Empty);
+        }
+
+        [Test]
+        public void RenamingARowKeepsItsValue()
+        {
+            var lv = new Level();
+            CompiledScript first = lv.Compile("[In] int a = 0\n[Out] int o = 0\nWaitFrame()\no = a");
+            var run = new Execution(first);
+            run.Start(new object[] { 9 });
+            run.Tick(0);
+            run.Pause();
+            lv.Edit(run, "[In] int count = 0\n[Out] int o = 0\nWaitFrame()\no = count * 2");
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(18));
+        }
+
+        [Test]
+        public void TasksFollowTheEdit()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("ILight lamp = @UniRef\ntask fx = fork {\n  while (true) {\n    Flash(lamp, 1)\n    WaitFrame()\n  }\n}\nWaitSeconds(0.25)\nStop(fx)");
+            run.Tick(0.1f);
+            run.Pause();
+            lv.Edit(run, "ILight lamp = @UniRef\ntask fx = fork {\n  while (true) {\n    Flash(lamp, 2)\n    WaitFrame()\n  }\n}\nWaitSeconds(0.25)\nStop(fx)");
+            Assert.That(run.Tasks[0].IsRunning, Is.True);
+            lv.Finish(run);
+            Assert.That(lv.Log.First(), Is.EqualTo("flash 1"));
+            Assert.That(lv.Log.Skip(1), Is.Not.Empty);
+            Assert.That(lv.Log.Skip(1).All(l => l == "flash 2"), Is.True, string.Join(",", lv.Log));
+        }
+
+        [Test]
+        public void RemovingAForkStopsItsTask()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("task t = fork WaitSeconds(100)\nWaitFrame()\nLog(\"end\")");
+            run.Tick(0);
+            run.Pause();
+            lv.Edit(run, "WaitFrame()\nLog(\"end\")");
+            lv.Finish(run);
+            Assert.That(run.Tasks[0].IsStopped, Is.True);
+        }
+
+        [Test]
+        public void ARunThatIsNotRunningIsNotRemapped()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("Log(\"a\")");
+            run.Tick(0);
+            Assert.That(run.Recompile(lv.Compile("Log(\"b\")")), Is.False);
+        }
+
+        [Test]
+        public void RandomEditsWhilePausedNeverBreakTheRun()
+        {
+            var lv = new Level();
+            lv.Lang.FindFunctions("Spawn")[0].Implement(a => Spawn((float)a[3]));
+            var rng = new System.Random(99);
+            string baseText = DocExampleTests.WaveScript;
+            int remapped = 0;
+            for (int iteration = 0; iteration < 300; iteration++)
+            {
+                var run = new Execution(lv.Compile(baseText));
+                run.Start();
+                for (int t = rng.Next(40); t > 0 && run.Status == ExecutionStatus.Running; t--) run.Tick(0.3f);
+                if (run.Status != ExecutionStatus.Running) continue;
+                run.Pause();
+
+                // Delete, duplicate or tweak a line, keep it if it still compiles.
+                string[] lines = baseText.Split('\n');
+                var list = lines.ToList();
+                int k = rng.Next(list.Count);
+                switch (rng.Next(3))
+                {
+                    case 0: list.RemoveAt(k); break;
+                    case 1: list.Insert(k, list[rng.Next(list.Count)]); break;
+                    default: list[k] = list[k].Replace("1", "2"); break;
+                }
+                CompiledScript edited = CompiledScript.Compile(string.Join("\n", list), lv.Lang, new CompileOptions { Kind = ScriptKind.Coroutine });
+                if (edited == null) continue;
+                Assert.DoesNotThrow(() => run.Recompile(edited));
+                remapped++;
+                run.Continue();
+                for (int t = 0; t < 30 && run.Status == ExecutionStatus.Running; t++) run.Tick(0.3f);
+                if (run.Error != null)
+                    Assert.That(run.Error.Message, Does.Not.Contain("Internal").And.Not.Contain("could not follow"), run.Error.ToString());
+            }
+            Assert.That(remapped, Is.GreaterThan(30));
+        }
+
+        static System.Collections.IEnumerator Spawn(float gap)
+        {
+            yield return gap;
+        }
+
+        [Test]
+        public void LineMapPairsEditedLinesByPosition()
+        {
+            int[] map = LineMap.Map(new[] { "a", "b", "c", "d" }, new[] { "a", "x", "c", "y", "d" }, out bool[] same);
+            Assert.That(map.Skip(1), Is.EqualTo(new[] { 1, 2, 3, 5 }));
+            Assert.That(same.Skip(1), Is.EqualTo(new[] { true, false, true, true }));
+        }
+    }
+}

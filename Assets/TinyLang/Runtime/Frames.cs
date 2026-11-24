@@ -115,6 +115,12 @@ namespace Tiny.Runtime
             return f;
         }
 
+        internal void ReplaceFrames(List<Frame> frames)
+        {
+            _frames.Clear();
+            _frames.AddRange(frames);
+        }
+
         internal void Clear()
         {
             _frames.Clear();

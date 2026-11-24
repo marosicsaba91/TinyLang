@@ -29,8 +29,8 @@ namespace Tiny.Runtime
     public sealed class ActiveWait
     {
         public readonly WaitKind Kind;
-        public readonly Statement Statement;
-        public readonly CallExpression Call;
+        public Statement Statement { get; internal set; }
+        public CallExpression Call { get; internal set; }
 
         /// <summary>WaitSeconds: its length and the scaled time waited so far.</summary>
         public float Duration { get; internal set; }

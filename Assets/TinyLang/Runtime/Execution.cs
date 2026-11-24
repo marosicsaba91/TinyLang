@@ -69,7 +69,7 @@ namespace Tiny.Runtime
     /// </summary>
     public sealed partial class Execution
     {
-        public readonly CompiledScript Program;
+        public CompiledScript Program { get; private set; }
         public readonly ExecutionOptions Options;
         public readonly Flow Main = new Flow();
 

@@ -306,8 +306,15 @@ namespace Tiny
         {
             if (_execution == null || _executionScript != script)
             {
-                _execution = new Execution(script);
-                _executionScript = script;
+                // A run in progress follows the edited code (spec 5.3); anything else starts fresh.
+                if (_execution != null && _execution.Status == ExecutionStatus.Running && _execution.Recompile(script))
+                    _executionScript = script;
+                else
+                {
+                    _execution?.Stop();
+                    _execution = new Execution(script);
+                    _executionScript = script;
+                }
             }
             FillUniRefs(_execution);
             return _execution;
