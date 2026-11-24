@@ -57,8 +57,32 @@ namespace Tiny.Runtime
             set => Elapsed = Math.Max(0, Math.Min(Duration, Duration - value));
         }
 
-        /// <summary>0..1 where it can be measured (WaitSeconds), otherwise 0.</summary>
-        public float Progress => Kind == WaitKind.Seconds && Duration > 0 ? Math.Min(1, Elapsed / Duration) : 0;
+        /// <summary>0..1 where it can be measured (WaitSeconds, WaitAll, WaitAny), otherwise 0.</summary>
+        public float Progress
+        {
+            get
+            {
+                switch (Kind)
+                {
+                    case WaitKind.Seconds:
+                        return Duration > 0 ? Math.Min(1, Elapsed / Duration) : 1;
+                    case WaitKind.All:
+                    case WaitKind.Any:
+                        // WaitAll: the average of its tasks (2 done + 1 half done = 5/6); WaitAny: the maximum.
+                        if (Tasks == null || Tasks.Length == 0) return 1;
+                        float sum = 0, max = 0;
+                        foreach (object t in Tasks)
+                        {
+                            float p = t is TaskHandle h ? (h.IsRunning ? h.Progress : 1) : 1;
+                            sum += p;
+                            if (p > max) max = p;
+                        }
+                        return Kind == WaitKind.All ? sum / Tasks.Length : max;
+                    default:
+                        return 0;
+                }
+            }
+        }
 
         /// <summary>Text for the Inspector's value column: "1.2 / 2 s", the condition ("false"), or "".</summary>
         public string Text
@@ -73,6 +97,11 @@ namespace Tiny.Runtime
                         return LastCondition ? "true" : "false";
                     case WaitKind.Coroutine:
                         return Call.Function.Name + "…";
+                    case WaitKind.All:
+                    case WaitKind.Any:
+                        int done = 0;
+                        foreach (object t in Tasks) if (!(t is TaskHandle h) || !h.IsRunning) done++;
+                        return done + "/" + Tasks.Length + " done";
                     default:
                         return "";
                 }

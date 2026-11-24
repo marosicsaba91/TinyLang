@@ -55,6 +55,22 @@ namespace Tiny.Samples
                    "Log(\"Attack!\")",
         };
 
+        // Parallel tasks: a pulse that runs until stopped, and two tasks joined with WaitAll.
+        public TinyCoroutine<CombatLang, None, None> forkDemo = new TinyCoroutine<CombatLang, None, None>
+        {
+            Code = "task pulse = fork {\n" +
+                   "    while (true) {\n" +
+                   "        Log(\"pulse\")\n" +
+                   "        WaitSeconds(0.5)\n" +
+                   "    }\n" +
+                   "}\n" +
+                   "task shake = fork Shake(1)\n" +
+                   "task timer = fork WaitSeconds(2)\n" +
+                   "WaitAll(shake, timer)\n" +
+                   "Stop(pulse)\n" +
+                   "Log(\"done: \" + pulse)",
+        };
+
         [ContextMenu("Hit from the right")]
         void HitFromTheRight()
         {

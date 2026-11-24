@@ -1,0 +1,290 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Tiny.Runtime;
+using static Tiny.Compiler.Tests.RunUtil;
+
+namespace Tiny.Compiler.Tests
+{
+    /// <summary>fork, tasks, WaitAll / WaitAny, Stop, Progress and the doc's wave script (section 5.4).</summary>
+    public class ForkTests
+    {
+        sealed class Level
+        {
+            public readonly LanguageSchema Lang = TestUtil.LevelLang();
+            public readonly List<string> Log = new List<string>();
+            public float Time;
+            public int Spawned;
+
+            public Level()
+            {
+                Lang.FindFunctions("Log")[0].Implement(a => { Log.Add((string)a[0]); return null; });
+                Lang.FindFunctions("IsOpen")[0].Implement(a => false);
+                Lang.FindFunctions("Flash")[0].Implement(a => { Log.Add("flash " + ValueText.Float((float)a[1]) + " @" + ValueText.Float(Time)); return null; });
+                Lang.FindGlobal("time").Implement(() => Time);
+                Lang.FindFunctions("Spawn")[0].Implement(a => SpawnRoutine((int)a[2], (float)a[3]));
+                Lang.FindFunctions("OpenSlowly")[0].Implement(a => null);
+            }
+
+            IEnumerator SpawnRoutine(int count, float gap)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    Spawned++;
+                    if (i < count - 1) yield return gap;
+                }
+            }
+
+            public Execution Start(string source, params object[] inputs)
+            {
+                CompiledScript script = CompileOk(source, Lang, ScriptKind.Coroutine);
+                var run = new Execution(script);
+                run.Start(inputs.Length == 0 ? null : inputs);
+                return run;
+            }
+
+            /// <summary>Ticks with a fixed delta until the run ends; returns the number of ticks.</summary>
+            public int RunAll(Execution run, float dt = 0.1f, int max = 100_000)
+            {
+                int ticks = 0;
+                while (run.Status == ExecutionStatus.Running && ticks < max)
+                {
+                    run.Tick(dt);
+                    Time += dt;
+                    ticks++;
+                }
+                return ticks;
+            }
+        }
+
+        const string Spawners = "[In] ISpawnPoint p = @UniRef\n[In] IEnemy e = @UniRef\n";
+
+        [Test]
+        public void ForkedCallsRunInParallel()
+        {
+            var lv = new Level();
+            Execution run = lv.Start(Spawners + "task a = fork Spawn(p, e, 3, 1)\ntask b = fork Spawn(p, e, 3, 1)\nWaitAll(a, b)\nLog(\"done\")");
+            run.Tick(0);
+            Assert.That(lv.Spawned, Is.EqualTo(2)); // both started at once
+            Assert.That(run.Tasks.Count, Is.EqualTo(2));
+            run.Tick(1);
+            Assert.That(lv.Spawned, Is.EqualTo(4));
+            run.Tick(1);
+            Assert.That(lv.Spawned, Is.EqualTo(6));
+            run.Tick(0);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "done" }));
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
+        public void ForkBlockRunsUntilStopped()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("ILight alarm = @UniRef\ntask fx = fork {\n  while (true) {\n    Flash(alarm, 1)\n    WaitSeconds(1.5)\n  }\n}\nWaitSeconds(4)\nStop(fx)\nLog(\"stopped\")");
+            lv.RunAll(run, 0.5f);
+            Assert.That(lv.Log.Count(l => l.StartsWith("flash")), Is.EqualTo(3));
+            Assert.That(lv.Log.Last(), Is.EqualTo("stopped"));
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+            Assert.That(run.Tasks[0].IsStopped, Is.True);
+        }
+
+        [Test]
+        public void TheRunWaitsForItsTasks()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("fork WaitSeconds(2)\nLog(\"main end\")");
+            run.Tick(0.1f);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "main end" }));
+            Assert.That(run.Main.IsFinished, Is.True);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Running));
+            run.Tick(1f);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Running));
+            run.Tick(1f);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
+        public void FlowsTakeTurnsOneStatementAtATime()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("fork {\n  Log(\"t1\")\n  Log(\"t2\")\n}\nLog(\"m1\")\nLog(\"m2\")");
+            run.Tick(0);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "m1", "t1", "m2", "t2" }));
+        }
+
+        [Test]
+        public void EachIterationsTaskKeepsItsOwnBlockVariables()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("for (int i = 0; i < 3; i += 1) {\n  int c = i * 10\n  fork {\n    WaitFrame()\n    Log(\"\" + c + \"/\" + i)\n  }\n}");
+            lv.RunAll(run);
+            Assert.That(lv.Log, Is.EquivalentTo(new[] { "0/0", "10/1", "20/2" }));
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
+        public void TasksShareTopLevelVariables()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("[Out] int n = 0\nint step = 5\ntask t = fork {\n  WaitFrame()\n  n += step\n}\ntask u = fork {\n  n += 1\n}\nWaitAll(t, u)\nn *= 10");
+            lv.RunAll(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(60));
+        }
+
+        [Test]
+        public void ATasksOwnVariablesAreSeparateFromOtherTasks()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("for (int i = 1; i <= 2; i += 1) {\n  fork {\n    int mine = i * 100\n    WaitFrame()\n    mine += 1\n    Log(\"\" + mine)\n  }\n}");
+            lv.RunAll(run);
+            Assert.That(lv.Log, Is.EquivalentTo(new[] { "101", "201" }));
+        }
+
+        [Test]
+        public void StatusTextAndProgress()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("task t = fork {\n  Log(\"a\")\n  WaitSeconds(2)\n  Log(\"b\")\n}\nWaitAll(t)");
+            run.Tick(0); // forks, then t logs "a" and starts its wait
+            ForkTask t = run.Tasks[0];
+            run.Tick(1f);
+            Assert.That(t.StatusText, Is.EqualTo("t: 2/3 · WaitSeconds 1.0/2 s"));
+            Assert.That(t.Progress, Is.EqualTo((1 + 0.5f) / 3).Within(1e-4f));
+            Assert.That(run.CurrentWait.Kind, Is.EqualTo(WaitKind.All));
+            Assert.That(run.CurrentWait.Progress, Is.EqualTo(t.Progress).Within(1e-4f));
+            run.Tick(1f);
+            Assert.That(t.StatusText, Is.EqualTo("t: done"));
+            Assert.That(t.Progress, Is.EqualTo(1f));
+            Assert.That(ValueText.Of(t, TinyType.Task), Is.EqualTo("t: done"));
+        }
+
+        [Test]
+        public void ForkedCallStatusText()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("task timer = fork WaitSeconds(4)\nWaitAll(timer)");
+            run.Tick(0);
+            run.Tick(1f);
+            Assert.That(run.Tasks[0].StatusText, Is.EqualTo("timer: WaitSeconds 1.0/4 s"));
+            Assert.That(run.Tasks[0].Progress, Is.EqualTo(0.25f));
+        }
+
+        [Test]
+        public void IsRunningTaskAsBoolAndStringConcat()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("task t = fork WaitSeconds(1)\nLog(\"running \" + IsRunning(t) + \" done \" + (t & true))\nWaitUntil(t)\nLog(\"running \" + IsRunning(t) + \" \" + t)");
+            lv.RunAll(run);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "running true done false", "running false t: done" }));
+        }
+
+        [Test]
+        public void WaitAnyAndARace()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("task slow = fork WaitSeconds(3)\ntask quick = fork WaitSeconds(1)\nWaitAny(slow, quick)\nLog(IsRunning(slow) ? \"quick won\" : \"slow won\")\nStop(slow, quick)");
+            int ticks = lv.RunAll(run, 0.5f);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "quick won" }));
+            Assert.That(ticks, Is.LessThan(5));
+            Assert.That(run.Tasks[0].IsStopped, Is.True);
+        }
+
+        [Test]
+        public void StoppingTheRunStopsItsTasks()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("task t = fork WaitSeconds(10)\nWaitSeconds(10)");
+            run.Tick(0);
+            run.Stop();
+            Assert.That(run.Tasks[0].IsRunning, Is.False);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Stopped));
+        }
+
+        [Test]
+        public void RestartForgetsTheOldTasks()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("task t = fork WaitSeconds(10)");
+            run.Tick(0);
+            ForkTask old = run.Tasks[0];
+            run.Start();
+            Assert.That(old.IsRunning, Is.False);
+            run.Tick(0);
+            Assert.That(run.Tasks.Count, Is.EqualTo(1));
+            Assert.That(run.Tasks[0], Is.Not.SameAs(old));
+        }
+
+        [Test]
+        public void ErrorInATaskFailsTheRunAtTheTasksLine()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("int zero = 0\nfork {\n  WaitFrame()\n  int x = 1 / zero\n}\nWaitSeconds(5)");
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Failed));
+            Assert.That(run.Error.Line, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void StepMovesEveryFlowByOneStatement()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("fork {\n  Log(\"t1\")\n  Log(\"t2\")\n}\nLog(\"m1\")\nLog(\"m2\")");
+            run.Pause();
+            run.Step(); // main: the fork
+            Assert.That(run.Tasks.Count, Is.EqualTo(1));
+            Assert.That(lv.Log, Is.Empty);
+            run.Step(); // main: m1, task: t1
+            Assert.That(lv.Log, Is.EqualTo(new[] { "m1", "t1" }));
+            run.Step();
+            Assert.That(lv.Log, Is.EqualTo(new[] { "m1", "t1", "m2", "t2" }));
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
+        public void ForkedTasksArePausedWithTheRun()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("task t = fork WaitSeconds(1)\nWaitAll(t)");
+            run.Tick(0);
+            run.Pause();
+            run.Tick(5);
+            Assert.That(run.Tasks[0].IsRunning, Is.True);
+            run.Continue();
+            run.Tick(1);
+            run.Tick(0);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
+        public void TheDocsWaveScriptRunsToTheEnd()
+        {
+            var lv = new Level();
+            Execution run = lv.Start(DocExampleTests.WaveScript);
+            int ticks = lv.RunAll(run, 0.1f);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());
+            object[] outputs = run.GetOutputs();
+            // Waves of 14, 18 and 22 enemies on two sides, plus two brutes in the final wave.
+            Assert.That(outputs[1], Is.EqualTo(110));
+            Assert.That(lv.Spawned, Is.EqualTo(2 * (14 + 18 + 22) + 4));
+            Assert.That((float)outputs[0], Is.GreaterThan(10f));
+            Assert.That(lv.Log.Count(l => l.StartsWith("Wave ")), Is.EqualTo(3));
+            Assert.That(lv.Log.Count(l => l.StartsWith("Brute side first: ")), Is.EqualTo(1));
+            Assert.That(lv.Log.Count(l => l.StartsWith("flash 2")), Is.GreaterThan(5)); // the alarm pulsed until Stop(fx)
+            Assert.That(run.Tasks.All(t => !t.IsRunning), Is.True);
+            Assert.That(ticks, Is.LessThan(100_000));
+        }
+
+        [Test]
+        public void TheWaveScriptInHardMode()
+        {
+            var lv = new Level();
+            Execution run = lv.Start(DocExampleTests.WaveScript, null, null, 4, true);
+            lv.RunAll(run, 0.1f);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());
+            // 10 + wave * 8 per side for waves 1..4, a blocking brute on wave 2, two brutes racing on wave 4.
+            int expected = 2 * (18 + 26 + 34 + 42) + 1 + 2;
+            Assert.That(run.GetOutputs()[1], Is.EqualTo(expected));
+        }
+    }
+}

@@ -310,6 +310,28 @@ namespace Tiny.Unity.Tests
         }
 
         [Test]
+        public void ForkedTasksRunOnTheRunner()
+        {
+            var f = new TinyCoroutine<CombatLang, None, int> { Code = "task a = fork WaitSeconds(1)\ntask b = fork {\n  WaitSeconds(0.5)\n  out1 += 1\n}\nWaitAll(a, b)\nout1 += 10" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(default);
+            try
+            {
+                TinyRunner.TickAll(0.6f);
+                Assert.That(f.LastRun.Tasks[1].IsRunning, Is.False);
+                Assert.That(run.IsDone, Is.False);
+                TinyRunner.TickAll(0.6f);
+                Assert.That(run.IsDone, Is.True);
+                Assert.That(run.Result, Is.EqualTo(11));
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
         public void DestroyedOwnerStopsTheRun()
         {
             var go = new GameObject("owner");

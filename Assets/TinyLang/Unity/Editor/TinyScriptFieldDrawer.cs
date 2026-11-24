@@ -492,7 +492,7 @@ namespace Tiny.Editor
             try
             {
                 var textRect = new Rect(GutterWidth, 0, Mathf.Max(40, innerWidth - GutterWidth - valueWidth - 10), contentHeight);
-                int pointerLine = PointerLine(m);
+                HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
 
                 int first = Mathf.Max(0, Mathf.FloorToInt(state.Scroll.y / lineH));
                 int last = Mathf.Min(m.CodeLineCount, first + visible + 1);
@@ -500,11 +500,14 @@ namespace Tiny.Editor
                 {
                     var g = new Rect(0, i * lineH, GutterWidth, lineH);
                     GUI.Label(g, (i + 1).ToString(CultureInfo.InvariantCulture), CodeStyles.Gutter);
-                    if (i + 1 == pointerLine)
+                    // One ▶ per level (the main flow, and inside each running fork block); a hollow ▷
+                    // marks a line whose forked task is still running.
+                    bool pointer = pointerLines.Contains(i + 1);
+                    if (pointer || forkLines.Contains(i + 1))
                     {
                         var p = new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.UpperLeft, padding = new RectOffset(2, 0, 0, 0) };
                         p.normal.textColor = m.Paused ? CodeStyles.PausedTint : CodeStyles.RunningTint;
-                        GUI.Label(g, "▶", p);
+                        GUI.Label(g, pointer ? "▶" : "▷", p);
                     }
                 }
 
@@ -572,11 +575,21 @@ namespace Tiny.Editor
             }
         }
 
-        static int PointerLine(Model m)
+        static HashSet<int> PointerLines(Model m, out HashSet<int> forkLines)
         {
-            if (!m.Active) return -1;
+            var pointers = new HashSet<int>();
+            forkLines = new HashSet<int>();
+            if (!m.Active) return pointers;
             Statement s = m.Run.CurrentStatement;
-            return s == null ? -1 : s.Span.Line - m.HeaderLines;
+            if (s != null) pointers.Add(s.Span.Line - m.HeaderLines);
+            foreach (ForkTask t in m.Run.Tasks)
+            {
+                if (!t.IsRunning) continue;
+                forkLines.Add(t.ForkStatement.Span.Line - m.HeaderLines);
+                if (t.Fork.Body != null && t.Flow.CurrentStatement != null)
+                    pointers.Add(t.Flow.CurrentStatement.Span.Line - m.HeaderLines);
+            }
+            return pointers;
         }
 
         void DrawCodeSquiggles(Rect textRect, Model m)
@@ -619,7 +632,7 @@ namespace Tiny.Editor
             if (wait.Kind == WaitKind.Frame) return;
             bool paused = m.Paused;
             EditorGUI.DrawRect(cell, paused ? CodeStyles.PausedCell : CodeStyles.RunningCell);
-            if (wait.Kind != WaitKind.Seconds)
+            if (wait.Kind != WaitKind.Seconds && wait.Kind != WaitKind.All && wait.Kind != WaitKind.Any)
             {
                 GUI.Label(cell, wait.Text, CodeStyles.Cell);
                 return;
@@ -629,7 +642,7 @@ namespace Tiny.Editor
             EditorGUI.DrawRect(fill, paused ? CodeStyles.PausedTint * new Color(1, 1, 1, 0.45f) : CodeStyles.RunningTint * new Color(1, 1, 1, 0.45f));
             GUI.Label(cell, wait.Text, CodeStyles.Cell);
 
-            if (!paused) return;
+            if (!paused || wait.Kind != WaitKind.Seconds) return;
             int id = GUIUtility.GetControlID(FocusType.Passive, cell);
             Event e = Event.current;
             EditorGUIUtility.AddCursorRect(cell, MouseCursor.SlideArrow);
@@ -669,6 +682,15 @@ namespace Tiny.Editor
                 {
                     try { m.Run.SetValue(symbol, edited); }
                     catch (ArgumentException) { }
+                    return;
+                }
+                if (value is TaskHandle task)
+                {
+                    // A task: its status text over a progress bar.
+                    float progress = task.IsRunning ? task.Progress : 1;
+                    EditorGUI.DrawRect(new Rect(cell.x, cell.y, cell.width * progress, cell.height),
+                        (paused ? CodeStyles.PausedTint : CodeStyles.RunningTint) * new Color(1, 1, 1, 0.45f));
+                    GUI.Label(cell, new GUIContent(task.StatusText, task.StatusText), CodeStyles.Cell);
                     return;
                 }
                 if (symbol.Type.Kind == TypeKind.Reference)

@@ -36,7 +36,7 @@ namespace Tiny.Runtime
                 case NameExpression n:
                     if (n.Variable != null)
                     {
-                        if (_values.TryGetValue(n.Variable, out object v)) return v;
+                        if (TryRead(n.Variable, out object v)) return v;
                         throw new TinyRuntimeException(n.Span, $"'{n.Variable.Name}' is not in scope");
                     }
                     if (n.Global != null) return ReadGlobal(n.Global, n.Span);

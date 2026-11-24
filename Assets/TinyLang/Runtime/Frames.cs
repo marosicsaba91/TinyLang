@@ -124,6 +124,15 @@ namespace Tiny.Runtime
         /// <summary>The wait this flow is in (its pointer stays on the wait statement), or null.</summary>
         public ActiveWait Wait { get; internal set; }
 
+        /// <summary>The task this flow runs, or null for the main flow.</summary>
+        public ForkTask Task { get; internal set; }
+
+        // A task flow keeps its own block variables (null for the main flow, which uses the run's) and
+        // copies of the enclosing block variables taken when it was forked.
+        internal Dictionary<Tiny.Compiler.VariableSymbol, object> Vars;
+        internal Dictionary<Tiny.Compiler.VariableSymbol, object> Captured;
+        internal bool Stopped;
+
         /// <summary>The statement the innermost level points at, or null when the flow has finished.</summary>
         public Statement CurrentStatement => Wait != null ? Wait.Statement : _frames.Count == 0 ? null : Top.Current;
     }
