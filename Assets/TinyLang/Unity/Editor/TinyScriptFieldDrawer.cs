@@ -29,7 +29,7 @@ namespace Tiny.Editor
 
         static float Line => EditorGUIUtility.singleLineHeight;
         static float CodeLine => CodeStyles.LineHeight;
-        static float RowHeight => Mathf.Max(CodeLine + 4, 18);
+        static float RowHeight => Mathf.Max(CodeLine, 16); // rows touch: no spacing between value cells
 
         sealed class State
         {
@@ -452,7 +452,7 @@ namespace Tiny.Editor
             if (HasErrorOnLine(m, sourceLine) && isRef) Squiggle(r.x + GutterWidth, textRight, r.yMax - 3);
 
             // Value column
-            var cell = new Rect(r.xMax - valueWidth - 4, r.y + 2, valueWidth, r.height - 4);
+            var cell = new Rect(r.xMax - valueWidth - 4, r.y, valueWidth, r.height);
             VariableSymbol symbol = null;
             HeaderRow headerRow = null;
             if (m.Script != null)
@@ -586,7 +586,7 @@ namespace Tiny.Editor
                 {
                     int line = kv.Key;
                     if (line < 1 || line - 1 < first - 1 || line - 1 > last) continue;
-                    var cell = new Rect(cellX, (line - 1) * lineH + 1, valueWidth, lineH - 2);
+                    var cell = new Rect(cellX, (line - 1) * lineH, valueWidth, lineH);
                     VariableDeclaration d = kv.Value;
                     if (d.Symbol == null) continue;
                     if (d.Initializer is UniRefExpression) DrawUniRefCell(cell, property, m, d.Symbol);
@@ -599,7 +599,7 @@ namespace Tiny.Editor
                 {
                     int line = wait.Statement.Span.Line - m.HeaderLines;
                     if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
-                        DrawWaitCell(new Rect(cellX, (line - 1) * lineH + 1, valueWidth, lineH - 2), m, wait);
+                        DrawWaitCell(new Rect(cellX, (line - 1) * lineH, valueWidth, lineH), m, wait);
                 }
             }
             finally
@@ -719,10 +719,14 @@ namespace Tiny.Editor
             {
                 bool paused = m.Paused;
                 EditorGUI.DrawRect(cell, paused ? CodeStyles.PausedCell : CodeStyles.RunningCell);
-                if (paused && m.Run.TryGetValue(symbol, out _) && TryEditValue(cell, symbol.Type, value, out object edited))
+                // Paused and in scope: the editable field fills the whole cell (and is the only thing drawn).
+                if (paused && m.Run.TryGetValue(symbol, out _) && IsEditable(symbol.Type))
                 {
-                    try { m.Run.SetValue(symbol, edited); }
-                    catch (ArgumentException) { }
+                    if (TryEditValue(cell, symbol.Type, value, out object edited))
+                    {
+                        try { m.Run.SetValue(symbol, edited); }
+                        catch (ArgumentException) { }
+                    }
                     return;
                 }
                 if (value is TaskHandle task)
@@ -785,20 +789,28 @@ namespace Tiny.Editor
         }
 
         /// <summary>An editable field for a paused value. Returns true when the user changed it.</summary>
+        static bool IsEditable(TinyType type) =>
+            type.Kind == TypeKind.Int || type.Kind == TypeKind.Float || type.Kind == TypeKind.Bool ||
+            type.Kind == TypeKind.String || type.Kind == TypeKind.Vector2 || type.Kind == TypeKind.Vector3;
+
         static bool TryEditValue(Rect cell, TinyType type, object value, out object edited)
         {
             edited = value;
+            GUIStyle field = CodeStyles.CellField;
             EditorGUI.BeginChangeCheck();
             switch (type.Kind)
             {
-                case TypeKind.Int: edited = EditorGUI.DelayedIntField(cell, (int)value); break;
-                case TypeKind.Float: edited = EditorGUI.DelayedFloatField(cell, (float)value); break;
-                case TypeKind.Bool: edited = EditorGUI.Toggle(cell, (bool)value); break;
-                case TypeKind.String: edited = EditorGUI.DelayedTextField(cell, (string)value ?? ""); break;
+                case TypeKind.Int: edited = EditorGUI.DelayedIntField(cell, (int)value, field); break;
+                case TypeKind.Float: edited = EditorGUI.DelayedFloatField(cell, (float)value, field); break;
+                case TypeKind.Bool:
+                    // The whole cell is the toggle; it shows true / false like the other cells.
+                    edited = GUI.Toggle(cell, (bool)value, (bool)value ? "true" : "false", CodeStyles.Cell);
+                    break;
+                case TypeKind.String: edited = EditorGUI.DelayedTextField(cell, (string)value ?? "", field); break;
                 case TypeKind.Vector2:
                 case TypeKind.Vector3:
                 {
-                    string text = EditorGUI.DelayedTextField(cell, value.ToString());
+                    string text = EditorGUI.DelayedTextField(cell, value.ToString(), field);
                     if (!EditorGUI.EndChangeCheck()) return false;
                     return TryParseVector(text, type, out edited);
                 }

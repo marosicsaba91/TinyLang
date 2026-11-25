@@ -10,7 +10,7 @@ namespace Tiny.Editor
     static class CodeStyles
     {
         static Font _font;
-        static GUIStyle _code, _codeInput, _gutter, _rowText, _rowField, _cell, _summary;
+        static GUIStyle _code, _codeInput, _gutter, _rowText, _rowField, _cell, _cellField, _summary;
         static bool _pro;
 
         public static bool Pro => EditorGUIUtility.isProSkin;
@@ -81,6 +81,15 @@ namespace Tiny.Editor
             _rowField.normal.textColor = Hex(VariableHex);
 
             _cell = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip, padding = new RectOffset(4, 6, 0, 0) };
+            // An editable value: fills its cell exactly (no fixed height, no margins), text on the right like the other cells.
+            _cellField = new GUIStyle(EditorStyles.textField)
+            {
+                alignment = TextAnchor.MiddleRight,
+                padding = new RectOffset(4, 6, 0, 0),
+                margin = new RectOffset(0, 0, 0, 0),
+                fixedHeight = 0,
+                clipping = TextClipping.Clip,
+            };
             _summary = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip };
             _summary.normal.textColor = Muted;
         }
@@ -91,6 +100,7 @@ namespace Tiny.Editor
         public static GUIStyle RowText { get { Ensure(); return _rowText; } }
         public static GUIStyle RowField { get { Ensure(); return _rowField; } }
         public static GUIStyle Cell { get { Ensure(); return _cell; } }
+        public static GUIStyle CellField { get { Ensure(); return _cellField; } }
         public static GUIStyle Summary { get { Ensure(); return _summary; } }
 
         /// <summary>Height of one code line (the TextArea's own line pitch).</summary>
