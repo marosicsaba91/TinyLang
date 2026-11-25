@@ -128,6 +128,19 @@ namespace Tiny.Runtime
             return flows;
         }
 
+        /// <summary>The flows in order, but those waiting on WaitAll / WaitAny last (each group keeps its order).</summary>
+        static List<Flow> StableJoinOrder(List<Flow> flows)
+        {
+            var result = new List<Flow>(flows.Count);
+            foreach (Flow f in flows)
+                if (!IsJoin(f)) result.Add(f);
+            foreach (Flow f in flows)
+                if (IsJoin(f)) result.Add(f);
+            return result;
+        }
+
+        static bool IsJoin(Flow f) => f.Wait != null && (f.Wait.Kind == WaitKind.All || f.Wait.Kind == WaitKind.Any);
+
         void StopTasks()
         {
             foreach (ForkTask t in _tasks) t.Stop();

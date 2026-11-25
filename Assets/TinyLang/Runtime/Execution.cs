@@ -278,8 +278,9 @@ namespace Tiny.Runtime
         {
             if (Status != ExecutionStatus.Running || IsPaused) return Status;
 
-            // 1. Waits get the frame's time: the main flow first, then the tasks in start order.
-            foreach (Flow flow in Flows())
+            // 1. Waits get the frame's time: the main flow first, then the tasks in start order. Joins
+            //    (WaitAll / WaitAny) are checked last, so a task that ends in this frame releases them at once.
+            foreach (Flow flow in StableJoinOrder(Flows()))
             {
                 if (flow.Wait == null || flow.Stopped) continue;
                 Statement at = flow.Wait.Statement;
