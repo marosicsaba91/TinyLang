@@ -135,3 +135,16 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
 - **Tasks:** each running task follows its fork statement; a block task's pointer is remapped inside its new fork body by the same rules, a forked call keeps its wait (rebound to the new call). A task whose fork disappeared (or changed between call and block) is stopped. Captured copies and task variables are remapped by name and type.
 - **Inspector:** touching the code or a row pauses the run (it no longer stops it). While the code doesn't compile the run waits on its old version: the header shows ✕, Continue and Step are disabled, Stop still works. As soon as the code compiles again the run follows the edit.
 - **Join timing (added after the Unity run):** in a tick, `WaitAll` / `WaitAny` waits are checked after every other wait, so a task that ends in a frame releases its join in the same frame instead of one frame later.
+
+## Filled gaps (after step 6)
+
+- **Dragging the pointer** (spec 5.3, item 3): while paused, click or drag in the gutter to move the main pointer to the statement on that line (`Execution.MovePointer`, `StatementAtLine`). Variables keep their values (a skipped declaration leaves its default); a scope entered this way gets the variables declared above the new position initialized and the rest at default(T); the current wait is abandoned. The pointer can't be moved into a `fork { }` block (tasks keep their own pointers).
+- **Progress from a C# coroutine** (spec 5.4 progress table): a registered coroutine reports its progress by yielding `ProgressReport.Of(0..1)` (`Tiny.Runtime`); this doesn't wait, the coroutine continues in the same tick. A forked call's progress and the Inspector's bar on a waiting coroutine line use it; 0 until the first report.
+
+## Still open (left as the spec's [OPEN] items)
+
+- A warning when the main flow ends while an endless task is still running, and a limit on the number of tasks.
+- `onFinished` callback on a coroutine run (the handle plus `yield return` covers it for now).
+- Writable globals (globals stay read-only).
+- Nameless inline references (`Position(@UniRef)`).
+- `WaitUntil` stays a per-frame check; no event-style waits.

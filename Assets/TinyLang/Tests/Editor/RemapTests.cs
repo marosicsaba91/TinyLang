@@ -290,6 +290,58 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void MovingThePointerBackRepeatsStatements()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("Log(\"a\")\nLog(\"b\")\nLog(\"c\")");
+            run.Pause();
+            run.Step();
+            run.Step(); // a, b
+            Assert.That(run.MovePointer(run.StatementAtLine(1)), Is.True);
+            lv.Finish(run);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "a", "b", "a", "b", "c" }));
+        }
+
+        [Test]
+        public void MovingThePointerForwardSkipsStatementsAndAbandonsTheWait()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("WaitSeconds(100)\nLog(\"skipped\")\nLog(\"c\")");
+            run.Tick(0);
+            run.Pause();
+            Assert.That(run.MovePointer(run.StatementAtLine(3)), Is.True);
+            Assert.That(run.CurrentWait, Is.Null);
+            lv.Finish(run);
+            Assert.That(lv.Log, Is.EqualTo(new[] { "c" }));
+        }
+
+        [Test]
+        public void MovingThePointerIntoALoopBodyInitializesItsVariables()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("[Out] int o = 0\nint start = 2\nLog(\"top\")\nfor (int i = start; i < 4; i += 1) {\n  int twice = i * 2\n  o += twice\n}");
+            run.Pause();
+            run.Step(); // int start = 2 (variables keep their values: a skipped declaration leaves default(T))
+            Assert.That(run.MovePointer(run.StatementAtLine(6)), Is.True); // o += twice, inside the loop
+            Assert.That(Value(run, "i"), Is.EqualTo(2));     // the loop variable is declared above: initialized
+            Assert.That(Value(run, "start"), Is.EqualTo(2));
+            Assert.That(Value(run, "twice"), Is.EqualTo(4));
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(4 + 6));
+            Assert.That(lv.Log, Is.Empty); // "top" was skipped
+        }
+
+        [Test]
+        public void ThePointerCantMoveIntoAForkBlock()
+        {
+            var lv = new Level();
+            Execution run = lv.Start("fork {\n  Log(\"in\")\n}\nLog(\"out\")");
+            run.Pause();
+            Assert.That(run.StatementAtLine(2), Is.Null);
+            Assert.That(run.MovePointer(run.StatementAtLine(4)), Is.True);
+        }
+
+        [Test]
         public void LineMapPairsEditedLinesByPosition()
         {
             int[] map = LineMap.Map(new[] { "a", "b", "c", "d" }, new[] { "a", "x", "c", "y", "d" }, out bool[] same);

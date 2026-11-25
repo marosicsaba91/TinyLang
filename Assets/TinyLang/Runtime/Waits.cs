@@ -40,6 +40,8 @@ namespace Tiny.Runtime
 
         internal readonly Stack<IEnumerator> Coroutine = new Stack<IEnumerator>();
         internal float CoroutineDelay;
+        /// <summary>A C# coroutine's own progress report (yield return a <see cref="ProgressReport"/>), 0 until it reports.</summary>
+        public float ReportedProgress { get; internal set; }
         internal object[] Tasks;
         internal int TicksSeen;
 
@@ -66,6 +68,8 @@ namespace Tiny.Runtime
                 {
                     case WaitKind.Seconds:
                         return Duration > 0 ? Math.Min(1, Elapsed / Duration) : 1;
+                    case WaitKind.Coroutine:
+                        return ReportedProgress;
                     case WaitKind.All:
                     case WaitKind.Any:
                         // WaitAll: the average of its tasks (2 done + 1 half done = 5/6); WaitAny: the maximum.
@@ -246,6 +250,9 @@ namespace Tiny.Runtime
                 }
                 switch (top.Current)
                 {
+                    case ProgressReport report:
+                        w.ReportedProgress = report.Value; // not a wait: the coroutine goes on in the same tick
+                        continue;
                     case IEnumerator nested:
                         w.Coroutine.Push(nested);
                         continue;
@@ -264,5 +271,23 @@ namespace Tiny.Runtime
             }
             throw new TinyRuntimeException(w.Call.Name.Span, $"'{w.Call.Function.Name}' never yields");
         }
+    }
+}
+
+namespace Tiny.Runtime
+{
+    /// <summary>
+    /// Yielded by a registered C# coroutine to report how far it is (0..1): the task's progress and the
+    /// Inspector's bar use it. It doesn't wait: the coroutine continues right away.
+    /// <code>yield return ProgressReport.Of(i / (float)count);</code>
+    /// </summary>
+    public sealed class ProgressReport
+    {
+        public readonly float Value;
+
+        ProgressReport(float value) => Value = value;
+
+        public static ProgressReport Of(float progress) =>
+            new ProgressReport(float.IsNaN(progress) ? 0 : progress < 0 ? 0 : progress > 1 ? 1 : progress);
     }
 }

@@ -519,6 +519,31 @@ namespace Tiny.Editor
                     }
                 }
 
+                // While paused, the main pointer can be dragged (or clicked) to another statement (spec 5.3).
+                if (m.Paused)
+                {
+                    var gutterRect = new Rect(0, 0, GutterWidth, contentHeight);
+                    EditorGUIUtility.AddCursorRect(gutterRect, MouseCursor.MoveArrow);
+                    int dragId = GUIUtility.GetControlID(FocusType.Passive);
+                    Event ev = Event.current;
+                    switch (ev.GetTypeForControl(dragId))
+                    {
+                        case EventType.MouseDown when ev.button == 0 && gutterRect.Contains(ev.mousePosition):
+                            GUIUtility.hotControl = dragId;
+                            MovePointerTo(m, ev.mousePosition.y);
+                            ev.Use();
+                            break;
+                        case EventType.MouseDrag when GUIUtility.hotControl == dragId:
+                            MovePointerTo(m, ev.mousePosition.y);
+                            ev.Use();
+                            break;
+                        case EventType.MouseUp when GUIUtility.hotControl == dragId:
+                            GUIUtility.hotControl = 0;
+                            ev.Use();
+                            break;
+                    }
+                }
+
                 // Highlighted text behind, the real (invisible-text) TextArea on top.
                 string schemaCode = m.Code;
                 LanguageSchema schema = null;
@@ -600,6 +625,14 @@ namespace Tiny.Editor
             return pointers;
         }
 
+        static void MovePointerTo(Model m, float y)
+        {
+            int line = Mathf.FloorToInt(y / CodeLine) + 1;
+            Statement target = m.Run.StatementAtLine(line + m.HeaderLines);
+            if (target == null || target == m.Run.CurrentStatement) return;
+            if (m.Run.MovePointer(target)) GUI.changed = true;
+        }
+
         void DrawCodeSquiggles(Rect textRect, Model m)
         {
             if (m.Result == null) return;
@@ -640,7 +673,7 @@ namespace Tiny.Editor
             if (wait.Kind == WaitKind.Frame) return;
             bool paused = m.Paused;
             EditorGUI.DrawRect(cell, paused ? CodeStyles.PausedCell : CodeStyles.RunningCell);
-            if (wait.Kind != WaitKind.Seconds && wait.Kind != WaitKind.All && wait.Kind != WaitKind.Any)
+            if (wait.Kind != WaitKind.Seconds && wait.Kind != WaitKind.All && wait.Kind != WaitKind.Any && wait.Kind != WaitKind.Coroutine)
             {
                 GUI.Label(cell, wait.Text, CodeStyles.Cell);
                 return;

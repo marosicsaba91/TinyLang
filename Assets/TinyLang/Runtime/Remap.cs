@@ -391,9 +391,7 @@ namespace Tiny.Runtime
                 }
             }
 
-            Dictionary<VariableSymbol, object> store = flow.Vars ?? _values;
             List<Frame> frames = target != null ? BuildFrames(newIx, target, after, root) : null;
-            var keep = new HashSet<VariableSymbol>();
             flow.ReplaceFrames(frames ?? new List<Frame>());
             if (frames == null)
             {
@@ -402,6 +400,17 @@ namespace Tiny.Runtime
                 return;
             }
 
+            FillFrameVariables(flow, frames, newIx);
+        }
+
+        /// <summary>
+        /// Gives the variables of a flow's frames their values: kept when the store has one, else the
+        /// initial value when declared above the pointer, else default(T); out-of-scope locals are dropped.
+        /// </summary>
+        void FillFrameVariables(Flow flow, List<Frame> frames, ScriptIndex newIx)
+        {
+            Dictionary<VariableSymbol, object> store = flow.Vars ?? _values;
+            var keep = new HashSet<VariableSymbol>();
             // Variables of the frames on the new path: keep, initialize (declared above the pointer) or default.
             _current = flow;
             try
@@ -432,6 +441,35 @@ namespace Tiny.Runtime
             foreach (VariableSymbol v in store.Keys)
                 if (!keep.Contains(v) && v.Kind == VariableKind.Local) drop.Add(v);
             foreach (VariableSymbol v in drop) store.Remove(v);
+        }
+
+        /// <summary>
+        /// Moves the main pointer to another statement (the Inspector's draggable pointer, spec 5.3).
+        /// Variables keep their values; a scope entered this way gets its variables declared above the
+        /// new position initialized, the rest at default(T); the current wait is abandoned. Not into a
+        /// fork { } block. Returns false when the run isn't running or the target can't be reached.
+        /// </summary>
+        public bool MovePointer(Statement target)
+        {
+            if (Status != ExecutionStatus.Running || target == null) return false;
+            var ix = new ScriptIndex(Program.Script);
+            if (!ix.Loc.ContainsKey(target) || ix.RootOf(target) != null) return false;
+            List<Frame> frames = BuildFrames(ix, target, false, null);
+            if (frames == null) return false;
+            Main.Wait = null;
+            Main.ReplaceFrames(frames);
+            FillFrameVariables(Main, frames, ix);
+            return true;
+        }
+
+        /// <summary>The first statement of the main flow on a source line (not inside a fork block), or null.</summary>
+        public Statement StatementAtLine(int line)
+        {
+            var ix = new ScriptIndex(Program.Script);
+            if (!ix.ByLine.TryGetValue(line, out List<Statement> list)) return null;
+            foreach (Statement s in list)
+                if (ix.RootOf(s) == null) return s;
+            return null;
         }
 
         /// <summary>A new variable above the pointer gets its initializer's value now (the spec's proposal), or default(T) if that fails.</summary>

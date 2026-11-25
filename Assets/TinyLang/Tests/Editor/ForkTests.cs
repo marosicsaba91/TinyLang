@@ -171,6 +171,30 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void ACSharpCoroutineCanReportItsProgress()
+        {
+            var lv = new Level();
+            lv.Lang.FindFunctions("Spawn")[0].Implement(a => Reporting((int)a[2]));
+            Execution run = lv.Start(Spawners + "task t = fork Spawn(p, e, 4, 0)\nWaitAll(t)");
+            run.Tick(0); // forks: the coroutine reports 0 and waits a frame
+            Assert.That(run.Tasks[0].Progress, Is.EqualTo(0f));
+            run.Tick(0.1f);
+            Assert.That(run.Tasks[0].Progress, Is.EqualTo(0.25f));
+            Assert.That(run.CurrentWait.Progress, Is.EqualTo(0.25f));
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        static IEnumerator Reporting(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                yield return ProgressReport.Of(i / (float)count);
+                yield return null;
+            }
+        }
+
+        [Test]
         public void IsRunningTaskAsBoolAndStringConcat()
         {
             var lv = new Level();

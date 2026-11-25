@@ -124,6 +124,7 @@ namespace Tiny
                     case WaitForSeconds w: return WaitForSecondsField != null ? (object)(float)WaitForSecondsField.GetValue(w) : null;
                     case AsyncOperation op: return WaitWhileNotDone(op);
                     case UnityYields _: return y;
+                    case ProgressReport _: return y;
                     case IEnumerator e: return new UnityYields(e);
                     default: return y is float || y is int || y is double ? y : null;
                 }
