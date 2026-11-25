@@ -77,11 +77,11 @@ namespace Tiny.Editor
             public string Code;
             public int HeaderLines;
             public int HeaderChars;
+            /// <summary>The single edited text: the [In] / [Out] lines, then the code (exactly what is compiled).</summary>
+            public string FullText;
             public Execution Run; // the last run, if it belongs to the runnable script
             /// <summary>What runs: the current code, or the last version that compiled while the code is broken.</summary>
             public CompiledScript Runnable;
-            /// <summary>Row value cells, drawn after the code box (see DrawRow).</summary>
-            public readonly List<Action> Deferred = new List<Action>();
             public State State;
             public readonly List<PanelItem> Panel = new List<PanelItem>();
             public readonly Dictionary<int, VariableDeclaration> DeclarationsByLine = new Dictionary<int, VariableDeclaration>();
@@ -118,6 +118,7 @@ namespace Tiny.Editor
             m.Code = field.Code ?? "";
             string source = TinyScriptField.BuildSource(field.Inputs, field.Outputs, m.Code, out m.HeaderLines);
             m.HeaderChars = source.Length - m.Code.Length;
+            m.FullText = source;
             m.CodeLineCount = 1;
             foreach (char c in m.Code) if (c == '\n') m.CodeLineCount++;
 
@@ -219,17 +220,8 @@ namespace Tiny.Editor
 
         static int VisibleLines(Model m) => Mathf.Clamp(m.Field.VisibleLines, MinLines, MaxLines);
 
-        const float SeparatorGap = 3;
-
-        /// <summary>The [In] / [Out] rows and the separator line under them.</summary>
-        static float RowsHeight(Model m)
-        {
-            int rows = m.Field.Inputs.Count + m.Field.Outputs.Count;
-            return rows == 0 ? 0 : rows * RowHeight + SeparatorGap;
-        }
-
-        /// <summary>The rows and the visible code lines share one scroll view; the grip is under it.</summary>
-        static float BoxHeight(Model m) => RowsHeight(m) + VisibleLines(m) * CodeLine + GripHeight;
+        /// <summary>The [In] / [Out] lines and the visible code lines share one scroll view; the grip is under it.</summary>
+        static float BoxHeight(Model m) => (m.HeaderLines + VisibleLines(m)) * CodeLine + GripHeight;
 
         const string ValueWidthPref = "Tiny.ValueColumnWidth";
 
@@ -362,13 +354,13 @@ namespace Tiny.Editor
                     run.Pause();
                     run.Step();
                 });
-            if (Button(new Rect(r.x + 3 * (w + 2) + 8, r.y, w, r.height), "↺", "Reset values: stop and clear the run values", m.Run != null, null))
+            if (Button(new Rect(r.xMax - 2 * w - 2, r.y, w, r.height), "■", "Stop", m.Active, null))
+                m.Run.Stop();
+            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "↺", "Reset values: stop and clear the run values", m.Run != null, null))
             {
                 m.Field.ClearRun();
                 GUI.changed = true;
             }
-            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "■", "Stop", m.Active, null))
-                m.Run.Stop();
         }
 
         /// <summary>Starts an Inspector run of a coroutine, ticked by the editor (in real time) until it ends.</summary>
@@ -408,39 +400,37 @@ namespace Tiny.Editor
             State state = m.State;
             EditorGUI.DrawRect(box, CodeStyles.BoxBackground);
             float lineH = CodeLine;
-            float innerWidth = box.width - 14; // the vertical scrollbar is always there: no control appears mid-typing
-            float valueWidth = ValueWidth(innerWidth);
-            float rowsHeight = RowsHeight(m);
+            int totalLines = m.HeaderLines + m.CodeLineCount;
             var view = new Rect(box.x, box.y, box.width, box.height - GripHeight);
-            float contentHeight = rowsHeight + Mathf.Max(m.CodeLineCount, VisibleLines(m)) * lineH;
+            float textHeight = totalLines * lineH;
+            bool overflow = textHeight > view.height + 0.5f;
+            float contentHeight = Mathf.Max(textHeight, view.height);
+            float innerWidth = box.width - (overflow ? ScrollbarWidth : 0);
+            float valueWidth = ValueWidth(innerWidth);
+            state.Scroll.x = 0;
+            state.Scroll.y = Mathf.Clamp(state.Scroll.y, 0, contentHeight - view.height);
 
-            // One scroll view for the rows and the code.
-            state.Scroll = GUI.BeginScrollView(view, state.Scroll, new Rect(0, 0, innerWidth, contentHeight), false, true);
+            // One scroll view for the [In] / [Out] lines and the code. Its scrollbar is drawn by hand after
+            // the text, and only when the text doesn't fit: a control that appears before the text area
+            // would take the keyboard focus away from it.
+            state.Scroll = GUI.BeginScrollView(view, state.Scroll, new Rect(0, 0, innerWidth, contentHeight), false, false, GUIStyle.none, GUIStyle.none);
             try
             {
-                if (rowsHeight > 0)
-                {
-                    float y = 0;
-                    SerializedProperty ins = property.FindPropertyRelative("inputs");
-                    SerializedProperty outs = property.FindPropertyRelative("outputs");
-                    for (int i = 0; i < m.Field.Inputs.Count && i < ins.arraySize; i++, y += RowHeight)
-                        DrawRow(new Rect(0, y, innerWidth, RowHeight), valueWidth, property, ins.GetArrayElementAtIndex(i), m, false, i);
-                    for (int i = 0; i < m.Field.Outputs.Count && i < outs.arraySize; i++, y += RowHeight)
-                        DrawRow(new Rect(0, y, innerWidth, RowHeight), valueWidth, property, outs.GetArrayElementAtIndex(i), m, true, i);
-                    EditorGUI.DrawRect(new Rect(0, y + 1, innerWidth, 1), CodeStyles.Separator);
-                }
-                DrawCode(rowsHeight, innerWidth, valueWidth, view.height, property, m);
-                foreach (Action deferred in m.Deferred) deferred();
-                m.Deferred.Clear();
+                DrawText(innerWidth, valueWidth, view.height, property, m);
             }
             finally
             {
-                GUI.EndScrollView();
+                GUI.EndScrollView(true);
             }
+            if (overflow)
+                state.Scroll.y = GUI.VerticalScrollbar(new Rect(view.xMax - ScrollbarWidth, view.y, ScrollbarWidth, view.height),
+                    state.Scroll.y, view.height, 0, contentHeight);
 
             DrawSplitter(new Rect(box.x, box.y, innerWidth, view.height), innerWidth, valueWidth);
             DrawGrip(new Rect(box.x, view.yMax, box.width, GripHeight), property, m);
         }
+
+        const float ScrollbarWidth = 14;
 
         /// <summary>A draggable line between the code and the value column.</summary>
         static void DrawSplitter(Rect area, float innerWidth, float valueWidth)
@@ -471,90 +461,6 @@ namespace Tiny.Editor
             }
         }
 
-        void DrawRow(Rect r, float valueWidth, SerializedProperty property, SerializedProperty row, Model m, bool output, int index)
-        {
-            TinyType[] types = output ? m.OutTypes : m.InTypes;
-            TinyType type = types != null && index < types.Length ? types[index] : null;
-            SerializedProperty nameProp = row.FindPropertyRelative("name");
-            SerializedProperty valueProp = row.FindPropertyRelative("value");
-            bool isRef = type != null && type.Kind == TypeKind.Reference;
-
-            float x = r.x + GutterWidth;
-            float textRight = r.xMax - valueWidth - 8;
-            GUIStyle text = CodeStyles.RowText;
-
-            string side = output ? "[Out]" : "[In]";
-            string typeName = type != null ? type.Name : row.FindPropertyRelative("typeName").stringValue;
-            float w = text.CalcSize(new GUIContent(side + " " + typeName + " ")).x;
-            GUI.Label(new Rect(x, r.y, w, r.height), CodeStyles.Colored(side, CodeStyles.SideHex) + " " + CodeStyles.Colored(typeName, CodeStyles.TypeHex), text);
-            x += w;
-
-            // Name: edited inline. The type is locked: it comes from the C# signature.
-            float nameWidth = Mathf.Max(24, CodeStyles.RowField.CalcSize(new GUIContent(nameProp.stringValue)).x + 8);
-            EditorGUI.BeginChangeCheck();
-            string newName = EditorGUI.TextField(new Rect(x, r.y, Mathf.Min(nameWidth, textRight - x), r.height), nameProp.stringValue, CodeStyles.RowField);
-            if (EditorGUI.EndChangeCheck())
-            {
-                nameProp.stringValue = newName.Trim();
-                ApplyAndStop(property, m);
-            }
-            x += nameWidth;
-
-            float eq = text.CalcSize(new GUIContent(" = ")).x;
-            GUI.Label(new Rect(x, r.y, eq, r.height), CodeStyles.Colored(" = ", CodeStyles.PlainHex), text);
-            x += eq;
-
-            int sourceLine = (output ? m.Field.Inputs.Count : 0) + index + 1;
-            if (isRef)
-            {
-                GUI.Label(new Rect(x, r.y, Mathf.Max(0, textRight - x), r.height), CodeStyles.Colored("@UniRef", CodeStyles.UniRefHex), text);
-            }
-            else
-            {
-                var valueRect = new Rect(x, r.y, Mathf.Max(20, textRight - x), r.height);
-                EditorGUI.BeginChangeCheck();
-                string newValue = EditorGUI.TextField(valueRect, valueProp.stringValue, CodeStyles.RowField);
-                if (EditorGUI.EndChangeCheck())
-                {
-                    valueProp.stringValue = newValue;
-                    ApplyAndStop(property, m);
-                }
-                if (HasErrorOnLine(m, sourceLine))
-                    Squiggle(valueRect.x, Mathf.Min(valueRect.xMax, valueRect.x + CodeStyles.RowField.CalcSize(new GUIContent(valueProp.stringValue)).x + 4), valueRect.yMax - 2);
-            }
-            if (HasErrorOnLine(m, sourceLine) && isRef) Squiggle(r.x + GutterWidth, textRight, r.yMax - 3);
-
-            // Value column
-            var cell = new Rect(r.xMax - valueWidth - 4, r.y, valueWidth, r.height);
-            VariableSymbol symbol = null;
-            HeaderRow headerRow = null;
-            CompiledScript rowsScript = m.Script ?? m.Runnable; // rows match by position, so the last good version serves while broken
-            if (rowsScript != null)
-            {
-                IReadOnlyList<VariableSymbol> list = output ? rowsScript.Outputs : rowsScript.Inputs;
-                if (index < list.Count) symbol = list[index];
-                IReadOnlyList<HeaderRow> rows = output ? rowsScript.OutputRows : rowsScript.InputRows;
-                if (index < rows.Count) headerRow = rows[index];
-            }
-
-            // Drawn after the code box: a value cell becomes an editable field while paused, and controls
-            // drawn before the code box must not change in number, or the code box would lose the keyboard focus.
-            SerializedProperty refProp = isRef && !output ? row.FindPropertyRelative("reference") : null;
-            m.Deferred.Add(() =>
-            {
-                if (refProp != null)
-                {
-                    DrawObjectField(cell, property, type, refProp.objectReferenceValue, picked =>
-                    {
-                        refProp.objectReferenceValue = picked;
-                        property.serializedObject.ApplyModifiedProperties();
-                    });
-                    return;
-                }
-                DrawValueCell(cell, m, symbol, headerRow?.Default, type);
-            });
-        }
-
         static bool HasErrorOnLine(Model m, int sourceLine) =>
             m.Result != null && m.Result.Errors.Any(d => d.Line == sourceLine);
 
@@ -565,146 +471,225 @@ namespace Tiny.Editor
             if (m.Active) m.Run.Pause();
         }
 
-        /// <summary>The code: drawn inside the box's scroll view, from <paramref name="top"/> down.</summary>
-        void DrawCode(float top, float innerWidth, float valueWidth, float viewHeight, SerializedProperty property, Model m)
+        /// <summary>
+        /// The single text: the [In] / [Out] lines (no line numbers; only their names and default values
+        /// can be edited), then the code. Drawn inside the box's scroll view; line L is at (L - 1) * line height.
+        /// </summary>
+        void DrawText(float innerWidth, float valueWidth, float viewHeight, SerializedProperty property, Model m)
         {
             State state = m.State;
             float lineH = CodeLine;
-            int visible = VisibleLines(m);
-            float contentHeight = Mathf.Max(m.CodeLineCount, visible) * lineH;
+            int header = m.HeaderLines;
+            int totalLines = header + m.CodeLineCount;
+            float textHeight = Mathf.Max(totalLines * lineH, viewHeight);
+            var textRect = new Rect(GutterWidth, 0, Mathf.Max(40, innerWidth - GutterWidth - valueWidth - 10), textHeight);
+            HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
+
+            int first = Mathf.Max(0, Mathf.FloorToInt(state.Scroll.y / lineH));
+            int last = Mathf.Min(totalLines, first + Mathf.CeilToInt(viewHeight / lineH) + 1);
+            for (int i = first; i < last; i++)
             {
-                var textRect = new Rect(GutterWidth, top, Mathf.Max(40, innerWidth - GutterWidth - valueWidth - 10), contentHeight);
-                HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
-
-                int first = Mathf.Max(0, Mathf.FloorToInt((state.Scroll.y - top) / lineH));
-                int last = Mathf.Min(m.CodeLineCount, first + Mathf.CeilToInt(viewHeight / lineH) + 1);
-                for (int i = first; i < last; i++)
+                int sourceLine = i + 1;
+                var g = new Rect(0, i * lineH, GutterWidth, lineH);
+                if (sourceLine > header) GUI.Label(g, (sourceLine - header).ToString(CultureInfo.InvariantCulture), CodeStyles.Gutter);
+                // One ▶ per level (the main flow, and inside each running fork block); a hollow ▷
+                // marks a line whose forked task is still running.
+                bool pointer = pointerLines.Contains(sourceLine);
+                if (pointer || forkLines.Contains(sourceLine))
                 {
-                    var g = new Rect(0, top + i * lineH, GutterWidth, lineH);
-                    GUI.Label(g, (i + 1).ToString(CultureInfo.InvariantCulture), CodeStyles.Gutter);
-                    // One ▶ per level (the main flow, and inside each running fork block); a hollow ▷
-                    // marks a line whose forked task is still running.
-                    bool pointer = pointerLines.Contains(i + 1);
-                    if (pointer || forkLines.Contains(i + 1))
-                    {
-                        var p = new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.UpperLeft, padding = new RectOffset(2, 0, 0, 0) };
-                        p.normal.textColor = m.Paused ? CodeStyles.PausedTint : CodeStyles.RunningTint;
-                        GUI.Label(g, pointer ? "▶" : "▷", p);
-                    }
-                }
-
-                // While paused, the main pointer can be dragged (or clicked) to another statement (spec 5.3).
-                // The id is taken in every state, so the controls after it (the code box) keep their ids:
-                // keyboard focus is tied to them.
-                int dragId = GUIUtility.GetControlID(FocusType.Passive);
-                if (m.Paused)
-                {
-                    var gutterRect = new Rect(0, top, GutterWidth, contentHeight);
-                    EditorGUIUtility.AddCursorRect(gutterRect, MouseCursor.MoveArrow);
-                    Event ev = Event.current;
-                    switch (ev.GetTypeForControl(dragId))
-                    {
-                        case EventType.MouseDown when ev.button == 0 && gutterRect.Contains(ev.mousePosition):
-                            GUIUtility.hotControl = dragId;
-                            MovePointerTo(m, ev.mousePosition.y - top);
-                            ev.Use();
-                            break;
-                        case EventType.MouseDrag when GUIUtility.hotControl == dragId:
-                            MovePointerTo(m, ev.mousePosition.y - top);
-                            ev.Use();
-                            break;
-                        case EventType.MouseUp when GUIUtility.hotControl == dragId:
-                            GUIUtility.hotControl = 0;
-                            ev.Use();
-                            break;
-                    }
-                }
-
-                // Highlighted text behind, the real (invisible-text) TextArea on top.
-                string schemaCode = m.Code;
-                LanguageSchema schema = null;
-                try { schema = m.Field.Language.Schema; }
-                catch (Exception) { }
-                if (Event.current.type == EventType.Repaint)
-                    CodeStyles.Code.Draw(textRect, new GUIContent(CodeStyles.Highlight(schemaCode, schema)), false, false, false, false);
-
-                string controlName = "TinyCode_" + property.serializedObject.targetObject.GetEntityId() + "_" + property.propertyPath;
-                string code = m.Code;
-                bool changed = false;
-                Event e = Event.current;
-                if (e.type == EventType.KeyDown && GUI.GetNameOfFocusedControl() == controlName && (e.keyCode == KeyCode.Tab || e.character == '\t'))
-                {
-                    if (e.keyCode == KeyCode.Tab && GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)
-                    {
-                        te.ReplaceSelection("    ");
-                        code = te.text;
-                        changed = true;
-                    }
-                    e.Use();
-                }
-
-                GUI.SetNextControlName(controlName);
-                EditorGUI.BeginChangeCheck();
-                string edited = GUI.TextArea(textRect, code, CodeStyles.CodeInput);
-                if (FocusRequest == controlName)
-                {
-                    FocusRequest = null;
-                    GUI.FocusControl(controlName);
-                }
-                if (e.type == EventType.Repaint)
-                {
-                    string focused = GUI.GetNameOfFocusedControl();
-                    bool nowFocused = focused == controlName;
-                    if (nowFocused && !state.CodeFocused) state.PanelRows = m.Panel.Count; // freeze the height while typing
-                    state.CodeFocused = nowFocused;
-                    if (focused == controlName || LastRepaintFocus == controlName) LastRepaintFocus = focused;
-                }
-                if (EditorGUI.EndChangeCheck() || changed)
-                {
-                    SerializedProperty codeProp = property.FindPropertyRelative("code");
-                    codeProp.stringValue = changed ? code : edited;
-                    state.EditedHere = true;
-                    ApplyAndStop(property, m);
-                }
-
-                if (e.type == EventType.Repaint) DrawCodeSquiggles(textRect, m);
-
-                // Value column, one cell per declaration line
-                float cellX = innerWidth - valueWidth - 4;
-                foreach (KeyValuePair<int, VariableDeclaration> kv in m.DeclarationsByLine)
-                {
-                    int line = kv.Key;
-                    if (line < 1 || line - 1 < first - 1 || line - 1 > last) continue;
-                    var cell = new Rect(cellX, top + (line - 1) * lineH, valueWidth, lineH);
-                    VariableDeclaration d = kv.Value;
-                    if (d.Symbol == null) continue;
-                    if (d.Initializer is UniRefExpression) DrawUniRefCell(cell, property, m, d.Symbol);
-                    else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.Type);
-                }
-
-                // A line with an error and no value cell shows the error there (useful while typing).
-                if (m.Result != null && e.type == EventType.Repaint)
-                {
-                    var shown = new HashSet<int>();
-                    var errorStyle = new GUIStyle(CodeStyles.Cell) { alignment = TextAnchor.MiddleLeft };
-                    errorStyle.normal.textColor = CodeStyles.ErrorColor;
-                    foreach (Diagnostic d in m.Result.Errors)
-                    {
-                        int line = d.Line - m.HeaderLines;
-                        if (line < 1 || m.DeclarationsByLine.ContainsKey(line) || !shown.Add(line)) continue;
-                        errorStyle.Draw(new Rect(cellX, top + (line - 1) * lineH, valueWidth, lineH), new GUIContent("✕ " + d.Message), false, false, false, false);
-                    }
-                }
-
-                // The current wait shows its progress on its own line.
-                ActiveWait wait = m.Run?.CurrentWait;
-                if (wait != null)
-                {
-                    int line = wait.Statement.Span.Line - m.HeaderLines;
-                    if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
-                        DrawWaitCell(new Rect(cellX, top + (line - 1) * lineH, valueWidth, lineH), m, wait);
+                    var p = new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.UpperLeft, padding = new RectOffset(2, 0, 0, 0) };
+                    p.normal.textColor = m.Paused ? CodeStyles.PausedTint : CodeStyles.RunningTint;
+                    GUI.Label(g, pointer ? "▶" : "▷", p);
                 }
             }
+
+            // While paused, the main pointer can be dragged (or clicked) to another statement (spec 5.3).
+            // The id is taken in every state, so the text area after it keeps its id (and the focus).
+            int dragId = GUIUtility.GetControlID(FocusType.Passive);
+            if (m.Paused)
+            {
+                var gutterRect = new Rect(0, header * lineH, GutterWidth, m.CodeLineCount * lineH);
+                EditorGUIUtility.AddCursorRect(gutterRect, MouseCursor.MoveArrow);
+                Event ev = Event.current;
+                switch (ev.GetTypeForControl(dragId))
+                {
+                    case EventType.MouseDown when ev.button == 0 && gutterRect.Contains(ev.mousePosition):
+                        GUIUtility.hotControl = dragId;
+                        MovePointerTo(m, ev.mousePosition.y);
+                        ev.Use();
+                        break;
+                    case EventType.MouseDrag when GUIUtility.hotControl == dragId:
+                        MovePointerTo(m, ev.mousePosition.y);
+                        ev.Use();
+                        break;
+                    case EventType.MouseUp when GUIUtility.hotControl == dragId:
+                        GUIUtility.hotControl = 0;
+                        ev.Use();
+                        break;
+                }
+            }
+
+            // Highlighted text behind, the real (invisible-text) TextArea on top.
+            string full = m.FullText;
+            LanguageSchema schema = null;
+            try { schema = m.Field.Language.Schema; }
+            catch (Exception) { }
+            if (Event.current.type == EventType.Repaint)
+                CodeStyles.Code.Draw(textRect, new GUIContent(CodeStyles.Highlight(full, schema)), false, false, false, false);
+
+            string controlName = "TinyCode_" + property.serializedObject.targetObject.GetEntityId() + "_" + property.propertyPath;
+            string text = full;
+            bool tabbed = false;
+            Event e = Event.current;
+            bool focused = GUI.GetNameOfFocusedControl() == controlName;
+            TextEditor editor = focused ? GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) as TextEditor : null;
+            int savedCursor = editor?.cursorIndex ?? 0, savedSelect = editor?.selectIndex ?? 0;
+            if (e.type == EventType.KeyDown && focused && (e.keyCode == KeyCode.Tab || e.character == '\t'))
+            {
+                if (e.keyCode == KeyCode.Tab && editor != null)
+                {
+                    editor.ReplaceSelection("    ");
+                    text = editor.text;
+                    tabbed = true;
+                }
+                e.Use();
+            }
+
+            GUI.SetNextControlName(controlName);
+            EditorGUI.BeginChangeCheck();
+            string edited = GUI.TextArea(textRect, text, CodeStyles.CodeInput);
+            bool changed = EditorGUI.EndChangeCheck() || tabbed;
+            if (FocusRequest == controlName)
+            {
+                FocusRequest = null;
+                GUI.FocusControl(controlName);
+            }
+            if (e.type == EventType.Repaint)
+            {
+                string nowFocusedName = GUI.GetNameOfFocusedControl();
+                bool nowFocused = nowFocusedName == controlName;
+                if (nowFocused && !state.CodeFocused) state.PanelRows = m.Panel.Count; // freeze the height while typing
+                state.CodeFocused = nowFocused;
+                if (nowFocused || LastRepaintFocus == controlName) LastRepaintFocus = nowFocusedName;
+            }
+            if (changed)
+            {
+                string after = tabbed ? text : edited;
+                if (TinyScriptField.TrySplitEdit(full, after, m.Field.Inputs, m.Field.Outputs, out string[] names, out string[] values, out string code))
+                {
+                    ApplyTextEdit(property, m, names, values, code);
+                }
+                else if (focused || GUI.GetNameOfFocusedControl() == controlName)
+                {
+                    // A locked part ([In] / [Out], a type, " = ", a line break between them) was touched: undo it.
+                    TextEditor te = GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) as TextEditor;
+                    if (te != null)
+                    {
+                        te.text = full;
+                        te.cursorIndex = Mathf.Min(savedCursor, full.Length);
+                        te.selectIndex = Mathf.Min(savedSelect, full.Length);
+                    }
+                    GUI.changed = true;
+                }
+            }
+
+            if (e.type == EventType.Repaint) DrawTextSquiggles(textRect, m);
+
+            float cellX = innerWidth - valueWidth - 4;
+
+            // The [In] / [Out] lines' value cells.
+            SerializedProperty ins = property.FindPropertyRelative("inputs");
+            SerializedProperty outs = property.FindPropertyRelative("outputs");
+            for (int i = 0; i < m.Field.Inputs.Count && i < ins.arraySize; i++)
+                DrawRowCell(new Rect(cellX, i * lineH, valueWidth, lineH), property, ins.GetArrayElementAtIndex(i), m, false, i);
+            for (int i = 0; i < m.Field.Outputs.Count && i < outs.arraySize; i++)
+                DrawRowCell(new Rect(cellX, (m.Field.Inputs.Count + i) * lineH, valueWidth, lineH), property, outs.GetArrayElementAtIndex(i), m, true, i);
+
+            // Code: one cell per declaration line.
+            float top = header * lineH;
+            foreach (KeyValuePair<int, VariableDeclaration> kv in m.DeclarationsByLine)
+            {
+                int line = kv.Key;
+                if (line < 1 || header + line - 1 < first - 1 || header + line - 1 > last) continue;
+                var cell = new Rect(cellX, top + (line - 1) * lineH, valueWidth, lineH);
+                VariableDeclaration d = kv.Value;
+                if (d.Symbol == null) continue;
+                if (d.Initializer is UniRefExpression) DrawUniRefCell(cell, property, m, d.Symbol);
+                else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.Type);
+            }
+
+            // A code line with an error and no value cell shows the error there (useful while typing).
+            if (m.Result != null && e.type == EventType.Repaint)
+            {
+                var shown = new HashSet<int>();
+                var errorStyle = new GUIStyle(CodeStyles.Cell) { alignment = TextAnchor.MiddleLeft };
+                errorStyle.normal.textColor = CodeStyles.ErrorColor;
+                foreach (Diagnostic d in m.Result.Errors)
+                {
+                    int line = d.Line - header;
+                    if (line < 1 || m.DeclarationsByLine.ContainsKey(line) || !shown.Add(line)) continue;
+                    errorStyle.Draw(new Rect(cellX, top + (line - 1) * lineH, valueWidth, lineH), new GUIContent("✕ " + d.Message), false, false, false, false);
+                }
+            }
+
+            // The current wait shows its progress on its own line.
+            ActiveWait wait = m.Run?.CurrentWait;
+            if (wait != null)
+            {
+                int line = wait.Statement.Span.Line - header;
+                if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
+                    DrawWaitCell(new Rect(cellX, top + (line - 1) * lineH, valueWidth, lineH), m, wait);
+            }
+        }
+
+        /// <summary>Writes an accepted edit of the single text: row names, row values and the code.</summary>
+        void ApplyTextEdit(SerializedProperty property, Model m, string[] names, string[] values, string code)
+        {
+            SerializedProperty ins = property.FindPropertyRelative("inputs");
+            SerializedProperty outs = property.FindPropertyRelative("outputs");
+            for (int i = 0; i < names.Length; i++)
+            {
+                SerializedProperty row = i < ins.arraySize ? ins.GetArrayElementAtIndex(i) : outs.GetArrayElementAtIndex(i - ins.arraySize);
+                SerializedProperty name = row.FindPropertyRelative("name");
+                SerializedProperty value = row.FindPropertyRelative("value");
+                if (name.stringValue != names[i]) name.stringValue = names[i] ?? "";
+                if (values[i] != null && value.stringValue != values[i]) value.stringValue = values[i];
+            }
+            SerializedProperty codeProp = property.FindPropertyRelative("code");
+            if (codeProp.stringValue != code)
+            {
+                codeProp.stringValue = code;
+                m.State.EditedHere = true;
+            }
+            ApplyAndStop(property, m);
+        }
+
+        /// <summary>The value cell of an [In] / [Out] line: the test object of an [In] @UniRef, otherwise the value.</summary>
+        void DrawRowCell(Rect cell, SerializedProperty property, SerializedProperty row, Model m, bool output, int index)
+        {
+            TinyType[] types = output ? m.OutTypes : m.InTypes;
+            TinyType type = types != null && index < types.Length ? types[index] : null;
+            if (type != null && type.Kind == TypeKind.Reference && !output)
+            {
+                SerializedProperty refProp = row.FindPropertyRelative("reference");
+                DrawObjectField(cell, property, type, refProp.objectReferenceValue, picked =>
+                {
+                    refProp.objectReferenceValue = picked;
+                    property.serializedObject.ApplyModifiedProperties();
+                });
+                return;
+            }
+            VariableSymbol symbol = null;
+            HeaderRow headerRow = null;
+            CompiledScript rowsScript = m.Script ?? m.Runnable; // rows match by position, so the last good version serves while broken
+            if (rowsScript != null)
+            {
+                IReadOnlyList<VariableSymbol> list = output ? rowsScript.Outputs : rowsScript.Inputs;
+                if (index < list.Count) symbol = list[index];
+                IReadOnlyList<HeaderRow> rows = output ? rowsScript.OutputRows : rowsScript.InputRows;
+                if (index < rows.Count) headerRow = rows[index];
+            }
+            DrawValueCell(cell, m, symbol, headerRow?.Default, type);
         }
 
         static HashSet<int> PointerLines(Model m, out HashSet<int> forkLines)
@@ -713,13 +698,13 @@ namespace Tiny.Editor
             forkLines = new HashSet<int>();
             if (!m.Active) return pointers;
             Statement s = m.Run.CurrentStatement;
-            if (s != null) pointers.Add(s.Span.Line - m.HeaderLines);
+            if (s != null) pointers.Add(s.Span.Line);
             foreach (ForkTask t in m.Run.Tasks)
             {
                 if (!t.IsRunning) continue;
-                forkLines.Add(t.ForkStatement.Span.Line - m.HeaderLines);
+                forkLines.Add(t.ForkStatement.Span.Line);
                 if (t.Fork.Body != null && t.Flow.CurrentStatement != null)
-                    pointers.Add(t.Flow.CurrentStatement.Span.Line - m.HeaderLines);
+                    pointers.Add(t.Flow.CurrentStatement.Span.Line);
             }
             return pointers;
         }
@@ -727,22 +712,22 @@ namespace Tiny.Editor
         static void MovePointerTo(Model m, float y)
         {
             int line = Mathf.FloorToInt(y / CodeLine) + 1;
-            Statement target = m.Run.StatementAtLine(line + m.HeaderLines);
+            Statement target = m.Run.StatementAtLine(line);
             if (target == null || target == m.Run.CurrentStatement) return;
             if (m.Run.MovePointer(target)) GUI.changed = true;
         }
 
-        void DrawCodeSquiggles(Rect textRect, Model m)
+        void DrawTextSquiggles(Rect textRect, Model m)
         {
             if (m.Result == null) return;
-            var content = new GUIContent(m.Code);
+            string full = m.FullText;
+            var content = new GUIContent(full);
             GUIStyle style = CodeStyles.CodeInput;
             foreach (Diagnostic d in m.Result.Diagnostics)
             {
-                if (d.Line <= m.HeaderLines) continue;
-                int start = Mathf.Clamp(d.Span.Start - m.HeaderChars, 0, m.Code.Length);
-                int lineEnd = m.Code.IndexOf('\n', start);
-                if (lineEnd < 0) lineEnd = m.Code.Length;
+                int start = Mathf.Clamp(d.Span.Start, 0, full.Length);
+                int lineEnd = full.IndexOf('\n', start);
+                if (lineEnd < 0) lineEnd = full.Length;
                 int end = Mathf.Min(start + d.Span.Length, lineEnd);
                 Vector2 a = style.GetCursorPixelPosition(textRect, content, start);
                 float x1 = d.Span.Length == 0 || end <= start ? a.x + 8 : style.GetCursorPixelPosition(textRect, content, end).x;
@@ -810,92 +795,89 @@ namespace Tiny.Editor
             GUI.changed = true;
         }
 
-        /// <summary>Runtime (green / yellow), default, or "-" (spec 4.5).</summary>
+        /// <summary>
+        /// A value cell (spec 4.5): always a normal input field, enabled only when it can be edited (paused,
+        /// the variable in scope). It shows the runtime value (green while running, yellow while paused),
+        /// or, before the declaration has run, its default ("-" when the initializer needs evaluating).
+        /// </summary>
         void DrawValueCell(Rect cell, Model m, VariableSymbol symbol, Expression initializer, TinyType type)
         {
-            if (symbol != null && m.Run != null && m.Run.TryGetShownValue(symbol, out object value))
+            object value = null;
+            bool runtime = symbol != null && m.Run != null && m.Run.TryGetShownValue(symbol, out value);
+            bool paused = m.Paused;
+
+            if (runtime && value is TaskHandle task)
             {
-                bool paused = m.Paused;
-                // No cell background (cells touch): the runtime color is the text color, green while running, yellow while paused.
-                // Paused and in scope: the editable field fills the whole cell (and is the only thing drawn).
-                if (paused && m.Run.TryGetValue(symbol, out _) && IsEditable(symbol.Type))
-                {
-                    if (TryEditValue(cell, symbol.Type, value, out object edited))
-                    {
-                        try { m.Run.SetValue(symbol, edited); }
-                        catch (ArgumentException) { }
-                    }
-                    return;
-                }
-                if (value is TaskHandle task)
-                {
-                    // A task: its status text over a progress bar.
-                    float progress = task.IsRunning ? task.Progress : 1;
-                    EditorGUI.DrawRect(new Rect(cell.x, cell.y, cell.width * progress, cell.height),
-                        (paused ? CodeStyles.PausedTint : CodeStyles.RunningTint) * new Color(1, 1, 1, 0.45f));
-                    GUI.Label(cell, new GUIContent(task.StatusText, task.StatusText), CodeStyles.Cell);
-                    return;
-                }
-                if (symbol.Type.Kind == TypeKind.Reference)
-                {
-                    using (new EditorGUI.DisabledScope(true))
-                        EditorGUI.ObjectField(cell, value as Object, typeof(Object), true);
-                    return;
-                }
-                var runtimeStyle = new GUIStyle(CodeStyles.Cell);
-                runtimeStyle.normal.textColor = paused ? CodeStyles.PausedTint : CodeStyles.RunningTint;
-                GUI.Label(cell, new GUIContent(ValueText.Of(value, symbol.Type)), runtimeStyle);
+                // A task: its status text over a progress bar.
+                float progress = task.IsRunning ? task.Progress : 1;
+                EditorGUI.DrawRect(new Rect(cell.x, cell.y, cell.width * progress, cell.height),
+                    (paused ? CodeStyles.PausedTint : CodeStyles.RunningTint) * new Color(1, 1, 1, 0.45f));
+                GUI.Label(cell, new GUIContent(task.StatusText, task.StatusText), CodeStyles.Cell);
+                return;
+            }
+            if (type != null && type.Kind == TypeKind.Reference)
+            {
+                using (new EditorGUI.DisabledScope(true))
+                    EditorGUI.ObjectField(cell, runtime ? value as Object : null, typeof(Object), true);
                 return;
             }
 
-            string text = DefaultText(initializer, type);
-            var style = new GUIStyle(CodeStyles.Cell);
-            style.normal.textColor = CodeStyles.Muted;
-            GUI.Label(cell, text, style);
+            object shown = runtime ? value : DefaultValue(initializer, type);
+            bool editable = runtime && paused && symbol != null && m.Run.TryGetValue(symbol, out _) && type != null && IsEditable(type);
+            Color text = runtime ? (paused ? CodeStyles.PausedTint : CodeStyles.RunningTint) : CodeStyles.Muted;
+            using (new EditorGUI.DisabledScope(!editable))
+            {
+                if (type == null || !IsEditable(type) || shown == null)
+                {
+                    // "-": the initializer needs evaluating (or there's no field for this type).
+                    string label = shown == null ? "-" : ValueText.Of(shown, type);
+                    EditorGUI.TextField(cell, label, CellStyle(text));
+                    return;
+                }
+                if (TryEditValue(cell, type, shown, text, out object edited) && editable)
+                {
+                    try { m.Run.SetValue(symbol, edited); }
+                    catch (ArgumentException) { }
+                }
+            }
         }
 
-        /// <summary>The shown default: the constant initializer's value, default(T) when there is none, otherwise "-".</summary>
-        static string DefaultText(Expression initializer, TinyType type)
+        static GUIStyle CellStyle(Color text)
         {
-            if (type == null) return "-";
-            if (initializer == null) return ValueText.Of(RuntimeValues.Default(type), type) is string s && s.Length > 0 ? s : (type == TinyType.String ? "" : "-");
+            var style = new GUIStyle(CodeStyles.CellField);
+            style.normal.textColor = text;
+            style.focused.textColor = text;
+            return style;
+        }
+
+        /// <summary>The value before the declaration ran: the constant initializer, default(T) without one, null ("-") otherwise.</summary>
+        static object DefaultValue(Expression initializer, TinyType type)
+        {
+            if (type == null) return null;
+            if (initializer == null) return RuntimeValues.Default(type);
             if (initializer is LiteralExpression lit)
             {
-                object v = lit.Value;
-                if (lit.Kind == LiteralKind.Int && type == TinyType.Float) v = (float)(int)v;
-                return ValueText.Of(v, lit.Kind == LiteralKind.Int && type == TinyType.Float ? TinyType.Float : LiteralType(lit));
+                // Only a literal that fits the type (the code may be broken: int x = "oops").
+                return RuntimeValues.Fits(lit.Value, type, out object fitted) ? fitted : null;
             }
             if (initializer is VectorExpression vec && vec.Elements.All(el => el is LiteralExpression l && (l.Kind == LiteralKind.Int || l.Kind == LiteralKind.Float)))
             {
-                return "(" + string.Join(", ", vec.Elements.Select(el =>
-                {
-                    object v = ((LiteralExpression)el).Value;
-                    return ValueText.Float(v is int i ? i : (float)v);
-                })) + ")";
+                float[] f = vec.Elements.Select(el => ((LiteralExpression)el).Value is int i ? i : (float)((LiteralExpression)el).Value).ToArray();
+                if (type == TinyType.Vector2 && f.Length == 2) return new TinyVector2(f[0], f[1]);
+                if (type == TinyType.Vector3 && f.Length == 3) return new TinyVector3(f[0], f[1], f[2]);
             }
-            return "-";
+            return null;
         }
 
-        static TinyType LiteralType(LiteralExpression lit)
-        {
-            switch (lit.Kind)
-            {
-                case LiteralKind.Int: return TinyType.Int;
-                case LiteralKind.Float: return TinyType.Float;
-                case LiteralKind.Bool: return TinyType.Bool;
-                default: return TinyType.String;
-            }
-        }
-
-        /// <summary>An editable field for a paused value. Returns true when the user changed it.</summary>
         static bool IsEditable(TinyType type) =>
             type.Kind == TypeKind.Int || type.Kind == TypeKind.Float || type.Kind == TypeKind.Bool ||
             type.Kind == TypeKind.String || type.Kind == TypeKind.Vector2 || type.Kind == TypeKind.Vector3;
 
-        static bool TryEditValue(Rect cell, TinyType type, object value, out object edited)
+        /// <summary>The input field for a value. Returns true when the user changed it.</summary>
+        static bool TryEditValue(Rect cell, TinyType type, object value, Color text, out object edited)
         {
             edited = value;
-            GUIStyle field = CodeStyles.CellField;
+            GUIStyle field = CellStyle(text);
             EditorGUI.BeginChangeCheck();
             switch (type.Kind)
             {
@@ -903,15 +885,15 @@ namespace Tiny.Editor
                 case TypeKind.Float: edited = EditorGUI.DelayedFloatField(cell, (float)value, field); break;
                 case TypeKind.Bool:
                     // The whole cell is the toggle; it shows true / false like the other cells.
-                    edited = GUI.Toggle(cell, (bool)value, (bool)value ? "true" : "false", CodeStyles.Cell);
+                    edited = GUI.Toggle(cell, (bool)value, (bool)value ? "true" : "false", field);
                     break;
                 case TypeKind.String: edited = EditorGUI.DelayedTextField(cell, (string)value ?? "", field); break;
                 case TypeKind.Vector2:
                 case TypeKind.Vector3:
                 {
-                    string text = EditorGUI.DelayedTextField(cell, value.ToString(), field);
+                    string t = EditorGUI.DelayedTextField(cell, value.ToString(), field);
                     if (!EditorGUI.EndChangeCheck()) return false;
-                    return TryParseVector(text, type, out edited);
+                    return TryParseVector(t, type, out edited);
                 }
                 default:
                     EditorGUI.EndChangeCheck();

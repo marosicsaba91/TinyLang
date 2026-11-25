@@ -32,6 +32,8 @@ namespace Tiny
         public Object reference;
         /// <summary>The TinyLang type the row was made for; a change resets the row.</summary>
         public string typeName;
+        /// <summary>The type has no literal (a registered value type): the row has no "= value" part.</summary>
+        public bool noValue;
     }
 
     /// <summary>A "T name = @UniRef" object, matched by variable name.</summary>
@@ -188,6 +190,12 @@ namespace Tiny
                     changed = true;
                 }
                 TinyRow row = rows[i];
+                bool noValue = DefaultLiteral(types[i]) == "";
+                if (row.noValue != noValue)
+                {
+                    row.noValue = noValue;
+                    changed = true;
+                }
                 if (row.typeName != types[i].Name)
                 {
                     row.typeName = types[i].Name;
@@ -243,13 +251,90 @@ namespace Tiny
             if (rows == null) return;
             foreach (TinyRow r in rows)
             {
-                sb.Append(side).Append(' ').Append(r.typeName).Append(' ').Append(string.IsNullOrEmpty(r.name) ? "_" : r.name);
-                string v = r.value;
-                if (r.typeName != null && IsReferenceRow(r)) v = "@UniRef";
-                if (!string.IsNullOrWhiteSpace(v)) sb.Append(" = ").Append(v.Replace('\n', ' ').Replace('\r', ' '));
+                sb.Append(RowPrefix(side, r)).Append(r.name ?? "");
+                if (!r.noValue) sb.Append(" = ").Append(IsReferenceRow(r) ? "@UniRef" : (r.value ?? "").Replace('\n', ' ').Replace('\r', ' '));
                 sb.Append('\n');
                 lines++;
             }
+        }
+
+        /// <summary>The locked start of a row's line: "[In] Vector2 ".</summary>
+        static string RowPrefix(string side, TinyRow r) => side + " " + r.typeName + " ";
+
+        /// <summary>
+        /// Splits an edit of the Inspector's single text (rows, then code) into row names, row values
+        /// and code. In a row line only the name and the default value may change (an @UniRef value
+        /// stays @UniRef); the side, the type, the " = " and the line breaks are locked, and an edit may
+        /// not touch the rows and the code at once. Returns false (the edit is to be rejected) otherwise.
+        /// </summary>
+        public static bool TrySplitEdit(string before, string after, IReadOnlyList<TinyRow> ins, IReadOnlyList<TinyRow> outs,
+            out string[] names, out string[] values, out string code)
+        {
+            int rowCount = (ins?.Count ?? 0) + (outs?.Count ?? 0);
+            names = new string[rowCount];
+            values = new string[rowCount];
+            code = null;
+            before = before ?? "";
+            after = after ?? "";
+
+            // Where the rows end in the old text.
+            int headerChars = 0;
+            for (int k = 0, line = 0; line < rowCount && k < before.Length; k++)
+                if (before[k] == '\n') { line++; headerChars = k + 1; }
+
+            // The changed range (common prefix and suffix).
+            int prefix = 0;
+            while (prefix < before.Length && prefix < after.Length && before[prefix] == after[prefix]) prefix++;
+            int suffix = 0;
+            while (suffix < before.Length - prefix && suffix < after.Length - prefix &&
+                   before[before.Length - 1 - suffix] == after[after.Length - 1 - suffix]) suffix++;
+
+            if (prefix >= headerChars)
+            {
+                // Only the code changed.
+                code = after.Substring(headerChars);
+                for (int i = 0; i < rowCount; i++)
+                {
+                    TinyRow r = i < (ins?.Count ?? 0) ? ins[i] : outs[i - (ins?.Count ?? 0)];
+                    names[i] = r.name;
+                    values[i] = r.value;
+                }
+                return true;
+            }
+            if (before.Length - suffix > headerChars) return false; // rows and code at once
+
+            string[] lines = after.Split('\n');
+            if (lines.Length < rowCount + 1) return false;
+            int newHeaderChars = 0;
+            for (int i = 0; i < rowCount; i++) newHeaderChars += lines[i].Length + 1;
+            if (after.Substring(newHeaderChars) != before.Substring(headerChars)) return false; // a line break moved
+
+            for (int i = 0; i < rowCount; i++)
+            {
+                bool isIn = i < (ins?.Count ?? 0);
+                TinyRow r = isIn ? ins[i] : outs[i - ins.Count];
+                string line = lines[i];
+                string start = RowPrefix(isIn ? "[In]" : "[Out]", r);
+                if (!line.StartsWith(start, StringComparison.Ordinal)) return false;
+                string rest = line.Substring(start.Length);
+                if (r.noValue)
+                {
+                    if (rest.IndexOf(' ') >= 0 || rest.IndexOf('=') >= 0) return false;
+                    names[i] = rest;
+                    values[i] = r.value;
+                    continue;
+                }
+                int eq = rest.IndexOf(" = ", StringComparison.Ordinal);
+                if (eq < 0) return false;
+                string name = rest.Substring(0, eq);
+                string value = rest.Substring(eq + 3);
+                if (name.IndexOf(' ') >= 0 || name.IndexOf('=') >= 0) return false;
+                if (IsReferenceRow(r) && value != "@UniRef") return false;
+                names[i] = name;
+                values[i] = IsReferenceRow(r) ? r.value : value;
+            }
+            code = before.Substring(headerChars);
+            return true;
         }
 
         static bool IsReferenceRow(TinyRow r) => r.value == "@UniRef";

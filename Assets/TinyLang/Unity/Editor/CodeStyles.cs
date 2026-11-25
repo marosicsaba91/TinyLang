@@ -134,7 +134,9 @@ namespace Tiny.Editor
                 if (tok.Kind == TokenKind.EndOfFile || tok.Kind == TokenKind.NewLine) continue;
                 if (tok.Span.Start > pos) AppendGap(sb, code, pos, tok.Span.Start);
                 string text = code.Substring(tok.Span.Start, tok.Span.Length);
-                sb.Append(Colored(text, ColorOf(tok, t + 1 < tokens.Count ? tokens[t + 1] : null, schema)));
+                bool side = tok.Kind == TokenKind.Identifier && (tok.Text == "In" || tok.Text == "Out") && t > 0 && tokens[t - 1].Kind == TokenKind.OpenBracket;
+                bool bracket = (tok.Kind == TokenKind.OpenBracket || tok.Kind == TokenKind.CloseBracket);
+                sb.Append(Colored(text, side || bracket ? SideHex : ColorOf(tok, t + 1 < tokens.Count ? tokens[t + 1] : null, schema)));
                 pos = tok.Span.End;
             }
             if (pos < code.Length) AppendGap(sb, code, pos, code.Length);
