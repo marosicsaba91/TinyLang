@@ -299,7 +299,9 @@ MonoBehaviour:
 
       float armor = Armor(stats)
 
-      float m = Select(isCrit, crit, 1)
+      int a = 2
+
+      float m = Select(isCrit, crit, 1+a)
 
       damage = Max(0, atk * m - armor)
 
@@ -309,20 +311,23 @@ MonoBehaviour:
       value: (0, 0)
       reference: {fileID: 0}
       typeName: Vector2
+      noValue: 0
     - name: isCrit
       value: false
       reference: {fileID: 0}
       typeName: bool
+      noValue: 0
     outputs:
     - name: damage
-      value: 0
+      value: 10
       reference: {fileID: 0}
       typeName: float
+      noValue: 0
     uniRefs:
     - name: stats
       value: {fileID: 11400000, guid: dc43feff05b4f8b40afe26dfd512822d, type: 2}
       typeName: IStats
-    visibleLines: 8
+    visibleLines: 7
   isEven:
     code: 'out1 = in1 % 2 == 0
 
@@ -334,11 +339,13 @@ MonoBehaviour:
       value: 0
       reference: {fileID: 0}
       typeName: int
+      noValue: 0
     outputs:
     - name: out1
       value: false
       reference: {fileID: 0}
       typeName: bool
+      noValue: 0
     uniRefs: []
     visibleLines: 8
   sumUp:
@@ -349,10 +356,12 @@ MonoBehaviour:
       value: '""'
       reference: {fileID: 0}
       typeName: string
+      noValue: 0
     - name: factorial
       value: 10
       reference: {fileID: 0}
       typeName: int
+      noValue: 0
     uniRefs: []
     visibleLines: 11
   log:
@@ -362,10 +371,12 @@ MonoBehaviour:
       value: '"gbhnm"'
       reference: {fileID: 0}
       typeName: string
+      noValue: 0
     - name: count
       value: 78
       reference: {fileID: 0}
       typeName: int
+      noValue: 0
     outputs: []
     uniRefs: []
     visibleLines: 8
@@ -376,6 +387,7 @@ MonoBehaviour:
       value: 100
       reference: {fileID: 0}
       typeName: int
+      noValue: 0
     outputs: []
     uniRefs: []
     visibleLines: 8

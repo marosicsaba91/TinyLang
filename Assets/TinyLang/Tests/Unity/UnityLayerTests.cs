@@ -404,6 +404,49 @@ namespace Tiny.Unity.Tests
         }
 
         [Test]
+        public void CurveSampleDrawsItsFunction()
+        {
+            var go = new GameObject("Curve");
+            try
+            {
+                var curve = go.AddComponent<TinyCurve>();
+                curve.points = 5;
+                curve.shape.Code = "point = (t * 4, t * t, 0)";
+                curve.Rebuild();
+                var line = go.GetComponent<LineRenderer>();
+                Assert.That(line.positionCount, Is.EqualTo(5));
+                Assert.That(line.GetPosition(4), Is.EqualTo(new Vector3(4, 1, 0)));
+                Assert.That(line.GetPosition(2), Is.EqualTo(new Vector3(2, 0.25f, 0)));
+                // Broken code: the last good line stays.
+                curve.shape.Code = "point = (";
+                curve.Rebuild();
+                Assert.That(line.GetPosition(4), Is.EqualTo(new Vector3(4, 1, 0)));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void MoverSampleFollowsItsFunction()
+        {
+            var go = new GameObject("Mover");
+            try
+            {
+                var mover = go.AddComponent<TinyMover>();
+                TinyScriptField.SyncRows(mover);
+                Assert.That(mover.path.Inputs[0].name, Is.EqualTo("t"));
+                Assert.That(mover.path.TryRun(0, out Vector3 p), Is.True);
+                Assert.That(p, Is.EqualTo(new Vector3(0, 0.5f, 0)));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
         public void SampleComponentCompiles()
         {
             var go = new GameObject("Enemy");

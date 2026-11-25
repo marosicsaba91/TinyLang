@@ -24,6 +24,24 @@ namespace Tiny
         /// or fails at runtime, it logs an error (with <paramref name="context"/>) and returns
         /// default(TOut).
         /// </summary>
+        /// <summary>
+        /// Runs the script like <see cref="Run"/>, but never logs: for scripts called many times per frame
+        /// (a curve sampled at 200 points). False (and default(TOut)) when nothing compiles or the run fails;
+        /// the Inspector shows why.
+        /// </summary>
+        public bool TryRun(TIn input, out TOut output)
+        {
+            output = default;
+            CompiledScript script = GetRunnable();
+            if (script == null) return false;
+            // While an Inspector run of this field is paused (being stepped), sample on a side run so it isn't disturbed.
+            Execution run = LastRun != null && LastRun.Status == ExecutionStatus.Running ? GetScratchExecution(script) : GetExecution(script);
+            MethodRunner.Run(run, ToRuntimeInputs(InputShape.Unpack(input)));
+            if (run.Status != ExecutionStatus.Finished) return false;
+            output = (TOut)PackOutputs(run.GetOutputs());
+            return true;
+        }
+
         public TOut Run(TIn input, UnityEngine.Object context = null)
         {
             CompiledScript script = GetRunnableForRun(context);

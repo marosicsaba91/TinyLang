@@ -140,6 +140,20 @@ namespace Tiny
         /// </summary>
         public bool SyncRows(MemberInfo field) => SyncRows(field, true);
 
+        /// <summary>
+        /// Gives every TinyLang field of <paramref name="owner"/> (a component, a ScriptableObject...) its
+        /// row names from the C# field, as the Inspector does. Call it from OnValidate / Awake when the
+        /// script runs before the Inspector has shown the fields (for example code set in a field initializer).
+        /// </summary>
+        public static void SyncRows(object owner)
+        {
+            if (owner == null) return;
+            for (Type t = owner.GetType(); t != null && t != typeof(object); t = t.BaseType)
+                foreach (FieldInfo f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                    if (typeof(TinyScriptField).IsAssignableFrom(f.FieldType) && f.GetValue(owner) is TinyScriptField field)
+                        field.SyncRows(f);
+        }
+
         /// <summary>Whether <see cref="SyncRows(MemberInfo)"/> would change anything (it changes nothing itself).</summary>
         public bool RowsNeedSync(MemberInfo field) => SyncRows(field, false);
 
@@ -433,6 +447,16 @@ namespace Tiny
                 Debug.LogError($"TinyLang runtime error. {Describe(ended.Error.Span.Line, header)}: {ended.Error.Message}", owner);
             });
             if (!run.IsPaused) TinyRunner.TickRun(run, 0);
+        }
+
+        [NonSerialized] Execution _scratch;
+
+        /// <summary>A second run state, not shown in the Inspector.</summary>
+        protected Execution GetScratchExecution(CompiledScript script)
+        {
+            if (_scratch == null || _scratch.Program != script) _scratch = new Execution(script);
+            FillUniRefs(_scratch);
+            return _scratch;
         }
 
         public Execution GetExecution(CompiledScript script)
