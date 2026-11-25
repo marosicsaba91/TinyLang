@@ -219,13 +219,27 @@ namespace Tiny.Editor
 
         static int VisibleLines(Model m) => Mathf.Clamp(m.Field.VisibleLines, MinLines, MaxLines);
 
+        const float SeparatorGap = 3;
+
+        /// <summary>The [In] / [Out] rows and the separator line under them.</summary>
         static float RowsHeight(Model m)
         {
             int rows = m.Field.Inputs.Count + m.Field.Outputs.Count;
-            return rows == 0 ? 0 : rows * RowHeight + Pad * 2;
+            return rows == 0 ? 0 : rows * RowHeight + SeparatorGap;
         }
 
-        static float BoxHeight(Model m) => RowsHeight(m) + Pad + VisibleLines(m) * CodeLine + Pad + GripHeight;
+        /// <summary>The rows and the visible code lines share one scroll view; the grip is under it.</summary>
+        static float BoxHeight(Model m) => RowsHeight(m) + VisibleLines(m) * CodeLine + GripHeight;
+
+        const string ValueWidthPref = "Tiny.ValueColumnWidth";
+
+        /// <summary>The value column's width: set with the splitter, remembered for every TinyLang field.</summary>
+        static float ValueWidth(float innerWidth)
+        {
+            float saved = EditorPrefs.GetFloat(ValueWidthPref, -1);
+            float w = saved > 0 ? saved : innerWidth * 0.36f;
+            return Mathf.Clamp(w, 40, Mathf.Max(40, innerWidth - GutterWidth - 60));
+        }
 
         /// <summary>
         /// Rows of the error panel. While the code box has focus the count is frozen at what it was
@@ -391,32 +405,70 @@ namespace Tiny.Editor
 
         void DrawBox(Rect box, SerializedProperty property, Model m)
         {
+            State state = m.State;
             EditorGUI.DrawRect(box, CodeStyles.BoxBackground);
-            float valueWidth = Mathf.Clamp(box.width * 0.36f, 80, 260);
-            float y = box.y;
-
+            float lineH = CodeLine;
+            float innerWidth = box.width - 14; // the vertical scrollbar is always there: no control appears mid-typing
+            float valueWidth = ValueWidth(innerWidth);
             float rowsHeight = RowsHeight(m);
-            if (rowsHeight > 0)
+            var view = new Rect(box.x, box.y, box.width, box.height - GripHeight);
+            float contentHeight = rowsHeight + Mathf.Max(m.CodeLineCount, VisibleLines(m)) * lineH;
+
+            // One scroll view for the rows and the code.
+            state.Scroll = GUI.BeginScrollView(view, state.Scroll, new Rect(0, 0, innerWidth, contentHeight), false, true);
+            try
             {
-                EditorGUI.DrawRect(new Rect(box.x, y, box.width, rowsHeight), CodeStyles.HeaderBackground);
-                y += Pad;
-                SerializedProperty ins = property.FindPropertyRelative("inputs");
-                SerializedProperty outs = property.FindPropertyRelative("outputs");
-                for (int i = 0; i < m.Field.Inputs.Count && i < ins.arraySize; i++, y += RowHeight)
-                    DrawRow(new Rect(box.x, y, box.width, RowHeight), valueWidth, property, ins.GetArrayElementAtIndex(i), m, false, i);
-                for (int i = 0; i < m.Field.Outputs.Count && i < outs.arraySize; i++, y += RowHeight)
-                    DrawRow(new Rect(box.x, y, box.width, RowHeight), valueWidth, property, outs.GetArrayElementAtIndex(i), m, true, i);
-                y += Pad;
-                EditorGUI.DrawRect(new Rect(box.x, y - 1, box.width, 1), CodeStyles.Separator);
+                if (rowsHeight > 0)
+                {
+                    float y = 0;
+                    SerializedProperty ins = property.FindPropertyRelative("inputs");
+                    SerializedProperty outs = property.FindPropertyRelative("outputs");
+                    for (int i = 0; i < m.Field.Inputs.Count && i < ins.arraySize; i++, y += RowHeight)
+                        DrawRow(new Rect(0, y, innerWidth, RowHeight), valueWidth, property, ins.GetArrayElementAtIndex(i), m, false, i);
+                    for (int i = 0; i < m.Field.Outputs.Count && i < outs.arraySize; i++, y += RowHeight)
+                        DrawRow(new Rect(0, y, innerWidth, RowHeight), valueWidth, property, outs.GetArrayElementAtIndex(i), m, true, i);
+                    EditorGUI.DrawRect(new Rect(0, y + 1, innerWidth, 1), CodeStyles.Separator);
+                }
+                DrawCode(rowsHeight, innerWidth, valueWidth, view.height, property, m);
+                foreach (Action deferred in m.Deferred) deferred();
+                m.Deferred.Clear();
+            }
+            finally
+            {
+                GUI.EndScrollView();
             }
 
-            y += Pad;
-            float codeHeight = VisibleLines(m) * CodeLine;
-            DrawCode(new Rect(box.x, y, box.width, codeHeight), valueWidth, property, m);
-            foreach (Action deferred in m.Deferred) deferred();
-            m.Deferred.Clear();
-            y += codeHeight + Pad;
-            DrawGrip(new Rect(box.x, y, box.width, GripHeight), property, m);
+            DrawSplitter(new Rect(box.x, box.y, innerWidth, view.height), innerWidth, valueWidth);
+            DrawGrip(new Rect(box.x, view.yMax, box.width, GripHeight), property, m);
+        }
+
+        /// <summary>A draggable line between the code and the value column.</summary>
+        static void DrawSplitter(Rect area, float innerWidth, float valueWidth)
+        {
+            float x = area.x + innerWidth - valueWidth - 7;
+            var handle = new Rect(x - 2, area.y, 5, area.height);
+            int id = GUIUtility.GetControlID(FocusType.Passive);
+            EditorGUIUtility.AddCursorRect(handle, MouseCursor.ResizeHorizontal);
+            Event e = Event.current;
+            switch (e.GetTypeForControl(id))
+            {
+                case EventType.Repaint:
+                    EditorGUI.DrawRect(new Rect(x, area.y, 1, area.height), CodeStyles.Separator);
+                    break;
+                case EventType.MouseDown when e.button == 0 && handle.Contains(e.mousePosition):
+                    GUIUtility.hotControl = id;
+                    e.Use();
+                    break;
+                case EventType.MouseDrag when GUIUtility.hotControl == id:
+                    float w = innerWidth - (e.mousePosition.x - area.x) - 7;
+                    EditorPrefs.SetFloat(ValueWidthPref, Mathf.Clamp(w, 40, Mathf.Max(40, innerWidth - GutterWidth - 60)));
+                    e.Use();
+                    break;
+                case EventType.MouseUp when GUIUtility.hotControl == id:
+                    GUIUtility.hotControl = 0;
+                    e.Use();
+                    break;
+            }
         }
 
         void DrawRow(Rect r, float valueWidth, SerializedProperty property, SerializedProperty row, Model m, bool output, int index)
@@ -440,7 +492,7 @@ namespace Tiny.Editor
             // Name: edited inline. The type is locked: it comes from the C# signature.
             float nameWidth = Mathf.Max(24, CodeStyles.RowField.CalcSize(new GUIContent(nameProp.stringValue)).x + 8);
             EditorGUI.BeginChangeCheck();
-            string newName = EditorGUI.TextField(new Rect(x, r.y + 1, Mathf.Min(nameWidth, textRight - x), r.height - 2), nameProp.stringValue, CodeStyles.RowField);
+            string newName = EditorGUI.TextField(new Rect(x, r.y, Mathf.Min(nameWidth, textRight - x), r.height), nameProp.stringValue, CodeStyles.RowField);
             if (EditorGUI.EndChangeCheck())
             {
                 nameProp.stringValue = newName.Trim();
@@ -459,7 +511,7 @@ namespace Tiny.Editor
             }
             else
             {
-                var valueRect = new Rect(x, r.y + 1, Mathf.Max(20, textRight - x), r.height - 2);
+                var valueRect = new Rect(x, r.y, Mathf.Max(20, textRight - x), r.height);
                 EditorGUI.BeginChangeCheck();
                 string newValue = EditorGUI.TextField(valueRect, valueProp.stringValue, CodeStyles.RowField);
                 if (EditorGUI.EndChangeCheck())
@@ -513,25 +565,22 @@ namespace Tiny.Editor
             if (m.Active) m.Run.Pause();
         }
 
-        void DrawCode(Rect area, float valueWidth, SerializedProperty property, Model m)
+        /// <summary>The code: drawn inside the box's scroll view, from <paramref name="top"/> down.</summary>
+        void DrawCode(float top, float innerWidth, float valueWidth, float viewHeight, SerializedProperty property, Model m)
         {
-            State state = StateOf(property);
+            State state = m.State;
             float lineH = CodeLine;
             int visible = VisibleLines(m);
             float contentHeight = Mathf.Max(m.CodeLineCount, visible) * lineH;
-            float innerWidth = area.width - 14; // the scrollbar is always there: no control appears mid-typing
-
-            state.Scroll = GUI.BeginScrollView(area, state.Scroll, new Rect(0, 0, innerWidth, contentHeight), false, true);
-            try
             {
-                var textRect = new Rect(GutterWidth, 0, Mathf.Max(40, innerWidth - GutterWidth - valueWidth - 10), contentHeight);
+                var textRect = new Rect(GutterWidth, top, Mathf.Max(40, innerWidth - GutterWidth - valueWidth - 10), contentHeight);
                 HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
 
-                int first = Mathf.Max(0, Mathf.FloorToInt(state.Scroll.y / lineH));
-                int last = Mathf.Min(m.CodeLineCount, first + visible + 1);
+                int first = Mathf.Max(0, Mathf.FloorToInt((state.Scroll.y - top) / lineH));
+                int last = Mathf.Min(m.CodeLineCount, first + Mathf.CeilToInt(viewHeight / lineH) + 1);
                 for (int i = first; i < last; i++)
                 {
-                    var g = new Rect(0, i * lineH, GutterWidth, lineH);
+                    var g = new Rect(0, top + i * lineH, GutterWidth, lineH);
                     GUI.Label(g, (i + 1).ToString(CultureInfo.InvariantCulture), CodeStyles.Gutter);
                     // One ▶ per level (the main flow, and inside each running fork block); a hollow ▷
                     // marks a line whose forked task is still running.
@@ -550,18 +599,18 @@ namespace Tiny.Editor
                 int dragId = GUIUtility.GetControlID(FocusType.Passive);
                 if (m.Paused)
                 {
-                    var gutterRect = new Rect(0, 0, GutterWidth, contentHeight);
+                    var gutterRect = new Rect(0, top, GutterWidth, contentHeight);
                     EditorGUIUtility.AddCursorRect(gutterRect, MouseCursor.MoveArrow);
                     Event ev = Event.current;
                     switch (ev.GetTypeForControl(dragId))
                     {
                         case EventType.MouseDown when ev.button == 0 && gutterRect.Contains(ev.mousePosition):
                             GUIUtility.hotControl = dragId;
-                            MovePointerTo(m, ev.mousePosition.y);
+                            MovePointerTo(m, ev.mousePosition.y - top);
                             ev.Use();
                             break;
                         case EventType.MouseDrag when GUIUtility.hotControl == dragId:
-                            MovePointerTo(m, ev.mousePosition.y);
+                            MovePointerTo(m, ev.mousePosition.y - top);
                             ev.Use();
                             break;
                         case EventType.MouseUp when GUIUtility.hotControl == dragId:
@@ -626,7 +675,7 @@ namespace Tiny.Editor
                 {
                     int line = kv.Key;
                     if (line < 1 || line - 1 < first - 1 || line - 1 > last) continue;
-                    var cell = new Rect(cellX, (line - 1) * lineH, valueWidth, lineH);
+                    var cell = new Rect(cellX, top + (line - 1) * lineH, valueWidth, lineH);
                     VariableDeclaration d = kv.Value;
                     if (d.Symbol == null) continue;
                     if (d.Initializer is UniRefExpression) DrawUniRefCell(cell, property, m, d.Symbol);
@@ -643,7 +692,7 @@ namespace Tiny.Editor
                     {
                         int line = d.Line - m.HeaderLines;
                         if (line < 1 || m.DeclarationsByLine.ContainsKey(line) || !shown.Add(line)) continue;
-                        errorStyle.Draw(new Rect(cellX, (line - 1) * lineH, valueWidth, lineH), new GUIContent("✕ " + d.Message), false, false, false, false);
+                        errorStyle.Draw(new Rect(cellX, top + (line - 1) * lineH, valueWidth, lineH), new GUIContent("✕ " + d.Message), false, false, false, false);
                     }
                 }
 
@@ -653,12 +702,8 @@ namespace Tiny.Editor
                 {
                     int line = wait.Statement.Span.Line - m.HeaderLines;
                     if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
-                        DrawWaitCell(new Rect(cellX, (line - 1) * lineH, valueWidth, lineH), m, wait);
+                        DrawWaitCell(new Rect(cellX, top + (line - 1) * lineH, valueWidth, lineH), m, wait);
                 }
-            }
-            finally
-            {
-                GUI.EndScrollView();
             }
         }
 

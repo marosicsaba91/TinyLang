@@ -342,19 +342,19 @@ MonoBehaviour:
     uniRefs: []
     visibleLines: 8
   sumUp:
-    code: "for (int i = 1; i <= 10; i += 1) {\n    total += i\n}\nlabel = \"Sum at \" + Round(time, 1) + \" s\""
+    code: "int result = 1\nfor (int i = 2; i < factorial; i += 1) {\n    result *= i\n}\nlabel = \"Factorial of \"+ factorial+\" \" + result\nLog(label)"
     inputs: []
     outputs:
     - name: label
       value: '""'
       reference: {fileID: 0}
       typeName: string
-    - name: total
-      value: 0
+    - name: factorial
+      value: 10
       reference: {fileID: 0}
       typeName: int
     uniRefs: []
-    visibleLines: 8
+    visibleLines: 11
   log:
     code: Log(name, count)
     inputs:

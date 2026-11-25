@@ -75,7 +75,7 @@ namespace Tiny.Editor
             _gutter.normal.textColor = Muted;
 
             _rowText = new GUIStyle(_code) { padding = new RectOffset(0, 0, 0, 0), alignment = TextAnchor.MiddleLeft };
-            _rowField = new GUIStyle(EditorStyles.textField) { font = _font, fontSize = 13, padding = new RectOffset(1, 1, 0, 0), alignment = TextAnchor.MiddleLeft };
+            _rowField = new GUIStyle(EditorStyles.textField) { font = _font, fontSize = 13, padding = new RectOffset(1, 1, 0, 0), margin = new RectOffset(0, 0, 0, 0), fixedHeight = 0, alignment = TextAnchor.MiddleLeft };
             foreach (GUIStyleState s in new[] { _rowField.normal, _rowField.hover })
                 s.background = null;
             _rowField.normal.textColor = Hex(VariableHex);
