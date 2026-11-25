@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -15,6 +16,8 @@ namespace Tiny
     /// Behaviour it doesn't tick (it is held, not paused).
     /// </summary>
     [AddComponentMenu("")]
+    // Static caches and session state that may outlive a Play-mode change (runs are stopped on it).
+    [NoAutoStaticsCleanup]
     public sealed class TinyRunner : MonoBehaviour
     {
         sealed class Entry
@@ -154,8 +157,8 @@ namespace Tiny
             _id = run?.RunId ?? -1;
         }
 
-        bool Current => _run != null && _run.RunId == _id;
-        ExecutionStatus Status => Current ? _run.Status : ExecutionStatus.Stopped;
+        bool IsThisRun => _run != null && _run.RunId == _id;
+        ExecutionStatus Status => IsThisRun ? _run.Status : ExecutionStatus.Stopped;
 
         /// <summary>Started and not finished, including while waiting; false while paused.</summary>
         public bool IsRunning => Status == ExecutionStatus.Running && !_run.IsPaused;
@@ -178,17 +181,17 @@ namespace Tiny
 
         public void Pause()
         {
-            if (Current) _run.Pause();
+            if (IsThisRun) _run.Pause();
         }
 
         public void Continue()
         {
-            if (Current) _run.Continue();
+            if (IsThisRun) _run.Continue();
         }
 
         public void Stop()
         {
-            if (Current) _run.Stop();
+            if (IsThisRun) _run.Stop();
         }
     }
 }

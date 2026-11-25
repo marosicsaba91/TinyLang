@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using System.Collections.Generic;
 using System.Text;
 using Tiny.Compiler;
@@ -7,6 +8,8 @@ using UnityEngine;
 namespace Tiny.Editor
 {
     /// <summary>Fonts, colors and syntax highlighting of the TinyLang code box.</summary>
+    // Static caches and session state that may outlive a Play-mode change (runs are stopped on it).
+    [NoAutoStaticsCleanup]
     static class CodeStyles
     {
         static Font _font;

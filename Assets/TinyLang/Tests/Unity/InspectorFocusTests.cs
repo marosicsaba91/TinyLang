@@ -18,7 +18,7 @@ namespace Tiny.Unity.Tests
     {
         class Host : EditorWindow
         {
-            public SerializedObject Target;
+            [System.NonSerialized] public SerializedObject Target;
             public Exception Error;
 
             void OnGUI()

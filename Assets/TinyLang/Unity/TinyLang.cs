@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using System;
 using System.Collections.Generic;
 using Tiny.Compiler;
@@ -26,6 +27,8 @@ namespace Tiny
     ///
     /// There is one shared instance per language type (<see cref="Get{TLang}"/>), built on first use.
     /// </summary>
+    // Static caches and session state that may outlive a Play-mode change (runs are stopped on it).
+    [NoAutoStaticsCleanup]
     public abstract class TinyLang
     {
         LanguageSchema _schema;

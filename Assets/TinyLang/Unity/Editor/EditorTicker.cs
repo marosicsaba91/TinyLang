@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
@@ -10,6 +11,8 @@ namespace Tiny.Editor
     /// Play mode starts or ends.
     /// </summary>
     [InitializeOnLoad]
+    // Static caches and session state that may outlive a Play-mode change (runs are stopped on it).
+    [NoAutoStaticsCleanup]
     static class EditorTicker
     {
         static double _last;

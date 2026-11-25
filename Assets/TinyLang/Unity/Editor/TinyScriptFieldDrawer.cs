@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -17,6 +18,8 @@ namespace Tiny.Editor
     /// error panel that appears only when there is something to report.
     /// </summary>
     [CustomPropertyDrawer(typeof(TinyScriptField), true)]
+    // Static caches and session state that may outlive a Play-mode change (runs are stopped on it).
+    [NoAutoStaticsCleanup]
     public sealed class TinyScriptFieldDrawer : PropertyDrawer
     {
         const float Pad = 4;
@@ -422,12 +425,12 @@ namespace Tiny.Editor
             {
                 GUI.EndScrollView(true);
             }
+            DrawSplitter(new Rect(box.x, box.y, innerWidth, view.height), innerWidth, valueWidth);
+            DrawGrip(new Rect(box.x, view.yMax, box.width, GripHeight), property, m);
+            // Last of all: it comes and goes, so no control may come after it (a drag on the grip would be lost).
             if (overflow)
                 state.Scroll.y = GUI.VerticalScrollbar(new Rect(view.xMax - ScrollbarWidth, view.y, ScrollbarWidth, view.height),
                     state.Scroll.y, view.height, 0, contentHeight);
-
-            DrawSplitter(new Rect(box.x, box.y, innerWidth, view.height), innerWidth, valueWidth);
-            DrawGrip(new Rect(box.x, view.yMax, box.width, GripHeight), property, m);
         }
 
         const float ScrollbarWidth = 14;

@@ -1,9 +1,12 @@
+using Unity.Scripting.LifecycleManagement;
 using System.Collections.Generic;
 using NUnit.Framework;
 
 namespace Tiny.Unity.Tests
 {
     /// <summary>The Inspector's single text: in the [In] / [Out] lines only names and default values may change.</summary>
+    // Static caches and session state that may outlive a Play-mode change (runs are stopped on it).
+    [NoAutoStaticsCleanup]
     public class TextEditTests
     {
         static readonly List<TinyRow> Ins = new List<TinyRow>
