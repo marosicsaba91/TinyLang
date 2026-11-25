@@ -38,9 +38,17 @@ namespace Tiny.Editor
             public bool EditedHere;
             public int DragStartLines;
             public float DragStartY;
+            /// <summary>The code box had keyboard focus at the last repaint.</summary>
+            public bool CodeFocused;
+            /// <summary>Panel rows while the code box has focus: frozen, so typing never changes the drawer's height.</summary>
+            public int PanelRows;
         }
 
         static readonly Dictionary<string, State> States = new Dictionary<string, State>();
+
+        // Test hooks: focus a code box by its control name, and the focused control at the last repaint.
+        internal static string FocusRequest;
+        internal static string LastRepaintFocus;
 
         static State StateOf(SerializedProperty p)
         {
@@ -69,7 +77,12 @@ namespace Tiny.Editor
             public string Code;
             public int HeaderLines;
             public int HeaderChars;
-            public Execution Run; // the last run, if it belongs to the current compiled script
+            public Execution Run; // the last run, if it belongs to the runnable script
+            /// <summary>What runs: the current code, or the last version that compiled while the code is broken.</summary>
+            public CompiledScript Runnable;
+            /// <summary>Row value cells, drawn after the code box (see DrawRow).</summary>
+            public readonly List<Action> Deferred = new List<Action>();
+            public State State;
             public readonly List<PanelItem> Panel = new List<PanelItem>();
             public readonly Dictionary<int, VariableDeclaration> DeclarationsByLine = new Dictionary<int, VariableDeclaration>();
             public int CodeLineCount;
@@ -79,8 +92,6 @@ namespace Tiny.Editor
             public bool Paused => Run != null && Run.Status == ExecutionStatus.Running && (Field.Kind == ScriptKind.Method || Run.IsPaused);
             public bool Running => Run != null && Run.Status == ExecutionStatus.Running && !Paused;
             public bool Active => Run != null && Run.Status == ExecutionStatus.Running;
-            /// <summary>A paused run whose code no longer compiles: it can only be stopped.</summary>
-            public Execution Broken;
         }
 
         // ---- Model ----------------------------------------------------------------------------
@@ -88,7 +99,7 @@ namespace Tiny.Editor
         Model Build(SerializedProperty property)
         {
             if (!(PropertyUtil.GetTargetObject(property) is TinyScriptField field)) return null;
-            var m = new Model { Field = field };
+            var m = new Model { Field = field, State = StateOf(property) };
 
             if (field.RowsNeedSync(fieldInfo))
             {
@@ -114,9 +125,10 @@ namespace Tiny.Editor
             // A paused run follows edited code as soon as it compiles again (spec 5.3).
             if (run != null && m.Script != null && run.Program != m.Script && run.Status == ExecutionStatus.Running)
                 run = field.GetExecution(m.Script);
-            if (run != null && m.Script != null && run.Program == m.Script && run.Status != ExecutionStatus.NotStarted) m.Run = run;
-            // While the code doesn't compile, the run waits (paused) on its old version.
-            if (run != null && m.Script == null && run.Status == ExecutionStatus.Running) m.Broken = run;
+            // While the code doesn't compile (in the middle of an edit) the last version that did keeps
+            // running: ▶ / ⏭ / ■ work on it, and the run follows the edit once it compiles again.
+            m.Runnable = m.Script ?? field.LastGood;
+            if (run != null && m.Runnable != null && run.Program == m.Runnable && run.Status != ExecutionStatus.NotStarted) m.Run = run;
 
             if (m.Result != null) CollectDeclarations(m.Result.Script.Statements, m);
             BuildPanel(m);
@@ -215,7 +227,14 @@ namespace Tiny.Editor
 
         static float BoxHeight(Model m) => RowsHeight(m) + Pad + VisibleLines(m) * CodeLine + Pad + GripHeight;
 
-        static float PanelHeight(Model m) => m.Panel.Count == 0 ? 0 : Spacing * 2 + m.Panel.Count * (Line + 1);
+        /// <summary>
+        /// Rows of the error panel. While the code box has focus the count is frozen at what it was
+        /// when typing began: errors that come and go mid-edit never change the drawer's height (which
+        /// would take the keyboard focus away). They show as squiggles and in the value column meanwhile.
+        /// </summary>
+        static int PanelRows(Model m) => m.State.CodeFocused ? m.State.PanelRows : m.Panel.Count;
+
+        static float PanelHeight(Model m) => PanelRows(m) == 0 ? 0 : Spacing * 2 + PanelRows(m) * (Line + 1);
 
         // ---- Drawing --------------------------------------------------------------------------
 
@@ -294,7 +313,7 @@ namespace Tiny.Editor
         void DrawControls(Rect r, SerializedProperty property, Model m)
         {
             const float w = 44;
-            bool compiled = m.Script != null;
+            bool compiled = m.Runnable != null;
             bool paused = m.Paused, running = m.Running;
             bool coroutine = m.Field.Kind == ScriptKind.Coroutine;
 
@@ -334,8 +353,8 @@ namespace Tiny.Editor
                 m.Field.ClearRun();
                 GUI.changed = true;
             }
-            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "■", "Stop", m.Active || m.Broken != null, null))
-                (m.Run ?? m.Broken).Stop();
+            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "■", "Stop", m.Active, null))
+                m.Run.Stop();
         }
 
         /// <summary>Starts an Inspector run of a coroutine, ticked by the editor (in real time) until it ends.</summary>
@@ -361,7 +380,7 @@ namespace Tiny.Editor
         void Act(SerializedProperty property, Model m, Action<Execution> action)
         {
             property.serializedObject.ApplyModifiedProperties();
-            CompiledScript script = m.Field.GetCompiled();
+            CompiledScript script = m.Field.GetRunnable();
             if (script == null) return;
             Execution run = m.Field.GetExecution(script);
             action(run);
@@ -394,6 +413,8 @@ namespace Tiny.Editor
             y += Pad;
             float codeHeight = VisibleLines(m) * CodeLine;
             DrawCode(new Rect(box.x, y, box.width, codeHeight), valueWidth, property, m);
+            foreach (Action deferred in m.Deferred) deferred();
+            m.Deferred.Clear();
             y += codeHeight + Pad;
             DrawGrip(new Rect(box.x, y, box.width, GripHeight), property, m);
         }
@@ -455,25 +476,31 @@ namespace Tiny.Editor
             var cell = new Rect(r.xMax - valueWidth - 4, r.y, valueWidth, r.height);
             VariableSymbol symbol = null;
             HeaderRow headerRow = null;
-            if (m.Script != null)
+            CompiledScript rowsScript = m.Script ?? m.Runnable; // rows match by position, so the last good version serves while broken
+            if (rowsScript != null)
             {
-                IReadOnlyList<VariableSymbol> list = output ? m.Script.Outputs : m.Script.Inputs;
+                IReadOnlyList<VariableSymbol> list = output ? rowsScript.Outputs : rowsScript.Inputs;
                 if (index < list.Count) symbol = list[index];
-                IReadOnlyList<HeaderRow> rows = output ? m.Script.OutputRows : m.Script.InputRows;
+                IReadOnlyList<HeaderRow> rows = output ? rowsScript.OutputRows : rowsScript.InputRows;
                 if (index < rows.Count) headerRow = rows[index];
             }
 
-            if (isRef && !output)
+            // Drawn after the code box: a value cell becomes an editable field while paused, and controls
+            // drawn before the code box must not change in number, or the code box would lose the keyboard focus.
+            SerializedProperty refProp = isRef && !output ? row.FindPropertyRelative("reference") : null;
+            m.Deferred.Add(() =>
             {
-                SerializedProperty refProp = row.FindPropertyRelative("reference");
-                DrawObjectField(cell, property, type, refProp.objectReferenceValue, picked =>
+                if (refProp != null)
                 {
-                    refProp.objectReferenceValue = picked;
-                    property.serializedObject.ApplyModifiedProperties();
-                });
-                return;
-            }
-            DrawValueCell(cell, m, symbol, headerRow?.Default, type);
+                    DrawObjectField(cell, property, type, refProp.objectReferenceValue, picked =>
+                    {
+                        refProp.objectReferenceValue = picked;
+                        property.serializedObject.ApplyModifiedProperties();
+                    });
+                    return;
+                }
+                DrawValueCell(cell, m, symbol, headerRow?.Default, type);
+            });
         }
 
         static bool HasErrorOnLine(Model m, int sourceLine) =>
@@ -484,7 +511,6 @@ namespace Tiny.Editor
         {
             property.serializedObject.ApplyModifiedProperties();
             if (m.Active) m.Run.Pause();
-            m.Broken?.Pause();
         }
 
         void DrawCode(Rect area, float valueWidth, SerializedProperty property, Model m)
@@ -492,11 +518,10 @@ namespace Tiny.Editor
             State state = StateOf(property);
             float lineH = CodeLine;
             int visible = VisibleLines(m);
-            bool scrolling = m.CodeLineCount > visible;
             float contentHeight = Mathf.Max(m.CodeLineCount, visible) * lineH;
-            float innerWidth = area.width - (scrolling ? 14 : 0);
+            float innerWidth = area.width - 14; // the scrollbar is always there: no control appears mid-typing
 
-            state.Scroll = GUI.BeginScrollView(area, state.Scroll, new Rect(0, 0, innerWidth, contentHeight));
+            state.Scroll = GUI.BeginScrollView(area, state.Scroll, new Rect(0, 0, innerWidth, contentHeight), false, true);
             try
             {
                 var textRect = new Rect(GutterWidth, 0, Mathf.Max(40, innerWidth - GutterWidth - valueWidth - 10), contentHeight);
@@ -520,11 +545,13 @@ namespace Tiny.Editor
                 }
 
                 // While paused, the main pointer can be dragged (or clicked) to another statement (spec 5.3).
+                // The id is taken in every state, so the controls after it (the code box) keep their ids:
+                // keyboard focus is tied to them.
+                int dragId = GUIUtility.GetControlID(FocusType.Passive);
                 if (m.Paused)
                 {
                     var gutterRect = new Rect(0, 0, GutterWidth, contentHeight);
                     EditorGUIUtility.AddCursorRect(gutterRect, MouseCursor.MoveArrow);
-                    int dragId = GUIUtility.GetControlID(FocusType.Passive);
                     Event ev = Event.current;
                     switch (ev.GetTypeForControl(dragId))
                     {
@@ -570,6 +597,19 @@ namespace Tiny.Editor
                 GUI.SetNextControlName(controlName);
                 EditorGUI.BeginChangeCheck();
                 string edited = GUI.TextArea(textRect, code, CodeStyles.CodeInput);
+                if (FocusRequest == controlName)
+                {
+                    FocusRequest = null;
+                    GUI.FocusControl(controlName);
+                }
+                if (e.type == EventType.Repaint)
+                {
+                    string focused = GUI.GetNameOfFocusedControl();
+                    bool nowFocused = focused == controlName;
+                    if (nowFocused && !state.CodeFocused) state.PanelRows = m.Panel.Count; // freeze the height while typing
+                    state.CodeFocused = nowFocused;
+                    if (focused == controlName || LastRepaintFocus == controlName) LastRepaintFocus = focused;
+                }
                 if (EditorGUI.EndChangeCheck() || changed)
                 {
                     SerializedProperty codeProp = property.FindPropertyRelative("code");
@@ -591,6 +631,20 @@ namespace Tiny.Editor
                     if (d.Symbol == null) continue;
                     if (d.Initializer is UniRefExpression) DrawUniRefCell(cell, property, m, d.Symbol);
                     else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.Type);
+                }
+
+                // A line with an error and no value cell shows the error there (useful while typing).
+                if (m.Result != null && e.type == EventType.Repaint)
+                {
+                    var shown = new HashSet<int>();
+                    var errorStyle = new GUIStyle(CodeStyles.Cell) { alignment = TextAnchor.MiddleLeft };
+                    errorStyle.normal.textColor = CodeStyles.ErrorColor;
+                    foreach (Diagnostic d in m.Result.Errors)
+                    {
+                        int line = d.Line - m.HeaderLines;
+                        if (line < 1 || m.DeclarationsByLine.ContainsKey(line) || !shown.Add(line)) continue;
+                        errorStyle.Draw(new Rect(cellX, (line - 1) * lineH, valueWidth, lineH), new GUIContent("✕ " + d.Message), false, false, false, false);
+                    }
                 }
 
                 // The current wait shows its progress on its own line.
@@ -672,7 +726,6 @@ namespace Tiny.Editor
         {
             if (wait.Kind == WaitKind.Frame) return;
             bool paused = m.Paused;
-            EditorGUI.DrawRect(cell, paused ? CodeStyles.PausedCell : CodeStyles.RunningCell);
             if (wait.Kind != WaitKind.Seconds && wait.Kind != WaitKind.All && wait.Kind != WaitKind.Any && wait.Kind != WaitKind.Coroutine)
             {
                 GUI.Label(cell, wait.Text, CodeStyles.Cell);
@@ -718,7 +771,7 @@ namespace Tiny.Editor
             if (symbol != null && m.Run != null && m.Run.TryGetShownValue(symbol, out object value))
             {
                 bool paused = m.Paused;
-                EditorGUI.DrawRect(cell, paused ? CodeStyles.PausedCell : CodeStyles.RunningCell);
+                // No cell background (cells touch): the runtime color is the text color, green while running, yellow while paused.
                 // Paused and in scope: the editable field fills the whole cell (and is the only thing drawn).
                 if (paused && m.Run.TryGetValue(symbol, out _) && IsEditable(symbol.Type))
                 {
@@ -744,11 +797,12 @@ namespace Tiny.Editor
                         EditorGUI.ObjectField(cell, value as Object, typeof(Object), true);
                     return;
                 }
-                GUI.Label(cell, new GUIContent(ValueText.Of(value, symbol.Type)), CodeStyles.Cell);
+                var runtimeStyle = new GUIStyle(CodeStyles.Cell);
+                runtimeStyle.normal.textColor = paused ? CodeStyles.PausedTint : CodeStyles.RunningTint;
+                GUI.Label(cell, new GUIContent(ValueText.Of(value, symbol.Type)), runtimeStyle);
                 return;
             }
 
-            EditorGUI.DrawRect(cell, CodeStyles.NeutralCell);
             string text = DefaultText(initializer, type);
             var style = new GUIStyle(CodeStyles.Cell);
             style.normal.textColor = CodeStyles.Muted;
@@ -988,11 +1042,16 @@ namespace Tiny.Editor
 
         void DrawPanel(Rect r, SerializedProperty property, Model m)
         {
-            if (m.Panel.Count == 0) return;
+            int rows = PanelRows(m);
+            if (rows == 0) return;
             float y = r.y + Spacing;
             var style = new GUIStyle(EditorStyles.label) { clipping = TextClipping.Clip };
-            foreach (PanelItem item in m.Panel)
+            for (int i = 0; i < rows; i++)
             {
+                if (i >= m.Panel.Count) break; // fewer problems than frozen rows: the rest stays empty
+                PanelItem item = m.Panel[i];
+                if (i == rows - 1 && m.Panel.Count > rows)
+                    item = new PanelItem { Kind = ItemKind.Error, Text = $"… {m.Panel.Count - rows + 1} more (shown when you leave the code)" };
                 var row = new Rect(r.x, y, r.width, Line);
                 style.normal.textColor = item.Kind == ItemKind.Error ? CodeStyles.ErrorColor : CodeStyles.WarningColor;
                 float buttons = item.Kind == ItemKind.Orphan ? 3 * 24 : 0;

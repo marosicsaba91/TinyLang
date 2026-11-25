@@ -268,6 +268,7 @@ namespace Tiny
             {
                 _signatureError = error;
                 _compiled = null;
+                _lastGood = null;
                 _compileResult = null;
                 _compiledSource = null;
                 return null;
@@ -278,7 +279,54 @@ namespace Tiny
             if (source == _compiledSource && _compileResult != null) return _compiled;
             _compiledSource = source;
             _compiled = CompiledScript.Compile(source, Language.Schema, MakeOptions(ins, outs), out _compileResult);
+            if (_compiled != null) _lastGood = _compiled;
             return _compiled;
+        }
+
+        [NonSerialized] CompiledScript _lastGood;
+        [NonSerialized] string _warnedSource;
+
+        /// <summary>The last version of the code that compiled (with the current signature), or null.</summary>
+        public CompiledScript LastGood
+        {
+            get
+            {
+                if (_lastGood == null || !TryGetSignature(out TinyType[] ins, out TinyType[] outs, out _)) return null;
+                if (_lastGood.Inputs.Count != ins.Length || _lastGood.Outputs.Count != outs.Length) return null;
+                for (int i = 0; i < ins.Length; i++) if (_lastGood.Inputs[i].Type != ins[i]) return null;
+                for (int i = 0; i < outs.Length; i++) if (_lastGood.Outputs[i].Type != outs[i]) return null;
+                return _lastGood;
+            }
+        }
+
+        /// <summary>
+        /// What runs: the current code, or, while it doesn't compile (typically in the middle of an
+        /// edit), the last version that did. Null when nothing ever compiled.
+        /// </summary>
+        public CompiledScript GetRunnable() => GetCompiled() ?? LastGood;
+
+        /// <summary>For game-code runs: the runnable version, logging once per broken text when the last good one stands in.</summary>
+        protected CompiledScript GetRunnableForRun(Object context)
+        {
+            CompiledScript current = GetCompiled();
+            if (current != null) return current;
+            CompiledScript fallback = LastGood;
+            if (fallback == null)
+            {
+                LogCompileProblem(context);
+                return null;
+            }
+            if (_warnedSource != _compiledSource)
+            {
+                _warnedSource = _compiledSource;
+                BuildSource(inputs, outputs, code, out int header);
+                foreach (Diagnostic d in _compileResult.Errors)
+                {
+                    Debug.LogWarning($"TinyLang: the code doesn't compile ({Describe(d.Span.Line, header)}: {d.Message}); running the last version that did.", context);
+                    break;
+                }
+            }
+            return fallback;
         }
 
         public CompileResult LastCompileResult => _compileResult;

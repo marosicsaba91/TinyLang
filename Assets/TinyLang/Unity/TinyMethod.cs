@@ -26,12 +26,8 @@ namespace Tiny
         /// </summary>
         public TOut Run(TIn input, UnityEngine.Object context = null)
         {
-            CompiledScript script = GetCompiled();
-            if (script == null)
-            {
-                LogCompileProblem(context);
-                return default;
-            }
+            CompiledScript script = GetRunnableForRun(context);
+            if (script == null) return default;
             Execution run = GetExecution(script);
             MethodRunner.Run(run, ToRuntimeInputs(InputShape.Unpack(input)));
             if (run.Status != ExecutionStatus.Finished)
@@ -67,12 +63,8 @@ namespace Tiny
         /// </summary>
         public TinyRun<TOut> Run(TIn input, UnityEngine.Object owner = null)
         {
-            CompiledScript script = GetCompiled();
-            if (script == null)
-            {
-                LogCompileProblem(owner);
-                return new TinyRun<TOut>(null, this);
-            }
+            CompiledScript script = GetRunnableForRun(owner);
+            if (script == null) return new TinyRun<TOut>(null, this);
             Execution run = GetExecution(script);
             run.Start(ToRuntimeInputs(InputShape.Unpack(input)));
             StartTicking(run, owner);

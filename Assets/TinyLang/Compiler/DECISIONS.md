@@ -148,3 +148,9 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
 - Writable globals (globals stay read-only).
 - Nameless inline references (`Position(@UniRef)`).
 - `WaitUntil` stays a per-frame check; no event-style waits.
+
+## Editing comfort (Csaba's feedback, 2026-11-25)
+
+- **Typing broken code never takes the focus away.** IMGUI keyboard focus belongs to a control id, so nothing drawn before the code box may change in number with the compile state: the gutter's drag control always takes its id, the code box's scrollbar is always shown, and the row value cells (which become editable fields while paused) are drawn after the code box. And the drawer's height doesn't change while the code box has focus: the error panel keeps the number of rows it had when typing began; meanwhile errors show as squiggles and, on lines without a value cell, as "✕ message" in the value column; the panel catches up when the focus leaves the code ("… n more" if there are more problems than rows).
+- **The last version that compiled keeps running while the code is broken** (this replaces "Continue and Step are disabled while the code does not compile" from spec 5.3). ▶ / ⏭ / ■ work on it, the run follows the edit as soon as the code compiles again, and `Run` from game code also uses it, logging one warning per broken text ("running the last version that did"). Only a field whose code never compiled logs an error and returns default.
+- **No cell backgrounds** in the value column (cells touch now): runtime values are green (running) or yellow (paused) text instead; defaults are muted text; progress bars (WaitSeconds, tasks) keep their fill.
