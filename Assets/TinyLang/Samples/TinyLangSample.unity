@@ -304,27 +304,83 @@ MonoBehaviour:
       damage = Max(0, atk * m - armor)
 
       Push(stats, hitDir * damage)'
-    inputs: []
-    outputs: []
+    inputs:
+    - name: hitDir
+      value: (0, 0)
+      reference: {fileID: 0}
+      typeName: Vector2
+    - name: isCrit
+      value: false
+      reference: {fileID: 0}
+      typeName: bool
+    outputs:
+    - name: damage
+      value: 0
+      reference: {fileID: 0}
+      typeName: float
     uniRefs:
     - name: stats
       value: {fileID: 11400000, guid: dc43feff05b4f8b40afe26dfd512822d, type: 2}
       typeName: IStats
     visibleLines: 8
   isEven:
-    code: out1 = in1 % 2 == 0
-    inputs: []
-    outputs: []
+    code: 'out1 = in1 % 2 == 0
+
+      int a = 10+2;
+
+      out1 = a % 2 == 0'
+    inputs:
+    - name: in1
+      value: 0
+      reference: {fileID: 0}
+      typeName: int
+    outputs:
+    - name: out1
+      value: false
+      reference: {fileID: 0}
+      typeName: bool
     uniRefs: []
     visibleLines: 8
   sumUp:
     code: "for (int i = 1; i <= 10; i += 1) {\n    total += i\n}\nlabel = \"Sum at \" + Round(time, 1) + \" s\""
     inputs: []
-    outputs: []
+    outputs:
+    - name: label
+      value: '""'
+      reference: {fileID: 0}
+      typeName: string
+    - name: total
+      value: 0
+      reference: {fileID: 0}
+      typeName: int
     uniRefs: []
     visibleLines: 8
   log:
     code: Log(name, count)
+    inputs:
+    - name: name
+      value: '"gbhnm"'
+      reference: {fileID: 0}
+      typeName: string
+    - name: count
+      value: 78
+      reference: {fileID: 0}
+      typeName: int
+    outputs: []
+    uniRefs: []
+    visibleLines: 8
+  taunt:
+    code: "for (int i = input; i > 0; i -= 1)\n{\n    Log(\"Attack in \" + i)\n    WaitSeconds(0.1)\n}\nShake(0.5)\nLog(\"Attack!\")"
+    inputs:
+    - name: input
+      value: 100
+      reference: {fileID: 0}
+      typeName: int
+    outputs: []
+    uniRefs: []
+    visibleLines: 8
+  forkDemo:
+    code: "task pulse = fork {\n    while (true) {\n        Log(\"pulse\")\n        WaitSeconds(0.5)\n    }\n}\ntask shake = fork Shake(1)\ntask timer = fork WaitSeconds(2)\nWaitAll(shake, timer)\nStop(pulse)\nLog(\"done: \" + pulse)"
     inputs: []
     outputs: []
     uniRefs: []

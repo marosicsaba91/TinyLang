@@ -1,6 +1,6 @@
 # TinyLang redesign
 
-Status: draft, revised 2026-11-24 (ninth review: warnings and orphans in the error panel with Select / Restore / Delete, gutter ▶ also while paused, `▷` for running forks; eighth review: error panel, one pointer per level; seventh review: `fork` replaces `run`, control flow and expressions in section 2, new example in 5.4). Open questions are marked **[OPEN]**.
+Status: draft, revised 2026-11-24 (tenth review: mockup PNGs linked into the text, section 6 updated, section 7 rewritten for the from-scratch rewrite; ninth review: warnings and orphans in the error panel with Select / Restore / Delete, gutter ▶ also while paused, `▷` for running forks; eighth review: error panel, one pointer per level; seventh review: `fork` replaces `run`, control flow and expressions in section 2, new example in 5.4). Open questions are marked **[OPEN]**.
 
 ## 1. Goal
 
@@ -140,6 +140,15 @@ public class EnemyCombat : MonoBehaviour
 - **Line numbers** start at the first real code line (1). Signature and orphan rows have no numbers and no reorder handle.
 - **Implementation note.** A Unity TextArea can't lock part of its text, so the box is built from custom-drawn header rows with inline editable spans, followed by a real TextArea for the code. Arrow keys don't move the cursor between the two parts, and that's accepted.
 
+![TinyMethod before a run](mockups/slice1.png)
+*Before a run: a `TinyMethod` with `[In]`/`[Out]` rows, a `@UniRef` and the control bar (`mockups/slice1.png`).*
+
+![TinyCoroutine running](mockups/slice2.png)
+*Running: the gutter ▶ on a `WaitSeconds` line with its progress bar (`mockups/slice2.png`).*
+
+![Compile errors and an orphan warning](mockups/slice4.png)
+*Errors: wavy underlines, `✕` in the header, and the error panel with an orphaned `@UniRef` warning and its Select / Restore / Delete buttons (4.4) (`mockups/slice4.png`).*
+
 ### 4.2 Signature rows (`[In]` / `[Out]`)
 
 One row per element of `TIn` and `TOut`, derived by position. Names come from the field's tuple element names (section 3):
@@ -173,6 +182,7 @@ One row per element of `TIn` and `TOut`, derived by position. Names come from th
 You should not be able to create orphans through the normal editor workflow. They only appear after something unusual, such as a merge, an edit to the asset file or code changed from outside the drawer. Then a dictionary entry has no matching line.
 
 - Orphans are shown as **warnings** in the error panel (4.1), with the stored object and three buttons: `⚠ Orphaned @UniRef 'oldWeapon' (Rusty_Sword): no line declares it  [→] [⇑] [×]`.
+  - See the error panel mockup in 4.1 (`mockups/slice4.png`).
   - **Select `→`** pings and selects the stored object in the Hierarchy or Project window.
   - **Restore `⇑`** inserts `IWeapon oldWeapon = @UniRef` as the first code line, which turns it back into a healthy reference.
   - **Delete `×`** removes the stored entry (with Undo).
@@ -256,6 +266,9 @@ On recompile:
 - **Continue** and **Step** are disabled while the code does not compile. **Stop** always works.
 
 **[OPEN]** If you declare a new variable *above* the pointer, its initializer never runs. The proposal is to evaluate the initializer immediately during the recompile, and fall back to `default(T)` if it fails.
+
+![TinyCoroutine paused](mockups/slice3.png)
+*Paused: ❚❚ highlighted, the pointer still ▶, and editable values in the value column (`mockups/slice3.png`).*
 
 ### 5.4 Parallel tasks
 
@@ -346,6 +359,13 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 - The value cell of a `task` variable shows its status text and a progress bar, in the same neutral running / paused colors as any other wait.
 - `WaitAll` / `WaitAny` lines show the combined progress bar.
 
+![Running forks](mockups/slice5.png)
+*Running forks: hollow `▷` on lines whose task is running, one ▶ inside the `fork { }` block, task status text and a combined `WaitAll` bar (`mockups/slice5.png`).*
+
+![Forks inside loops](mockups/slice6.png)
+*Loops: forked tasks inside a `for` loop with `if` / `else if`, paused (`mockups/slice6.png`).*
+
+
 `fork` is only allowed in a `TinyCoroutine` (section 3).
 
 **[OPEN]**
@@ -355,16 +375,37 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 
 ## 6. Inspector mockups
 
-The current reference mockup is `Mockup.af` (Affinity) in this folder: three columns showing the same Inspector before a run, while running and while paused, with `[In]`/`[Out]` rows, inline values, the control bar and a `WaitSeconds` progress bar. Its code still uses member access (`stats.attack`), which section 2 now replaces with functions (`Attack(stats)`), and its type names predate section 3: the first column would now be a `TinyMethod` and the running and paused columns `TinyCoroutine` fields.
+The reference mockup is `Mockup.af` (Affinity) in this folder. The PNGs in `mockups/` are exported from it and match this document: free functions (`Attack(stats)`), `TinyMethod` / `TinyCoroutine` headers, the error panel and `fork`. Each one is also shown next to the section it illustrates.
 
-The PNGs in `mockups/` are from the first draft and are **outdated** (status rows, State table, gutter error dot). They are kept only for history.
+| State | Image | Described in |
+|---|---|---|
+| Before a run (`TinyMethod`) | [slice1.png](mockups/slice1.png) | 4.1, 4.2, 4.5 |
+| Running, `WaitSeconds` progress | [slice2.png](mockups/slice2.png) | 4.1, 5.1 |
+| Paused | [slice3.png](mockups/slice3.png) | 4.1, 5.3 |
+| Compile errors and an orphan warning | [slice4.png](mockups/slice4.png) | 4.1, 4.4 |
+| Running forks (`▷`, `WaitAll`) | [slice5.png](mockups/slice5.png) | 5.4 |
+| Forks inside loops | [slice6.png](mockups/slice6.png) | 5.4 |
 
-## 7. Migration from the current code
+When the mockup changes, re-export the PNGs with the same names so these links stay valid.
 
-- `TinyCompiler`, `TinyLexer` and `TinyInstruction` stay as the base, but instructions become typed, and the compiler emits statement boundaries for the pointer.
-- `TinyLibrary` / `LibraryManager` (global enum IDs) are replaced by per-`TinyLang` registration.
-- `TinyScriptPropertyDrawer` becomes a drawer for the shared base of `TinyMethod` and `TinyCoroutine`. The code editor, line numbers and error line logic can be reused.
-- The existing `Tests/*.asset` test cases can be ported to `TinyMethod<StdTestLang, …, float>` once the typed compiler exists.
+## 7. Implementation plan
+
+The core is rewritten from scratch in this project (`TinyLang TestProject`). The old implementation (`GardenGuard/Assets/Tools/TinyLang`) is a reference only, and no code is carried over as is. Ideas worth keeping from it:
+
+- **The lexer's approach**, a single hand-written pass over the text. Fix its keyword-prefix bug: a keyword must match a whole word, so an identifier that starts with a keyword (for example `format` or `iffy`) is not split.
+- **Live recompile and the drawing of the code field**: recompile as you type, the code box with line numbers, and the error line logic. The new drawer serves the shared base of `TinyMethod` and `TinyCoroutine` (4.1).
+- **The function set**: the standard library (`+ - * / Min Max Clamp Select …`) and the `Vector2` functions, registered again through `UseStandardLibrary()` on the new `TinyLang` class (section 2).
+
+What is not kept: the global enum IDs of `TinyLibrary` / `LibraryManager` (replaced by per-`TinyLang` registration), untyped instructions, `permanentVariables` and the old `.asset` test format. The old tests can be ported later as `TinyMethod` tests.
+
+**Build order.** Each step is usable and tested before the next one starts.
+
+1. Lexer, parser and type checker, with tests.
+2. `TinyMethod` interpreter with `if` / `for` / `while`.
+3. The `TinyLang` class, `@UniRef`, `[In]`/`[Out]` header rows and the Inspector value column.
+4. `TinyCoroutine` waits, pause / step and the runner.
+5. `fork`, `WaitAll` / `WaitAny` and progress.
+6. Edit-while-paused pointer remapping.
 
 ## 8. Open questions (summary)
 
