@@ -43,10 +43,14 @@ namespace Tiny.Compiler
         readonly Dictionary<UnaryOperator, List<FunctionSymbol>> _unaryOperators = new Dictionary<UnaryOperator, List<FunctionSymbol>>();
 
         public bool HasStandardLibrary { get; private set; }
+        /// <summary>Whether Vector2 / Vector3 (and their vector literals) are available, see <see cref="UseVectors"/>.</summary>
+        public bool HasVectors { get; private set; }
 
+        /// <summary>A language with bool, int, float, string and task. Vectors are opt-in (<see cref="UseVectors"/>).</summary>
         public LanguageSchema()
         {
-            foreach (TinyType t in TinyType.BuiltIns) _types.Add(t.Name, t);
+            foreach (TinyType t in TinyType.BuiltIns)
+                if (t != TinyType.Vector2 && t != TinyType.Vector3) _types.Add(t.Name, t);
             AddIntrinsics();
         }
 
@@ -70,7 +74,7 @@ namespace Tiny.Compiler
 
         // ---- Registration -------------------------------------------------------------------
 
-        /// <summary>Registers a whitelisted interface or UnityEngine.Object type (an opaque handle).</summary>
+        /// <summary>Registers a whitelisted reference type (an opaque handle; scripts get values of it through @Ref).</summary>
         public TinyType AddReferenceType(string name, object hostType = null) => AddType(name, TypeKind.Reference, hostType);
 
         /// <summary>Registers another value type. Give it a constructor to build it from a vector literal.</summary>
@@ -189,9 +193,31 @@ namespace Tiny.Compiler
                 AddFunction("Abs", t, t);
             }
             AddFunction("Round", f, f, i);
-            foreach (TinyType t in new[] { i, f, TinyType.Bool, TinyType.String, TinyType.Vector2, TinyType.Vector3 })
+            foreach (TinyType t in new[] { i, f, TinyType.Bool, TinyType.String })
                 AddFunction("Select", t, TinyType.Bool, t, t);
+            if (HasVectors) AddVectorSelects();
             return this;
+        }
+
+        /// <summary>
+        /// Adds the built-in Vector2 and Vector3 types: their names, their vector literals (1, 2) and,
+        /// with the standard library, Select on them. Their functions and operators are registered by the
+        /// language that wants them. Calling it twice does nothing.
+        /// </summary>
+        public LanguageSchema UseVectors()
+        {
+            if (HasVectors) return this;
+            HasVectors = true;
+            _types.Add(TinyType.Vector2.Name, TinyType.Vector2);
+            _types.Add(TinyType.Vector3.Name, TinyType.Vector3);
+            if (HasStandardLibrary) AddVectorSelects();
+            return this;
+        }
+
+        void AddVectorSelects()
+        {
+            foreach (TinyType t in new[] { TinyType.Vector2, TinyType.Vector3 })
+                AddFunction("Select", t, TinyType.Bool, t, t);
         }
 
         void AddIntrinsics()

@@ -392,16 +392,16 @@ namespace Tiny.Compiler
             return a;
         }
 
-        /// <summary>The value after '=': an expression, a fork, or (for declarations) @UniRef.</summary>
-        Expression ParseInitializer(bool allowUniRef)
+        /// <summary>The value after '=': an expression, a fork, or (for declarations) @Ref.</summary>
+        Expression ParseInitializer(bool allowRef)
         {
             Token t = Current;
-            if (t.Kind == TokenKind.UniRef)
+            if (t.Kind == TokenKind.Ref)
             {
                 Next();
-                if (!allowUniRef)
-                    Error(t.Span, "@UniRef can only be the value of a declaration: Type name = @UniRef");
-                return new UniRefExpression { Span = t.Span };
+                if (!allowRef)
+                    Error(t.Span, "@Ref can only be the value of a declaration: Type name = @Ref");
+                return new RefExpression { Span = t.Span };
             }
             if (t.Kind == TokenKind.Fork) return ParseFork();
             return ParseExpression();
@@ -713,9 +713,9 @@ namespace Tiny.Compiler
                 case TokenKind.OpenParen:
                     return ParseParenthesized();
 
-                case TokenKind.UniRef:
+                case TokenKind.Ref:
                     Next();
-                    Error(t.Span, "@UniRef can only be the whole value of a declaration: Type name = @UniRef");
+                    Error(t.Span, "@Ref can only be the whole value of a declaration: Type name = @Ref");
                     return new ErrorExpression { Span = t.Span };
 
                 case TokenKind.Fork:

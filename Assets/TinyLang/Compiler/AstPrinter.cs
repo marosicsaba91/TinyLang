@@ -71,8 +71,8 @@ namespace Tiny.Compiler
                     }
                     sb.Append(']');
                     break;
-                case UniRefExpression _:
-                    sb.Append("@UniRef");
+                case RefExpression _:
+                    sb.Append("@Ref");
                     break;
                 case ForkExpression f:
                     sb.Append("fork ");

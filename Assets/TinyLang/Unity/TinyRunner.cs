@@ -5,6 +5,7 @@ using System.Reflection;
 using Tiny.Runtime;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Tiny
 {
@@ -15,7 +16,7 @@ namespace Tiny
     /// Behaviour it doesn't tick (it is held, not paused).
     /// </summary>
     [AddComponentMenu("")]
-    public sealed class TinyRunner : MonoBehaviour
+    public sealed partial class TinyRunner : MonoBehaviour
     {
         sealed class Entry
         {
@@ -25,7 +26,9 @@ namespace Tiny
             public Action<Execution> OnEnd;
         }
 
-        static readonly List<Entry> Active = new List<Entry>();
+        [AutoStaticsCleanup]
+        static readonly List<Entry> Active = new();
+        [AutoStaticsCleanup]
         static TinyRunner _driver;
 
         public static int ActiveCount => Active.Count;
@@ -34,7 +37,8 @@ namespace Tiny
         public static void Register(Execution run, Object owner, Action<Execution> onEnd = null)
         {
             Unregister(run);
-            Active.Add(new Entry { Run = run, Owner = owner, HasOwner = !ReferenceEquals(owner, null), OnEnd = onEnd });
+            Active.Add(new()
+                { Run = run, Owner = owner, HasOwner = !ReferenceEquals(owner, null), OnEnd = onEnd });
             if (Application.isPlaying && _driver == null)
             {
                 var go = new GameObject("TinyRunner") { hideFlags = HideFlags.HideAndDontSave };
@@ -89,6 +93,7 @@ namespace Tiny
 
         // ---- Unity yield instructions inside registered C# coroutines --------------------------
 
+        [NoAutoStaticsCleanup]
         static readonly FieldInfo WaitForSecondsField = typeof(WaitForSeconds).GetField("m_Seconds", BindingFlags.Instance | BindingFlags.NonPublic);
 
         /// <summary>
@@ -144,18 +149,18 @@ namespace Tiny
     public sealed class TinyRun<TOut> : CustomYieldInstruction
     {
         readonly Execution _run;
-        readonly TinyScriptField _field;
+        readonly TinyScript _field;
         readonly int _id;
 
-        internal TinyRun(Execution run, TinyScriptField field)
+        internal TinyRun(Execution run, TinyScript field)
         {
             _run = run;
             _field = field;
             _id = run?.RunId ?? -1;
         }
 
-        bool Current => _run != null && _run.RunId == _id;
-        ExecutionStatus Status => Current ? _run.Status : ExecutionStatus.Stopped;
+        bool IsCurrentRun => _run != null && _run.RunId == _id;
+        ExecutionStatus Status => IsCurrentRun ? _run.Status : ExecutionStatus.Stopped;
 
         /// <summary>Started and not finished, including while waiting; false while paused.</summary>
         public bool IsRunning => Status == ExecutionStatus.Running && !_run.IsPaused;
@@ -171,24 +176,24 @@ namespace Tiny
         {
             get
             {
-                if (!IsDone) throw new InvalidOperationException("The TinyCoroutine run is not done");
+                if (!IsDone) throw new InvalidOperationException("The UniCoroutine run is not done");
                 return (TOut)_field.PackOutputs(_run.GetOutputs());
             }
         }
 
         public void Pause()
         {
-            if (Current) _run.Pause();
+            if (IsCurrentRun) _run.Pause();
         }
 
         public void Continue()
         {
-            if (Current) _run.Continue();
+            if (IsCurrentRun) _run.Continue();
         }
 
         public void Stop()
         {
-            if (Current) _run.Stop();
+            if (IsCurrentRun) _run.Stop();
         }
     }
 }

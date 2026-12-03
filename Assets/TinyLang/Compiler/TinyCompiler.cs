@@ -16,8 +16,8 @@ namespace Tiny.Compiler
         public IReadOnlyList<VariableSymbol> Inputs { get; internal set; }
         /// <summary>The [Out] rows, by position.</summary>
         public IReadOnlyList<VariableSymbol> Outputs { get; internal set; }
-        /// <summary>Code variables declared "T name = @UniRef", in source order.</summary>
-        public IReadOnlyList<VariableSymbol> UniRefs { get; internal set; }
+        /// <summary>Code variables declared "T name = @Ref", in source order.</summary>
+        public IReadOnlyList<VariableSymbol> Refs { get; internal set; }
         /// <summary>Every variable, header rows included, in declaration order.</summary>
         public IReadOnlyList<VariableSymbol> Variables { get; internal set; }
 
@@ -43,7 +43,7 @@ namespace Tiny.Compiler
             {
                 Inputs = Array.Empty<VariableSymbol>(),
                 Outputs = Array.Empty<VariableSymbol>(),
-                UniRefs = Array.Empty<VariableSymbol>(),
+                Refs = Array.Empty<VariableSymbol>(),
                 Variables = Array.Empty<VariableSymbol>(),
             };
             try
@@ -54,7 +54,7 @@ namespace Tiny.Compiler
                 checker.Check(script);
                 result.Inputs = checker.Inputs;
                 result.Outputs = checker.Outputs;
-                result.UniRefs = checker.UniRefs;
+                result.Refs = checker.Refs;
                 result.Variables = checker.Variables;
             }
             catch (Exception e)

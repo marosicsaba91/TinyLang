@@ -1,0 +1,438 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using Tiny.Compiler;
+using Tiny.Runtime;
+using UnityEngine;
+using UnityEngine.TestTools;
+using None = System.ValueTuple;
+
+namespace Tiny.Unity.Tests
+{
+    public class UnityLayerTests
+    {
+        // Fields whose tuple names the tests read back.
+#pragma warning disable 0649
+        class Holder
+        {
+            public UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> named;
+            public UniMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)> both;
+            public UniMethod<TinyLangTestCombat, int, bool> single;
+            public UniMethod<TinyLangTestCombat, None, (string label, int total)> noInput;
+            public DamageFormula subclass;
+        }
+#pragma warning restore 0649
+
+        [Serializable]
+        class DamageFormula : UniMethod<TinyLangTestCombat, (Vector2 dir, bool crit), float> { }
+
+        class BrokenLang : TinyLang
+        {
+            protected override void Define(TinyLangBuilder b) => b.AddFunction("Bad", (IStats s) => s.Attack);
+        }
+
+        static FieldInfo Field(string name) => typeof(Holder).GetField(name);
+
+        static T Make<T>(string field, string code) where T : TinyScriptField, new()
+        {
+            T f = new()
+                { Code = code };
+            f.SyncRows(Field(field));
+            return f;
+        }
+
+        static TestStats Stats(float attack, float armor)
+        {
+            TestStats s = ScriptableObject.CreateInstance<TestStats>();
+            s.attack = attack;
+            s.armor = armor;
+            return s;
+        }
+
+        // ---- Tuple shapes -------------------------------------------------------------------
+
+        [Test]
+        public void TupleShapes()
+        {
+            TupleShape two = TupleShape.Of(typeof((int a, string b)));
+            Assert.That(two.IsTuple, Is.True);
+            Assert.That(two.ElementTypes, Is.EqualTo(new[] { typeof(int), typeof(string) }));
+            Assert.That(two.Unpack((3, "x")), Is.EqualTo(new object[] { 3, "x" }));
+            Assert.That(two.Pack(new object[] { 4, "y" }), Is.EqualTo((4, "y")));
+
+            TupleShape none = TupleShape.Of(typeof(None));
+            Assert.That(none.Count, Is.EqualTo(0));
+            Assert.That(none.Pack(Array.Empty<object>()), Is.EqualTo(default(None)));
+
+            TupleShape single = TupleShape.Of(typeof(float));
+            Assert.That(single.IsTuple, Is.False);
+            Assert.That(single.Unpack(2.5f), Is.EqualTo(new object[] { 2.5f }));
+            Assert.That(single.Pack(new object[] { 2.5f }), Is.EqualTo(2.5f));
+
+            Assert.That(TupleShape.Of(typeof((int, int, int, int, int, int, int, int))).Error, Does.Contain("More than 7"));
+        }
+
+        [Test]
+        public void RowNamesComeFromTheField()
+        {
+            UniMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)> both = Make<UniMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)>>("both", "");
+            Assert.That(both.Inputs.Select(r => r.name), Is.EqualTo(new[] { "name", "count" }));
+            Assert.That(both.Outputs.Select(r => r.name), Is.EqualTo(new[] { "success", "result" }));
+            Assert.That(both.Inputs.Select(r => r.typeName), Is.EqualTo(new[] { "string", "int" }));
+
+            UniMethod<TinyLangTestCombat, int, bool> single = Make<UniMethod<TinyLangTestCombat, int, bool>>("single", "");
+            Assert.That(single.Inputs.Single().name, Is.EqualTo("input"));
+            Assert.That(single.Outputs.Single().name, Is.EqualTo("result"));
+
+            UniMethod<TinyLangTestCombat, None, (string label, int total)> noInput = Make<UniMethod<TinyLangTestCombat, None, (string label, int total)>>("noInput", "");
+            Assert.That(noInput.Inputs, Is.Empty);
+            Assert.That(noInput.Outputs.Select(r => r.name), Is.EqualTo(new[] { "label", "total" }));
+
+            // A subclass loses the tuple names: its rows get the defaults.
+            DamageFormula sub = Make<DamageFormula>("subclass", "");
+            Assert.That(sub.Inputs.Select(r => r.name), Is.EqualTo(new[] { "in1", "in2" }));
+            Assert.That(sub.Outputs.Single().name, Is.EqualTo("result"));
+        }
+
+        [Test]
+        public void RowsKeepNamesAndValuesWhileTheTypeMatches()
+        {
+            UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = Make<UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float>>("named", "");
+            f.inputs[0].name = "renamed";
+            f.inputs[0].value = "(1, 2)";
+            Assert.That(f.SyncRows(Field("named")), Is.False);
+            Assert.That(f.Inputs[0].name, Is.EqualTo("renamed"));
+            Assert.That(f.Inputs[0].value, Is.EqualTo("(1, 2)"));
+            Assert.That(f.Inputs[1].value, Is.EqualTo("false"));
+
+            // The C# type at that position changed: the row resets.
+            f.inputs[0].typeName = "int";
+            Assert.That(f.SyncRows(Field("named")), Is.True);
+            Assert.That(f.Inputs[0].name, Is.EqualTo("hitDir"));
+            Assert.That(f.Inputs[0].value, Is.EqualTo("(0, 0)"));
+        }
+
+        [Test]
+        public void RowsMadeWithoutNamesAdoptThem()
+        {
+            UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
+                { Code = "" };
+            f.GetCompiled(); // makes rows without knowing the field
+            Assert.That(f.Inputs[0].name, Is.EqualTo("in1"));
+            Assert.That(f.RowsNeedSync(Field("named")), Is.True);
+            f.SyncRows(Field("named"));
+            Assert.That(f.Inputs.Select(r => r.name), Is.EqualTo(new[] { "hitDir", "isCrit" }));
+            Assert.That(f.RowsNeedSync(Field("named")), Is.False);
+        }
+
+        // ---- Language -----------------------------------------------------------------------
+
+        [Test]
+        public void LanguageRegistration()
+        {
+            TinyLangTestCombat lang = TinyLang.Get<TinyLangTestCombat>();
+            Assert.That(TinyLang.Get<TinyLangTestCombat>(), Is.SameAs(lang));
+            LanguageSchema s = lang.Schema;
+            Assert.That(s.FindType("IStats").Kind, Is.EqualTo(TypeKind.Reference));
+            Assert.That(s.FindFunctions("Attack").Single().ToString(), Is.EqualTo("Attack(IStats) → float"));
+            Assert.That(s.FindFunctions("Log").Count, Is.EqualTo(2));
+            Assert.That(s.FindGlobal("time").Type, Is.EqualTo(TinyType.Float));
+            Assert.That(lang.FindType(typeof(Vector2)), Is.EqualTo(TinyType.Vector2));
+            Assert.That(lang.FindType(typeof(IStats)).Name, Is.EqualTo("IStats"));
+            Assert.That(lang.FindType(typeof(double)), Is.Null);
+        }
+
+        [Test]
+        public void UniLangAddsVectorsToTinyLang()
+        {
+            Assert.That(TinyLang.Get<TinyLang>().Schema.FindType("Vector2"), Is.Null);
+            Assert.That(TinyLang.Get<TinyLang>().FindType(typeof(Vector3)), Is.Null);
+            Assert.That(TinyLang.Get<UniLang>().Schema.FindFunctions("Z").Count, Is.EqualTo(1));
+            Dictionary<string, object> vars = new Dictionary<string, object> { ["v"] = new Vector3(1, 2, 3) };
+            TinyLang.Run<UniLang>("[In] Vector3 v = (0, 0, 0)\n[Out] float o = 0\no = Z(-(v * 2) + (0, 0, 10)) + Clamp(X(v), 0, 0.5)", vars);
+            Assert.That(vars["o"], Is.EqualTo(4.5f));
+        }
+
+        [Test]
+        public void UsingATypeBeforeRegisteringItIsReported()
+        {
+            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => { LanguageSchema unused = TinyLang.Get<BrokenLang>().Schema; });
+            Assert.That(e.Message, Does.Contain("IStats is not registered"));
+        }
+
+        // ---- Running ------------------------------------------------------------------------
+
+        [Test]
+        public void UniMethodRunsEndToEnd()
+        {
+            UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = Make<UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float>>("named",
+                "IStats stats = @Ref\nfloat m = Select(isCrit, 2.5, 1)\nfloat damage = Max(0, Attack(stats) * m - Armor(stats))\nresult = damage + X(hitDir)");
+            TestStats goblin = Stats(40, 8);
+            f.refs.Add(new()
+                { name = "stats", value = goblin, typeName = "IStats" });
+            try
+            {
+                Assert.That(f.Run((Vector2.right, false)), Is.EqualTo(33f));
+                Assert.That(f.Run((new(3, 0), true)), Is.EqualTo(95f));
+                Assert.That(f.LastRun.Status, Is.EqualTo(ExecutionStatus.Finished));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(goblin);
+            }
+        }
+
+        [Test]
+        public void RunTakesUnityValuesByName()
+        {
+            const string code = "[In] Vector2 dir = (0, 0)\n[Out] Vector2 push = (0, 0)\n[Out] float damage = 0\n" +
+                                "IStats stats = @Ref\npush = dir * 2\ndamage = Attack(stats) - Armor(stats)";
+            TestStats goblin = Stats(40, 8);
+            GameObject go = new("not stats");
+            try
+            {
+                Dictionary<string, object> vars = new Dictionary<string, object> { ["dir"] = Vector2.right, ["stats"] = goblin };
+                TinyLang.Run<TinyLangTestCombat>(code, vars);
+                Assert.That(vars["push"], Is.EqualTo(new Vector2(2, 0)));
+                Assert.That(vars["damage"], Is.EqualTo(32f));
+                Assert.That(vars["dir"], Is.EqualTo(Vector2.right));
+                Assert.That(vars["stats"], Is.SameAs(goblin));
+
+                Dictionary<string, object> wrong = new Dictionary<string, object> { ["dir"] = Vector2.right, ["stats"] = go.transform };
+                ArgumentException e = Assert.Throws<ArgumentException>(() => TinyLang.Run<TinyLangTestCombat>(code, wrong));
+                Assert.That(e.Message, Is.EqualTo("'stats' expects IStats, got Transform"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(goblin);
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void VectorsCrossTheBoundary()
+        {
+            UniMethod<TinyLangTestCombat, Vector2, Vector2> f = new()
+                { Code = "result = -(input * 2) + (1, 1)" };
+            f.SyncRows(null);
+            Assert.That(f.Run(new(1, 2)), Is.EqualTo(new Vector2(-1, -3)));
+        }
+
+        [Test]
+        public void CompileErrorsLogAndReturnDefault()
+        {
+            UniMethod<TinyLangTestCombat, int, bool> f = Make<UniMethod<TinyLangTestCombat, int, bool>>("single", "result = nope");
+            LogAssert.Expect(LogType.Error, new Regex("Line 1: Unknown name 'nope'"));
+            Assert.That(f.Run(4), Is.False);
+        }
+
+        [Test]
+        public void RuntimeErrorsLogAndReturnDefault()
+        {
+            UniMethod<TinyLangTestCombat, int, bool> f = Make<UniMethod<TinyLangTestCombat, int, bool>>("single", "int z = 0\nint x = input / z\nresult = true");
+            LogAssert.Expect(LogType.Error, new Regex("Line 2: Division by zero"));
+            Assert.That(f.Run(4), Is.False);
+            Assert.That(f.LastRun.Status, Is.EqualTo(ExecutionStatus.Failed));
+        }
+
+        [Test]
+        public void EditorRunUsesTheRowDefaults()
+        {
+            UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = Make<UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float>>("named", "result = X(hitDir) + (isCrit ? 100 : 0)");
+            f.inputs[0].value = "(5, 0)";
+            f.inputs[1].value = "true";
+            CompiledScript script = f.GetCompiled();
+            Execution run = f.GetExecution(script);
+            run.Start(f.EditorInputs(script));
+            run.RunToEnd();
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(105f));
+        }
+
+        [Test]
+        public void HeaderRowErrorsPointAtTheRow()
+        {
+            UniMethod<TinyLangTestCombat, int, bool> f = Make<UniMethod<TinyLangTestCombat, int, bool>>("single", "result = true");
+            f.inputs[0].value = "1.5";
+            Assert.That(f.GetCompiled(), Is.Null);
+            Diagnostic d = f.LastCompileResult.Errors.Single();
+            Assert.That(d.Line, Is.EqualTo(1));
+            Assert.That(TinyScript.Describe(d.Line, 2), Is.EqualTo("Signature row 1"));
+        }
+
+        [Test]
+        public void UnregisteredSignatureTypeIsReported()
+        {
+            UniMethod<TinyLangTestCombat, double, bool> f = new()
+                { Code = "" };
+            Assert.That(f.GetCompiled(), Is.Null);
+            Assert.That(f.SignatureError, Does.Contain("Double is not registered"));
+        }
+
+        [Test]
+        public void CoroutineWithoutWaitsFinishesInRun()
+        {
+            UniCoroutine<TinyLangTestCombat, int, int> f = new()
+                { Code = "result = input * 2" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(21);
+            Assert.That(run.IsDone, Is.True);
+            Assert.That(run.Result, Is.EqualTo(42));
+            Assert.That(TinyRunner.IsRegistered(f.LastRun), Is.False);
+        }
+
+        [Test]
+        public void CoroutineWaitsAndIsTickedByTheRunner()
+        {
+            UniCoroutine<TinyLangTestCombat, int, int> f = new()
+                { Code = "result = 1\nWaitSeconds(1)\nresult = input" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(7);
+            try
+            {
+                Assert.That(run.IsRunning, Is.True);
+                Assert.That(run.keepWaiting, Is.True);
+                Assert.Throws<InvalidOperationException>(() => { int unused = run.Result; });
+                TinyRunner.TickAll(0.6f);
+                run.Pause();
+                Assert.That(run.IsPaused, Is.True);
+                Assert.That(f.IsPaused, Is.True);
+                TinyRunner.TickAll(5f); // paused: time is frozen
+                Assert.That(run.IsDone, Is.False);
+                run.Continue();
+                TinyRunner.TickAll(0.6f);
+                Assert.That(run.IsDone, Is.True);
+                Assert.That(run.Result, Is.EqualTo(7));
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
+        public void RunAgainRestartsAndOldHandlesKnowIt()
+        {
+            UniCoroutine<TinyLangTestCombat, int, int> f = new()
+                { Code = "WaitSeconds(1)\nresult = input" };
+            f.SyncRows(null);
+            TinyRun<int> first = f.Run(1);
+            TinyRun<int> second = f.Run(2);
+            try
+            {
+                Assert.That(first.IsRunning, Is.False);
+                Assert.That(first.keepWaiting, Is.False);
+                Assert.That(second.IsRunning, Is.True);
+                TinyRunner.TickAll(2f);
+                Assert.That(second.Result, Is.EqualTo(2));
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
+        public void ForkedTasksRunOnTheRunner()
+        {
+            UniCoroutine<TinyLangTestCombat, None, int> f = new()
+                { Code = "task a = fork WaitSeconds(1)\ntask b = fork {\n  WaitSeconds(0.5)\n  result += 1\n}\nWaitAll(a, b)\nresult += 10" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(default);
+            try
+            {
+                TinyRunner.TickAll(0.6f);
+                Assert.That(f.LastRun.Tasks[1].IsRunning, Is.False);
+                Assert.That(run.IsDone, Is.False);
+                TinyRunner.TickAll(0.6f);
+                Assert.That(run.IsDone, Is.True);
+                Assert.That(run.Result, Is.EqualTo(11));
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
+        public void EditingThePausedCodeKeepsTheRunGoing()
+        {
+            UniCoroutine<TinyLangTestCombat, int, int> f = new()
+                { Code = "int a = input\nWaitSeconds(1)\nresult = a" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(5);
+            try
+            {
+                run.Pause();
+                Execution before = f.LastRun;
+                f.Code = "int a = input\nWaitSeconds(1)\nresult = a * 100";
+                Execution after = f.GetExecution(f.GetCompiled());
+                Assert.That(after, Is.SameAs(before));
+                Assert.That(after.CurrentWait, Is.Not.Null);
+                run.Continue();
+                TinyRunner.TickAll(1.1f);
+                Assert.That(run.Result, Is.EqualTo(500));
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
+        public void DestroyedOwnerStopsTheRun()
+        {
+            GameObject go = new("owner");
+            UniCoroutine<TinyLangTestCombat, int, int> f = new()
+                { Code = "WaitSeconds(1)\nresult = 1" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(0, go);
+            UnityEngine.Object.DestroyImmediate(go);
+            TinyRunner.TickAll(0.1f);
+            Assert.That(run.IsRunning, Is.False);
+            Assert.That(f.LastRun.Status, Is.EqualTo(ExecutionStatus.Stopped));
+        }
+
+        [Test]
+        public void UnityYieldInstructionsInRegisteredCoroutines()
+        {
+            // TinyLangTestCombat's Shake yields a WaitForSeconds: the runner reads its seconds.
+            UniCoroutine<TinyLangTestCombat, None, int> f = new()
+                { Code = "Shake(0.5)\nresult = 1" };
+            f.SyncRows(null);
+            LogAssert.Expect(LogType.Log, "Shaking...");
+            TinyRun<int> run = f.Run(default);
+            try
+            {
+                TinyRunner.TickAll(0.3f);
+                Assert.That(run.IsDone, Is.False);
+                LogAssert.Expect(LogType.Log, "...done shaking");
+                TinyRunner.TickAll(0.3f);
+                Assert.That(run.IsDone, Is.True);
+            }
+            finally
+            {
+                f.Stop();
+                TinyRunner.TickAll(0);
+            }
+        }
+
+        [Test]
+        public void RuntimeErrorInACoroutineIsLoggedWhenItEnds()
+        {
+            UniCoroutine<TinyLangTestCombat, int, int> f = new()
+                { Code = "WaitFrame()\nresult = 1 / input" };
+            f.SyncRows(null);
+            TinyRun<int> run = f.Run(0);
+            LogAssert.Expect(LogType.Error, new Regex("Line 2: Division by zero"));
+            TinyRunner.TickAll(0.1f);
+            Assert.That(run.Failed, Is.True);
+        }
+    }
+}

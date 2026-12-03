@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using NUnit.Framework;
 
@@ -49,7 +50,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void FloatsUseInvariantCulture()
         {
-            var old = System.Threading.Thread.CurrentThread.CurrentCulture;
+            CultureInfo old = System.Threading.Thread.CurrentThread.CurrentCulture;
             try
             {
                 System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("hu-HU");
@@ -155,14 +156,14 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void UniRef()
+        public void Ref()
         {
-            Assert.That(Kinds("ILight lamp = @UniRef"), Is.EqualTo(new[]
+            Assert.That(Kinds("ILight lamp = @Ref"), Is.EqualTo(new[]
             {
-                TokenKind.Identifier, TokenKind.Identifier, TokenKind.Assign, TokenKind.UniRef, TokenKind.EndOfFile,
+                TokenKind.Identifier, TokenKind.Identifier, TokenKind.Assign, TokenKind.Ref, TokenKind.EndOfFile,
             }));
-            Lex("@Uniref", out DiagnosticBag d);
-            Assert.That(d.Items.Single().Message, Does.Contain("Only @UniRef"));
+            Lex("@ref", out DiagnosticBag d);
+            Assert.That(d.Items.Single().Message, Does.Contain("Only @Ref"));
         }
 
         [Test]

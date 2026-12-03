@@ -21,7 +21,7 @@ namespace Tiny.Compiler.Tests
         static string Expr(string expression)
         {
             Script s = ParseClean("x = " + expression);
-            var a = (Assignment)s.Statements.Single();
+            Assignment a = (Assignment)s.Statements.Single();
             return AstPrinter.Print(a.Value);
         }
 
@@ -81,7 +81,7 @@ namespace Tiny.Compiler.Tests
         public void NegativeLiteralIsFolded()
         {
             Script s = ParseClean("x = -3");
-            var lit = (LiteralExpression)((Assignment)s.Statements[0]).Value;
+            LiteralExpression lit = (LiteralExpression)((Assignment)s.Statements[0]).Value;
             Assert.That(lit.Value, Is.EqualTo(-3));
             Assert.That(lit.Span.Column, Is.EqualTo(5));
             Assert.That(lit.Span.Length, Is.EqualTo(2));
@@ -92,15 +92,15 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void Declarations()
         {
-            Script s = ParseClean("int count = 10\nfloat f\nILight lamp = @UniRef");
-            var d0 = (VariableDeclaration)s.Statements[0];
+            Script s = ParseClean("int count = 10\nfloat f\nILight lamp = @Ref");
+            VariableDeclaration d0 = (VariableDeclaration)s.Statements[0];
             Assert.That(d0.TypeName.Text, Is.EqualTo("int"));
             Assert.That(d0.Name.Text, Is.EqualTo("count"));
             Assert.That(AstPrinter.Print(d0.Initializer), Is.EqualTo("10"));
-            var d1 = (VariableDeclaration)s.Statements[1];
+            VariableDeclaration d1 = (VariableDeclaration)s.Statements[1];
             Assert.That(d1.Initializer, Is.Null);
-            var d2 = (VariableDeclaration)s.Statements[2];
-            Assert.That(d2.Initializer, Is.InstanceOf<UniRefExpression>());
+            VariableDeclaration d2 = (VariableDeclaration)s.Statements[2];
+            Assert.That(d2.Initializer, Is.InstanceOf<RefExpression>());
         }
 
         [TestCase("x = 1", AssignmentOperator.Assign)]
@@ -110,7 +110,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("x /= 1", AssignmentOperator.Divide)]
         public void Assignments(string source, AssignmentOperator op)
         {
-            var a = (Assignment)ParseClean(source).Statements.Single();
+            Assignment a = (Assignment)ParseClean(source).Statements.Single();
             Assert.That(a.Operator, Is.EqualTo(op));
             Assert.That(a.Target.Text, Is.EqualTo("x"));
         }
@@ -126,7 +126,7 @@ namespace Tiny.Compiler.Tests
         public void IfElseIfElseIsFlat()
         {
             Script s = ParseClean("if (a) {\n x = 1\n} else if (b) {\n x = 2\n} else if (c) { x = 3 } else {\n x = 4\n}");
-            var i = (IfStatement)s.Statements.Single();
+            IfStatement i = (IfStatement)s.Statements.Single();
             Assert.That(i.Branches.Count, Is.EqualTo(3));
             Assert.That(i.Else, Is.Not.Null);
             Assert.That(i.Else.Statements.Count, Is.EqualTo(1));
@@ -137,7 +137,7 @@ namespace Tiny.Compiler.Tests
         public void ElseMayStartOnTheNextLine()
         {
             Script s = ParseClean("if (a) {\n}\nelse {\n}\nx = 1");
-            var i = (IfStatement)s.Statements[0];
+            IfStatement i = (IfStatement)s.Statements[0];
             Assert.That(i.Else, Is.Not.Null);
             Assert.That(s.Statements.Count, Is.EqualTo(2));
         }
@@ -160,7 +160,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void While()
         {
-            var w = (WhileStatement)ParseClean("while (true) {\n WaitFrame()\n}").Statements.Single();
+            WhileStatement w = (WhileStatement)ParseClean("while (true) {\n WaitFrame()\n}").Statements.Single();
             Assert.That(AstPrinter.Print(w.Condition), Is.EqualTo("true"));
             Assert.That(w.Body.Statements.Count, Is.EqualTo(1));
         }
@@ -168,7 +168,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void For()
         {
-            var f = (ForStatement)ParseClean("for (int i = 1; i <= n; i += 1) {\n x += i\n}").Statements.Single();
+            ForStatement f = (ForStatement)ParseClean("for (int i = 1; i <= n; i += 1) {\n x += i\n}").Statements.Single();
             Assert.That(f.Initializer, Is.InstanceOf<VariableDeclaration>());
             Assert.That(AstPrinter.Print(f.Condition), Is.EqualTo("(i <= n)"));
             Assert.That(((Assignment)f.Step).Operator, Is.EqualTo(AssignmentOperator.Add));
@@ -178,7 +178,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForWithEmptyParts()
         {
-            var f = (ForStatement)ParseClean("for (;;) { }").Statements.Single();
+            ForStatement f = (ForStatement)ParseClean("for (;;) { }").Statements.Single();
             Assert.That(f.Initializer, Is.Null);
             Assert.That(f.Condition, Is.Null);
             Assert.That(f.Step, Is.Null);
@@ -194,10 +194,10 @@ namespace Tiny.Compiler.Tests
         public void Forks()
         {
             Script s = ParseClean("task a = fork Spawn(l, g, 1, 0.5)\nfork { WaitFrame() }\nt = fork F()\nfork G()");
-            var d = (VariableDeclaration)s.Statements[0];
-            var f = (ForkExpression)d.Initializer;
+            VariableDeclaration d = (VariableDeclaration)s.Statements[0];
+            ForkExpression f = (ForkExpression)d.Initializer;
             Assert.That(f.Call.Name.Text, Is.EqualTo("Spawn"));
-            var block = (ForkExpression)((ExpressionStatement)s.Statements[1]).Expression;
+            ForkExpression block = (ForkExpression)((ExpressionStatement)s.Statements[1]).Expression;
             Assert.That(block.Body.Statements.Count, Is.EqualTo(1));
             Assert.That(((Assignment)s.Statements[2]).Value, Is.InstanceOf<ForkExpression>());
             Assert.That(((ExpressionStatement)s.Statements[3]).Expression, Is.InstanceOf<ForkExpression>());
@@ -206,13 +206,13 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void HeaderRows()
         {
-            Script s = ParseClean("[In]  Vector2 hitDir = (1, 0)\n[In]  IStats  target = @UniRef\n[Out] float   damage = 0\n[Out] int n\n\nx = 1");
+            Script s = ParseClean("[In]  Vector2 hitDir = (1, 0)\n[In]  IStats  target = @Ref\n[Out] float   damage = 0\n[Out] int n\n\nx = 1");
             Assert.That(s.Header.Count, Is.EqualTo(4));
             Assert.That(s.Header[0].IsOutput, Is.False);
             Assert.That(s.Header[0].TypeName.Text, Is.EqualTo("Vector2"));
             Assert.That(s.Header[0].Name.Text, Is.EqualTo("hitDir"));
             Assert.That(AstPrinter.Print(s.Header[0].Default), Is.EqualTo("[1, 0]"));
-            Assert.That(s.Header[1].Default, Is.InstanceOf<UniRefExpression>());
+            Assert.That(s.Header[1].Default, Is.InstanceOf<RefExpression>());
             Assert.That(s.Header[2].IsOutput, Is.True);
             Assert.That(s.Header[3].Default, Is.Null);
             Assert.That(s.Statements.Count, Is.EqualTo(1));
@@ -232,7 +232,7 @@ namespace Tiny.Compiler.Tests
             Statement i = s.Statements[1];
             Assert.That(i.Span.Line, Is.EqualTo(2));
             Assert.That(i.Span.Column, Is.EqualTo(3));
-            var inner = ((IfStatement)i).Branches[0].Body.Statements[0];
+            Statement inner = ((IfStatement)i).Branches[0].Body.Statements[0];
             Assert.That(inner.Span.Line, Is.EqualTo(3));
             Assert.That(inner.Span.Column, Is.EqualTo(5));
         }
@@ -318,10 +318,10 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void UniRefOnlyAsWholeDeclarationValue()
+        public void RefOnlyAsWholeDeclarationValue()
         {
-            Assert.That(SingleError("Vector3 a = Position(@UniRef)").Message, Does.Contain("@UniRef can only"));
-            Assert.That(SingleError("lamp = @UniRef").Message, Does.Contain("@UniRef can only"));
+            Assert.That(SingleError("Vector3 a = Position(@Ref)").Message, Does.Contain("@Ref can only"));
+            Assert.That(SingleError("lamp = @Ref").Message, Does.Contain("@Ref can only"));
         }
 
         [Test]

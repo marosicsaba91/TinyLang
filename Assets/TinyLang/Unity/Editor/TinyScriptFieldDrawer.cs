@@ -7,16 +7,18 @@ using Tiny.Runtime;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Tiny.Editor
 {
     /// <summary>
-    /// The Inspector of TinyMethod / TinyCoroutine fields (design doc, section 4): a foldout header with
+    /// The Inspector of UniMethod / UniCoroutine fields (design doc, section 4): a foldout header with
     /// the language, signature and state glyph; a control bar; one box with the [In] / [Out] rows and
     /// the code, a gutter with line numbers and the pointer, and a value column; a resize grip; and an
     /// error panel that appears only when there is something to report.
     /// </summary>
     [CustomPropertyDrawer(typeof(TinyScriptField), true)]
+    [NoAutoStaticsCleanup]
     public sealed class TinyScriptFieldDrawer : PropertyDrawer
     {
         const float Pad = 4;
@@ -75,7 +77,7 @@ namespace Tiny.Editor
             public int CodeLineCount;
 
             public bool HasErrors => SignatureError != null || (Result != null && !Result.Success);
-            /// <summary>A TinyMethod run in the Inspector only exists between steps, so it is always paused.</summary>
+            /// <summary>A UniMethod run in the Inspector only exists between steps, so it is always paused.</summary>
             public bool Paused => Run != null && Run.Status == ExecutionStatus.Running && (Field.Kind == ScriptKind.Method || Run.IsPaused);
             public bool Running => Run != null && Run.Status == ExecutionStatus.Running && !Paused;
             public bool Active => Run != null && Run.Status == ExecutionStatus.Running;
@@ -180,14 +182,14 @@ namespace Tiny.Editor
                         Text = (d.IsError ? "✕ " : "⚠ ") + WhereIs(m, d.Line) + ": " + d.Message,
                     });
 
-                var declared = new HashSet<string>(m.Result.UniRefs.Select(v => v.Name));
-                IReadOnlyList<TinyUniRef> refs = m.Field.UniRefs;
+                var declared = new HashSet<string>(m.Result.Refs.Select(v => v.Name));
+                IReadOnlyList<TinyRef> refs = m.Field.Refs;
                 for (int i = 0; i < refs.Count; i++)
                 {
-                    TinyUniRef r = refs[i];
+                    TinyRef r = refs[i];
                     if (string.IsNullOrEmpty(r.name) || declared.Contains(r.name)) continue;
                     string obj = r.value != null ? $" ({r.value.name})" : "";
-                    m.Panel.Add(new PanelItem { Kind = ItemKind.Orphan, Text = $"⚠ Orphaned @UniRef '{r.name}'{obj}: no line declares it", OrphanIndex = i });
+                    m.Panel.Add(new PanelItem { Kind = ItemKind.Orphan, Text = $"⚠ Orphaned @Ref '{r.name}'{obj}: no line declares it", OrphanIndex = i });
                 }
             }
             if (m.Run != null && m.Run.Status == ExecutionStatus.Failed && m.Run.Error != null)
@@ -243,7 +245,7 @@ namespace Tiny.Editor
                 EditorGUI.indentLevel = 0;
                 try
                 {
-                    MaintainUniRefs(property, m);
+                    MaintainRefs(property, m);
                     float y = body.y;
                     DrawControls(new Rect(body.x, y, body.width, ButtonHeight), property, m);
                     y += ButtonHeight + Spacing;
@@ -312,8 +314,8 @@ namespace Tiny.Editor
                     run.RunToEnd();
                 });
 
-            // A TinyMethod never waits, so its Inspector run is always paused or done: there is nothing to pause.
-            if (Button(new Rect(r.x + w + 2, r.y, w, r.height), "❚❚", coroutine ? "Pause" : "Pause (a TinyMethod run is always paused or done)",
+            // A UniMethod never waits, so its Inspector run is always paused or done: there is nothing to pause.
+            if (Button(new Rect(r.x + w + 2, r.y, w, r.height), "❚❚", coroutine ? "Pause" : "Pause (a method run is always paused or done)",
                     coroutine && running, paused ? CodeStyles.PausedTint : (Color?)null) && running)
                 m.Run.Pause();
 
@@ -434,7 +436,7 @@ namespace Tiny.Editor
             int sourceLine = (output ? m.Field.Inputs.Count : 0) + index + 1;
             if (isRef)
             {
-                GUI.Label(new Rect(x, r.y, Mathf.Max(0, textRight - x), r.height), CodeStyles.Colored("@UniRef", CodeStyles.UniRefHex), text);
+                GUI.Label(new Rect(x, r.y, Mathf.Max(0, textRight - x), r.height), CodeStyles.Colored("@Ref", CodeStyles.RefHex), text);
             }
             else
             {
@@ -589,7 +591,7 @@ namespace Tiny.Editor
                     var cell = new Rect(cellX, (line - 1) * lineH + 1, valueWidth, lineH - 2);
                     VariableDeclaration d = kv.Value;
                     if (d.Symbol == null) continue;
-                    if (d.Initializer is UniRefExpression) DrawUniRefCell(cell, property, m, d.Symbol);
+                    if (d.Initializer is RefExpression) DrawRefCell(cell, property, m, d.Symbol);
                     else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.Type);
                 }
 
@@ -822,11 +824,11 @@ namespace Tiny.Editor
             return true;
         }
 
-        // ---- @UniRef --------------------------------------------------------------------------
+        // ---- @Ref --------------------------------------------------------------------------
 
-        void DrawUniRefCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
+        void DrawRefCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
         {
-            SerializedProperty list = property.FindPropertyRelative("uniRefs");
+            SerializedProperty list = property.FindPropertyRelative("refs");
             int index = FindRef(list, symbol.Name);
             Object current = index >= 0 ? list.GetArrayElementAtIndex(index).FindPropertyRelative("value").objectReferenceValue : null;
             DrawObjectField(cell, property, symbol.Type, current, picked =>
@@ -875,16 +877,16 @@ namespace Tiny.Editor
         }
 
         /// <summary>
-        /// Keeps the @UniRef objects attached to their lines while code is edited in this drawer: a ref
+        /// Keeps the @Ref objects attached to their lines while code is edited in this drawer: a ref
         /// renamed in place (same type, same position) keeps its object, and deleting a ref's line
         /// removes its object (with Undo). Edits made elsewhere never delete anything: they leave orphans.
         /// </summary>
-        void MaintainUniRefs(SerializedProperty property, Model m)
+        void MaintainRefs(SerializedProperty property, Model m)
         {
             if (m.Result == null || !m.Result.Success) return;
             State state = StateOf(property);
-            var current = m.Result.UniRefs.Select(v => new KeyValuePair<string, string>(v.Name, v.Type.Name)).ToList();
-            SerializedProperty list = property.FindPropertyRelative("uniRefs");
+            var current = m.Result.Refs.Select(v => new KeyValuePair<string, string>(v.Name, v.Type.Name)).ToList();
+            SerializedProperty list = property.FindPropertyRelative("refs");
             bool dirty = false;
 
             if (state.EditedHere && state.LastRefs != null)
@@ -992,7 +994,7 @@ namespace Tiny.Editor
 
         void DrawOrphanButtons(Rect r, SerializedProperty property, Model m, int index)
         {
-            SerializedProperty list = property.FindPropertyRelative("uniRefs");
+            SerializedProperty list = property.FindPropertyRelative("refs");
             if (index < 0 || index >= list.arraySize) return;
             SerializedProperty entry = list.GetArrayElementAtIndex(index);
             Object value = entry.FindPropertyRelative("value").objectReferenceValue;
@@ -1009,10 +1011,10 @@ namespace Tiny.Editor
             }
             using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(typeName)))
             {
-                if (GUI.Button(new Rect(r.x + 24, r.y, 22, r.height), new GUIContent("⇑", $"Restore: insert '{typeName} {name} = @UniRef' as the first line")))
+                if (GUI.Button(new Rect(r.x + 24, r.y, 22, r.height), new GUIContent("⇑", $"Restore: insert '{typeName} {name} = @Ref' as the first line")))
                 {
                     SerializedProperty codeProp = property.FindPropertyRelative("code");
-                    codeProp.stringValue = $"{typeName} {name} = @UniRef\n" + codeProp.stringValue;
+                    codeProp.stringValue = $"{typeName} {name} = @Ref\n" + codeProp.stringValue;
                     ApplyAndStop(property, m);
                 }
             }

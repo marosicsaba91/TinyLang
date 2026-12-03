@@ -5,38 +5,27 @@ using System.Text;
 using Tiny.Compiler;
 using Tiny.Runtime;
 using UnityEngine;
+using UnityEngine.Serialization;
 using Object = UnityEngine.Object;
 
 namespace Tiny
 {
-    /// <summary>
-    /// Names the [In] / [Out] rows of a reusable subclass, whose tuple names C# doesn't keep:
-    /// <c>[TinyRowNames(In = new[] { "dir", "crit" }, Out = new[] { "damage" })]</c>.
-    /// Put it on the subclass or on the field.
-    /// </summary>
-    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Field)]
-    public sealed class TinyRowNamesAttribute : Attribute
-    {
-        public string[] In;
-        public string[] Out;
-    }
-
     /// <summary>One [In] or [Out] row: its name and default value as written, matched to the C# signature by position.</summary>
     [Serializable]
     public sealed class TinyRow
     {
         public string name;
-        /// <summary>The default value's literal text ("3", "(1, 0)", "true"...). Ignored for @UniRef rows.</summary>
+        /// <summary>The default value's literal text ("3", "(1, 0)", "true"...). Ignored for @Ref rows.</summary>
         public string value;
-        /// <summary>The test object of an [In] @UniRef row (the Inspector ▶ uses it).</summary>
+        /// <summary>The test object of an [In] @Ref row (the Inspector ▶ uses it).</summary>
         public Object reference;
         /// <summary>The TinyLang type the row was made for; a change resets the row.</summary>
         public string typeName;
     }
 
-    /// <summary>A "T name = @UniRef" object, matched by variable name.</summary>
+    /// <summary>A "T name = @Ref" object, matched by variable name.</summary>
     [Serializable]
-    public sealed class TinyUniRef
+    public sealed class TinyRef
     {
         public string name;
         public Object value;
@@ -45,31 +34,19 @@ namespace Tiny
     }
 
     /// <summary>
-    /// The non-generic, serialized part shared by <see cref="TinyMethod{TLang,TIn,TOut}"/> and
-    /// <see cref="TinyCoroutine{TLang,TIn,TOut}"/>: the code, the signature rows and the @UniRef
-    /// objects. It also caches the compiled script and keeps the last run for the Inspector.
+    /// The non-generic, serialized part shared by <see cref="UniMethod{TLang,TIn,TOut}"/> and
+    /// <see cref="UniCoroutine{TLang,TIn,TOut}"/>: the code, the signature rows and the @Ref
+    /// objects. Compiling, the cached script and the last run come from the core <see cref="TinyScript"/>.
     /// </summary>
     [Serializable]
-    public abstract class TinyScriptField
+    public abstract class TinyScriptField : TinyScript
     {
         [SerializeField, TextArea] internal string code = "";
-        [SerializeField] internal List<TinyRow> inputs = new List<TinyRow>();
-        [SerializeField] internal List<TinyRow> outputs = new List<TinyRow>();
-        [SerializeField] internal List<TinyUniRef> uniRefs = new List<TinyUniRef>();
+        [SerializeField] internal List<TinyRow> inputs = new();
+        [SerializeField] internal List<TinyRow> outputs = new();
+        [SerializeField, FormerlySerializedAs("uniRefs")] internal List<TinyRef> refs = new();
         /// <summary>How many code lines the Inspector's code box shows.</summary>
         [SerializeField] internal int visibleLines = 8;
-
-        [NonSerialized] string _compiledSource;
-        [NonSerialized] CompileResult _compileResult;
-        [NonSerialized] CompiledScript _compiled;
-        [NonSerialized] string _signatureError;
-        [NonSerialized] Execution _execution;
-        [NonSerialized] CompiledScript _executionScript;
-
-        public abstract Type LanguageType { get; }
-        public abstract Type InputType { get; }
-        public abstract Type OutputType { get; }
-        public abstract ScriptKind Kind { get; }
 
         public string Code
         {
@@ -80,60 +57,15 @@ namespace Tiny
         /// <summary>How many code lines the Inspector shows.</summary>
         public int VisibleLines => visibleLines;
 
-        public TinyLang Language => TinyLang.Get(LanguageType);
-        public TupleShape InputShape => TupleShape.Of(InputType);
-        public TupleShape OutputShape => TupleShape.Of(OutputType);
         public IReadOnlyList<TinyRow> Inputs => inputs;
         public IReadOnlyList<TinyRow> Outputs => outputs;
-        public IReadOnlyList<TinyUniRef> UniRefs => uniRefs;
-
-        /// <summary>The last run (from game code or the Inspector), or null.</summary>
-        public Execution LastRun => _execution;
-
-        // ---- Signature ----------------------------------------------------------------------
-
-        /// <summary>
-        /// The TinyLang types of the rows, from the C# signature. Returns false (with a message) when
-        /// a type is not registered in the language, or the tuple is too long.
-        /// </summary>
-        public bool TryGetSignature(out TinyType[] inputTypes, out TinyType[] outputTypes, out string error)
-        {
-            inputTypes = outputTypes = null;
-            error = null;
-            try
-            {
-                TinyLang lang = Language;
-                LanguageSchema unused = lang.Schema;
-                if (InputShape.Error != null) { error = "[In]: " + InputShape.Error; return false; }
-                if (OutputShape.Error != null) { error = "[Out]: " + OutputShape.Error; return false; }
-                inputTypes = Map(lang, InputShape, "[In]", ref error);
-                outputTypes = Map(lang, OutputShape, "[Out]", ref error);
-                return error == null;
-            }
-            catch (Exception e)
-            {
-                error = e.Message;
-                return false;
-            }
-        }
-
-        static TinyType[] Map(TinyLang lang, TupleShape shape, string side, ref string error)
-        {
-            var result = new TinyType[shape.Count];
-            for (int i = 0; i < result.Length; i++)
-            {
-                result[i] = lang.FindType(shape.ElementTypes[i]);
-                if (result[i] == null && error == null)
-                    error = $"{side} type {shape.ElementTypes[i].Name} is not registered in {lang.DisplayName}";
-                else if (result[i] == TinyType.Task && error == null)
-                    error = $"{side} can't be a task";
-            }
-            return result;
-        }
+        public IReadOnlyList<TinyRef> Refs => refs;
 
         /// <summary>
         /// Makes the rows match the C# signature, by position: keeps a row's name and value while its type
-        /// still matches, otherwise resets it (name from the field's tuple names, or in1 / out1).
+        /// still matches, otherwise resets it. A new row is named after the field's tuple element; a
+        /// single (non-tuple) value is named "input" / "result"; an unnamed tuple element in1 / out1.
+        /// The names are only defaults: rename the rows in the Inspector, they are matched by position.
         /// Returns true when something changed.
         /// </summary>
         public bool SyncRows(MemberInfo field) => SyncRows(field, true);
@@ -145,14 +77,8 @@ namespace Tiny
         {
             if (!TryGetSignature(out TinyType[] ins, out TinyType[] outs, out _)) return false;
             TupleShape.ReadNames(field, InputShape, OutputShape, out string[] inNames, out string[] outNames);
-            var names = field?.GetCustomAttribute<TinyRowNamesAttribute>() ?? GetType().GetCustomAttribute<TinyRowNamesAttribute>(true);
-            if (names != null)
-            {
-                Fill(inNames, names.In);
-                Fill(outNames, names.Out);
-            }
-            bool changed = SyncSide(apply ? (inputs ??= new List<TinyRow>()) : Copy(inputs), ins, inNames, "in");
-            changed |= SyncSide(apply ? (outputs ??= new List<TinyRow>()) : Copy(outputs), outs, outNames, "out");
+            bool changed = SyncSide(apply ? (inputs ??= new()) : Copy(inputs), ins, inNames, InputShape.IsTuple ? null : "input", "in");
+            changed |= SyncSide(apply ? (outputs ??= new()) : Copy(outputs), outs, outNames, OutputShape.IsTuple ? null : "result", "out");
             return changed;
         }
 
@@ -161,18 +87,13 @@ namespace Tiny
             var copy = new List<TinyRow>();
             if (rows != null)
                 foreach (TinyRow r in rows)
-                    copy.Add(new TinyRow { name = r.name, value = r.value, reference = r.reference, typeName = r.typeName });
+                    copy.Add(new()
+                        { name = r.name, value = r.value, reference = r.reference, typeName = r.typeName });
             return copy;
         }
 
-        static void Fill(string[] target, string[] source)
-        {
-            if (source == null) return;
-            for (int i = 0; i < target.Length && i < source.Length; i++)
-                if (target[i] == null) target[i] = source[i];
-        }
-
-        static bool SyncSide(List<TinyRow> rows, TinyType[] types, string[] names, string prefix)
+        /// <param name="singleName">The name of the one row of a non-tuple value, or null for a tuple.</param>
+        static bool SyncSide(List<TinyRow> rows, TinyType[] types, string[] names, string singleName, string prefix)
         {
             bool changed = false;
             while (rows.Count > types.Length)
@@ -184,14 +105,14 @@ namespace Tiny
             {
                 if (i >= rows.Count)
                 {
-                    rows.Add(new TinyRow());
+                    rows.Add(new());
                     changed = true;
                 }
                 TinyRow row = rows[i];
                 if (row.typeName != types[i].Name)
                 {
                     row.typeName = types[i].Name;
-                    row.name = names[i] ?? prefix + (i + 1);
+                    row.name = names[i] ?? singleName ?? prefix + (i + 1);
                     row.value = DefaultLiteral(types[i]);
                     row.reference = null;
                     changed = true;
@@ -217,7 +138,7 @@ namespace Tiny
                 case TypeKind.String: return "\"\"";
                 case TypeKind.Vector2: return "(0, 0)";
                 case TypeKind.Vector3: return "(0, 0, 0)";
-                case TypeKind.Reference: return "@UniRef";
+                case TypeKind.Reference: return "@Ref";
                 default: return "";
             }
         }
@@ -245,48 +166,17 @@ namespace Tiny
             {
                 sb.Append(side).Append(' ').Append(r.typeName).Append(' ').Append(string.IsNullOrEmpty(r.name) ? "_" : r.name);
                 string v = r.value;
-                if (r.typeName != null && IsReferenceRow(r)) v = "@UniRef";
+                if (r.typeName != null && IsReferenceRow(r)) v = "@Ref";
                 if (!string.IsNullOrWhiteSpace(v)) sb.Append(" = ").Append(v.Replace('\n', ' ').Replace('\r', ' '));
                 sb.Append('\n');
                 lines++;
             }
         }
 
-        static bool IsReferenceRow(TinyRow r) => r.value == "@UniRef";
-
-        public CompileOptions MakeOptions(TinyType[] ins, TinyType[] outs) =>
-            new CompileOptions { Kind = Kind, ExpectedInputs = ins, ExpectedOutputs = outs };
-
-        /// <summary>
-        /// Compiles the current code and rows (cached until they change). Returns null when the
-        /// signature can't be used or the code has errors; see <see cref="LastCompileResult"/> and
-        /// <see cref="SignatureError"/>.
-        /// </summary>
-        public CompiledScript GetCompiled()
-        {
-            if (!TryGetSignature(out TinyType[] ins, out TinyType[] outs, out string error))
-            {
-                _signatureError = error;
-                _compiled = null;
-                _compileResult = null;
-                _compiledSource = null;
-                return null;
-            }
-            _signatureError = null;
-            if (inputs == null || outputs == null || inputs.Count != ins.Length || outputs.Count != outs.Length) SyncRows(null);
-            string source = BuildSource(inputs, outputs, code, out _);
-            if (source == _compiledSource && _compileResult != null) return _compiled;
-            _compiledSource = source;
-            _compiled = CompiledScript.Compile(source, Language.Schema, MakeOptions(ins, outs), out _compileResult);
-            return _compiled;
-        }
-
-        public CompileResult LastCompileResult => _compileResult;
-        public string SignatureError => _signatureError;
+        static bool IsReferenceRow(TinyRow r) => r.value == "@Ref";
 
         // ---- Running ------------------------------------------------------------------------
 
-        /// <summary>The run state of this field instance, kept for the Inspector. Recreated when the code changed.</summary>
         /// <summary>
         /// Hands a started coroutine run to the <see cref="TinyRunner"/>. Unless it is paused, it runs at
         /// once until its first wait. A runtime error is logged when the run ends.
@@ -296,42 +186,26 @@ namespace Tiny
             TinyRunner.Register(run, owner, ended =>
             {
                 if (ended.Status != ExecutionStatus.Failed || ended.Error == null) return;
-                BuildSource(inputs, outputs, code, out int header);
-                Debug.LogError($"TinyLang runtime error. {Describe(ended.Error.Span.Line, header)}: {ended.Error.Message}", owner);
+                Debug.LogError(RuntimeProblem(ended), owner);
             });
             if (!run.IsPaused) TinyRunner.TickRun(run, 0);
         }
 
-        public Execution GetExecution(CompiledScript script)
+        public override string BuildSource(out int headerLines) => BuildSource(inputs, outputs, code, out headerLines);
+
+        protected override void BeforeCompile(TinyType[] inputTypes, TinyType[] outputTypes)
         {
-            if (_execution == null || _executionScript != script)
-            {
-                // A run in progress follows the edited code (spec 5.3); anything else starts fresh.
-                if (_execution != null && _execution.Status == ExecutionStatus.Running && _execution.Recompile(script))
-                    _executionScript = script;
-                else
-                {
-                    _execution?.Stop();
-                    _execution = new Execution(script);
-                    _executionScript = script;
-                }
-            }
-            FillUniRefs(_execution);
-            return _execution;
+            if (inputs == null || outputs == null || inputs.Count != inputTypes.Length || outputs.Count != outputTypes.Length) SyncRows(null);
         }
 
-        void FillUniRefs(Execution run)
+        protected override void FillRefs(Execution run)
         {
-            run.UniRefs.Clear();
-            if (uniRefs == null) return;
-            foreach (TinyUniRef r in uniRefs)
-                if (!string.IsNullOrEmpty(r.name) && r.value != null) run.UniRefs[r.name] = r.value;
+            if (refs == null) return;
+            foreach (TinyRef r in refs)
+                if (!string.IsNullOrEmpty(r.name) && r.value != null) run.Refs[r.name] = r.value;
         }
 
-        /// <summary>Forgets the last run (the Inspector's ↺).</summary>
-        public void ClearRun() => _execution?.Reset();
-
-        /// <summary>The [In] values for an Inspector run: test objects for @UniRef rows, the row defaults otherwise.</summary>
+        /// <summary>The [In] values for an Inspector run: test objects for @Ref rows, the row defaults otherwise.</summary>
         public object[] EditorInputs(CompiledScript script)
         {
             var values = new object[script.Inputs.Count];
@@ -345,44 +219,10 @@ namespace Tiny
             return values;
         }
 
-        /// <summary>C# input values (unpacked from TIn) as interpreter values.</summary>
-        protected static object[] ToRuntimeInputs(object[] host)
-        {
-            var values = new object[host.Length];
-            for (int i = 0; i < host.Length; i++)
-            {
-                object v = host[i];
-                if (v is Object o && o == null) v = null;
-                values[i] = TinyLang.ToRuntime(v);
-            }
-            return values;
-        }
-
-        protected internal object PackOutputs(object[] runtime)
-        {
-            TupleShape shape = OutputShape;
-            var host = new object[shape.Count];
-            for (int i = 0; i < host.Length && i < runtime.Length; i++) host[i] = TinyLang.ToHost(runtime[i], shape.ElementTypes[i]);
-            return shape.Pack(host);
-        }
-
         internal void LogCompileProblem(Object context)
         {
-            if (_signatureError != null)
-            {
-                Debug.LogError($"TinyLang: {_signatureError}", context);
-                return;
-            }
-            if (_compileResult == null) return;
-            BuildSource(inputs, outputs, code, out int header);
-            foreach (Diagnostic d in _compileResult.Errors)
-            {
-                Debug.LogError($"TinyLang: the code doesn't compile. {Describe(d.Span.Line, header)}: {d.Message}", context);
-                break;
-            }
+            string problem = CompileProblem();
+            if (problem != null) Debug.LogError(problem, context);
         }
-
-        internal static string Describe(int sourceLine, int headerLines) =>
-            sourceLine > headerLines ? "Line " + (sourceLine - headerLines) : "Signature row " + sourceLine;
     }
 }

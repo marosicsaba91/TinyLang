@@ -22,7 +22,7 @@ namespace Tiny.Compiler
         True,
         False,
 
-        UniRef,         // @UniRef
+        Ref,         // @Ref
 
         OpenParen,
         CloseParen,
@@ -191,15 +191,15 @@ namespace Tiny.Compiler
                     while (IsIdentPart(Current)) _pos++;
                     string word = _text.Substring(start, _pos - start);
                     TextSpan span = SpanFrom(start, line, column);
-                    if (word == "@UniRef")
-                        Add(new Token(TokenKind.UniRef, word, span));
+                    if (word == "@Ref")
+                        Add(new Token(TokenKind.Ref, word, span));
                     else if (word == "@")
-                        _diagnostics.Error(span, "'@' must be followed by UniRef (@UniRef)");
+                        _diagnostics.Error(span, "'@' must be followed by Ref (@Ref)");
                     else
                     {
-                        // Report it, but keep an @UniRef token so the rest of the line parses normally.
-                        _diagnostics.Error(span, $"Unknown directive '{word}'. Only @UniRef exists");
-                        Add(new Token(TokenKind.UniRef, word, span));
+                        // Report it, but keep an @Ref token so the rest of the line parses normally.
+                        _diagnostics.Error(span, $"Unknown directive '{word}'. Only @Ref exists");
+                        Add(new Token(TokenKind.Ref, word, span));
                     }
                     continue;
                 }

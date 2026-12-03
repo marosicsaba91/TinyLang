@@ -97,7 +97,7 @@ namespace Tiny.Compiler.Tests
 
         static LanguageSchema VectorLang()
         {
-            var lang = new CombatRuntime().Lang;
+            LanguageSchema lang = new CombatRuntime().lang;
             lang.AddFunction("Vector2Of", TinyType.Vector2, TinyType.Float, TinyType.Float)
                 .Implement(a => new TinyVector2((float)a[0], (float)a[1]));
             return lang;
@@ -125,14 +125,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VectorsInText()
         {
-            string s = (string)RunOk("[Out] string o = \"\"\nVector2 v = (1, 2.5)\nVector3 p = (1, -2, 0.5)\no = \"\" + v + \" \" + p", new CombatRuntime().Lang).Outputs[0];
+            string s = (string)RunOk("[Out] string o = \"\"\nVector2 v = (1, 2.5)\nVector3 p = (1, -2, 0.5)\no = \"\" + v + \" \" + p", new CombatRuntime().lang).Outputs[0];
             Assert.That(s, Is.EqualTo("(1, 2.5) (1, -2, 0.5)"));
         }
 
         [Test]
         public void VectorLiterals()
         {
-            MethodResult r = RunOk("[Out] Vector2 a = (0, 0)\n[Out] Vector3 b = (0, 0, 0)\na = (5, 5.25)\nb = (1, 2, 3)", new CombatRuntime().Lang);
+            MethodResult r = RunOk("[Out] Vector2 a = (0, 0)\n[Out] Vector3 b = (0, 0, 0)\na = (5, 5.25)\nb = (1, 2, 3)", new CombatRuntime().lang);
             Assert.That(r.Outputs[0], Is.EqualTo(new TinyVector2(5, 5.25f)));
             Assert.That(r.Outputs[1], Is.EqualTo(new TinyVector3(1, 2, 3)));
         }
@@ -140,8 +140,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ShortCircuit()
         {
-            var calls = new List<string>();
-            LanguageSchema lang = new CombatRuntime().Lang;
+            List<string> calls = new List<string>();
+            LanguageSchema lang = new CombatRuntime().lang;
             lang.AddFunction("T", TinyType.Bool, TinyType.String).Implement(a => { calls.Add((string)a[0]); return true; });
             lang.AddFunction("F", TinyType.Bool, TinyType.String).Implement(a => { calls.Add((string)a[0]); return false; });
             RunOk("[Out] bool o = false\no = F(\"a\") & T(\"b\")\no = T(\"c\") | F(\"d\")\no = T(\"e\") && F(\"f\")", lang);
@@ -151,8 +151,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ArgumentsEvaluateLeftToRight()
         {
-            var calls = new List<string>();
-            LanguageSchema lang = new CombatRuntime().Lang;
+            List<string> calls = new List<string>();
+            LanguageSchema lang = new CombatRuntime().lang;
             lang.AddFunction("N", TinyType.Int, TinyType.String).Implement(a => { calls.Add((string)a[0]); return calls.Count; });
             MethodResult r = RunOk("[Out] int o = 0\no = Max(N(\"a\"), N(\"b\")) * 10 + N(\"c\")", lang);
             Assert.That(calls, Is.EqualTo(new[] { "a", "b", "c" }));
@@ -162,8 +162,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ConditionalEvaluatesOnlyOneSide()
         {
-            var calls = new List<string>();
-            LanguageSchema lang = new CombatRuntime().Lang;
+            List<string> calls = new List<string>();
+            LanguageSchema lang = new CombatRuntime().lang;
             lang.AddFunction("N", TinyType.Int, TinyType.String).Implement(a => { calls.Add((string)a[0]); return 1; });
             RunOk("[In] bool c = true\n[Out] int o = 0\no = c ? N(\"yes\") : N(\"no\")", lang);
             Assert.That(calls, Is.EqualTo(new[] { "yes" }));
@@ -172,15 +172,15 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void IntDivisionByZeroIsARuntimeError()
         {
-            MethodResult r = Run("[In] int d = 0\n[Out] int o = 5\no = 10 / d", new CombatRuntime().Lang);
+            MethodResult r = Run("[In] int d = 0\n[Out] int o = 5\no = 10 / d", new CombatRuntime().lang);
             Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(r.Error.Message, Does.Contain("Division by zero"));
             Assert.That(r.Error.Line, Is.EqualTo(3));
             Assert.That(r.Error.Span.Column, Is.EqualTo(8));
             Assert.That(r.Outputs[0], Is.EqualTo(5)); // unchanged at the moment of the error
 
-            Assert.That(Run("[In] int d = 0\n[Out] int o = 5\no = 10 % d", new CombatRuntime().Lang).Error.Message, Does.Contain("Division by zero"));
-            Assert.That(Run("[In] int d = 0\n[Out] int o = 5\no /= d", new CombatRuntime().Lang).Error.Message, Does.Contain("Division by zero"));
+            Assert.That(Run("[In] int d = 0\n[Out] int o = 5\no = 10 % d", new CombatRuntime().lang).Error.Message, Does.Contain("Division by zero"));
+            Assert.That(Run("[In] int d = 0\n[Out] int o = 5\no /= d", new CombatRuntime().lang).Error.Message, Does.Contain("Division by zero"));
         }
 
         [Test]
@@ -194,22 +194,22 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RegisteredOperatorsAndConstructors()
         {
-            LanguageSchema lang = new CombatRuntime().Lang;
+            LanguageSchema lang = new CombatRuntime().lang;
             TinyType v2 = TinyType.Vector2;
             lang.AddOperator(BinaryOperator.Add, v2, v2, v2).Implement(a =>
             {
-                var x = (TinyVector2)a[0];
-                var y = (TinyVector2)a[1];
+                TinyVector2 x = (TinyVector2)a[0];
+                TinyVector2 y = (TinyVector2)a[1];
                 return new TinyVector2(x.X + y.X, x.Y + y.Y);
             });
             lang.AddOperator(BinaryOperator.Multiply, v2, TinyType.Float, v2).Implement(a =>
             {
-                var x = (TinyVector2)a[0];
+                TinyVector2 x = (TinyVector2)a[0];
                 return new TinyVector2(x.X * (float)a[1], x.Y * (float)a[1]);
             });
             lang.AddOperator(UnaryOperator.Negate, v2, v2).Implement(a =>
             {
-                var x = (TinyVector2)a[0];
+                TinyVector2 x = (TinyVector2)a[0];
                 return new TinyVector2(-x.X, -x.Y);
             });
             TinyType color = lang.AddValueType("Color", typeof(string));
@@ -225,19 +225,19 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ReferenceValues()
         {
-            var rt = new CombatRuntime();
-            var target = new FakeStats { Attack = 50, Armor = 10 };
-            MethodResult r = RunOk("[In] IStats target = @UniRef\n[Out] float o = 0\n[Out] string s = \"\"\no = Attack(target) - Armor(target)\nPush(target, (1, 0))\ns = \"\" + target", rt.Lang, target);
+            CombatRuntime rt = new CombatRuntime();
+            FakeStats target = new FakeStats { attack = 50, armor = 10 };
+            MethodResult r = RunOk("[In] IStats target = @Ref\n[Out] float o = 0\n[Out] string s = \"\"\no = Attack(target) - Armor(target)\nPush(target, (1, 0))\ns = \"\" + target", rt.lang, target);
             Assert.That(r.Outputs[0], Is.EqualTo(40f));
             Assert.That(r.Outputs[1], Is.EqualTo("Stats"));
-            Assert.That(target.Pushes, Is.EqualTo(new[] { new TinyVector2(1, 0) }));
+            Assert.That(target.pushes, Is.EqualTo(new[] { new TinyVector2(1, 0) }));
         }
 
         [Test]
         public void NoneReference()
         {
-            var rt = new CombatRuntime();
-            MethodResult r = RunOk("[In] IStats target = @UniRef\n[Out] string s = \"\"\n[Out] bool same = false\ns = \"\" + target\nsame = target == target", rt.Lang);
+            CombatRuntime rt = new CombatRuntime();
+            MethodResult r = RunOk("[In] IStats target = @Ref\n[Out] string s = \"\"\n[Out] bool same = false\ns = \"\" + target\nsame = target == target", rt.lang);
             Assert.That(r.Outputs[0], Is.EqualTo("none"));
             Assert.That(r.Outputs[1], Is.EqualTo(true));
         }
@@ -245,9 +245,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void HostExceptionsBecomeRuntimeErrors()
         {
-            var rt = new CombatRuntime();
+            CombatRuntime rt = new CombatRuntime();
             // Attack(null) throws a NullReferenceException inside the host lambda.
-            MethodResult r = Run("[In] IStats target = @UniRef\n[Out] float o = 0\no = Attack(target)", rt.Lang);
+            MethodResult r = Run("[In] IStats target = @Ref\n[Out] float o = 0\no = Attack(target)", rt.lang);
             Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(r.Error.Message, Does.Contain("'Attack' failed"));
             Assert.That(r.Error.Line, Is.EqualTo(3));
@@ -257,7 +257,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MissingImplementationIsARuntimeError()
         {
-            LanguageSchema lang = new CombatRuntime().Lang;
+            LanguageSchema lang = new CombatRuntime().lang;
             lang.AddFunction("Nope", TinyType.Int);
             MethodResult r = Run("[Out] int o = 0\no = Nope()", lang);
             Assert.That(r.Error.Message, Does.Contain("'Nope' has no implementation"));
@@ -266,7 +266,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void HostReturningTheWrongTypeIsARuntimeError()
         {
-            LanguageSchema lang = new CombatRuntime().Lang;
+            LanguageSchema lang = new CombatRuntime().lang;
             lang.AddFunction("Bad", TinyType.Int).Implement(a => "text");
             Assert.That(Run("[Out] int o = 0\no = Bad()", lang).Error.Message, Does.Contain("'Bad' returned String instead of int"));
         }
@@ -274,7 +274,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void HostIntResultIsWidenedForFloatFunctions()
         {
-            LanguageSchema lang = new CombatRuntime().Lang;
+            LanguageSchema lang = new CombatRuntime().lang;
             lang.AddFunction("Three", TinyType.Float).Implement(a => 3);
             Assert.That(RunOk("[Out] float o = 0\no = Three() / 2", lang).Outputs[0], Is.EqualTo(1.5f));
         }
@@ -282,7 +282,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void DefaultTaskIsFinished()
         {
-            MethodResult r = RunOk("[Out] bool running = true\n[Out] float p = 0\n[Out] bool done = false\n[Out] string s = \"\"\ntask t\nrunning = IsRunning(t)\np = Progress(t)\ndone = t\nStop(t)\ns = \"t: \" + t", new CombatRuntime().Lang);
+            MethodResult r = RunOk("[Out] bool running = true\n[Out] float p = 0\n[Out] bool done = false\n[Out] string s = \"\"\ntask t\nrunning = IsRunning(t)\np = Progress(t)\ndone = t\nStop(t)\ns = \"t: \" + t", new CombatRuntime().lang);
             Assert.That(r.Outputs, Is.EqualTo(new object[] { false, 1f, true, "t: finished" }));
         }
     }

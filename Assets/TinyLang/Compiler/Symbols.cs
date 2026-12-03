@@ -19,7 +19,7 @@ namespace Tiny.Compiler
         Vector2,
         Vector3,
         Task,
-        /// <summary>A whitelisted interface or UnityEngine.Object type: an opaque handle, can be @UniRef.</summary>
+        /// <summary>A whitelisted reference type (an interface, a class, a UnityEngine.Object type...): an opaque handle, can be @Ref.</summary>
         Reference,
         /// <summary>Any other registered value type (for example a Color). Built from a vector literal if it has a constructor.</summary>
         Value,
@@ -194,19 +194,19 @@ namespace Tiny.Compiler
         public readonly TinyType Type;
         public readonly VariableKind Kind;
         public readonly TextSpan DeclarationSpan;
-        /// <summary>Declared as "T name = @UniRef".</summary>
-        public readonly bool IsUniRef;
+        /// <summary>Declared as "T name = @Ref".</summary>
+        public readonly bool IsRef;
         /// <summary>0 for header rows and top-level code variables, deeper for block variables.</summary>
         public readonly int ScopeDepth;
         public bool IsRead { get; internal set; }
 
-        internal VariableSymbol(string name, TinyType type, VariableKind kind, TextSpan span, bool isUniRef, int scopeDepth)
+        internal VariableSymbol(string name, TinyType type, VariableKind kind, TextSpan span, bool isRef, int scopeDepth)
         {
             Name = name;
             Type = type;
             Kind = kind;
             DeclarationSpan = span;
-            IsUniRef = isUniRef;
+            IsRef = isRef;
             ScopeDepth = scopeDepth;
         }
 

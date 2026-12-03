@@ -55,7 +55,7 @@ namespace Tiny.Compiler
 
         public readonly List<VariableSymbol> Inputs = new List<VariableSymbol>();
         public readonly List<VariableSymbol> Outputs = new List<VariableSymbol>();
-        public readonly List<VariableSymbol> UniRefs = new List<VariableSymbol>();
+        public readonly List<VariableSymbol> Refs = new List<VariableSymbol>();
         public readonly List<VariableSymbol> Variables = new List<VariableSymbol>();
 
         public TypeChecker(LanguageSchema schema, CompileOptions options, DiagnosticBag diagnostics)
@@ -121,22 +121,22 @@ namespace Tiny.Compiler
         {
             TinyType type = ResolveType(row.TypeName);
             string side = row.IsOutput ? "[Out]" : "[In]";
-            bool isUniRef = false;
+            bool isRef = false;
             Expression value = row.Default;
-            if (value is UniRefExpression)
+            if (value is RefExpression)
             {
-                isUniRef = true;
+                isRef = true;
                 value.Type = value.ConvertedType = type;
                 if (row.IsOutput)
-                    Error(value.Span, "@UniRef is only allowed in [In] rows");
+                    Error(value.Span, "@Ref is only allowed in [In] rows");
                 else if (!type.IsError && type.Kind != TypeKind.Reference)
-                    Error(value.Span, $"@UniRef needs an interface or Object type, but '{type.Name}' is not one");
+                    Error(value.Span, $"@Ref needs a reference type, but '{type.Name}' is not one");
             }
             else if (value != null)
             {
                 if (!IsLiteral(value))
                 {
-                    Error(value.Span, $"An {side} default must be a literal, such as 3, true, \"text\", (1, 2) or @UniRef");
+                    Error(value.Span, $"An {side} default must be a literal, such as 3, true, \"text\", (1, 2) or @Ref");
                     CheckExpression(value);
                 }
                 else
@@ -146,7 +146,7 @@ namespace Tiny.Compiler
                 }
             }
 
-            VariableSymbol v = Declare(row.Name, type, row.IsOutput ? VariableKind.Output : VariableKind.Input, isUniRef);
+            VariableSymbol v = Declare(row.Name, type, row.IsOutput ? VariableKind.Output : VariableKind.Input, isRef);
             row.Symbol = v;
             (row.IsOutput ? Outputs : Inputs).Add(v);
         }
@@ -230,9 +230,9 @@ namespace Tiny.Compiler
             return TinyType.Error;
         }
 
-        VariableSymbol Declare(NameToken name, TinyType type, VariableKind kind, bool isUniRef)
+        VariableSymbol Declare(NameToken name, TinyType type, VariableKind kind, bool isRef)
         {
-            var v = new VariableSymbol(name.Text, type, kind, name.Span, isUniRef, _scope.Depth);
+            var v = new VariableSymbol(name.Text, type, kind, name.Span, isRef, _scope.Depth);
             bool ok = true;
             if (Lexer.IsKeyword(name.Text))
             {
@@ -265,7 +265,7 @@ namespace Tiny.Compiler
                 _scope.Variables.Add(v.Name, v);
                 _scope.InOrder.Add(v);
                 Variables.Add(v);
-                if (isUniRef && kind == VariableKind.Local) UniRefs.Add(v);
+                if (isRef && kind == VariableKind.Local) Refs.Add(v);
             }
             return v;
         }
@@ -313,16 +313,16 @@ namespace Tiny.Compiler
         void CheckDeclaration(VariableDeclaration d)
         {
             TinyType type = ResolveType(d.TypeName);
-            bool isUniRef = false;
+            bool isRef = false;
             Expression init = d.Initializer;
-            if (init is UniRefExpression)
+            if (init is RefExpression)
             {
-                isUniRef = true;
+                isRef = true;
                 init.Type = init.ConvertedType = type;
                 if (_scope.Depth != 0)
-                    Error(init.Span, "@UniRef variables must be declared at the top level of the code, not inside a block");
+                    Error(init.Span, "@Ref variables must be declared at the top level of the code, not inside a block");
                 else if (!type.IsError && type.Kind != TypeKind.Reference)
-                    Error(init.Span, $"@UniRef needs an interface or Object type, but '{type.Name}' is not one");
+                    Error(init.Span, $"@Ref needs a reference type, but '{type.Name}' is not one");
             }
             else if (init is ForkExpression fork)
             {
@@ -335,7 +335,7 @@ namespace Tiny.Compiler
                 CheckExpression(init);
                 Convert(init, type);
             }
-            d.Symbol = Declare(d.Name, type, VariableKind.Local, isUniRef);
+            d.Symbol = Declare(d.Name, type, VariableKind.Local, isRef);
         }
 
         void CheckAssignment(Assignment a)
@@ -352,7 +352,7 @@ namespace Tiny.Compiler
             TinyType targetType = target != null ? target.Type : TinyType.Error;
 
             Expression value = a.Value;
-            if (value is UniRefExpression)
+            if (value is RefExpression)
             {
                 value.Type = value.ConvertedType = TinyType.Error; // reported by the parser
                 return;
@@ -576,7 +576,7 @@ namespace Tiny.Compiler
                     CheckFork(fork);
                     return TinyType.Task;
 
-                default: // ErrorExpression, UniRefExpression in a wrong place (already reported)
+                default: // ErrorExpression, RefExpression in a wrong place (already reported)
                     return TinyType.Error;
             }
         }

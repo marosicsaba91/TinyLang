@@ -1,15 +1,17 @@
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Tiny.Editor
 {
     /// <summary>
-    /// Drives <see cref="TinyRunner"/> in Edit mode (Inspector runs of a TinyCoroutine, in real time),
+    /// Drives <see cref="TinyRunner"/> in Edit mode (Inspector runs of a UniCoroutine, in real time),
     /// repaints the Inspector while runs are active (also in Play mode), and stops every run when
     /// Play mode starts or ends.
     /// </summary>
     [InitializeOnLoad]
+    [NoAutoStaticsCleanup]
     static class EditorTicker
     {
         static double _last;

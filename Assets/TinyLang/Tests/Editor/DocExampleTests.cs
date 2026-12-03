@@ -8,16 +8,16 @@ namespace Tiny.Compiler.Tests
     public class DocExampleTests
     {
         // Section 5.4, verbatim.
-        public const string WaveScript = @"[In]  ISpawnPoint left = @UniRef
-[In]  ISpawnPoint right = @UniRef
+        public const string WaveScript = @"[In]  ISpawnPoint left = @Ref
+[In]  ISpawnPoint right = @Ref
 [In]  int waveCount = 3
 [In]  bool hardMode = false
 [Out] float waveTime = 0
 [Out] int spawned = 0
 
-IEnemy grunt = @UniRef
-IEnemy brute = @UniRef
-ILight alarm = @UniRef
+IEnemy grunt = @Ref
+IEnemy brute = @Ref
+ILight alarm = @Ref
 float startTime = time
 
 // Alarm pulses in the background until stopped
@@ -65,27 +65,27 @@ waveTime = time - startTime
             AssertClean(r);
             Assert.That(r.Inputs.Select(v => v.Name), Is.EqualTo(new[] { "left", "right", "waveCount", "hardMode" }));
             Assert.That(r.Outputs.Select(v => v.Name), Is.EqualTo(new[] { "waveTime", "spawned" }));
-            Assert.That(r.UniRefs.Select(v => v.Name), Is.EqualTo(new[] { "grunt", "brute", "alarm" }));
+            Assert.That(r.Refs.Select(v => v.Name), Is.EqualTo(new[] { "grunt", "brute", "alarm" }));
         }
 
         [Test]
         public void WaveScriptBindsTheExpectedTypes()
         {
             CompileResult r = Coroutine(WaveScript);
-            var forLoop = r.Script.Statements.OfType<ForStatement>().Single();
-            var count = (VariableDeclaration)forLoop.Body.Statements[0];
+            ForStatement forLoop = r.Script.Statements.OfType<ForStatement>().Single();
+            VariableDeclaration count = (VariableDeclaration)forLoop.Body.Statements[0];
             Assert.That(count.Symbol.Type, Is.EqualTo(TinyType.Int));
-            var gap = (VariableDeclaration)forLoop.Body.Statements[1];
-            var max = (CallExpression)gap.Initializer;
+            VariableDeclaration gap = (VariableDeclaration)forLoop.Body.Statements[1];
+            CallExpression max = (CallExpression)gap.Initializer;
             Assert.That(max.Function.ToString(), Is.EqualTo("Max(float, float) → float"));
 
-            var ifStmt = forLoop.Body.Statements.OfType<IfStatement>().Single();
+            IfStatement ifStmt = forLoop.Body.Statements.OfType<IfStatement>().Single();
             Assert.That(AstPrinter.Print(ifStmt.Branches[1].Condition), Is.EqualTo("(hardMode & ((wave % 2) == 0))"));
-            var blocking = (ExpressionStatement)ifStmt.Branches[1].Body.Statements[0];
+            ExpressionStatement blocking = (ExpressionStatement)ifStmt.Branches[1].Body.Statements[0];
             Assert.That(((CallExpression)blocking.Expression).Function.Kind, Is.EqualTo(FunctionKind.Coroutine));
 
             // WaitSeconds(wave < waveCount ? 3 : 0): an int argument converted to float
-            var wait = (CallExpression)((ExpressionStatement)forLoop.Body.Statements.Last()).Expression;
+            CallExpression wait = (CallExpression)((ExpressionStatement)forLoop.Body.Statements.Last()).Expression;
             Assert.That(wait.Arguments[0].Type, Is.EqualTo(TinyType.Int));
             Assert.That(wait.Arguments[0].ConvertedType, Is.EqualTo(TinyType.Float));
         }
@@ -105,15 +105,15 @@ waveTime = time - startTime
         [Test]
         public void Waits()
         {
-            AssertClean(Coroutine("[In] IDoor door = @UniRef\nWaitSeconds(2)\nWaitFrame()\nWaitUntil(IsOpen(door))"));
+            AssertClean(Coroutine("[In] IDoor door = @Ref\nWaitSeconds(2)\nWaitFrame()\nWaitUntil(IsOpen(door))"));
         }
 
-        // Sections 4.2 and 2: the damage formula of a TinyMethod<CombatLang, (Vector2 hitDir, IStats target), float>
+        // Sections 4.2 and 2: the damage formula of a TinyMethod<TestTinyLang_Combat, (Vector2 hitDir, IStats target), float>
         [Test]
         public void DamageFormula()
         {
             const string script = @"[In]  Vector2 hitDir = (1, 0)
-[In]  IStats  target = @UniRef
+[In]  IStats  target = @Ref
 [Out] float   damage = 0
 
 float bonus = X(hitDir) > 0 ? 1.5 : 1
@@ -122,8 +122,8 @@ if (damage > 40) {
     Log(""big hit"", damage)
 }
 ";
-            LanguageSchema lang = CombatLang();
-            var options = new CompileOptions
+            LanguageSchema lang = TestTinyLang_Combat();
+            CompileOptions options = new CompileOptions
             {
                 Kind = ScriptKind.Method,
                 ExpectedInputs = new[] { TinyType.Vector2, lang.FindType("IStats") },
@@ -144,7 +144,7 @@ if (damage > 40) {
         [Test]
         public void InlineValueColumnExamples()
         {
-            CompileResult r = Coroutine("int i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nILight lamp = @UniRef\nfloat t = time * 10\nLog(s + i + v + f + t)\nFlash(lamp, 1)");
+            CompileResult r = Coroutine("int i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nILight lamp = @Ref\nfloat t = time * 10\nLog(s + i + v + f + t)\nFlash(lamp, 1)");
             AssertClean(r);
         }
 
@@ -152,25 +152,25 @@ if (damage > 40) {
         [Test]
         public void ShadowingTimeIsAnError()
         {
-            AssertSingleError(Coroutine("ITimeSetting time = @UniRef"), "'time' is already a global of this language");
+            AssertSingleError(Coroutine("ITimeSetting time = @Ref"), "'time' is already a global of this language");
         }
 
-        // Section 4.4: Restore inserts "IWeapon oldWeapon = @UniRef" as the first code line.
+        // Section 4.4: Restore inserts "IWeapon oldWeapon = @Ref" as the first code line.
         [Test]
         public void RestoredOrphanLineCompiles()
         {
             LanguageSchema lang = LevelLang();
             lang.AddReferenceType("IWeapon");
-            CompileResult r = Coroutine("IWeapon oldWeapon = @UniRef\nWaitFrame()", lang);
+            CompileResult r = Coroutine("IWeapon oldWeapon = @Ref\nWaitFrame()", lang);
             AssertOk(r);
-            Assert.That(r.UniRefs.Single().Name, Is.EqualTo("oldWeapon"));
+            Assert.That(r.Refs.Single().Name, Is.EqualTo("oldWeapon"));
         }
 
         // Section 2: the calls named in the text
         [Test]
         public void FreeFunctionCalls()
         {
-            AssertClean(Coroutine("[In] ILight alarm = @UniRef\n[In] ISpawnPoint left = @UniRef\n[In] IEnemy grunt = @UniRef\nFlash(alarm, 3)\nSpawn(left, grunt, 20, 0.5)"));
+            AssertClean(Coroutine("[In] ILight alarm = @Ref\n[In] ISpawnPoint left = @Ref\n[In] IEnemy grunt = @Ref\nFlash(alarm, 3)\nSpawn(left, grunt, 20, 0.5)"));
         }
 
         // Section 2: Vector2 v = (5, 5.25), Vector3 p = (1, 2, 3), (5) stays a number

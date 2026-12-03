@@ -8,7 +8,7 @@ namespace Tiny.Compiler.Tests
 {
     public class InterpreterStatementTests
     {
-        static LanguageSchema Lang() => new CombatRuntime().Lang;
+        static LanguageSchema Lang() => new CombatRuntime().lang;
 
         static object[] Outputs(string source, params object[] inputs) => RunOk(source, Lang(), inputs).Outputs;
 
@@ -94,10 +94,10 @@ namespace Tiny.Compiler.Tests
         public void VariablesLeaveScopeWithTheirBlock()
         {
             CompiledScript script = CompileOk("[Out] int o = 0\nif (true) {\n  int inner = 5\n  o = inner\n}\nint after = 1\no += after", Lang());
-            var run = new Execution(script);
+            Execution run = new Execution(script);
             run.Start();
             VariableSymbol inner = null;
-            var seen = new List<string>();
+            List<string> seen = new List<string>();
             while (run.Status == ExecutionStatus.Running)
             {
                 seen.Add(string.Join(",", run.Values.Select(kv => kv.Key.Name).OrderBy(n => n)));
@@ -150,7 +150,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(r.Error.Message, Does.Contain("Input 1 ('dir') must be Vector2, but got String"));
 
-            r = Run("[In] IStats s = @UniRef\n[Out] float o = 0", new CombatRuntime().Lang, "not stats");
+            r = Run("[In] IStats s = @Ref\n[Out] float o = 0", new CombatRuntime().lang, "not stats");
             Assert.That(r.Error.Message, Does.Contain("must be IStats"));
 
             r = Run("[In] int a = 1\n[Out] float o = 0", Lang(), 1, 2);
@@ -158,16 +158,16 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void UniRefObjectsComeFromTheExecution()
+        public void RefObjectsComeFromTheExecution()
         {
-            var rt = new CombatRuntime();
-            CompiledScript script = CompileOk("[Out] float o = 0\nIStats boss = @UniRef\no = Attack(boss)", rt.Lang);
-            var run = new Execution(script);
-            run.UniRefs["boss"] = new FakeStats { Attack = 99 };
+            CombatRuntime rt = new CombatRuntime();
+            CompiledScript script = CompileOk("[Out] float o = 0\nIStats boss = @Ref\no = Attack(boss)", rt.lang);
+            Execution run = new Execution(script);
+            run.Refs["boss"] = new FakeStats { attack = 99 };
             Assert.That(MethodRunner.Run(run).Outputs[0], Is.EqualTo(99f));
 
-            run.UniRefs["boss"] = "wrong type";
-            Assert.That(MethodRunner.Run(run).Error.Message, Does.Contain("@UniRef object of 'boss' is not IStats"));
+            run.Refs["boss"] = "wrong type";
+            Assert.That(MethodRunner.Run(run).Error.Message, Does.Contain("@Ref object of 'boss' is not IStats"));
         }
 
         // ---- Calls and globals --------------------------------------------------------------
@@ -175,24 +175,24 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RegisteredCallsRunWithConvertedArguments()
         {
-            var rt = new CombatRuntime();
-            RunOk("Log(\"a\", 1)\nLog(\"b\", 2.5)\nfor (int i = 0; i < 2; i += 1) {\n  Log(\"i\", i)\n}", rt.Lang);
-            Assert.That(rt.Log, Is.EqualTo(new[] { "a 1", "b 2.5", "i 0", "i 1" }));
+            CombatRuntime rt = new CombatRuntime();
+            RunOk("Log(\"a\", 1)\nLog(\"b\", 2.5)\nfor (int i = 0; i < 2; i += 1) {\n  Log(\"i\", i)\n}", rt.lang);
+            Assert.That(rt.log, Is.EqualTo(new[] { "a 1", "b 2.5", "i 0", "i 1" }));
         }
 
         [Test]
         public void GlobalsAreReadEachTime()
         {
-            var rt = new CombatRuntime();
+            CombatRuntime rt = new CombatRuntime();
             int reads = 0;
-            rt.Lang.FindGlobal("time").Implement(() => { reads++; return (float)reads; });
-            Assert.That(RunOk("[Out] float o = 0\no = time + time * 10", rt.Lang).Outputs[0], Is.EqualTo(21f));
+            rt.lang.FindGlobal("time").Implement(() => { reads++; return (float)reads; });
+            Assert.That(RunOk("[Out] float o = 0\no = time + time * 10", rt.lang).Outputs[0], Is.EqualTo(21f));
         }
 
         [Test]
         public void GlobalWithoutValueIsARuntimeError()
         {
-            LanguageSchema lang = TestUtil.CombatLang(); // no implementations at all
+            LanguageSchema lang = TestUtil.TestTinyLang_Combat(); // no implementations at all
             Assert.That(Run("[Out] float o = 0\no = time", lang).Error.Message, Does.Contain("global 'time' has no value"));
         }
 
@@ -240,10 +240,10 @@ namespace Tiny.Compiler.Tests
         {
             const string src = "[Out] int o = 0\no = 1\nif (o == 1) {\n  o = 2\n}\nwhile (o < 4) {\n  o += 1\n}\nfor (int i = 0; i < 1; i += 1) {\n  o += 10\n}";
             CompiledScript script = CompileOk(src, Lang());
-            var run = new Execution(script);
+            Execution run = new Execution(script);
             run.Start();
-            var lines = new List<int>();
-            var values = new List<object>();
+            List<int> lines = new List<int>();
+            List<object> values = new List<object>();
             while (run.Status == ExecutionStatus.Running)
             {
                 lines.Add(run.CurrentStatement.Span.Line);
@@ -263,7 +263,7 @@ namespace Tiny.Compiler.Tests
         public void PointerHasOneFramePerLevel()
         {
             CompiledScript script = CompileOk("for (int i = 0; i < 2; i += 1) {\n  if (true) {\n    Log(\"x\", i)\n  }\n}", Lang());
-            var run = new Execution(script);
+            Execution run = new Execution(script);
             run.Start();
             while (!(run.CurrentStatement is ExpressionStatement)) run.Step();
             Assert.That(run.Main.Frames.Select(f => f.GetType().Name), Is.EqualTo(new[] { "BlockFrame", "ForFrame", "BlockFrame", "BlockFrame" }));
@@ -273,7 +273,7 @@ namespace Tiny.Compiler.Tests
         public void ValuesCanBeEditedBetweenSteps()
         {
             CompiledScript script = CompileOk("[Out] int o = 0\nint x = 1\no = x * 100", Lang());
-            var run = new Execution(script);
+            Execution run = new Execution(script);
             run.Start();
             run.Step(); // int x = 1
             VariableSymbol x = run.Values.Select(kv => kv.Key).Single(v => v.Name == "x");
@@ -286,8 +286,8 @@ namespace Tiny.Compiler.Tests
         public void OneCompiledScriptManyIndependentRuns()
         {
             CompiledScript script = CompileOk("[In] int n = 0\n[Out] int o = 0\no = n * n", Lang());
-            var a = new Execution(script);
-            var b = new Execution(script);
+            Execution a = new Execution(script);
+            Execution b = new Execution(script);
             a.Start(new object[] { 3 });
             b.Start(new object[] { 4 });
             a.RunToEnd();
@@ -301,7 +301,7 @@ namespace Tiny.Compiler.Tests
         public void StartRestartsFromScratch()
         {
             CompiledScript script = CompileOk("[Out] int o = 0\no += 5", Lang());
-            var run = new Execution(script);
+            Execution run = new Execution(script);
             Assert.That(MethodRunner.Run(run).Outputs[0], Is.EqualTo(5));
             Assert.That(MethodRunner.Run(run).Outputs[0], Is.EqualTo(5));
             run.Reset();
@@ -312,7 +312,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void EmptyScriptFinishesAtOnce()
         {
-            var run = new Execution(CompileOk("[Out] int o = 3", Lang()));
+            Execution run = new Execution(CompileOk("[Out] int o = 3", Lang()));
             run.Start();
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(run.GetOutputs()[0], Is.EqualTo(3));

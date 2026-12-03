@@ -480,8 +480,8 @@ namespace Tiny.Runtime
             {
                 switch (d.Initializer)
                 {
-                    case UniRefExpression _:
-                        UniRefs.TryGetValue(v.Name, out object obj);
+                    case RefExpression _:
+                        Refs.TryGetValue(v.Name, out object obj);
                         return RuntimeValues.Fits(obj, v.Type, out object fitted) ? fitted : null;
                     case ForkExpression _:
                         return null; // no task is started by an edit

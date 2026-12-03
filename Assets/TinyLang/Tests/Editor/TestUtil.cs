@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 
@@ -6,10 +7,10 @@ namespace Tiny.Compiler.Tests
     /// <summary>Languages and helpers shared by the tests.</summary>
     static class TestUtil
     {
-        /// <summary>The CombatLang of the design doc, section 2.</summary>
-        public static LanguageSchema CombatLang()
+        /// <summary>The combat language of the design doc, section 2 (as a schema; the Unity tests have it as TestTinyLang_Combat).</summary>
+        public static LanguageSchema TestTinyLang_Combat()
         {
-            var b = new LanguageSchema().UseStandardLibrary();
+            LanguageSchema b = new LanguageSchema().UseStandardLibrary().UseVectors();
             TinyType f = TinyType.Float, v2 = TinyType.Vector2, s = TinyType.String;
             b.AddFunction("X", f, v2);
             b.AddFunction("Y", f, v2);
@@ -25,7 +26,7 @@ namespace Tiny.Compiler.Tests
         /// <summary>The LevelLang used by the coroutine examples (sections 5.1 and 5.4).</summary>
         public static LanguageSchema LevelLang()
         {
-            var b = new LanguageSchema().UseStandardLibrary();
+            LanguageSchema b = new LanguageSchema().UseStandardLibrary().UseVectors();
             TinyType f = TinyType.Float, i = TinyType.Int, s = TinyType.String;
             TinyType spawn = b.AddReferenceType("ISpawnPoint");
             TinyType enemy = b.AddReferenceType("IEnemy");
@@ -42,7 +43,7 @@ namespace Tiny.Compiler.Tests
         }
 
         public static CompileResult Method(string source, LanguageSchema lang = null) =>
-            TinyCompiler.Compile(source, lang ?? CombatLang(), new CompileOptions { Kind = ScriptKind.Method });
+            TinyCompiler.Compile(source, lang ?? TestTinyLang_Combat(), new CompileOptions { Kind = ScriptKind.Method });
 
         public static CompileResult Coroutine(string source, LanguageSchema lang = null) =>
             TinyCompiler.Compile(source, lang ?? LevelLang(), new CompileOptions { Kind = ScriptKind.Coroutine });
@@ -64,7 +65,7 @@ namespace Tiny.Compiler.Tests
         /// <summary>Asserts exactly one error, containing <paramref name="fragment"/>, optionally at a line and column.</summary>
         public static Diagnostic AssertSingleError(CompileResult r, string fragment, int line = -1, int column = -1)
         {
-            var errors = r.Errors.ToList();
+            List<Diagnostic> errors = r.Errors.ToList();
             Assert.That(errors.Count, Is.EqualTo(1), Dump(r));
             return AssertError(r, fragment, line, column);
         }

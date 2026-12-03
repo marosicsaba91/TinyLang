@@ -8,39 +8,39 @@ namespace Tiny.Compiler.Tests
     /// <summary>A stand-in for a real IStats implementation.</summary>
     sealed class FakeStats
     {
-        public float Attack;
-        public float Armor;
-        public readonly List<TinyVector2> Pushes = new List<TinyVector2>();
+        public float attack;
+        public float armor;
+        public readonly List<TinyVector2> pushes = new List<TinyVector2>();
         public override string ToString() => "Stats";
     }
 
     /// <summary>
-    /// A minimal registration stub: the CombatLang of the design doc with implementations, until the
+    /// A minimal registration stub: the combat language of the design doc with implementations, until the
     /// real TinyLang / TinyLangBuilder exists.
     /// </summary>
     sealed class CombatRuntime
     {
-        public readonly LanguageSchema Lang;
-        public readonly List<string> Log = new List<string>();
-        public float Time = 10;
+        public readonly LanguageSchema lang;
+        public readonly List<string> log = new List<string>();
+        public float time = 10;
 
         public CombatRuntime()
         {
-            Lang = TestUtil.CombatLang();
+            lang = TestUtil.TestTinyLang_Combat();
             TinyType v2 = TinyType.Vector2;
             Fn("X", v2).Implement(a => ((TinyVector2)a[0]).X);
             Fn("Y", v2).Implement(a => ((TinyVector2)a[0]).Y);
-            TinyType stats = Lang.FindType("IStats");
+            TinyType stats = lang.FindType("IStats");
             stats.HostType = typeof(FakeStats);
-            Fn("Attack", stats).Implement(a => ((FakeStats)a[0]).Attack);
-            Fn("Armor", stats).Implement(a => ((FakeStats)a[0]).Armor);
-            Fn("Push", stats, v2).Implement(a => { ((FakeStats)a[0]).Pushes.Add((TinyVector2)a[1]); return null; });
-            Fn("Log", TinyType.String, TinyType.Float).Implement(a => { Log.Add((string)a[0] + " " + ValueText.Float((float)a[1])); return null; });
-            Lang.FindGlobal("time").Implement(() => Time);
+            Fn("Attack", stats).Implement(a => ((FakeStats)a[0]).attack);
+            Fn("Armor", stats).Implement(a => ((FakeStats)a[0]).armor);
+            Fn("Push", stats, v2).Implement(a => { ((FakeStats)a[0]).pushes.Add((TinyVector2)a[1]); return null; });
+            Fn("Log", TinyType.String, TinyType.Float).Implement(a => { log.Add((string)a[0] + " " + ValueText.Float((float)a[1])); return null; });
+            lang.FindGlobal("time").Implement(() => time);
         }
 
         FunctionSymbol Fn(string name, params TinyType[] parameters) =>
-            Lang.FindFunctions(name).Single(f => f.Parameters.SequenceEqual(parameters));
+            lang.FindFunctions(name).Single(f => f.Parameters.SequenceEqual(parameters));
     }
 
     static class RunUtil
@@ -70,7 +70,7 @@ namespace Tiny.Compiler.Tests
         {
             string defaultValue = type == "string" ? "\"\"" : type == "bool" ? "false" : type.StartsWith("Vector2") ? "(0, 0)" : type.StartsWith("Vector3") ? "(0, 0, 0)" : "0";
             string source = $"[In] int i3 = 3\n[In] int i7 = 7\n[In] float f2 = 2.5\n[In] bool yes = true\n[In] bool no = false\n[Out] {type} o = {defaultValue}\no = {expression}";
-            return RunOk(source, lang ?? new CombatRuntime().Lang).Outputs[0];
+            return RunOk(source, lang ?? new CombatRuntime().lang).Outputs[0];
         }
     }
 }

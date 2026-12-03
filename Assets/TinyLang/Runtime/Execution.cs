@@ -82,10 +82,10 @@ namespace Tiny.Runtime
         public static readonly object UseDefault = new object();
 
         /// <summary>
-        /// The objects of the code's "T name = @UniRef" lines, by variable name. Filled by the engine
+        /// The objects of the code's "T name = @Ref" lines, by variable name. Filled by the engine
         /// layer; a missing entry is null (none).
         /// </summary>
-        public readonly Dictionary<string, object> UniRefs = new Dictionary<string, object>();
+        public readonly Dictionary<string, object> Refs = new Dictionary<string, object>();
 
         public ExecutionStatus Status { get; private set; }
         public RuntimeError Error { get; private set; }
@@ -168,7 +168,7 @@ namespace Tiny.Runtime
 
         object RowDefault(HeaderRow row)
         {
-            if (row.Default == null || row.Default is UniRefExpression) return RuntimeValues.Default(row.Symbol.Type);
+            if (row.Default == null || row.Default is RefExpression) return RuntimeValues.Default(row.Symbol.Type);
             return Evaluate(row.Default);
         }
 
@@ -620,10 +620,10 @@ namespace Tiny.Runtime
                 case null:
                     value = RuntimeValues.Default(v.Type);
                     break;
-                case UniRefExpression _:
-                    UniRefs.TryGetValue(v.Name, out value);
+                case RefExpression _:
+                    Refs.TryGetValue(v.Name, out value);
                     if (!RuntimeValues.Fits(value, v.Type, out value))
-                        throw new TinyRuntimeException(d.Span, $"The @UniRef object of '{v.Name}' is not {v.Type.Name}");
+                        throw new TinyRuntimeException(d.Span, $"The @Ref object of '{v.Name}' is not {v.Type.Name}");
                     break;
                 case ForkExpression fork:
                     value = StartFork(fork, d, v.Name);

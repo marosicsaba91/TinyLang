@@ -3,10 +3,12 @@ using System.Text;
 using Tiny.Compiler;
 using UnityEditor;
 using UnityEngine;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Tiny.Editor
 {
     /// <summary>Fonts, colors and syntax highlighting of the TinyLang code box.</summary>
+    [NoAutoStaticsCleanup]
     static class CodeStyles
     {
         static Font _font;
@@ -25,7 +27,7 @@ namespace Tiny.Editor
         public static string NumberHex => Pro ? "#B5CEA8" : "#098658";
         public static string StringHex => Pro ? "#CE9178" : "#A31515";
         public static string CommentHex => Pro ? "#6A9955" : "#008000";
-        public static string UniRefHex => Pro ? "#C586C0" : "#AF00DB";
+        public static string RefHex => Pro ? "#C586C0" : "#AF00DB";
         public static string SideHex => Pro ? "#569CD6" : "#0000FF";
         public static string PlainHex => Pro ? "#D4D4D4" : "#1E1E1E";
 
@@ -169,8 +171,8 @@ namespace Tiny.Editor
                     return NumberHex;
                 case TokenKind.StringLiteral:
                     return StringHex;
-                case TokenKind.UniRef:
-                    return UniRefHex;
+                case TokenKind.Ref:
+                    return RefHex;
                 case TokenKind.Identifier:
                     if (schema != null && schema.FindType(tok.Text) != null) return TypeHex;
                     if (next != null && next.Kind == TokenKind.OpenParen) return FunctionHex;

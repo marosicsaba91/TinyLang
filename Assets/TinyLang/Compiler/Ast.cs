@@ -54,12 +54,12 @@ namespace Tiny.Compiler
         public readonly List<Statement> Statements = new List<Statement>();
     }
 
-    /// <summary>int count = 10 / ILight lamp = @UniRef / task t = fork Spawn(...) / float f</summary>
+    /// <summary>int count = 10 / ILight lamp = @Ref / task t = fork Spawn(...) / float f</summary>
     public sealed class VariableDeclaration : Statement
     {
         public NameToken TypeName;
         public NameToken Name;
-        /// <summary>Null when there is no initializer. May be a <see cref="UniRefExpression"/> or <see cref="ForkExpression"/>.</summary>
+        /// <summary>Null when there is no initializer. May be a <see cref="RefExpression"/> or <see cref="ForkExpression"/>.</summary>
         public Expression Initializer;
 
         // Bound
@@ -216,8 +216,8 @@ namespace Tiny.Compiler
         public ConstructorSymbol Constructor;
     }
 
-    /// <summary>@UniRef as the whole initializer of a declaration or an [In] default.</summary>
-    public sealed class UniRefExpression : Expression { }
+    /// <summary>@Ref as the whole initializer of a declaration or an [In] default.</summary>
+    public sealed class RefExpression : Expression { }
 
     /// <summary>fork Spawn(...) or fork { ... }. Its type is task.</summary>
     public sealed class ForkExpression : Expression

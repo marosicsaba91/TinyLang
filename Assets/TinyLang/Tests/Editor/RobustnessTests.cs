@@ -35,7 +35,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("[In]")]
         [TestCase("[In] int")]
         [TestCase("[In] int a =")]
-        [TestCase("[Out] int a = @UniRef")]
+        [TestCase("[Out] int a = @Ref")]
         [TestCase("int")]
         [TestCase("int a =")]
         [TestCase("a +=")]
@@ -126,12 +126,12 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RandomMutationsOfTheDocExampleNeverThrow()
         {
-            var rng = new Random(12345);
+            Random rng = new Random(12345);
             string baseText = DocExampleTests.WaveScript;
             const string alphabet = "(){}[];,.?:+-*/%!&|=<>\"@ \n\tabcxyz019_";
             for (int iteration = 0; iteration < 1500; iteration++)
             {
-                var sb = new StringBuilder(baseText);
+                StringBuilder sb = new StringBuilder(baseText);
                 int edits = 1 + rng.Next(8);
                 for (int e = 0; e < edits; e++)
                 {
@@ -164,12 +164,12 @@ namespace Tiny.Compiler.Tests
             const string baseText = "[In] int n = 5\n[In] float f = 2.5\n[In] bool b = true\n[Out] int o = 0\n[Out] string s = \"\"\n" +
                                     "for (int i = 0; i < n; i += 1) {\n  if (i % 2 == 0 & b) {\n    o += i * 2\n  } else if (f > i) {\n    o -= 1\n  }\n}\n" +
                                     "int k = 3\nwhile (k > 0) {\n  k -= 1\n  s += \"\" + k + f / k\n}\no = Max(o, 0) + (b ? 1 : 2)\n";
-            var rng = new Random(4242);
-            var lang = new CombatRuntime().Lang;
+            Random rng = new Random(4242);
+            LanguageSchema lang = new CombatRuntime().lang;
             int ran = 0;
             for (int iteration = 0; iteration < 3000; iteration++)
             {
-                var sb = new StringBuilder(baseText);
+                StringBuilder sb = new StringBuilder(baseText);
                 int edits = 1 + rng.Next(3);
                 for (int e = 0; e < edits; e++)
                 {
@@ -191,10 +191,10 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RandomTokenSoupNeverThrows()
         {
-            var rng = new Random(777);
+            Random rng = new Random(777);
             string[] words =
             {
-                "if", "else", "while", "for", "fork", "true", "false", "@UniRef", "[In]", "[Out]", "int", "float",
+                "if", "else", "while", "for", "fork", "true", "false", "@Ref", "[In]", "[Out]", "int", "float",
                 "bool", "string", "Vector2", "Vector3", "task", "ILight", "x", "y", "time", "Max", "WaitSeconds",
                 "WaitAll", "Stop", "Spawn", "Log", "(", ")", "{", "}", "[", "]", ",", ";", "?", ":", "+", "-", "*",
                 "/", "%", "!", "&", "&&", "|", "||", "=", "+=", "-=", "*=", "/=", "==", "!=", "<", "<=", ">", ">=",
@@ -202,7 +202,7 @@ namespace Tiny.Compiler.Tests
             };
             for (int iteration = 0; iteration < 1500; iteration++)
             {
-                var sb = new StringBuilder();
+                StringBuilder sb = new StringBuilder();
                 int n = rng.Next(60);
                 for (int k = 0; k < n; k++) sb.Append(words[rng.Next(words.Length)]).Append(' ');
                 Survives(sb.ToString());
@@ -211,7 +211,7 @@ namespace Tiny.Compiler.Tests
 
         static string Repeat(string s, int n)
         {
-            var sb = new StringBuilder(s.Length * n);
+            StringBuilder sb = new StringBuilder(s.Length * n);
             for (int i = 0; i < n; i++) sb.Append(s);
             return sb.ToString();
         }
