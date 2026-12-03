@@ -50,7 +50,7 @@ public class CombatLang : TinyLang
   - `if (…)` / `else if (…)` / `else`
   - `while (…)`
   - `for (int i = 1; i <= n; i++)`, C-style, with the loop variable scoped to the loop.
-  - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. A block can't be empty; a line holding only `;` is an empty body. The Inspector shows a tab 4 characters wide, and the Tab key inserts a tab.
+  - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. A block can't be empty; a line holding only `;` is an empty body. The Inspector draws a tab 2 characters wide, and the Tab key inserts a tab.
   - `x++` / `x--` are statements of their own (like `x += 1`), postfix only; they have no value, so `y = x++` is an error.
   - **[OPEN]** `break` / `continue` / `return`: not in v1 unless a real script needs them.
 
