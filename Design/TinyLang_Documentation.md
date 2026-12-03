@@ -131,11 +131,11 @@ public class EnemyCombat : MonoBehaviour
 
 ### 4.1 Field layout
 
-- **Foldout header.** The field label, then gray text showing the language, the signature and one state glyph: `CombatLang · Vector2, bool → float · ✓`. A coroutine adds the word: `LevelLang · coroutine · IDoor · ▶`. It does not show the C# type name. The glyph stays visible when the foldout is collapsed:
-  - `✓` the code compiles and nothing is running (never run, finished or stopped all look the same)
-  - `▶` running (including while waiting, since a wait is part of running)
-  - `❚❚` paused
-  - `✕` the code does not compile. This wins over `❚❚`, so a paused run with broken code shows `✕`.
+- **Foldout header.** The field label, then gray text showing the language, the signature and one state icon at the end of the line: `CombatLang · Vector2, bool → float · ✅`. A coroutine adds the word: `LevelLang · coroutine · IDoor · ▶️`. It does not show the C# type name. The icon stays visible when the foldout is collapsed:
+  - `✅` the code compiles and nothing is running (never run, finished or stopped all look the same)
+  - `▶️` running (including while waiting, since a wait is part of running)
+  - `⏸` paused
+  - `❌` the code does not compile. This wins over `⏸`, so a paused run with broken code shows `❌`.
 - **Control bar**, always visible, even when nothing is running. There is no separate "Test Run" row. Play, Pause and Step look like Unity's own toolbar buttons: one joined group of narrow buttons with the editor's built-in icons.
   - `▶` Run, with the `[In]` default values. While a run is going (paused included) this button is pressed and shows Stop (`■`): clicking it stops the run, like leaving Play mode. There is no separate Stop button. Run works for both classes: the editor run of a `TinyMethod` can still be paused and stepped statement by statement, it just never waits. A `Run` from game code of a `TinyMethod` always runs to completion.
   - `❚❚` Pause. It stays pressed while paused; clicking it again continues.

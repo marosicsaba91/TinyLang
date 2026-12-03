@@ -256,8 +256,6 @@ namespace Tiny.Editor
             }
         }
 
-        static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
-
         void DrawSummary(Rect headerRect, Model m)
         {
             string types(TinyType[] ts) => ts == null ? "?" : string.Join(", ", ts.Select(t => t == null ? "?" : t.Name));
@@ -266,10 +264,10 @@ namespace Tiny.Editor
             if (m.InTypes != null && m.InTypes.Length == 0) signature = signature.TrimStart();
 
             string glyph;
-            if (m.HasErrors) glyph = $"<color={Hex(CodeStyles.ErrorColor)}>✕</color>";
-            else if (m.Paused) glyph = $"<color={Hex(CodeStyles.PausedTint)}>❚❚</color>";
-            else if (m.Running) glyph = $"<color={Hex(CodeStyles.RunningTint)}>▶</color>";
-            else glyph = $"<color={Hex(CodeStyles.RunningTint)}>✓</color>";
+            if (m.HasErrors) glyph = "❌";
+            else if (m.Paused) glyph = "⏸";
+            else if (m.Running) glyph = "▶️";
+            else glyph = "✅";
 
             string lang;
             try { lang = m.Field.Language.DisplayName; }
