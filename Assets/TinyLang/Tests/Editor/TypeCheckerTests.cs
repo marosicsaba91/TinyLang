@@ -524,6 +524,19 @@ namespace Tiny.Compiler.Tests
             AssertClean(Method("[Out] int o = 0\no = a * 2\n[In] int a = 1"));
         }
 
+        [Test]
+        public void AComputedOutRowIsCheckedWhereItStands()
+        {
+            CompileResult r = Method("[In] float a = 0\nfloat m = 2\n[Out] float o = Max(0, a * m)");
+            AssertClean(r);
+            HeaderRow row = r.Script.Header[1];
+            Assert.That(row.Default, Is.Null);
+            Assert.That(r.Script.Statements.Last(), Is.SameAs(row.ComputedBy));
+            AssertSingleError(Method("[Out] float o = m * 2\nfloat m = 2"), "used before it is declared");
+            AssertSingleError(Method("[Out] int o = \"x\" + 1"), "Cannot convert string to int");
+            AssertSingleError(Method("[In] float a = 1 + 2"), "default must be a literal");
+        }
+
         // ---- Method vs coroutine ------------------------------------------------------------
 
         [TestCase("WaitSeconds(2)", "'WaitSeconds' is only allowed in a TinyCoroutine")]

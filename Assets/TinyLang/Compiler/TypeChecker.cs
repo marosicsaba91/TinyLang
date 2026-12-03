@@ -151,7 +151,7 @@ namespace Tiny.Compiler
             (row.IsOutput ? Outputs : Inputs).Add(v);
         }
 
-        static bool IsLiteral(Expression e)
+        internal static bool IsLiteral(Expression e)
         {
             if (e is LiteralExpression) return true;
             if (e is VectorExpression v)

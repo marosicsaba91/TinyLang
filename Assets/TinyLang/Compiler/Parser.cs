@@ -469,7 +469,24 @@ namespace Tiny.Compiler
                     // An [In] / [Out] row: any top-level line, in any place among the code lines.
                     _statementStart = _pos;
                     HeaderRow row = ParseHeaderRow();
-                    if (row != null) _script.Header.Add(row);
+                    if (row != null)
+                    {
+                        _script.Header.Add(row);
+                        // An [Out] row with a computed value is also an assignment, run where it stands.
+                        if (row.IsOutput && row.Default != null && !(row.Default is RefExpression) && !TypeChecker.IsLiteral(row.Default))
+                        {
+                            row.ComputedBy = new Assignment
+                            {
+                                Target = row.Name,
+                                Operator = AssignmentOperator.Assign,
+                                OperatorSpan = row.Name.Span,
+                                Value = row.Default,
+                                Span = row.Span,
+                            };
+                            row.Default = null;
+                            statements.Add(row.ComputedBy);
+                        }
+                    }
                 }
                 else
                 {

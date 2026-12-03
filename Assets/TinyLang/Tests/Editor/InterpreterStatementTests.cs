@@ -105,6 +105,27 @@ namespace Tiny.Compiler.Tests
             Assert.That(o, Is.EqualTo(new object[] { 7, 13 }));
         }
 
+        [TestCase(40f, 8f, false, 52f)]
+        [TestCase(40f, 8f, true, 142f)]
+        [TestCase(1f, 8f, false, 0f)]
+        public void AnOutRowMayComputeItsValue(float attack, float armor, bool isCrit, float expected)
+        {
+            const string code = "[In] float attack = 0\n" +
+                                "[In] float armor = 0\n" +
+                                "[In] bool isCrit = false\n" +
+                                "float m = isCrit ? 2.5 : 1\n" +
+                                "[Out] float result = Max(0, attack * 1.5 * m - armor)";
+            Assert.That(Outputs(code, attack, armor, isCrit), Is.EqualTo(new object[] { expected }));
+        }
+
+        [Test]
+        public void AComputedOutRowRunsWhereItStands()
+        {
+            // The output starts at default(T); the row's line sets it, and later lines may change it.
+            object[] o = Outputs("[In] int a = 0\n[Out] int before = 0\nbefore = r\n[Out] int r = a * 2\nr += 1", 5);
+            Assert.That(o, Is.EqualTo(new object[] { 0, 11 }));
+        }
+
         [Test]
         public void VariablesLeaveScopeWithTheirBlock()
         {

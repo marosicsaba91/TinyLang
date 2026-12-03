@@ -32,14 +32,19 @@ namespace Tiny.Compiler
         public readonly List<Statement> Statements = new List<Statement>();
     }
 
-    /// <summary>[In] Vector2 hitDir = (1, 0)  or  [Out] float damage = 0</summary>
+    /// <summary>[In] Vector2 hitDir = (1, 0)  or  [Out] float damage = 0  or  [Out] float damage = a * 2</summary>
     public sealed class HeaderRow : Node
     {
         public bool IsOutput;
         public NameToken TypeName;
         public NameToken Name;
-        /// <summary>Null when the row has no "= value".</summary>
+        /// <summary>The literal start value; null when the row has no "= value" or its value is computed.</summary>
         public Expression Default;
+        /// <summary>
+        /// An [Out] row whose value is not a literal ("[Out] float r = Max(0, a)"): the output starts at
+        /// default(T), and this assignment, placed among the statements at the row's line, sets it.
+        /// </summary>
+        public Assignment ComputedBy;
 
         // Bound
         public VariableSymbol Symbol;
