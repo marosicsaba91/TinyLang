@@ -1,4 +1,3 @@
-using Unity.Scripting.LifecycleManagement;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -10,8 +9,6 @@ namespace Tiny
     /// How a TIn / TOut type maps to rows: a ValueTuple is one row per element, the non-generic
     /// ValueTuple ("None") is no rows, anything else is one row. Cached per type.
     /// </summary>
-    // Static caches and session state that may outlive a Play-mode change (runs are stopped on it).
-    [NoAutoStaticsCleanup]
     public sealed class TupleShape
     {
         /// <summary>The C# tuples nest after 7 elements; more inputs or outputs are not supported.</summary>
