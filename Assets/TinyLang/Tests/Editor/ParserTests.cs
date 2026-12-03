@@ -125,7 +125,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void IfElseIfElseIsFlat()
         {
-            Script s = ParseClean("if (a) {\n x = 1\n} else if (b) {\n x = 2\n} else if (c) { x = 3 } else {\n x = 4\n}");
+            Script s = ParseClean("if (a)\n\tx = 1\nelse if (b)\n\tx = 2\nelse if (c)\n\tx = 3\nelse\n\tx = 4");
             IfStatement i = (IfStatement)s.Statements.Single();
             Assert.That(i.Branches.Count, Is.EqualTo(3));
             Assert.That(i.Else, Is.Not.Null);
@@ -134,33 +134,52 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void ElseMayStartOnTheNextLine()
+        public void ElseIsOnTheLineAfterTheBlock()
         {
-            Script s = ParseClean("if (a) {\n}\nelse {\n}\nx = 1");
+            Script s = ParseClean("if (a)\n\tx = 1\nelse\n\tx = 2\nx = 1");
             IfStatement i = (IfStatement)s.Statements[0];
             Assert.That(i.Else, Is.Not.Null);
             Assert.That(s.Statements.Count, Is.EqualTo(2));
         }
 
         [Test]
-        public void BraceOnItsOwnLine()
+        public void NestedBlocksEndWithTheirIndentation()
         {
-            Script s = ParseClean("if (a)\n{\n x = 1\n}\nelse\n{\n x = 2\n}\nwhile (b)\n{\n}\ntask t = fork\n{\n}");
+            Script s = ParseClean("while (b)\n\tif (a)\n\t\tx = 1\n\t\ty = 2\n\telse\n\t\tx = 2\n\tz = 3\ntask t = fork\n\tWaitFrame()\nw = 4");
             Assert.That(s.Statements.Count, Is.EqualTo(3));
-            Assert.That(((IfStatement)s.Statements[0]).Else.Statements.Count, Is.EqualTo(1));
+            WhileStatement w = (WhileStatement)s.Statements[0];
+            Assert.That(w.Body.Statements.Count, Is.EqualTo(2));
+            IfStatement i = (IfStatement)w.Body.Statements[0];
+            Assert.That(i.Branches[0].Body.Statements.Count, Is.EqualTo(2));
+            Assert.That(i.Else.Statements.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void BlankAndCommentLinesDontEndABlock()
+        {
+            Script s = ParseClean("if (a)\n\tx = 1\n\n// note\n\t// indented note\n\ty = 2\nz = 3");
+            Assert.That(s.Statements.Count, Is.EqualTo(2));
+            Assert.That(((IfStatement)s.Statements[0]).Branches[0].Body.Statements.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ASemicolonLineIsAnEmptyBlock()
+        {
+            WhileStatement w = (WhileStatement)ParseClean("while (b)\n\t;").Statements.Single();
+            Assert.That(w.Body.Statements, Is.Empty);
         }
 
         [Test]
         public void MissingCloseParenDoesNotSwallowTheNextLines()
         {
-            Parse("x = F(1, 2\ny = G(3\nz = 4\nif (a) {\n  w = 1\n}", out DiagnosticBag d);
+            Parse("x = F(1, 2\ny = G(3\nz = 4\nif (a)\n\tw = 1", out DiagnosticBag d);
             Assert.That(d.Items.Select(i => i.Line), Is.EqualTo(new[] { 1, 2 }), string.Join("\n", d.Items));
         }
 
         [Test]
         public void While()
         {
-            WhileStatement w = (WhileStatement)ParseClean("while (true) {\n WaitFrame()\n}").Statements.Single();
+            WhileStatement w = (WhileStatement)ParseClean("while (true)\n\tWaitFrame()").Statements.Single();
             Assert.That(AstPrinter.Print(w.Condition), Is.EqualTo("true"));
             Assert.That(w.Body.Statements.Count, Is.EqualTo(1));
         }
@@ -168,7 +187,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void For()
         {
-            ForStatement f = (ForStatement)ParseClean("for (int i = 1; i <= n; i += 1) {\n x += i\n}").Statements.Single();
+            ForStatement f = (ForStatement)ParseClean("for (int i = 1; i <= n; i += 1)\n\tx += i").Statements.Single();
             Assert.That(f.Initializer, Is.InstanceOf<VariableDeclaration>());
             Assert.That(AstPrinter.Print(f.Condition), Is.EqualTo("(i <= n)"));
             Assert.That(((Assignment)f.Step).Operator, Is.EqualTo(AssignmentOperator.Add));
@@ -178,7 +197,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForWithEmptyParts()
         {
-            ForStatement f = (ForStatement)ParseClean("for (;;) { }").Statements.Single();
+            ForStatement f = (ForStatement)ParseClean("for (;;)\n\t;").Statements.Single();
             Assert.That(f.Initializer, Is.Null);
             Assert.That(f.Condition, Is.Null);
             Assert.That(f.Step, Is.Null);
@@ -187,13 +206,13 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForHeaderMaySpanLines()
         {
-            ParseClean("for (int i = 0;\n     i < 3;\n     i += 1) {\n}");
+            ParseClean("for (int i = 0;\n\t\ti < 3;\n\t\ti += 1)\n\t;");
         }
 
         [Test]
         public void Forks()
         {
-            Script s = ParseClean("task a = fork Spawn(l, g, 1, 0.5)\nfork { WaitFrame() }\nt = fork F()\nfork G()");
+            Script s = ParseClean("task a = fork Spawn(l, g, 1, 0.5)\nfork\n\tWaitFrame()\nt = fork F()\nfork G()");
             VariableDeclaration d = (VariableDeclaration)s.Statements[0];
             ForkExpression f = (ForkExpression)d.Initializer;
             Assert.That(f.Call.Name.Text, Is.EqualTo("Spawn"));
@@ -228,13 +247,15 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void StatementSpans()
         {
-            Script s = ParseClean("x = 1\n  if (a) {\n    y = 2\n  }");
+            Script s = ParseClean("x = 1\nif (a)\n\ty = 2\n\tz = 3");
             Statement i = s.Statements[1];
             Assert.That(i.Span.Line, Is.EqualTo(2));
-            Assert.That(i.Span.Column, Is.EqualTo(3));
+            Assert.That(i.Span.Column, Is.EqualTo(1));
             Statement inner = ((IfStatement)i).Branches[0].Body.Statements[0];
             Assert.That(inner.Span.Line, Is.EqualTo(3));
-            Assert.That(inner.Span.Column, Is.EqualTo(5));
+            Assert.That(inner.Span.Column, Is.EqualTo(2));
+            // The if ends with its last statement, not on the next line.
+            Assert.That(i.Span.End, Is.EqualTo(s.Statements[1].Span.Start + "if (a)\n\ty = 2\n\tz = 3".Length));
         }
 
         // ---- Syntax errors --------------------------------------------------------------------
@@ -257,31 +278,50 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void BracesAreRequired()
+        public void AnIndentedBlockIsRequired()
         {
             Diagnostic d = SingleError("if (a) x = 1");
-            Assert.That(d.Message, Does.Contain("braces are always required"));
-        }
-
-        [Test]
-        public void UnclosedBrace()
-        {
-            Diagnostic d = SingleError("while (a) {\n x = 1\n");
-            Assert.That(d.Message, Does.Contain("never closed"));
+            Assert.That(d.Message, Does.Contain("Expected an indented block on the next line"));
+            d = SingleError("while (a)\nx = 1");
+            Assert.That(d.Message, Does.Contain("Expected an indented block on the next line"));
             Assert.That(d.Line, Is.EqualTo(1));
-            Assert.That(d.Column, Is.EqualTo(11));
+            Assert.That(d.Column, Is.EqualTo(10));
         }
 
         [Test]
-        public void StrayCloseBrace()
+        public void BracesAreAnError()
         {
-            Assert.That(SingleError("x = 1\n}\ny = 2").Message, Does.Contain("without a matching '{'"));
+            Parse("while (a) {\n\tx = 1\n}", out DiagnosticBag d);
+            Assert.That(d.Items.Count, Is.EqualTo(2), string.Join("\n", d.Items));
+            Assert.That(d.Items[0].Message, Does.Contain("'{' is not used"));
+            Assert.That(d.Items[1].Message, Does.Contain("'}' is not used"));
+        }
+
+        [Test]
+        public void LeadingSpacesAreAnError()
+        {
+            Diagnostic d = SingleError("if (a)\n    x = 1\n\ty = 2");
+            Assert.That(d.Message, Does.Contain("can't start with spaces"));
+            Assert.That(d.Line, Is.EqualTo(2));
+            Assert.That(d.Column, Is.EqualTo(1));
+            Assert.That(d.Span.Length, Is.EqualTo(4));
+            Assert.That(SingleError("if (a)\n\t y = 2").Message, Does.Contain("can't start with spaces"));
+            // A blank line with spaces is fine.
+            ParseClean("x = 1\n   \ny = 2");
+        }
+
+        [Test]
+        public void UnexpectedIndentation()
+        {
+            Parse("x = 1\n\ty = 2\nz = 3", out DiagnosticBag d);
+            Assert.That(d.Items.Single().Message, Does.Contain("Unexpected indentation"));
+            Assert.That(d.Items.Single().Line, Is.EqualTo(2));
         }
 
         [Test]
         public void ElseWithoutIf()
         {
-            Assert.That(SingleError("else { x = 1 }").Message, Does.Contain("'else' without"));
+            Assert.That(SingleError("else\n\tx = 1").Message, Does.Contain("'else' without"));
         }
 
         [Test]
@@ -300,15 +340,22 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void IncrementOperatorGetsAHelpfulError()
+        public void IncrementAndDecrementStatements()
         {
-            Script s = Parse("for (int i = 0; i < 3; i++) {\n}\nn--", out DiagnosticBag d);
-            Assert.That(d.Items.Count, Is.EqualTo(2), string.Join("\n", d.Items));
-            Assert.That(d.Items[0].Message, Does.Contain("'++' is not supported: write += 1"));
-            Assert.That(d.Items[1].Message, Does.Contain("'--' is not supported: write -= 1"));
-            // Recovered as i += 1, so the loop is intact.
-            Assert.That(((ForStatement)s.Statements[0]).Step, Is.InstanceOf<Assignment>());
+            Script s = ParseClean("for (int i = 0; i < 3; i++)\n\tn--");
+            ForStatement f = (ForStatement)s.Statements[0];
+            Assert.That(((Assignment)f.Step).Operator, Is.EqualTo(AssignmentOperator.Increment));
+            Assignment n = (Assignment)f.Body.Statements[0];
+            Assert.That(n.Operator, Is.EqualTo(AssignmentOperator.Decrement));
+            Assert.That(n.Target.Text, Is.EqualTo("n"));
             Assert.That(Expr("- -a"), Is.EqualTo("(-(-a))"));
+        }
+
+        [Test]
+        public void IncrementIsOnlyAPostfixStatement()
+        {
+            Assert.That(SingleError("++i").Message, Does.Contain("goes after the variable: write i++"));
+            Assert.That(SingleError("x = i++").Message, Does.Contain("must be a statement on its own"));
         }
 
         [Test]
@@ -328,7 +375,7 @@ namespace Tiny.Compiler.Tests
         public void ForkOnlyAtStatementLevel()
         {
             Assert.That(SingleError("x = 1 + fork F()").Message, Does.Contain("'fork' must start a statement"));
-            Assert.That(SingleError("fork 3").Message, Does.Contain("'fork' needs a function call or a { } block"));
+            Assert.That(SingleError("fork 3").Message, Does.Contain("'fork' needs a function call after it, or an indented block under it"));
         }
 
         [Test]
@@ -352,7 +399,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void BareBlockIsAnError()
         {
-            Assert.That(SingleError("{ x = 1 }").Message, Does.Contain("needs 'if', 'while', 'for' or 'fork'"));
+            Assert.That(SingleError("\tx = 1").Message, Does.Contain("Unexpected indentation"));
         }
 
         [Test]
@@ -366,7 +413,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MissingConditionParenthesis()
         {
-            Parse("if a > b {\n x = 1\n}", out DiagnosticBag d);
+            Parse("if a > b\n\tx = 1", out DiagnosticBag d);
             Assert.That(d.Items.Count, Is.EqualTo(1), string.Join("\n", d.Items));
             Assert.That(d.Items[0].Message, Does.Contain("'(' after 'if'"));
         }

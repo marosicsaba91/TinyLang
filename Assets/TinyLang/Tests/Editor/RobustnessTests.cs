@@ -43,8 +43,11 @@ namespace Tiny.Compiler.Tests
         [TestCase("if (")]
         [TestCase("if (true")]
         [TestCase("if (true) {")]
-        [TestCase("if (true) { } else")]
-        [TestCase("if (true) { } else if")]
+        [TestCase("if (true)\n\tx = 1\nelse")]
+        [TestCase("if (true)\n\tx = 1\nelse if")]
+        [TestCase("if (true)\n\t\t\tx = 1\n\ty = 2\nelse")]
+        [TestCase("\t\tx = 1\n\ty = 2\nz = 3")]
+        [TestCase("  x = 1\n \t y = 2")]
         [TestCase("for")]
         [TestCase("for (")]
         [TestCase("for (int i = 0")]
@@ -52,12 +55,15 @@ namespace Tiny.Compiler.Tests
         [TestCase("for (int i = 0; i < 3")]
         [TestCase("for (int i = 0; i < 3; i += 1")]
         [TestCase("for (int i = 0; i < 3; i += 1)")]
-        [TestCase("for (int i = 0; i < 3; int j = 1) { }")]
+        [TestCase("for (int i = 0; i < 3; int j = 1)\n\tx = 1")]
+        [TestCase("for (int i = 0; i < 3; i++\n\tx++")]
+        [TestCase("x++ ++ --")]
+        [TestCase("++")]
         [TestCase("while (")]
         [TestCase("fork")]
         [TestCase("fork {")]
         [TestCase("task t = fork")]
-        [TestCase("task t = fork { task u = fork { WaitFrame() } }")]
+        [TestCase("task t = fork\n\ttask u = fork\n\t\tWaitFrame()")]
         [TestCase("x = a ? b")]
         [TestCase("x = a ? b :")]
         [TestCase("x = ? :")]
@@ -96,7 +102,10 @@ namespace Tiny.Compiler.Tests
         {
             int n = 100000;
             Survives("x = " + new string('(', n) + "1" + new string(')', n));
-            Survives(Repeat("if (true) {\n", n) + Repeat("}\n", n));
+            StringBuilder ifs = new StringBuilder();
+            for (int i = 0; i < 1000; i++) ifs.Append('\t', i).Append("if (true)\n");
+            Survives(ifs.ToString());
+            Survives(Repeat("if (true)\n", n));
             Survives("x = " + Repeat("!", n) + "true");
             Survives("x = " + Repeat("-", n) + "1");
             Survives("x = " + Repeat("F(", n));
@@ -111,13 +120,15 @@ namespace Tiny.Compiler.Tests
             Survives("x = 1" + Repeat(" + 1", 100000));
             Survives("x = a" + Repeat(" & a", 100000));
             Survives(Repeat("Log(\"x\")\n", 20000));
-            Survives(Repeat("} else if (a) {\n", 10000));
+            Survives("if (a)\n\tx = 1\n" + Repeat("else if (a)\n\tx = 1\n", 10000));
         }
 
         [Test]
         public void ReasonablyDeepCodeStillCompiles()
         {
-            string ifs = Repeat("if (true) {\n", 40) + "WaitFrame()\n" + Repeat("}\n", 40);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 40; i++) sb.Append('\t', i).Append("if (true)\n");
+            string ifs = sb.Append('\t', 40).Append("WaitFrame()\n").ToString();
             AssertClean(Coroutine(ifs));
             string sum = "[Out] int o = 0\no = 1" + Repeat(" + 1", 100);
             AssertClean(Method(sum));
@@ -162,8 +173,8 @@ namespace Tiny.Compiler.Tests
         public void MutatedScriptsThatCompileRunWithoutInternalErrors()
         {
             const string baseText = "[In] int n = 5\n[In] float f = 2.5\n[In] bool b = true\n[Out] int o = 0\n[Out] string s = \"\"\n" +
-                                    "for (int i = 0; i < n; i += 1) {\n  if (i % 2 == 0 & b) {\n    o += i * 2\n  } else if (f > i) {\n    o -= 1\n  }\n}\n" +
-                                    "int k = 3\nwhile (k > 0) {\n  k -= 1\n  s += \"\" + k + f / k\n}\no = Max(o, 0) + (b ? 1 : 2)\n";
+                                    "for (int i = 0; i < n; i++)\n\tif (i % 2 == 0 & b)\n\t\to += i * 2\n\telse if (f > i)\n\t\to -= 1\n" +
+                                    "int k = 3\nwhile (k > 0)\n\tk--\n\ts += \"\" + k + f / k\no = Max(o, 0) + (b ? 1 : 2)\n";
             Random rng = new Random(4242);
             LanguageSchema lang = new CombatRuntime().lang;
             int ran = 0;
@@ -196,7 +207,7 @@ namespace Tiny.Compiler.Tests
             {
                 "if", "else", "while", "for", "fork", "true", "false", "@Ref", "[In]", "[Out]", "int", "float",
                 "bool", "string", "Vector2", "Vector3", "task", "ILight", "x", "y", "time", "Max", "WaitSeconds",
-                "WaitAll", "Stop", "Spawn", "Log", "(", ")", "{", "}", "[", "]", ",", ";", "?", ":", "+", "-", "*",
+                "WaitAll", "Stop", "Spawn", "Log", "(", ")", "{", "}", "[", "]", "++", "--", "\t", "\n\t", "\n\t\t", ",", ";", "?", ":", "+", "-", "*",
                 "/", "%", "!", "&", "&&", "|", "||", "=", "+=", "-=", "*=", "/=", "==", "!=", "<", "<=", ">", ">=",
                 "1", "2.5", "\"s\"", "\n", "\n", "\n",
             };

@@ -17,9 +17,8 @@ namespace Tiny.Compiler.Tests
 
 float bonus = X(hitDir) > 0 ? 1.5 : 1
 damage = Max(0, Attack(target) * bonus - Armor(target))
-if (damage > 40) {
-    Log(""big hit"", damage)
-}
+if (damage > 40)
+	Log(""big hit"", damage)
 ";
 
         [Test]
@@ -51,9 +50,8 @@ if (damage > 40) {
 [Out] int result = 0
 
 success = name == ""aaa"" & count > 0
-for (int i = 1; i <= count; i += 1) {
-    result += i
-}
+for (int i = 1; i <= count; i += 1)
+	result += i
 ";
             Assert.That(RunOk(src, new CombatRuntime().lang, "aaa", 10).Outputs, Is.EqualTo(new object[] { true, 55 }));
             Assert.That(RunOk(src, new CombatRuntime().lang, "bbb", 3).Outputs, Is.EqualTo(new object[] { false, 6 }));

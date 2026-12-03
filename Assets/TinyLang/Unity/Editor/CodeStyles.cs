@@ -123,7 +123,8 @@ namespace Tiny.Editor
             for (int t = 0; t < tokens.Count; t++)
             {
                 Token tok = tokens[t];
-                if (tok.Kind == TokenKind.EndOfFile || tok.Kind == TokenKind.NewLine) continue;
+                if (tok.Kind == TokenKind.EndOfFile || tok.Kind == TokenKind.NewLine ||
+                    tok.Kind == TokenKind.Indent || tok.Kind == TokenKind.Dedent) continue;
                 if (tok.Span.Start > pos) AppendGap(sb, code, pos, tok.Span.Start);
                 string text = code.Substring(tok.Span.Start, tok.Span.Length);
                 sb.Append(Colored(text, ColorOf(tok, t + 1 < tokens.Count ? tokens[t + 1] : null, schema)));

@@ -447,7 +447,7 @@ namespace Tiny.Runtime
         /// Moves the main pointer to another statement (the Inspector's draggable pointer, spec 5.3).
         /// Variables keep their values; a scope entered this way gets its variables declared above the
         /// new position initialized, the rest at default(T); the current wait is abandoned. Not into a
-        /// fork { } block. Returns false when the run isn't running or the target can't be reached.
+        /// fork block. Returns false when the run isn't running or the target can't be reached.
         /// </summary>
         public bool MovePointer(Statement target)
         {

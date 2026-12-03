@@ -73,6 +73,8 @@ namespace Tiny.Editor
             public string SignatureError;
             public TinyType[] InTypes, OutTypes;
             public string Code;
+            /// <summary>The code as the code box shows it: every tab is four spaces (see <see cref="ToDisplay"/>).</summary>
+            public string Display;
             public int HeaderLines;
             public int HeaderChars;
             public Execution Run; // the last run, if it belongs to the current compiled script
@@ -111,6 +113,7 @@ namespace Tiny.Editor
             m.Result = field.LastCompileResult;
             m.SignatureError = field.SignatureError;
             m.Code = field.Code ?? "";
+            m.Display = ToDisplay(m.Code);
             string source = TinyScriptField.BuildSource(field.Inputs, field.Outputs, m.Code, out m.HeaderLines);
             m.HeaderChars = source.Length - m.Code.Length;
             m.CodeLineCount = 1;
@@ -552,26 +555,47 @@ namespace Tiny.Editor
                 }
 
                 // Highlighted text behind, the real (invisible-text) TextArea on top.
-                string schemaCode = m.Code;
                 LanguageSchema schema = null;
                 try { schema = m.Field.Language.Schema; }
                 catch (Exception) { }
                 if (Event.current.type == EventType.Repaint)
-                    CodeStyles.Code.Draw(textRect, new GUIContent(CodeStyles.Highlight(schemaCode, schema)), false, false, false, false);
+                    CodeStyles.Code.Draw(textRect, new GUIContent(ToDisplay(CodeStyles.Highlight(m.Code, schema))), false, false, false, false);
 
+                // The box edits the display text (tabs shown as four spaces); FromDisplay turns the
+                // leading spaces back into tabs when it is stored.
                 string controlName = "TinyCode_" + property.serializedObject.targetObject.GetEntityId() + "_" + property.propertyPath;
-                string code = m.Code;
+                string code = m.Display;
                 bool changed = false;
                 Event e = Event.current;
-                if (e.type == EventType.KeyDown && GUI.GetNameOfFocusedControl() == controlName && (e.keyCode == KeyCode.Tab || e.character == '\t'))
+                if (e.type == EventType.KeyDown && GUI.GetNameOfFocusedControl() == controlName &&
+                    (e.keyCode == KeyCode.Tab || e.character == '\t' || e.keyCode == KeyCode.Backspace))
                 {
-                    if (e.keyCode == KeyCode.Tab && GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)
+                    bool handled = e.keyCode != KeyCode.Backspace;
+                    if (GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)
                     {
-                        te.ReplaceSelection("    ");
-                        code = te.text;
-                        changed = true;
+                        int caret = Mathf.Min(te.cursorIndex, te.selectIndex);
+                        int lineStart = te.text.LastIndexOf('\n', Mathf.Max(0, caret - 1)) + 1;
+                        if (caret == 0) lineStart = 0;
+                        int column = caret - lineStart;
+                        if (e.keyCode == KeyCode.Tab)
+                        {
+                            // A tab: spaces up to the next tab stop, stored as a tab at the start of a line.
+                            te.ReplaceSelection(new string(' ', TabWidth - column % TabWidth));
+                            code = te.text;
+                            changed = true;
+                        }
+                        else if (e.keyCode == KeyCode.Backspace && !te.hasSelection && column > 0 && column % TabWidth == 0 &&
+                                 te.text.Substring(lineStart, column).Trim(' ').Length == 0)
+                        {
+                            // Backspace in the indentation removes a whole tab.
+                            te.selectIndex = caret - TabWidth;
+                            te.DeleteSelection();
+                            code = te.text;
+                            changed = true;
+                            handled = true;
+                        }
                     }
-                    e.Use();
+                    if (handled) e.Use();
                 }
 
                 GUI.SetNextControlName(controlName);
@@ -580,7 +604,7 @@ namespace Tiny.Editor
                 if (EditorGUI.EndChangeCheck() || changed)
                 {
                     SerializedProperty codeProp = property.FindPropertyRelative("code");
-                    codeProp.stringValue = changed ? code : edited;
+                    codeProp.stringValue = FromDisplay(changed ? code : edited);
                     state.EditedHere = true;
                     ApplyAndStop(property, m);
                 }
@@ -632,10 +656,10 @@ namespace Tiny.Editor
                 focused = GUI.GetNameOfFocusedControl() == controlName;
                 if (focused && GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor restored)
                 {
-                    restored.text = m.Code;
+                    restored.text = m.Display;
                     restored.OnFocus();
-                    restored.cursorIndex = Mathf.Min(state.Cursor, m.Code.Length);
-                    restored.selectIndex = Mathf.Min(state.Select, m.Code.Length);
+                    restored.cursorIndex = Mathf.Min(state.Cursor, m.Display.Length);
+                    restored.selectIndex = Mathf.Min(state.Select, m.Display.Length);
                 }
             }
             if (focused && GUIUtility.QueryStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)
@@ -645,6 +669,50 @@ namespace Tiny.Editor
             }
             state.CodeFocused = focused;
             state.PanelCount = m.Panel.Count;
+        }
+
+        // ---- Tabs ------------------------------------------------------------------------------
+
+        /// <summary>How many characters wide the code box shows a tab.</summary>
+        const int TabWidth = 4;
+        static readonly string TabSpaces = new string(' ', TabWidth);
+
+        /// <summary>
+        /// The code box doesn't draw real tabs (their width is up to the text engine): it shows each
+        /// tab as four spaces, so a tab is always four characters wide.
+        /// </summary>
+        static string ToDisplay(string code) => code.IndexOf('\t') < 0 ? code : code.Replace("\t", TabSpaces);
+
+        /// <summary>Maps an index in the code to the same place in <see cref="ToDisplay"/>'s text.</summary>
+        static int ToDisplayIndex(string code, int index)
+        {
+            int tabs = 0;
+            for (int i = 0; i < index && i < code.Length; i++)
+                if (code[i] == '\t') tabs++;
+            return index + tabs * (TabWidth - 1);
+        }
+
+        /// <summary>
+        /// Back from the code box to the code: at the start of each line every four spaces become a
+        /// tab (spaces left over stay, and are reported by the compiler). Elsewhere spaces stay spaces.
+        /// </summary>
+        static string FromDisplay(string text)
+        {
+            if (text.IndexOf(TabSpaces, StringComparison.Ordinal) < 0) return text;
+            var sb = new System.Text.StringBuilder(text.Length);
+            int i = 0;
+            while (i < text.Length)
+            {
+                int spaces = 0;
+                while (i + spaces < text.Length && text[i + spaces] == ' ') spaces++;
+                sb.Append('\t', spaces / TabWidth).Append(' ', spaces % TabWidth);
+                i += spaces;
+                int end = text.IndexOf('\n', i);
+                end = end < 0 ? text.Length : end + 1;
+                sb.Append(text, i, end - i);
+                i = end;
+            }
+            return sb.ToString();
         }
 
         static HashSet<int> PointerLines(Model m, out HashSet<int> forkLines)
@@ -675,15 +743,17 @@ namespace Tiny.Editor
         void DrawCodeSquiggles(Rect textRect, Model m)
         {
             if (m.Result == null) return;
-            var content = new GUIContent(m.Code);
+            var content = new GUIContent(m.Display);
             GUIStyle style = CodeStyles.CodeInput;
             foreach (Diagnostic d in m.Result.Diagnostics)
             {
                 if (d.Line <= m.HeaderLines) continue;
-                int start = Mathf.Clamp(d.Span.Start - m.HeaderChars, 0, m.Code.Length);
-                int lineEnd = m.Code.IndexOf('\n', start);
-                if (lineEnd < 0) lineEnd = m.Code.Length;
-                int end = Mathf.Min(start + d.Span.Length, lineEnd);
+                int codeStart = Mathf.Clamp(d.Span.Start - m.HeaderChars, 0, m.Code.Length);
+                int codeEnd = Mathf.Clamp(codeStart + d.Span.Length, codeStart, m.Code.Length);
+                int start = ToDisplayIndex(m.Code, codeStart);
+                int lineEnd = m.Display.IndexOf('\n', start);
+                if (lineEnd < 0) lineEnd = m.Display.Length;
+                int end = Mathf.Min(ToDisplayIndex(m.Code, codeEnd), lineEnd);
                 Vector2 a = style.GetCursorPixelPosition(textRect, content, start);
                 float x1 = d.Span.Length == 0 || end <= start ? a.x + 8 : style.GetCursorPixelPosition(textRect, content, end).x;
                 float x0 = d.Span.Length == 0 ? a.x + 1 : a.x;

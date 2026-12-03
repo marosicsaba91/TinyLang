@@ -153,13 +153,13 @@ namespace Tiny.Compiler.Tests
         public void InsideALoopThePointerStaysInTheSameIteration()
         {
             Level lv = new Level();
-            Execution run = lv.Start("for (int i = 0; i < 4; i += 1) {\n  WaitFrame()\n  Log(\"i\" + i)\n}");
+            Execution run = lv.Start("for (int i = 0; i < 4; i += 1)\n\tWaitFrame()\n\tLog(\"i\" + i)");
             run.Tick(0); // i = 0, waiting
             run.Tick(0); // logs i0, i = 1, waiting
             run.Tick(0); // logs i1, i = 2, waiting
             run.Pause();
             Assert.That(Value(run, "i"), Is.EqualTo(2));
-            lv.Edit(run, "for (int i = 0; i < 4; i += 1) {\n  WaitFrame()\n  Log(\"edited\" + i)\n}");
+            lv.Edit(run, "for (int i = 0; i < 4; i += 1)\n\tWaitFrame()\n\tLog(\"edited\" + i)");
             Assert.That(Value(run, "i"), Is.EqualTo(2));
             Assert.That(Line(run), Is.EqualTo(2));
             lv.Finish(run);
@@ -170,7 +170,7 @@ namespace Tiny.Compiler.Tests
         public void RemovingTheLoopAroundThePointerKeepsItsStatement()
         {
             Level lv = new Level();
-            Execution run = lv.Start("while (true) {\n  WaitFrame()\n  Log(\"loop\")\n}\nLog(\"end\")");
+            Execution run = lv.Start("while (true)\n\tWaitFrame()\n\tLog(\"loop\")\nLog(\"end\")");
             run.Tick(0);
             run.Pause();
             lv.Edit(run, "WaitFrame()\nLog(\"loop\")\nLog(\"end\")");
@@ -184,13 +184,13 @@ namespace Tiny.Compiler.Tests
         public void DeletingTheLastStatementOfALoopBodyGoesBackToTheLoop()
         {
             Level lv = new Level();
-            Execution run = lv.Start("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  n += 1\n  Log(\"x\")\n}");
+            Execution run = lv.Start("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1)\n\tn += 1\n\tLog(\"x\")");
             run.Pause();
             run.Step(); // for init
             run.Step(); // condition
             run.Step(); // n += 1 -> pointer on Log
             Assert.That(Line(run), Is.EqualTo(4));
-            lv.Edit(run, "[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  n += 1\n}");
+            lv.Edit(run, "[Out] int n = 0\nfor (int i = 0; i < 3; i += 1)\n\tn += 1");
             Assert.That(Value(run, "i"), Is.EqualTo(0));
             lv.Finish(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo(3));
@@ -215,10 +215,10 @@ namespace Tiny.Compiler.Tests
         public void TasksFollowTheEdit()
         {
             Level lv = new Level();
-            Execution run = lv.Start("ILight lamp = @Ref\ntask fx = fork {\n  while (true) {\n    Flash(lamp, 1)\n    WaitFrame()\n  }\n}\nWaitSeconds(0.25)\nStop(fx)");
+            Execution run = lv.Start("ILight lamp = @Ref\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 1)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nStop(fx)");
             run.Tick(0.1f);
             run.Pause();
-            lv.Edit(run, "ILight lamp = @Ref\ntask fx = fork {\n  while (true) {\n    Flash(lamp, 2)\n    WaitFrame()\n  }\n}\nWaitSeconds(0.25)\nStop(fx)");
+            lv.Edit(run, "ILight lamp = @Ref\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 2)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nStop(fx)");
             Assert.That(run.Tasks[0].IsRunning, Is.True);
             lv.Finish(run);
             Assert.That(lv.log.First(), Is.EqualTo("flash 1"));
@@ -320,7 +320,7 @@ namespace Tiny.Compiler.Tests
         public void MovingThePointerIntoALoopBodyInitializesItsVariables()
         {
             Level lv = new Level();
-            Execution run = lv.Start("[Out] int o = 0\nint start = 2\nLog(\"top\")\nfor (int i = start; i < 4; i += 1) {\n  int twice = i * 2\n  o += twice\n}");
+            Execution run = lv.Start("[Out] int o = 0\nint start = 2\nLog(\"top\")\nfor (int i = start; i < 4; i += 1)\n\tint twice = i * 2\n\to += twice");
             run.Pause();
             run.Step(); // int start = 2 (variables keep their values: a skipped declaration leaves default(T))
             Assert.That(run.MovePointer(run.StatementAtLine(6)), Is.True); // o += twice, inside the loop
@@ -336,10 +336,10 @@ namespace Tiny.Compiler.Tests
         public void ThePointerCantMoveIntoAForkBlock()
         {
             Level lv = new Level();
-            Execution run = lv.Start("fork {\n  Log(\"in\")\n}\nLog(\"out\")");
+            Execution run = lv.Start("fork\n\tLog(\"in\")\nLog(\"out\")");
             run.Pause();
             Assert.That(run.StatementAtLine(2), Is.Null);
-            Assert.That(run.MovePointer(run.StatementAtLine(4)), Is.True);
+            Assert.That(run.MovePointer(run.StatementAtLine(3)), Is.True);
         }
 
         [Test]

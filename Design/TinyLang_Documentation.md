@@ -46,13 +46,23 @@ public class CombatLang : TinyLang
   - The parser and type checker are simpler: a call is just an overload lookup by name and argument types.
   - The cost is less discoverability, which is accepted because a language won't register hundreds of functions.
 - Vector literals need no `new`: a bracketed, comma-separated list is typed from its target. `Vector2 v = (5, 5.25)` and `Vector3 p = (1, 2, 3)`. `(5)` stays an ordinary bracketed number.
-- **Statements:** declarations (`int count = 10`), assignments (`=`, `+=`, `-=`, `*=`, `/=`), function calls, waits (5.1), `fork` (5.4), and control flow:
-  - `if (…) { } else if (…) { } else { }`
-  - `while (…) { }`
-  - `for (int i = 1; i <= n; i += 1) { }`, C-style, with the loop variable scoped to the loop.
-  - Braces are always required, so a block's extent is never ambiguous for the pointer. **[OPEN]** `break` / `continue` / `return`: not in v1 unless a real script needs them.
+- **Statements:** declarations (`int count = 10`), assignments (`=`, `+=`, `-=`, `*=`, `/=`), increment and decrement (`count++`, `count--`, on `int` and `float` variables only), function calls, waits (5.1), `fork` (5.4), and control flow:
+  - `if (…)` / `else if (…)` / `else`
+  - `while (…)`
+  - `for (int i = 1; i <= n; i++)`, C-style, with the loop variable scoped to the loop.
+  - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. A block can't be empty; a line holding only `;` is an empty body. The Inspector shows a tab 4 characters wide, and the Tab key inserts a tab.
+  - `x++` / `x--` are statements of their own (like `x += 1`), postfix only; they have no value, so `y = x++` is an error.
+  - **[OPEN]** `break` / `continue` / `return`: not in v1 unless a real script needs them.
+
+  ```
+  for (int i = 1; i <= n; i++)
+  	if (i % 2 == 0)
+  		evens++
+  	else
+  		odds++
+  ```
 - **Expressions:** arithmetic `+ - * / %`, comparison `== != < <= > >=`, logic `&` `|` `!` (always evaluated on `bool`), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`"Wave " + wave`). Standard library functions include `Min`, `Max`, `Clamp`, `Abs`, `Round(x, digits)` and `Select`. **[OPEN]** `&` / `|` vs C#'s `&&` / `||`: the doc uses `&` so far. Short-circuiting doesn't matter much without side effects, but `&&` is what C# users will type.
-- **Scoping:** using a variable before its declaration is a compile error, and so is declaring a variable with the same name as a global (e.g. `ITimeSetting time = @UniRef` when the language defines `time`). Variables declared inside an `if`, loop or `fork { }` body are **block-scoped**: they are fresh on each loop iteration and not visible after the block. Shadowing an outer variable inside a block is also a compile error, so a name always means one variable.
+- **Scoping:** using a variable before its declaration is a compile error, and so is declaring a variable with the same name as a global (e.g. `ITimeSetting time = @UniRef` when the language defines `time`). Variables declared inside an `if`, loop or `fork` body are **block-scoped**: they are fresh on each loop iteration and not visible after the block. Shadowing an outer variable inside a block is also a compile error, so a name always means one variable.
 - **[OPEN]** Can globals be writable (shared game state), or read-only only? Read-only is the safer start.
 - **[OPEN]** How the language is instantiated: one shared static instance per `TinyLang` type is the simplest choice.
 
@@ -288,38 +298,34 @@ ILight alarm = @UniRef
 float startTime = time
 
 // Alarm pulses in the background until stopped
-task fx = fork {
-    while (true) {
-        Flash(alarm, hardMode ? 5 : 2)
-        WaitSeconds(1.5)
-    }
-}
+task fx = fork
+	while (true)
+		Flash(alarm, hardMode ? 5 : 2)
+		WaitSeconds(1.5)
 
-for (int wave = 1; wave <= waveCount; wave += 1) {
-    int count = 10 + wave * (hardMode ? 8 : 4)
-    float gap = Max(0.2, 1 - wave * 0.15)
+for (int wave = 1; wave <= waveCount; wave++)
+	int count = 10 + wave * (hardMode ? 8 : 4)
+	float gap = Max(0.2, 1 - wave * 0.15)
 
-    task a = fork Spawn(left, grunt, count, gap)
-    task b = fork Spawn(right, grunt, count, gap)
-    spawned += count * 2
+	task a = fork Spawn(left, grunt, count, gap)
+	task b = fork Spawn(right, grunt, count, gap)
+	spawned += count * 2
 
-    if (wave == waveCount) {
-        // Final wave: a brute race on top
-        task l = fork Spawn(left, brute, 2, 1)
-        task r = fork Spawn(right, brute, 2, 1)
-        WaitAny(l, r)
-        Log("Brute side first: " + (IsRunning(l) ? "right" : "left"))
-        Stop(l, r)
-        spawned += 2
-    } else if (hardMode & wave % 2 == 0) {
-        Spawn(left, brute, 1, 0)      // blocks
-        spawned += 1
-    }
+	if (wave == waveCount)
+		// Final wave: a brute race on top
+		task l = fork Spawn(left, brute, 2, 1)
+		task r = fork Spawn(right, brute, 2, 1)
+		WaitAny(l, r)
+		Log("Brute side first: " + (IsRunning(l) ? "right" : "left"))
+		Stop(l, r)
+		spawned += 2
+	else if (hardMode & wave % 2 == 0)
+		Spawn(left, brute, 1, 0)      // blocks
+		spawned += 1
 
-    WaitAll(a, b)
-    Log("Wave " + wave + " done at " + Round(time - startTime, 1) + " s")
-    WaitSeconds(wave < waveCount ? 3 : 0)
-}
+	WaitAll(a, b)
+	Log("Wave " + wave + " done at " + Round(time - startTime, 1) + " s")
+	WaitSeconds(wave < waveCount ? 3 : 0)
 
 Stop(fx)    // ends the endless alarm loop
 waveTime = time - startTime
@@ -342,25 +348,25 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 | `WaitSeconds(t)` | elapsed / t |
 | a C# coroutine | reported by the coroutine itself, through the `TinyLang` class registration |
 | `WaitUntil(cond)` | 0 until it finishes. The Inspector shows a pulsing bar instead of a fill |
-| a `fork { }` block | finished statements / total statements, with the current wait filling its own step |
+| a `fork` block | finished statements / total statements, with the current wait filling its own step |
 | `WaitAll(a, b, …)` | average of its tasks (2 done + 1 half done = 5/6) |
 | `WaitAny(a, b, …)` | maximum of its tasks |
 
 **Lifetime.** A task belongs to the script run that started it. `Stop` and `↺` Reset end all of its tasks. The main flow does not finish (and its run handle is not done) until all of its tasks have finished.
 
-**Scope.** A `fork { }` block can read the outer variables declared before it. Anything it declares stays local to the block. A task's lifetime does not follow the scope of its variable: `a` and `b` in the loop above keep running after their loop body ends, until they finish or are stopped. **[OPEN]** If a `fork { }` block reads a block-scoped variable of a loop (`count`) after that iteration ended, it sees the value from its own iteration. The proposal is that a fork captures the enclosing block variables at fork time, so each iteration's tasks keep their own `count`.
+**Scope.** A `fork` block can read the outer variables declared before it. Anything it declares stays local to the block. A task's lifetime does not follow the scope of its variable: `a` and `b` in the loop above keep running after their loop body ends, until they finish or are stopped. **[OPEN]** If a `fork` block reads a block-scoped variable of a loop (`count`) after that iteration ended, it sees the value from its own iteration. The proposal is that a fork captures the enclosing block variables at fork time, so each iteration's tasks keep their own `count`.
 
 **Editing.** Pausing pauses every task, and editing pauses as usual (5.3). On recompile, each task's pointer is remapped by the same rule as the main pointer.
 
 **Inspector.**
 
-- There is only one pointer per level: the main flow has its ▶, and a running `fork { }` block has one ▶ inside the block. Tasks are not colored or labeled.
+- There is only one pointer per level: the main flow has its ▶, and a running `fork` block has one ▶ inside the block. Tasks are not colored or labeled.
 - Each line whose forked task is still running is marked with a hollow `▷` in the gutter instead of a pointer.
 - The value cell of a `task` variable shows its status text and a progress bar, in the same neutral running / paused colors as any other wait.
 - `WaitAll` / `WaitAny` lines show the combined progress bar.
 
 ![Running forks](mockups/slice5.png)
-*Running forks: hollow `▷` on lines whose task is running, one ▶ inside the `fork { }` block, task status text and a combined `WaitAll` bar (`mockups/slice5.png`).*
+*Running forks: hollow `▷` on lines whose task is running, one ▶ inside the `fork` block, task status text and a combined `WaitAll` bar (`mockups/slice5.png`).*
 
 ![Forks inside loops](mockups/slice6.png)
 *Loops: forked tasks inside a `for` loop with `if` / `else if`, paused (`mockups/slice6.png`).*
@@ -371,7 +377,7 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 **[OPEN]**
 
 - Is there a limit on how many tasks one script can run at once?
-- The main flow waits for all tasks before it ends, so an endless `fork { while (true) … }` must be stopped explicitly (`Stop(fx)` above). Should a forgotten endless task log a warning when the main flow reaches its end?
+- The main flow waits for all tasks before it ends, so an endless `fork` block with a `while (true)` loop must be stopped explicitly (`Stop(fx)` above). Should a forgotten endless task log a warning when the main flow reaches its end?
 
 ## 6. Inspector mockups
 

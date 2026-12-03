@@ -8,6 +8,8 @@ namespace Tiny.Compiler
     {
         EndOfFile,
         NewLine,
+        Indent,         // the line is one tab deeper than the one before: a block starts
+        Dedent,         // one block ends (one token per level)
         Identifier,
         IntLiteral,
         FloatLiteral,
@@ -26,8 +28,6 @@ namespace Tiny.Compiler
 
         OpenParen,
         CloseParen,
-        OpenBrace,
-        CloseBrace,
         OpenBracket,
         CloseBracket,
         Comma,
@@ -37,6 +37,8 @@ namespace Tiny.Compiler
 
         Plus,
         Minus,
+        PlusPlus,       // ++
+        MinusMinus,     // --
         Star,
         Slash,
         Percent,
@@ -85,7 +87,18 @@ namespace Tiny.Compiler
     ///
     /// Statements are separated by new lines, so the lexer emits <see cref="TokenKind.NewLine"/>
     /// tokens, but not inside ( ) or [ ]: an argument list or a for header may span several lines.
-    /// A '{' or '}' resets that nesting, so one unclosed '(' can't swallow the rest of the script.
+    ///
+    /// Blocks are indented with tabs, one tab per level (like Python, but tabs only). At the start of
+    /// each line that holds code, the lexer compares its tabs with the current level and emits one
+    /// <see cref="TokenKind.Indent"/> or <see cref="TokenKind.Dedent"/> per level of difference, right
+    /// after the line's NewLine. Blank and comment-only lines don't change the level. A space at the
+    /// start of a line (before its first non-blank character) is an error. Inside ( ) or [ ] the
+    /// tabs of a continuation line don't count.
+    ///
+    /// A line inside ( ) or [ ] continues the brackets only when the line before ends with a
+    /// comma, an operator or an open bracket, or the line starts with a closing bracket or an
+    /// operator. Otherwise the bracket is taken as unclosed and the line is read as new code, so a
+    /// missing ')' can't swallow the rest of the script.
     /// </summary>
     public sealed class Lexer
     {
@@ -110,10 +123,15 @@ namespace Tiny.Compiler
         int _lineStart;
         int _groupDepth;
         bool _sawNewLine;
+        bool _atLineStart = true;
+        int _indent;
+        // Where the line break after the last token is: the NewLine and Dedent tokens are placed there.
+        TextSpan _breakSpan;
+        bool _hasBreak;
 
         void Add(Token t)
         {
-            if (t.Kind != TokenKind.NewLine)
+            if (t.Kind != TokenKind.NewLine && t.Kind != TokenKind.Indent && t.Kind != TokenKind.Dedent)
             {
                 t.PrecededByNewLine = _sawNewLine;
                 _sawNewLine = false;
@@ -139,10 +157,18 @@ namespace Tiny.Compiler
 
         TextSpan SpanFrom(int start, int line, int column) => new TextSpan(start, _pos - start, line, column);
 
+        TokenKind LastKind => _tokens.Count > 0 ? _tokens[_tokens.Count - 1].Kind : TokenKind.NewLine;
+
         void Run()
         {
+            if (Current == '\uFEFF') _pos++;
             while (true)
             {
+                if (_atLineStart)
+                {
+                    _atLineStart = false;
+                    StartLine();
+                }
                 SkipWhitespaceAndComments();
                 if (_pos >= _text.Length) break;
 
@@ -153,14 +179,14 @@ namespace Tiny.Compiler
 
                 if (c == '\n' || c == '\r')
                 {
-                    ConsumeNewLine();
-                    if (_groupDepth == 0)
+                    if (!_hasBreak && _tokens.Count > 0 && LastKind != TokenKind.NewLine)
                     {
-                        // One NewLine token per run of line breaks.
-                        if (_tokens.Count > 0 && _tokens[_tokens.Count - 1].Kind != TokenKind.NewLine)
-                            Add(new Token(TokenKind.NewLine, "\\n", new TextSpan(start, 1, line, column)));
+                        _breakSpan = new TextSpan(start, 0, line, column);
+                        _hasBreak = true;
                     }
+                    ConsumeNewLine();
                     _sawNewLine = true;
+                    _atLineStart = true;
                     continue;
                 }
 
@@ -204,15 +230,11 @@ namespace Tiny.Compiler
                     continue;
                 }
 
-                if ((c == '+' || c == '-') && Peek(1) == c && !_sawNewLine && _tokens.Count > 0 &&
-                    (_tokens[_tokens.Count - 1].Kind == TokenKind.Identifier || _tokens[_tokens.Count - 1].Kind == TokenKind.CloseParen))
+                if (c == '{' || c == '}')
                 {
-                    // i++ / i--: not in the language. Report it, then read it as "i += 1" so the rest parses.
-                    _pos += 2;
-                    TextSpan span = SpanFrom(start, line, column);
-                    _diagnostics.Error(span, $"'{c}{c}' is not supported: write {(c == '+' ? "+= 1" : "-= 1")}");
-                    Add(new Token(c == '+' ? TokenKind.PlusAssign : TokenKind.MinusAssign, c + "" + c, span));
-                    Add(new Token(TokenKind.IntLiteral, "1", new TextSpan(_pos, 0, line, column + 2), 1));
+                    _pos++;
+                    _diagnostics.Error(SpanFrom(start, line, column),
+                        $"'{c}' is not used in TinyLang: a block is the lines under 'if', 'while', 'for' or 'fork', indented one more tab");
                     continue;
                 }
 
@@ -222,7 +244,6 @@ namespace Tiny.Compiler
                     TokenKind k = op.Value;
                     if (k == TokenKind.OpenParen || k == TokenKind.OpenBracket) _groupDepth++;
                     else if ((k == TokenKind.CloseParen || k == TokenKind.CloseBracket) && _groupDepth > 0) _groupDepth--;
-                    else if (k == TokenKind.OpenBrace || k == TokenKind.CloseBrace) _groupDepth = 0;
                     Add(new Token(k, _text.Substring(start, _pos - start), SpanFrom(start, line, column)));
                     continue;
                 }
@@ -231,7 +252,100 @@ namespace Tiny.Compiler
                 _diagnostics.Error(SpanFrom(start, line, column), $"Unexpected character '{Printable(c)}'");
             }
 
+            // Close the open blocks: the last line ends, then one Dedent per level.
+            if (_indent > 0)
+            {
+                TextSpan end = _hasBreak ? _breakSpan : new TextSpan(_pos, 0, _line, _pos - _lineStart + 1);
+                if (LastKind != TokenKind.NewLine) Add(new Token(TokenKind.NewLine, "\\n", end));
+                for (; _indent > 0; _indent--) Add(new Token(TokenKind.Dedent, "", end));
+            }
             Add(new Token(TokenKind.EndOfFile, "", new TextSpan(_pos, 0, _line, _pos - _lineStart + 1)));
+        }
+
+        /// <summary>
+        /// At the first character of a line: checks its indentation, and on a line with code (not
+        /// blank, not only a comment, not a continuation inside brackets) emits the NewLine that ends
+        /// the previous line and the Indent / Dedent tokens that move to this line's level.
+        /// </summary>
+        void StartLine()
+        {
+            int i = _pos;
+            int tabs = 0;
+            int spaces = 0;
+            while (i < _text.Length && (_text[i] == '\t' || _text[i] == ' ' || _text[i] == '\f' || _text[i] == '\v'))
+            {
+                if (_text[i] == '\t') tabs++;
+                else spaces++;
+                i++;
+            }
+            bool space = spaces > 0;
+            // After the error, read four spaces as a tab (rounded) so the blocks still parse.
+            if (space) tabs += (spaces + 2) / 4;
+            char first = i < _text.Length ? _text[i] : '\0';
+            if (first == '\0' || first == '\n' || first == '\r') return; // blank line
+
+            if (space)
+                _diagnostics.Error(new TextSpan(_pos, i - _pos, _line, 1),
+                    "A line can't start with spaces: indent with tabs");
+
+            if (first == '/' && i + 1 < _text.Length && _text[i + 1] == '/') return; // comment-only line
+
+            if (_groupDepth > 0)
+            {
+                if (ContinuesBrackets(first))
+                {
+                    _hasBreak = false;
+                    return;
+                }
+                _groupDepth = 0; // an unclosed '(' or '[': this line is code again
+            }
+
+            if (_tokens.Count > 0 && LastKind != TokenKind.NewLine)
+                Add(new Token(TokenKind.NewLine, "\\n", _hasBreak ? _breakSpan : new TextSpan(_pos, 0, _line, 1)));
+            TextSpan dedentSpan = _hasBreak ? _breakSpan : new TextSpan(_pos, 0, _line, 1);
+            _hasBreak = false;
+
+            for (; _indent < tabs; _indent++)
+                Add(new Token(TokenKind.Indent, "\t", new TextSpan(_pos + _indent, 1, _line, _indent + 1)));
+            for (; _indent > tabs; _indent--)
+                Add(new Token(TokenKind.Dedent, "", dedentSpan));
+        }
+
+        /// <summary>Inside ( ) or [ ]: does the line starting with <paramref name="first"/> continue them?</summary>
+        bool ContinuesBrackets(char first)
+        {
+            if (")],+-*/%&|=<>?:;".IndexOf(first) >= 0) return true;
+            switch (LastKind)
+            {
+                case TokenKind.OpenParen:
+                case TokenKind.OpenBracket:
+                case TokenKind.Comma:
+                case TokenKind.Semicolon:
+                case TokenKind.Question:
+                case TokenKind.Colon:
+                case TokenKind.Plus:
+                case TokenKind.Minus:
+                case TokenKind.Star:
+                case TokenKind.Slash:
+                case TokenKind.Percent:
+                case TokenKind.Bang:
+                case TokenKind.And:
+                case TokenKind.Or:
+                case TokenKind.Assign:
+                case TokenKind.PlusAssign:
+                case TokenKind.MinusAssign:
+                case TokenKind.StarAssign:
+                case TokenKind.SlashAssign:
+                case TokenKind.Equal:
+                case TokenKind.NotEqual:
+                case TokenKind.Less:
+                case TokenKind.LessEqual:
+                case TokenKind.Greater:
+                case TokenKind.GreaterEqual:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         static string Printable(char c)
@@ -373,8 +487,6 @@ namespace Tiny.Compiler
             {
                 case '(': _pos++; return TokenKind.OpenParen;
                 case ')': _pos++; return TokenKind.CloseParen;
-                case '{': _pos++; return TokenKind.OpenBrace;
-                case '}': _pos++; return TokenKind.CloseBrace;
                 case '[': _pos++; return TokenKind.OpenBracket;
                 case ']': _pos++; return TokenKind.CloseBracket;
                 case ',': _pos++; return TokenKind.Comma;
@@ -384,9 +496,11 @@ namespace Tiny.Compiler
                 case '%': _pos++; return TokenKind.Percent;
                 case '+':
                     if (n == '=') { _pos += 2; return TokenKind.PlusAssign; }
+                    if (n == '+') { _pos += 2; return TokenKind.PlusPlus; }
                     _pos++; return TokenKind.Plus;
                 case '-':
                     if (n == '=') { _pos += 2; return TokenKind.MinusAssign; }
+                    if (n == '-') { _pos += 2; return TokenKind.MinusMinus; }
                     _pos++; return TokenKind.Minus;
                 case '*':
                     if (n == '=') { _pos += 2; return TokenKind.StarAssign; }

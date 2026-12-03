@@ -81,7 +81,7 @@ namespace Tiny.Compiler.Tests
         public void ForkBlockRunsUntilStopped()
         {
             Level lv = new Level();
-            Execution run = lv.Start("ILight alarm = @Ref\ntask fx = fork {\n  while (true) {\n    Flash(alarm, 1)\n    WaitSeconds(1.5)\n  }\n}\nWaitSeconds(4)\nStop(fx)\nLog(\"stopped\")");
+            Execution run = lv.Start("ILight alarm = @Ref\ntask fx = fork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\tWaitSeconds(1.5)\nWaitSeconds(4)\nStop(fx)\nLog(\"stopped\")");
             lv.RunAll(run, 0.5f);
             Assert.That(lv.log.Count(l => l.StartsWith("flash")), Is.EqualTo(3));
             Assert.That(lv.log.Last(), Is.EqualTo("stopped"));
@@ -108,7 +108,7 @@ namespace Tiny.Compiler.Tests
         public void FlowsTakeTurnsOneStatementAtATime()
         {
             Level lv = new Level();
-            Execution run = lv.Start("fork {\n  Log(\"t1\")\n  Log(\"t2\")\n}\nLog(\"m1\")\nLog(\"m2\")");
+            Execution run = lv.Start("fork\n\tLog(\"t1\")\n\tLog(\"t2\")\nLog(\"m1\")\nLog(\"m2\")");
             run.Tick(0);
             Assert.That(lv.log, Is.EqualTo(new[] { "m1", "t1", "m2", "t2" }));
         }
@@ -117,7 +117,7 @@ namespace Tiny.Compiler.Tests
         public void EachIterationsTaskKeepsItsOwnBlockVariables()
         {
             Level lv = new Level();
-            Execution run = lv.Start("for (int i = 0; i < 3; i += 1) {\n  int c = i * 10\n  fork {\n    WaitFrame()\n    Log(\"\" + c + \"/\" + i)\n  }\n}");
+            Execution run = lv.Start("for (int i = 0; i < 3; i += 1)\n\tint c = i * 10\n\tfork\n\t\tWaitFrame()\n\t\tLog(\"\" + c + \"/\" + i)");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EquivalentTo(new[] { "0/0", "10/1", "20/2" }));
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
@@ -127,7 +127,7 @@ namespace Tiny.Compiler.Tests
         public void TasksShareTopLevelVariables()
         {
             Level lv = new Level();
-            Execution run = lv.Start("[Out] int n = 0\nint step = 5\ntask t = fork {\n  WaitFrame()\n  n += step\n}\ntask u = fork {\n  n += 1\n}\nWaitAll(t, u)\nn *= 10");
+            Execution run = lv.Start("[Out] int n = 0\nint step = 5\ntask t = fork\n\tWaitFrame()\n\tn += step\ntask u = fork\n\tn += 1\nWaitAll(t, u)\nn *= 10");
             lv.RunAll(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo(60));
         }
@@ -136,7 +136,7 @@ namespace Tiny.Compiler.Tests
         public void ATasksOwnVariablesAreSeparateFromOtherTasks()
         {
             Level lv = new Level();
-            Execution run = lv.Start("for (int i = 1; i <= 2; i += 1) {\n  fork {\n    int mine = i * 100\n    WaitFrame()\n    mine += 1\n    Log(\"\" + mine)\n  }\n}");
+            Execution run = lv.Start("for (int i = 1; i <= 2; i += 1)\n\tfork\n\t\tint mine = i * 100\n\t\tWaitFrame()\n\t\tmine += 1\n\t\tLog(\"\" + mine)");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EquivalentTo(new[] { "101", "201" }));
         }
@@ -145,7 +145,7 @@ namespace Tiny.Compiler.Tests
         public void StatusTextAndProgress()
         {
             Level lv = new Level();
-            Execution run = lv.Start("task t = fork {\n  Log(\"a\")\n  WaitSeconds(2)\n  Log(\"b\")\n}\nWaitAll(t)");
+            Execution run = lv.Start("task t = fork\n\tLog(\"a\")\n\tWaitSeconds(2)\n\tLog(\"b\")\nWaitAll(t)");
             run.Tick(0); // forks, then t logs "a" and starts its wait
             ForkTask t = run.Tasks[0];
             run.Tick(1f);
@@ -243,7 +243,7 @@ namespace Tiny.Compiler.Tests
         public void ErrorInATaskFailsTheRunAtTheTasksLine()
         {
             Level lv = new Level();
-            Execution run = lv.Start("int zero = 0\nfork {\n  WaitFrame()\n  int x = 1 / zero\n}\nWaitSeconds(5)");
+            Execution run = lv.Start("int zero = 0\nfork\n\tWaitFrame()\n\tint x = 1 / zero\nWaitSeconds(5)");
             lv.RunAll(run);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(run.Error.Line, Is.EqualTo(4));
@@ -253,7 +253,7 @@ namespace Tiny.Compiler.Tests
         public void StepMovesEveryFlowByOneStatement()
         {
             Level lv = new Level();
-            Execution run = lv.Start("fork {\n  Log(\"t1\")\n  Log(\"t2\")\n}\nLog(\"m1\")\nLog(\"m2\")");
+            Execution run = lv.Start("fork\n\tLog(\"t1\")\n\tLog(\"t2\")\nLog(\"m1\")\nLog(\"m2\")");
             run.Pause();
             run.Step(); // main: the fork
             Assert.That(run.Tasks.Count, Is.EqualTo(1));

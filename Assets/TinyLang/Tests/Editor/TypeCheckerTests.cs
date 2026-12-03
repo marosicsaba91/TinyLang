@@ -44,8 +44,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ShadowingAnOuterVariableIsAnError()
         {
-            CompileResult r = Method("[Out] int n = 0\nint a = 1\nif (true) {\n  int a = 2\n  n = a\n}\nn += a");
-            AssertError(r, "'a' is already declared in an outer block on line 2", 4, 7);
+            CompileResult r = Method("[Out] int n = 0\nint a = 1\nif (true)\n\tint a = 2\n\tn = a\nn += a");
+            AssertError(r, "'a' is already declared in an outer block on line 2", 4, 6);
         }
 
         [Test]
@@ -69,40 +69,55 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void BlockVariablesAreNotVisibleAfterTheBlock()
         {
-            CompileResult r = Method("[Out] int n = 0\nif (true) {\n  int a = 2\n  n = a\n}\nn = a");
-            AssertSingleError(r, "'a' is not visible here", 6, 5);
+            CompileResult r = Method("[Out] int n = 0\nif (true)\n\tint a = 2\n\tn = a\nn = a");
+            AssertSingleError(r, "'a' is not visible here", 5, 5);
         }
 
         [Test]
         public void SiblingBlocksMayReuseNames()
         {
-            AssertClean(Method("[Out] int n = 0\nif (true) {\n  int a = 1\n  n = a\n} else {\n  int a = 2\n  n = a\n}"));
+            AssertClean(Method("[Out] int n = 0\nif (true)\n\tint a = 1\n\tn = a\nelse\n\tint a = 2\n\tn = a"));
         }
 
         [Test]
         public void NameMayBeReusedAfterItsBlockEnded()
         {
-            AssertClean(Method("[Out] int n = 0\nif (true) {\n  int a = 1\n  n = a\n}\nint a = 5\nn += a"));
+            AssertClean(Method("[Out] int n = 0\nif (true)\n\tint a = 1\n\tn = a\nint a = 5\nn += a"));
+        }
+
+        [Test]
+        public void IncrementAndDecrementWorkOnIntAndFloat()
+        {
+            AssertClean(Method("[Out] int n = 0\n[Out] float f = 0\nn++\nf--\nfor (int i = 0; i < 3; i++)\n\tn--"));
+        }
+
+        [TestCase("string s = \"a\"\ns++", "'++' works only on int and float variables, but 's' is a string")]
+        [TestCase("bool b = true\nb--", "'--' works only on int and float variables, but 'b' is a bool")]
+        [TestCase("Vector2 v = (1, 2)\nv++", "'++' works only on int and float variables, but 'v' is a Vector2")]
+        [TestCase("time++", "'time' is a read-only global")]
+        public void IncrementAndDecrementOnOtherTypesAreErrors(string code, string message)
+        {
+            AssertError(Method(code), message);
         }
 
         [Test]
         public void ForLoopVariableIsScopedToTheLoop()
         {
-            CompileResult r = Method("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  n += i\n}\nn = i");
-            AssertSingleError(r, "'i' is not visible here", 5, 5);
+            CompileResult r = Method("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1)\n\tn += i\nn = i");
+            AssertSingleError(r, "'i' is not visible here", 4, 5);
         }
 
         [Test]
         public void ForBodyCannotShadowLoopVariable()
         {
-            CompileResult r = Method("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  int i = 2\n  n += i\n}");
+            CompileResult r = Method("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1)\n\tint i = 2\n\tn += i");
             AssertError(r, "'i' is already declared in an outer block");
         }
 
         [Test]
         public void TwoLoopsMayUseTheSameCounterName()
         {
-            AssertClean(Method("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1) {\n  n += i\n}\nfor (int i = 0; i < 3; i += 1) {\n  n += i\n}"));
+            AssertClean(Method("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1)\n\tn += i\nfor (int i = 0; i < 3; i += 1)\n\tn += i"));
         }
 
         [Test]
@@ -262,9 +277,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void IfAndWhileConditionsMustBeBool()
         {
-            AssertSingleError(Method("[Out] int o = 0\nif (o) {\n  o = 1\n}"), "The condition of 'if' must be a bool, not an int", 2, 5);
-            AssertSingleError(Method("[Out] int o = 0\nwhile (\"x\") {\n  o = 1\n}"), "The condition of 'while' must be a bool");
-            AssertSingleError(Method("[Out] int o = 0\nfor (int i = 0; i; i += 1) {\n  o = i\n}"), "The condition of 'for' must be a bool");
+            AssertSingleError(Method("[Out] int o = 0\nif (o)\n\to = 1"), "The condition of 'if' must be a bool, not an int", 2, 5);
+            AssertSingleError(Method("[Out] int o = 0\nwhile (\"x\")\n\to = 1"), "The condition of 'while' must be a bool");
+            AssertSingleError(Method("[Out] int o = 0\nfor (int i = 0; i; i += 1)\n\to = i"), "The condition of 'for' must be a bool");
         }
 
         [Test]
@@ -279,7 +294,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VectorLiteralsAreTypedFromTheirTarget()
         {
-            CompileResult r = Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\no = X(v) + X((1, 2))\nif (p == (1, 2, 3)) {\n  o = 1\n}");
+            CompileResult r = Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\no = X(v) + X((1, 2))\nif (p == (1, 2, 3))\n\to = 1");
             AssertClean(r);
             VectorExpression v = (VectorExpression)((VariableDeclaration)r.Script.Statements[0]).Initializer;
             Assert.That(v.Type, Is.EqualTo(TinyType.Vector2));
@@ -440,7 +455,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RefOnlyAtTopLevel()
         {
-            AssertError(Coroutine("if (true) {\n  ILight l = @Ref\n  Flash(l, 1)\n}"), "must be declared at the top level");
+            AssertError(Coroutine("if (true)\n\tILight l = @Ref\n\tFlash(l, 1)"), "must be declared at the top level");
         }
 
         [Test]
@@ -500,7 +515,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("WaitFrame()", "'WaitFrame' is only allowed in a TinyCoroutine")]
         [TestCase("WaitUntil(true)", "'WaitUntil' is only allowed in a TinyCoroutine")]
         [TestCase("[In] ISpawnPoint p = @Ref\n[In] IEnemy e = @Ref\nSpawn(p, e, 1, 0)", "'Spawn' is a coroutine, so it can only be called in a TinyCoroutine")]
-        [TestCase("task t = fork { WaitFrame() }\nStop(t)", "'fork' is only allowed in a TinyCoroutine")]
+        [TestCase("task t = fork\n\tWaitFrame()\nStop(t)", "'fork' is only allowed in a TinyCoroutine")]
         public void CoroutineOnlyFeaturesInAMethod(string source, string error)
         {
             AssertSingleError(Method(source, LevelLang()), error);
@@ -526,7 +541,7 @@ namespace Tiny.Compiler.Tests
         {
             AssertError(Coroutine("Log(\"\" + WaitFrame())"), "'WaitFrame' must be a whole statement: waits happen only between statements");
             AssertError(Coroutine("[In] IDoor door = @Ref\nLog(\"x\" + OpenSlowly(door))"), "'OpenSlowly' is a coroutine and must be a whole statement (or use 'fork')");
-            AssertClean(Coroutine("[In] bool b = true\nif (b) {\n  WaitSeconds(1)\n}"));
+            AssertClean(Coroutine("[In] bool b = true\nif (b)\n\tWaitSeconds(1)"));
         }
 
         [Test]
@@ -547,21 +562,21 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TaskConvertsToBoolAndString()
         {
-            CompileResult r = Coroutine("task a = fork WaitSeconds(1)\ntask b = fork WaitSeconds(2)\nWaitUntil(a & b)\nWaitUntil(a)\nLog(\"a: \" + a)\nif (!b) {\n  Stop(a, b)\n}\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1) {\n  WaitAny(a, b)\n}");
+            CompileResult r = Coroutine("task a = fork WaitSeconds(1)\ntask b = fork WaitSeconds(2)\nWaitUntil(a & b)\nWaitUntil(a)\nLog(\"a: \" + a)\nif (!b)\n\tStop(a, b)\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1)\n\tWaitAny(a, b)");
             AssertClean(r);
         }
 
         [Test]
         public void ForkBlockReadsOuterVariablesAndKeepsItsOwnLocal()
         {
-            CompileResult r = Coroutine("[In] ILight alarm = @Ref\nfloat d = 1\ntask fx = fork {\n  float local = d * 2\n  Flash(alarm, local)\n  WaitSeconds(d)\n}\nWaitAll(fx)\nLog(\"\" + local)");
-            AssertSingleError(r, "'local' is not visible here", 9, 10);
+            CompileResult r = Coroutine("[In] ILight alarm = @Ref\nfloat d = 1\ntask fx = fork\n\tfloat local = d * 2\n\tFlash(alarm, local)\n\tWaitSeconds(d)\nWaitAll(fx)\nLog(\"\" + local)");
+            AssertSingleError(r, "'local' is not visible here", 8, 10);
         }
 
         [Test]
         public void ForkBlockCannotShadowOuterVariables()
         {
-            AssertError(Coroutine("float d = 1\nfork {\n  float d = 2\n  WaitSeconds(d)\n}\nWaitSeconds(d)"), "'d' is already declared in an outer block");
+            AssertError(Coroutine("float d = 1\nfork\n\tfloat d = 2\n\tWaitSeconds(d)\nWaitSeconds(d)"), "'d' is already declared in an outer block");
         }
 
         // ---- Bound tree ---------------------------------------------------------------------

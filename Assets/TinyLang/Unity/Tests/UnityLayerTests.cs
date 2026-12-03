@@ -340,7 +340,7 @@ namespace Tiny.Unity.Tests
         public void ForkedTasksRunOnTheRunner()
         {
             UniCoroutine<TinyLangTestCombat, None, int> f = new()
-                { Code = "task a = fork WaitSeconds(1)\ntask b = fork {\n  WaitSeconds(0.5)\n  result += 1\n}\nWaitAll(a, b)\nresult += 10" };
+                { Code = "task a = fork WaitSeconds(1)\ntask b = fork\n\tWaitSeconds(0.5)\n\tresult += 1\nWaitAll(a, b)\nresult += 10" };
             f.SyncRows(null);
             TinyRun<int> run = f.Run(default);
             try

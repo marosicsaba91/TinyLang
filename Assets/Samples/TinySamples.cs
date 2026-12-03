@@ -26,9 +26,8 @@ namespace Tiny.Samples
         // Several values out, none in.
         public UniMethod<UniLang, None, (string label, int total)> sumUp = new()
         {
-            Code = "for (int i = 1; i <= 10; i += 1) {\n" +
-                   "    total += i\n" +
-                   "}\n" +
+            Code = "for (int i = 1; i <= 10; i++)\n" +
+                   "\ttotal += i\n" +
                    "label = \"Sum at \" + Round(time, 1) + \" s\"",
         };
 
@@ -41,26 +40,22 @@ namespace Tiny.Samples
         // A coroutine: it waits, and can be paused and stepped in the Inspector (try ▶ and ▶| here).
         public UniCoroutine<UniLang, int, None> taunt = new()
         {
-            Code = "for (int i = input; i > 0; i -= 1) {\n" +
-                   "    Log(\"Attack in \" + i)\n" +
-                   "    WaitSeconds(1)\n" +
-                   "}\n" +
+            Code = "for (int i = input; i > 0; i--)\n" +
+                   "\tLog(\"Attack in \" + i)\n" +
+                   "\tWaitSeconds(1)\n" +
                    "Log(\"Attack!\")",
         };
 
         // Parallel tasks: a pulse that runs until stopped, and two tasks joined with WaitAll.
         public UniCoroutine<UniLang, None, None> forkDemo = new()
         {
-            Code = "task pulse = fork {\n" +
-                   "    while (true) {\n" +
-                   "        Log(\"pulse\")\n" +
-                   "        WaitSeconds(0.5)\n" +
-                   "    }\n" +
-                   "}\n" +
-                   "task wave = fork {\n" +
-                   "    Log(\"wave starts\")\n" +
-                   "    WaitSeconds(1)\n" +
-                   "}\n" +
+            Code = "task pulse = fork\n" +
+                   "\twhile (true)\n" +
+                   "\t\tLog(\"pulse\")\n" +
+                   "\t\tWaitSeconds(0.5)\n" +
+                   "task wave = fork\n" +
+                   "\tLog(\"wave starts\")\n" +
+                   "\tWaitSeconds(1)\n" +
                    "task timer = fork WaitSeconds(2)\n" +
                    "WaitAll(wave, timer)\n" +
                    "Stop(pulse)\n" +

@@ -21,38 +21,34 @@ ILight alarm = @Ref
 float startTime = time
 
 // Alarm pulses in the background until stopped
-task fx = fork {
-    while (true) {
-        Flash(alarm, hardMode ? 5 : 2)
-        WaitSeconds(1.5)
-    }
-}
+task fx = fork
+	while (true)
+		Flash(alarm, hardMode ? 5 : 2)
+		WaitSeconds(1.5)
 
-for (int wave = 1; wave <= waveCount; wave += 1) {
-    int count = 10 + wave * (hardMode ? 8 : 4)
-    float gap = Max(0.2, 1 - wave * 0.15)
+for (int wave = 1; wave <= waveCount; wave++)
+	int count = 10 + wave * (hardMode ? 8 : 4)
+	float gap = Max(0.2, 1 - wave * 0.15)
 
-    task a = fork Spawn(left, grunt, count, gap)
-    task b = fork Spawn(right, grunt, count, gap)
-    spawned += count * 2
+	task a = fork Spawn(left, grunt, count, gap)
+	task b = fork Spawn(right, grunt, count, gap)
+	spawned += count * 2
 
-    if (wave == waveCount) {
-        // Final wave: a brute race on top
-        task l = fork Spawn(left, brute, 2, 1)
-        task r = fork Spawn(right, brute, 2, 1)
-        WaitAny(l, r)
-        Log(""Brute side first: "" + (IsRunning(l) ? ""right"" : ""left""))
-        Stop(l, r)
-        spawned += 2
-    } else if (hardMode & wave % 2 == 0) {
-        Spawn(left, brute, 1, 0)      // blocks
-        spawned += 1
-    }
+	if (wave == waveCount)
+		// Final wave: a brute race on top
+		task l = fork Spawn(left, brute, 2, 1)
+		task r = fork Spawn(right, brute, 2, 1)
+		WaitAny(l, r)
+		Log(""Brute side first: "" + (IsRunning(l) ? ""right"" : ""left""))
+		Stop(l, r)
+		spawned += 2
+	else if (hardMode & wave % 2 == 0)
+		Spawn(left, brute, 1, 0)      // blocks
+		spawned += 1
 
-    WaitAll(a, b)
-    Log(""Wave "" + wave + "" done at "" + Round(time - startTime, 1) + "" s"")
-    WaitSeconds(wave < waveCount ? 3 : 0)
-}
+	WaitAll(a, b)
+	Log(""Wave "" + wave + "" done at "" + Round(time - startTime, 1) + "" s"")
+	WaitSeconds(wave < waveCount ? 3 : 0)
 
 Stop(fx)    // ends the endless alarm loop
 waveTime = time - startTime
@@ -118,9 +114,8 @@ waveTime = time - startTime
 
 float bonus = X(hitDir) > 0 ? 1.5 : 1
 damage = Max(0, Attack(target) * bonus - Armor(target))
-if (damage > 40) {
-    Log(""big hit"", damage)
-}
+if (damage > 40)
+	Log(""big hit"", damage)
 ";
             LanguageSchema lang = TestTinyLang_Combat();
             CompileOptions options = new CompileOptions
@@ -177,7 +172,7 @@ if (damage > 40) {
         [Test]
         public void VectorLiterals()
         {
-            AssertClean(Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\nint five = (5)\no = X(v) + five\nif (p == (1, 2, 3)) {\n  o += 1\n}"));
+            AssertClean(Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\nint five = (5)\no = X(v) + five\nif (p == (1, 2, 3))\n\to += 1"));
         }
 
         // Section 5.4: WaitUntil(fx) and WaitUntil(a & b) read naturally

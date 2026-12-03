@@ -107,9 +107,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void Operators()
         {
-            Assert.That(Kinds("+ += - -= * *= / /= % ! != = == < <= > >= & && | || ? :"), Is.EqualTo(new[]
+            Assert.That(Kinds("+ += ++ - -= -- * *= / /= % ! != = == < <= > >= & && | || ? :"), Is.EqualTo(new[]
             {
-                TokenKind.Plus, TokenKind.PlusAssign, TokenKind.Minus, TokenKind.MinusAssign,
+                TokenKind.Plus, TokenKind.PlusAssign, TokenKind.PlusPlus, TokenKind.Minus, TokenKind.MinusAssign, TokenKind.MinusMinus,
                 TokenKind.Star, TokenKind.StarAssign, TokenKind.Slash, TokenKind.SlashAssign,
                 TokenKind.Percent, TokenKind.Bang, TokenKind.NotEqual, TokenKind.Assign, TokenKind.Equal,
                 TokenKind.Less, TokenKind.LessEqual, TokenKind.Greater, TokenKind.GreaterEqual,
@@ -130,7 +130,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void NewLinesInsideParenthesesAreIgnored()
         {
-            Assert.That(Kinds("F(1,\n 2)\nx"), Is.EqualTo(new[]
+            Assert.That(Kinds("F(1,\n\t2)\nx"), Is.EqualTo(new[]
             {
                 TokenKind.Identifier, TokenKind.OpenParen, TokenKind.IntLiteral, TokenKind.Comma,
                 TokenKind.IntLiteral, TokenKind.CloseParen, TokenKind.NewLine, TokenKind.Identifier,
@@ -139,11 +139,44 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void BraceResetsParenthesisNesting()
+        public void UnclosedParenthesisDoesNotSwallowTheBlock()
         {
-            // The unclosed '(' must not swallow the new lines after the '{'.
-            TokenKind[] kinds = Lex("if (a {\nx\n}", out _).Select(t => t.Kind).ToArray();
-            Assert.That(kinds.Count(k => k == TokenKind.NewLine), Is.EqualTo(2));
+            // The line after "if (a" doesn't continue the brackets (no comma or operator), so it is code again.
+            Assert.That(Kinds("if (a\n\tx"), Is.EqualTo(new[]
+            {
+                TokenKind.If, TokenKind.OpenParen, TokenKind.Identifier, TokenKind.NewLine, TokenKind.Indent,
+                TokenKind.Identifier, TokenKind.NewLine, TokenKind.Dedent, TokenKind.EndOfFile,
+            }));
+        }
+
+        [Test]
+        public void TabsMakeIndentAndDedent()
+        {
+            Assert.That(Kinds("a\n\tb\n\t\tc\n\n\t// note\nd"), Is.EqualTo(new[]
+            {
+                TokenKind.Identifier, TokenKind.NewLine, TokenKind.Indent, TokenKind.Identifier, TokenKind.NewLine,
+                TokenKind.Indent, TokenKind.Identifier, TokenKind.NewLine, TokenKind.Dedent, TokenKind.Dedent,
+                TokenKind.Identifier, TokenKind.EndOfFile,
+            }));
+        }
+
+        [Test]
+        public void SpacesAtTheStartOfALineAreAnError()
+        {
+            Lex("a\n  b", out DiagnosticBag d);
+            Assert.That(d.Items.Single().Message, Does.Contain("can't start with spaces"));
+            Lex("a\n\t b", out d);
+            Assert.That(d.Items.Single().Message, Does.Contain("can't start with spaces"));
+            Lex("a\n   \nb", out d);
+            Assert.That(d.HasErrors, Is.False);
+        }
+
+        [Test]
+        public void BracesAreReportedAndSkipped()
+        {
+            List<Token> tokens = Lex("a { b }", out DiagnosticBag d);
+            Assert.That(d.Items.Count, Is.EqualTo(2));
+            Assert.That(tokens.Count(t => t.Kind == TokenKind.Identifier), Is.EqualTo(2));
         }
 
         [Test]
@@ -169,13 +202,12 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void LineAndColumn()
         {
-            List<Token> tokens = Lex("a\n  bb = 3", out _);
-            Token bb = tokens[2];
-            Assert.That(bb.Text, Is.EqualTo("bb"));
+            List<Token> tokens = Lex("a\n\t\tbb = 3", out _);
+            Token bb = tokens.First(t => t.Text == "bb");
             Assert.That(bb.Span.Line, Is.EqualTo(2));
             Assert.That(bb.Span.Column, Is.EqualTo(3));
             Assert.That(bb.Span.Length, Is.EqualTo(2));
-            Token three = tokens[4];
+            Token three = tokens.First(t => t.Kind == TokenKind.IntLiteral);
             Assert.That(three.Span.Column, Is.EqualTo(8));
         }
 

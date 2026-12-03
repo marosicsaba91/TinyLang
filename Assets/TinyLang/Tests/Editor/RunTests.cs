@@ -65,9 +65,8 @@ namespace Tiny.Compiler.Tests
         {
             const string code = @"[In]  int n = 0
 [Out] int sum = 0
-for (int i = 1; i <= n; i += 1) {
-    sum += i
-}";
+for (int i = 1; i <= n; i += 1)
+	sum += i";
             Assert.That(RunOne(code, "n", n, "sum"), Is.EqualTo(expected));
         }
 
@@ -79,10 +78,9 @@ for (int i = 1; i <= n; i += 1) {
             const string code = @"[In]  int n = 1
 [Out] int steps = 0
 int x = n
-while (x > 1) {
-    x = x / 2
-    steps += 1
-}";
+while (x > 1)
+	x = x / 2
+	steps += 1";
             Assert.That(RunOne(code, "n", n, "steps"), Is.EqualTo(expectedSteps));
         }
 
@@ -92,18 +90,16 @@ while (x > 1) {
             const string code = @"[In]  int rows = 0
 [In]  int cols = 0
 [Out] int cells = 0
-for (int r = 0; r < rows; r += 1) {
-    for (int c = 0; c < cols; c += 1) {
-        cells += 1
-    }
-}";
+for (int r = 0; r < rows; r += 1)
+	for (int c = 0; c < cols; c += 1)
+		cells += 1";
             Assert.That(Run(code, new Dictionary<string, object> { ["rows"] = 3, ["cols"] = 4 })["cells"], Is.EqualTo(12));
         }
 
         [Test]
         public void EndlessLoopIsStopped()
         {
-            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("[Out] int o = 0\nwhile (true) {\n  o += 1\n}", new Dictionary<string, object>()));
+            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("[Out] int o = 0\nwhile (true)\n\to += 1", new Dictionary<string, object>()));
             Assert.That(e.Message, Does.Contain("Stopped after"));
         }
 
@@ -117,15 +113,14 @@ for (int r = 0; r < rows; r += 1) {
         {
             const string code = @"[In]  int n = 0
 [Out] string o = """"
-if (n < 0) {
-    o = ""negative""
-} else if (n == 0) {
-    o = ""zero""
-} else if (n < 10) {
-    o = ""small""
-} else {
-    o = ""big""
-}";
+if (n < 0)
+	o = ""negative""
+else if (n == 0)
+	o = ""zero""
+else if (n < 10)
+	o = ""small""
+else
+	o = ""big""";
             Assert.That(RunOne(code, "n", n), Is.EqualTo(expected));
         }
 
@@ -154,13 +149,12 @@ if (n < 0) {
         {
             const string code = 
                 @"[In]  string name = """"
-                [In]  int count = 0
-                [Out] bool success = false
-                [Out] int result = 0
-                success = name == ""aaa"" & count > 0
-                for (int i = 1; i <= count; i += 1) {
-                    result += i
-                }";
+[In]  int count = 0
+[Out] bool success = false
+[Out] int result = 0
+success = name == ""aaa"" & count > 0
+for (int i = 1; i <= count; i += 1)
+	result += i";
             
             Dictionary<string, object> vars = new() { ["name"] = "aaa", ["count"] = 10 };
             Dictionary<string, object> same = Run(code, vars);
@@ -229,10 +223,10 @@ if (n < 0) {
 
         const string damageFormula = 
             @"[In]  Vector2 hitDir = (1, 0)
-            [In]  IStats  target = @Ref
-            [Out] float   damage = 0
-            float bonus = X(hitDir) > 0 ? 1.5 : 1
-            damage = Max(0, Attack(target) * bonus - Armor(target))";
+[In]  IStats  target = @Ref
+[Out] float   damage = 0
+float bonus = X(hitDir) > 0 ? 1.5 : 1
+damage = Max(0, Attack(target) * bonus - Armor(target))";
 
         [TestCase(1, 40, 10, 50)]
         [TestCase(-1, 40, 10, 30)]

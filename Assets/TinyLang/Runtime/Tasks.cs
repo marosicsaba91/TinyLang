@@ -38,7 +38,7 @@ namespace Tiny.Runtime
         public override bool IsRunning => Alive && !Flow.Stopped && !(Flow.IsFinished && Flow.Wait == null);
 
         /// <summary>
-        /// 0..1. A fork { } block: finished statements / its statements, with the current wait filling its
+        /// 0..1. A fork block: finished statements / its statements, with the current wait filling its
         /// own step. A forked call: its wait's progress (WaitSeconds: elapsed / t; others 0 until done).
         /// </summary>
         public override float Progress

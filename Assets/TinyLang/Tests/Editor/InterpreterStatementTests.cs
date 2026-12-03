@@ -20,40 +20,40 @@ namespace Tiny.Compiler.Tests
         [TestCase(50, "big")]
         public void IfElseIfElse(int n, string expected)
         {
-            const string src = "[In] int n = 0\n[Out] string o = \"\"\nif (n < 0) {\n  o = \"negative\"\n} else if (n == 0) {\n  o = \"zero\"\n} else if (n < 10) {\n  o = \"small\"\n} else {\n  o = \"big\"\n}";
+            const string src = "[In] int n = 0\n[Out] string o = \"\"\nif (n < 0)\n\to = \"negative\"\nelse if (n == 0)\n\to = \"zero\"\nelse if (n < 10)\n\to = \"small\"\nelse\n\to = \"big\"";
             Assert.That(Outputs(src, n)[0], Is.EqualTo(expected));
         }
 
         [Test]
         public void IfWithoutElseDoesNothingWhenFalse()
         {
-            Assert.That(Outputs("[Out] int o = 1\nif (false) {\n  o = 2\n}")[0], Is.EqualTo(1));
+            Assert.That(Outputs("[Out] int o = 1\nif (false)\n\to = 2")[0], Is.EqualTo(1));
         }
 
         [Test]
         public void While()
         {
-            Assert.That(Outputs("[In] int n = 10\n[Out] int sum = 0\nint i = 1\nwhile (i <= n) {\n  sum += i\n  i += 1\n}", 10)[0], Is.EqualTo(55));
-            Assert.That(Outputs("[Out] int o = 7\nwhile (false) {\n  o = 0\n}")[0], Is.EqualTo(7));
+            Assert.That(Outputs("[In] int n = 10\n[Out] int sum = 0\nint i = 1\nwhile (i <= n)\n\tsum += i\n\ti += 1", 10)[0], Is.EqualTo(55));
+            Assert.That(Outputs("[Out] int o = 7\nwhile (false)\n\to = 0")[0], Is.EqualTo(7));
         }
 
         [Test]
         public void For()
         {
-            Assert.That(Outputs("[In] int n = 5\n[Out] int f = 1\nfor (int i = 1; i <= n; i += 1) {\n  f *= i\n}", 5)[0], Is.EqualTo(120));
+            Assert.That(Outputs("[In] int n = 5\n[Out] int f = 1\nfor (int i = 1; i <= n; i += 1)\n\tf *= i", 5)[0], Is.EqualTo(120));
         }
 
         [Test]
         public void ForWithEmptyPartsAndOuterCounter()
         {
-            Assert.That(Outputs("[Out] int o = 0\nint i = 0\nfor (; i < 4;) {\n  i += 1\n  o += 10\n}")[0], Is.EqualTo(40));
-            Assert.That(Outputs("[Out] int o = 0\nfor (o = 3; o < 100; o *= 2) {\n}")[0], Is.EqualTo(192));
+            Assert.That(Outputs("[Out] int o = 0\nint i = 0\nfor (; i < 4;)\n\ti += 1\n\to += 10")[0], Is.EqualTo(40));
+            Assert.That(Outputs("[Out] int o = 0\nfor (o = 3; o < 100; o *= 2)\n\t;")[0], Is.EqualTo(192));
         }
 
         [Test]
         public void NestedLoops()
         {
-            const string src = "[Out] int pairs = 0\n[Out] string s = \"\"\nfor (int a = 0; a < 3; a += 1) {\n  for (int b = 0; b < 3; b += 1) {\n    if (a < b) {\n      pairs += 1\n      s += \"\" + a + b + \" \"\n    }\n  }\n}";
+            const string src = "[Out] int pairs = 0\n[Out] string s = \"\"\nfor (int a = 0; a < 3; a += 1)\n\tfor (int b = 0; b < 3; b += 1)\n\t\tif (a < b)\n\t\t\tpairs += 1\n\t\t\ts += \"\" + a + b + \" \"";
             object[] o = Outputs(src);
             Assert.That(o[0], Is.EqualTo(3));
             Assert.That(o[1], Is.EqualTo("01 02 12 "));
@@ -62,17 +62,25 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ZeroIterationsAndOneIteration()
         {
-            Assert.That(Outputs("[Out] int o = 0\nfor (int i = 0; i < 0; i += 1) {\n  o += 1\n}")[0], Is.EqualTo(0));
-            Assert.That(Outputs("[Out] int o = 0\nfor (int i = 0; i < 1; i += 1) {\n  o += 1\n}")[0], Is.EqualTo(1));
+            Assert.That(Outputs("[Out] int o = 0\nfor (int i = 0; i < 0; i += 1)\n\to += 1")[0], Is.EqualTo(0));
+            Assert.That(Outputs("[Out] int o = 0\nfor (int i = 0; i < 1; i += 1)\n\to += 1")[0], Is.EqualTo(1));
         }
 
         // ---- Scopes and defaults ------------------------------------------------------------
 
         [Test]
+        public void IncrementAndDecrement()
+        {
+            object[] o = Outputs("[Out] int n = 0\n[Out] float f = 1.5\nfor (int i = 0; i < 5; i++)\n\tn++\nn--\nf++\nf--\nf--");
+            Assert.That(o[0], Is.EqualTo(4));
+            Assert.That(o[1], Is.EqualTo(0.5f));
+        }
+
+        [Test]
         public void BlockVariablesAreFreshOnEachIteration()
         {
             // x starts at 0 in every iteration, so it is 1 at the end of each one.
-            const string src = "[Out] int total = 0\nfor (int i = 0; i < 5; i += 1) {\n  int x\n  x += 1\n  total += x\n}";
+            const string src = "[Out] int total = 0\nfor (int i = 0; i < 5; i += 1)\n\tint x\n\tx += 1\n\ttotal += x";
             Assert.That(Outputs(src)[0], Is.EqualTo(5));
         }
 
@@ -93,7 +101,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VariablesLeaveScopeWithTheirBlock()
         {
-            CompiledScript script = CompileOk("[Out] int o = 0\nif (true) {\n  int inner = 5\n  o = inner\n}\nint after = 1\no += after", Lang());
+            CompiledScript script = CompileOk("[Out] int o = 0\nif (true)\n\tint inner = 5\n\to = inner\nint after = 1\no += after", Lang());
             Execution run = new Execution(script);
             run.Start();
             VariableSymbol inner = null;
@@ -176,7 +184,7 @@ namespace Tiny.Compiler.Tests
         public void RegisteredCallsRunWithConvertedArguments()
         {
             CombatRuntime rt = new CombatRuntime();
-            RunOk("Log(\"a\", 1)\nLog(\"b\", 2.5)\nfor (int i = 0; i < 2; i += 1) {\n  Log(\"i\", i)\n}", rt.lang);
+            RunOk("Log(\"a\", 1)\nLog(\"b\", 2.5)\nfor (int i = 0; i < 2; i += 1)\n\tLog(\"i\", i)", rt.lang);
             Assert.That(rt.log, Is.EqualTo(new[] { "a 1", "b 2.5", "i 0", "i 1" }));
         }
 
@@ -207,7 +215,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void EndlessLoopStopsWithARuntimeError()
         {
-            MethodResult r = Run("[Out] int o = 0\nwhile (true) {\n  o += 1\n}", Lang());
+            MethodResult r = Run("[Out] int o = 0\nwhile (true)\n\to += 1", Lang());
             Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(r.Error.Message, Does.Contain("Stopped after 100000 statements"));
             Assert.That(r.Steps, Is.EqualTo(100000));
@@ -218,14 +226,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void EmptyEndlessLoopsAreCaughtToo()
         {
-            Assert.That(Run("while (true) {\n}", Lang()).Error.Message, Does.Contain("Stopped after"));
-            Assert.That(Run("for (;;) {\n}", Lang()).Error.Message, Does.Contain("Stopped after"));
+            Assert.That(Run("while (true)\n\t;", Lang()).Error.Message, Does.Contain("Stopped after"));
+            Assert.That(Run("for (;;)\n\t;", Lang()).Error.Message, Does.Contain("Stopped after"));
         }
 
         [Test]
         public void BudgetIsConfigurable()
         {
-            CompiledScript script = CompileOk("[Out] int o = 0\nfor (int i = 0; i < 100; i += 1) {\n  o += 1\n}", Lang());
+            CompiledScript script = CompileOk("[Out] int o = 0\nfor (int i = 0; i < 100; i += 1)\n\to += 1", Lang());
             Assert.That(MethodRunner.Run(script, null, new ExecutionOptions { MaxSteps = 50 }).Status, Is.EqualTo(ExecutionStatus.Failed));
             MethodResult ok = MethodRunner.Run(script, null, new ExecutionOptions { MaxSteps = 1000 });
             Assert.That(ok.Status, Is.EqualTo(ExecutionStatus.Finished));
@@ -238,7 +246,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void StepRunsOneStatementAtATime()
         {
-            const string src = "[Out] int o = 0\no = 1\nif (o == 1) {\n  o = 2\n}\nwhile (o < 4) {\n  o += 1\n}\nfor (int i = 0; i < 1; i += 1) {\n  o += 10\n}";
+            const string src = "[Out] int o = 0\no = 1\nif (o == 1)\n\to = 2\nwhile (o < 4)\n\to += 1\nfor (int i = 0; i < 1; i += 1)\n\to += 10";
             CompiledScript script = CompileOk(src, Lang());
             Execution run = new Execution(script);
             run.Start();
@@ -251,8 +259,8 @@ namespace Tiny.Compiler.Tests
                 run.Step();
             }
             // Code lines (the header row is line 1):
-            // 2 o = 1 | 3 if | 4 o = 2 | 6 while | 7 o += 1 | 6 | 7 | 6 (false) | 9 for init, 9 cond | 10 | 9 step | 9 cond
-            Assert.That(lines, Is.EqualTo(new[] { 2, 3, 4, 6, 7, 6, 7, 6, 9, 9, 10, 9, 9 }));
+            // 2 o = 1 | 3 if | 4 o = 2 | 5 while | 6 o += 1 | 5 | 6 | 5 (false) | 7 for init, 7 cond | 8 | 7 step | 7 cond
+            Assert.That(lines, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 5, 6, 5, 7, 7, 8, 7, 7 }));
             Assert.That(values.Take(5), Is.EqualTo(new object[] { 0, 1, 1, 2, 2 }));
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(run.GetOutputs()[0], Is.EqualTo(14));
@@ -262,7 +270,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void PointerHasOneFramePerLevel()
         {
-            CompiledScript script = CompileOk("for (int i = 0; i < 2; i += 1) {\n  if (true) {\n    Log(\"x\", i)\n  }\n}", Lang());
+            CompiledScript script = CompileOk("for (int i = 0; i < 2; i += 1)\n\tif (true)\n\t\tLog(\"x\", i)", Lang());
             Execution run = new Execution(script);
             run.Start();
             while (!(run.CurrentStatement is ExpressionStatement)) run.Step();

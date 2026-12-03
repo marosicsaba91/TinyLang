@@ -65,7 +65,7 @@ namespace Tiny.Compiler.Tests
             Inventory inv = new Inventory { gold = 50 };
             Dictionary<string, object> vars = new Dictionary<string, object> { ["inv"] = inv };
             TinyLang.Run<TestLang_Extended>("[In] Inventory inv = @Ref\n[Out] bool first = false\n[Out] bool second = false\n" +
-                                            "first = Pay(inv, 30)\nsecond = Pay(inv, 30)\nif (first) {\n  Give(inv, \"sword\")\n}", vars);
+                                            "first = Pay(inv, 30)\nsecond = Pay(inv, 30)\nif (first)\n\tGive(inv, \"sword\")", vars);
             Assert.That(vars["first"], Is.True);
             Assert.That(vars["second"], Is.False);
             Assert.That(inv.gold, Is.EqualTo(20));

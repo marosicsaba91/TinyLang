@@ -667,8 +667,10 @@ namespace Tiny.Runtime
                 BinaryOperator op;
                 switch (a.Operator)
                 {
-                    case AssignmentOperator.Add: op = BinaryOperator.Add; break;
-                    case AssignmentOperator.Subtract: op = BinaryOperator.Subtract; break;
+                    case AssignmentOperator.Add:
+                    case AssignmentOperator.Increment: op = BinaryOperator.Add; break;
+                    case AssignmentOperator.Subtract:
+                    case AssignmentOperator.Decrement: op = BinaryOperator.Subtract; break;
                     case AssignmentOperator.Multiply: op = BinaryOperator.Multiply; break;
                     default: op = BinaryOperator.Divide; break;
                 }

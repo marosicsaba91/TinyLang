@@ -367,6 +367,14 @@ namespace Tiny.Compiler
                 return;
             }
 
+            if (a.Operator == AssignmentOperator.Increment || a.Operator == AssignmentOperator.Decrement)
+            {
+                value.Type = value.ConvertedType = TinyType.Int;
+                if (!targetType.IsError && targetType != TinyType.Int && targetType != TinyType.Float)
+                    Error(a.OperatorSpan, $"'{(a.Operator == AssignmentOperator.Increment ? "++" : "--")}' works only on int and float variables, but '{a.Target.Text}' is {Article(targetType)}");
+                return;
+            }
+
             CheckExpression(value);
             if (a.Operator == AssignmentOperator.Assign)
             {

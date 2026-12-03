@@ -96,7 +96,7 @@ namespace Tiny.Compiler.Tests
         public void WaitFrameWaitsOneTick()
         {
             Level lv = new Level();
-            Execution run = lv.Start("[Out] int frames = 0\nfor (int i = 0; i < 3; i += 1) {\n  frames += 1\n  WaitFrame()\n}");
+            Execution run = lv.Start("[Out] int frames = 0\nfor (int i = 0; i < 3; i += 1)\n\tframes += 1\n\tWaitFrame()");
             int ticks = 0;
             while (run.Status == ExecutionStatus.Running && ticks < 100)
             {
@@ -236,7 +236,7 @@ namespace Tiny.Compiler.Tests
         public void LoopWithoutWaitYieldsInsteadOfFreezing()
         {
             Level lv = new Level();
-            CompiledScript script = CompileOk("[Out] int n = 0\nwhile (true) {\n  n += 1\n}", lv.lang, ScriptKind.Coroutine);
+            CompiledScript script = CompileOk("[Out] int n = 0\nwhile (true)\n\tn += 1", lv.lang, ScriptKind.Coroutine);
             Execution run = new Execution(script, new ExecutionOptions { MaxStepsPerTick = 100 });
             run.Start();
             run.Tick(0.016f);
@@ -253,7 +253,7 @@ namespace Tiny.Compiler.Tests
         public void TimeAndWaitsInALoop()
         {
             Level lv = new Level();
-            Execution run = lv.Start("[Out] float took = 0\nILight lamp = @Ref\nfloat start = time\nfor (int i = 1; i <= 3; i += 1) {\n  Flash(lamp, i)\n  WaitSeconds(0.5)\n}\ntook = time - start");
+            Execution run = lv.Start("[Out] float took = 0\nILight lamp = @Ref\nfloat start = time\nfor (int i = 1; i <= 3; i += 1)\n\tFlash(lamp, i)\n\tWaitSeconds(0.5)\ntook = time - start");
             int ticks = 0;
             while (run.Status == ExecutionStatus.Running && ticks < 1000)
             {

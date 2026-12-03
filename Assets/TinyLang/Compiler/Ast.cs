@@ -73,6 +73,8 @@ namespace Tiny.Compiler
         Subtract,
         Multiply,
         Divide,
+        Increment,  // x++ (Value is the implied int 1)
+        Decrement,  // x--
     }
 
     public sealed class Assignment : Statement
@@ -104,7 +106,7 @@ namespace Tiny.Compiler
         public TextSpan KeywordSpan;
     }
 
-    /// <summary>if (…) { } else if (…) { } else { }. The else-if chain is flat, not nested.</summary>
+    /// <summary>if (…) / else if (…) / else, each with an indented block. The else-if chain is flat, not nested.</summary>
     public sealed class IfStatement : Statement
     {
         public readonly List<IfBranch> Branches = new List<IfBranch>();
@@ -118,7 +120,7 @@ namespace Tiny.Compiler
         public Block Body;
     }
 
-    /// <summary>for (int i = 1; i &lt;= n; i += 1) { }. Each of the three parts may be empty.</summary>
+    /// <summary>for (int i = 1; i &lt;= n; i++) and an indented block. Each of the three parts may be empty.</summary>
     public sealed class ForStatement : Statement
     {
         public Statement Initializer;
@@ -219,7 +221,7 @@ namespace Tiny.Compiler
     /// <summary>@Ref as the whole initializer of a declaration or an [In] default.</summary>
     public sealed class RefExpression : Expression { }
 
-    /// <summary>fork Spawn(...) or fork { ... }. Its type is task.</summary>
+    /// <summary>fork Spawn(...) or fork with an indented block. Its type is task.</summary>
     public sealed class ForkExpression : Expression
     {
         /// <summary>Set for "fork Call(...)".</summary>
