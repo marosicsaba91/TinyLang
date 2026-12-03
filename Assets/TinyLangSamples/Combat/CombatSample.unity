@@ -379,7 +379,7 @@ MonoBehaviour:
       noValue: 0
     outputs: []
     uniRefs: []
-    visibleLines: 8
+    visibleLines: 3
   taunt:
     code: "for (int i = input; i > 0; i -= 1)\n{\n    Log(\"Attack in \" + i)\n    WaitSeconds(0.1)\n}\nShake(0.5)\nLog(\"Attack!\")"
     inputs:
