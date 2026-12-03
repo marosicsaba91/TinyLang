@@ -40,6 +40,10 @@ namespace Tiny.Editor
             public bool EditedHere;
             public int DragStartLines;
             public float DragStartY;
+            // Keeps the code area's focus and caret when the error panel appears or goes away.
+            public bool CodeFocused;
+            public int Cursor, Select;
+            public int PanelCount;
         }
 
         static readonly Dictionary<string, State> States = new Dictionary<string, State>();
@@ -522,11 +526,12 @@ namespace Tiny.Editor
                 }
 
                 // While paused, the main pointer can be dragged (or clicked) to another statement (spec 5.3).
+                // The id is taken even when not paused, so the code area's id (and focus) doesn't shift.
+                int dragId = GUIUtility.GetControlID(FocusType.Passive);
                 if (m.Paused)
                 {
                     var gutterRect = new Rect(0, 0, GutterWidth, contentHeight);
                     EditorGUIUtility.AddCursorRect(gutterRect, MouseCursor.MoveArrow);
-                    int dragId = GUIUtility.GetControlID(FocusType.Passive);
                     Event ev = Event.current;
                     switch (ev.GetTypeForControl(dragId))
                     {
@@ -579,6 +584,7 @@ namespace Tiny.Editor
                     state.EditedHere = true;
                     ApplyAndStop(property, m);
                 }
+                KeepCodeFocus(state, controlName, m);
 
                 if (e.type == EventType.Repaint) DrawCodeSquiggles(textRect, m);
 
@@ -608,6 +614,37 @@ namespace Tiny.Editor
             {
                 GUI.EndScrollView();
             }
+        }
+
+        /// <summary>
+        /// When an edit makes the error panel appear or go away, the field's height changes and the
+        /// Inspector drops the code area's keyboard focus. Give it back, with the caret where it was.
+        /// Call right after the code TextArea.
+        /// </summary>
+        static void KeepCodeFocus(State state, string controlName, Model m)
+        {
+            EventType type = Event.current.type;
+            bool mouse = type == EventType.MouseDown || type == EventType.MouseUp || type == EventType.MouseDrag || type == EventType.ContextClick;
+            bool focused = GUI.GetNameOfFocusedControl() == controlName;
+            if (!focused && state.CodeFocused && !mouse && state.PanelCount != m.Panel.Count)
+            {
+                GUI.FocusControl(controlName);
+                focused = GUI.GetNameOfFocusedControl() == controlName;
+                if (focused && GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor restored)
+                {
+                    restored.text = m.Code;
+                    restored.OnFocus();
+                    restored.cursorIndex = Mathf.Min(state.Cursor, m.Code.Length);
+                    restored.selectIndex = Mathf.Min(state.Select, m.Code.Length);
+                }
+            }
+            if (focused && GUIUtility.QueryStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)
+            {
+                state.Cursor = te.cursorIndex;
+                state.Select = te.selectIndex;
+            }
+            state.CodeFocused = focused;
+            state.PanelCount = m.Panel.Count;
         }
 
         static HashSet<int> PointerLines(Model m, out HashSet<int> forkLines)
