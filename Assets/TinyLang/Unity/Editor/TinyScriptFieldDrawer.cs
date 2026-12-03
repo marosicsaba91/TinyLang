@@ -284,33 +284,48 @@ namespace Tiny.Editor
 
         // ---- Controls -------------------------------------------------------------------------
 
+        // Like Unity's own Play / Pause / Step: one joined group of narrow buttons with the editor's
+        // built-in icons. Play turns into Stop while a run is going (paused included), and Pause is
+        // pressed while paused: pressing it again continues.
+        const float CommandWidth = 30;
+
         void DrawControls(Rect r, SerializedProperty property, Model m)
         {
-            const float w = 44;
             bool compiled = m.Script != null;
             bool paused = m.Paused, running = m.Running;
             bool coroutine = m.Field.Kind == ScriptKind.Coroutine;
+            bool stoppable = m.Active || m.Broken != null;
+            float y = r.y, h = r.height, x = r.x;
 
-            string runTip = paused ? "Continue" : running ? "Running" : "Run with the [In] values";
-            if (Button(new Rect(r.x, r.y, w, r.height), "▶", runTip, compiled && !running, running ? CodeStyles.RunningTint : (Color?)null))
+            if (stoppable)
+            {
+                if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "StopButton", "Stop", true, true))
+                    (m.Run ?? m.Broken).Stop();
+            }
+            else if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "PlayButton", "Run with the [In] values", compiled, false))
                 Act(property, m, run =>
                 {
-                    if (coroutine)
+                    if (coroutine) Begin(m, run, false);
+                    else
                     {
-                        if (run.Status == ExecutionStatus.Running) run.Continue();
-                        else Begin(m, run, false);
-                        return;
+                        run.Start(m.Field.EditorInputs(run.Program));
+                        run.RunToEnd();
                     }
-                    if (run.Status != ExecutionStatus.Running) run.Start(m.Field.EditorInputs(run.Program));
-                    run.RunToEnd();
                 });
+            x += CommandWidth;
 
-            // A UniMethod never waits, so its Inspector run is always paused or done: there is nothing to pause.
-            if (Button(new Rect(r.x + w + 2, r.y, w, r.height), "❚❚", coroutine ? "Pause" : "Pause (a method run is always paused or done)",
-                    coroutine && running, paused ? CodeStyles.PausedTint : (Color?)null) && running)
-                m.Run.Pause();
+            // A UniMethod never waits, so its Inspector run is always paused or done: Pause only continues it.
+            string pauseTip = paused ? "Continue" : coroutine ? "Pause" : "Pause (a method run is always paused or done)";
+            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Mid, "PauseButton", pauseTip, paused || (coroutine && running), paused))
+                Act(property, m, run =>
+                {
+                    if (!paused) run.Pause();
+                    else if (coroutine) run.Continue();
+                    else run.RunToEnd();
+                });
+            x += CommandWidth;
 
-            if (Button(new Rect(r.x + 2 * (w + 2), r.y, w, r.height), "▶|", m.Active ? "Step: run one statement (a wait ends at once)" : "Step: start and stop before the first statement", compiled, null))
+            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Right, "StepButton", m.Active ? "Step: run one statement (a wait ends at once)" : "Step: start and stop before the first statement", compiled, false))
                 Act(property, m, run =>
                 {
                     if (run.Status != ExecutionStatus.Running)
@@ -322,13 +337,74 @@ namespace Tiny.Editor
                     run.Pause();
                     run.Step();
                 });
-            if (Button(new Rect(r.x + 3 * (w + 2) + 8, r.y, w, r.height), "↺", "Reset values: stop and clear the run values", m.Run != null, null))
+            x += CommandWidth + 8;
+
+            using (new EditorGUI.DisabledScope(m.Run == null))
+                if (GUI.Button(new Rect(x, y, CommandWidth, h), new GUIContent("↺", "Reset values: stop and clear the run values"), CommandStyles.Single))
+                {
+                    m.Field.ClearRun();
+                    GUI.changed = true;
+                }
+        }
+
+        enum CommandStyle { Left, Mid, Right }
+
+        /// <summary>The styles of Unity's main toolbar Play / Pause / Step group, with plain button styles if a version lacks them.</summary>
+        static class CommandStyles
+        {
+            static GUIStyle _left, _leftOn, _mid, _right, _single;
+            static GUISkin _skin;
+
+            static GUIStyle Find(string name, GUIStyle fallback) => GUI.skin.FindStyle(name) ?? EditorGUIUtility.GetBuiltinSkin(EditorSkin.Inspector).FindStyle(name) ?? fallback;
+
+            static void Ensure()
             {
-                m.Field.ClearRun();
-                GUI.changed = true;
+                if (_skin == GUI.skin && _left != null) return;
+                _skin = GUI.skin;
+                _left = Find("AppCommandLeft", EditorStyles.miniButtonLeft);
+                _leftOn = Find("AppCommandLeftOn", _left);
+                _mid = Find("AppCommandMid", EditorStyles.miniButtonMid);
+                _right = Find("AppCommandRight", EditorStyles.miniButtonRight);
+                _single = new GUIStyle(EditorStyles.miniButton) { fixedHeight = 0 };
             }
-            if (Button(new Rect(r.xMax - w, r.y, w, r.height), "■", "Stop", m.Active || m.Broken != null, null))
-                (m.Run ?? m.Broken).Stop();
+
+            public static GUIStyle Get(CommandStyle side, bool on)
+            {
+                Ensure();
+                switch (side)
+                {
+                    case CommandStyle.Left: return on ? _leftOn : _left;
+                    case CommandStyle.Mid: return _mid;
+                    default: return _right;
+                }
+            }
+
+            public static GUIStyle Single { get { Ensure(); return _single; } }
+        }
+
+        static readonly Dictionary<string, GUIContent> Icons = new Dictionary<string, GUIContent>();
+
+        /// <summary>A built-in editor icon ("PlayButton"; "PlayButton On" for the pressed look), with the tooltip.</summary>
+        static GUIContent Icon(string name, string tooltip)
+        {
+            if (!Icons.TryGetValue(name, out GUIContent icon))
+            {
+                Texture image = EditorGUIUtility.IconContent(name).image;
+                Icons[name] = icon = new GUIContent(image);
+            }
+            return new GUIContent(icon.image, tooltip);
+        }
+
+        /// <summary>One button of the group; <paramref name="on"/> draws it pressed. Returns true when clicked.</summary>
+        static bool Command(Rect r, CommandStyle side, string icon, string tooltip, bool enabled, bool on)
+        {
+            using (new EditorGUI.DisabledScope(!enabled))
+            {
+                string iconName = on && icon != "StopButton" ? icon + " On" : icon;
+                GUIStyle style = CommandStyles.Get(side, on);
+                bool pressed = GUI.Toggle(r, on, Icon(iconName, tooltip), style);
+                return enabled && pressed != on;
+            }
         }
 
         /// <summary>Starts an Inspector run of a coroutine, ticked by the editor (in real time) until it ends.</summary>
@@ -337,18 +413,6 @@ namespace Tiny.Editor
             run.Start(m.Field.EditorInputs(run.Program));
             if (paused) run.Pause();
             m.Field.StartTicking(run, null);
-        }
-
-        static bool Button(Rect r, string text, string tooltip, bool enabled, Color? highlight)
-        {
-            using (new EditorGUI.DisabledScope(!enabled && highlight == null))
-            {
-                Color old = GUI.backgroundColor;
-                if (highlight.HasValue) GUI.backgroundColor = highlight.Value;
-                bool clicked = GUI.Button(r, new GUIContent(text, tooltip));
-                GUI.backgroundColor = old;
-                return clicked;
-            }
         }
 
         void Act(SerializedProperty property, Model m, Action<Execution> action)
