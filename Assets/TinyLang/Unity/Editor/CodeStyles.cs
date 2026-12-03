@@ -3,7 +3,6 @@ using System.Text;
 using Tiny.Compiler;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.TextCore.Text;
 using Unity.Scripting.LifecycleManagement;
 
 namespace Tiny.Editor
@@ -46,15 +45,10 @@ namespace Tiny.Editor
 
         /// <summary>How many characters wide a tab is drawn in the code box.</summary>
         public const int TabWidth = 2;
-        static bool _tabWidthSet;
 
         static void Ensure()
         {
-            if (_code != null && _pro == Pro && _font != null)
-            {
-                if (!_tabWidthSet) SetTabWidth();
-                return;
-            }
+            if (_code != null && _pro == Pro && _font != null) return;
             _pro = Pro;
             if (_font == null)
                 _font = Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Cascadia Mono", "Menlo", "DejaVu Sans Mono", "Courier New" }, 13);
@@ -94,30 +88,6 @@ namespace Tiny.Editor
             _cell = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip, padding = new RectOffset(4, 6, 0, 0) };
             _summary = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip };
             _summary.normal.textColor = Muted;
-            SetTabWidth();
-        }
-
-        /// <summary>
-        /// The text engine draws a tab as the font asset's tabWidth × tabMultiple, which is far wider
-        /// than <see cref="TabWidth"/> spaces by default. The code box's font is our own, so set the
-        /// multiple on the font asset that IMGUI made for it. The TextArea and the highlighted label
-        /// use the same font, so the caret and the glyphs stay aligned.
-        /// </summary>
-        static void SetTabWidth()
-        {
-            _code.CalcSize(new GUIContent("	 ")); // makes IMGUI create its font asset for our font
-            foreach (FontAsset asset in Resources.FindObjectsOfTypeAll<FontAsset>())
-            {
-                if (asset == null || asset.sourceFontFile != _font) continue;
-                float tab = asset.faceInfo.tabWidth;
-                if (tab <= 0) continue;
-                asset.TryAddCharacters(" ");
-                if (!asset.characterLookupTable.TryGetValue(' ', out Character space) || space.glyph == null) continue;
-                float advance = space.glyph.metrics.horizontalAdvance;
-                if (advance <= 0) continue;
-                asset.tabMultiple = (byte)Mathf.Clamp(Mathf.RoundToInt(TabWidth * advance / tab), 1, 255);
-                _tabWidthSet = true;
-            }
         }
 
         public static GUIStyle Code { get { Ensure(); return _code; } }
