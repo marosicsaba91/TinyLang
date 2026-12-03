@@ -507,6 +507,21 @@ namespace Tiny.Compiler.Tests
 
             r = TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[In] bool crit = false", lang, options);
             AssertSingleError(r, "The C# signature has 1 [Out] row, but the code has 0");
+
+            // Rows may stand anywhere among the code lines; each side is matched in its own order.
+            AssertClean(TinyCompiler.Compile("[Out] float dmg = 0\n[In] Vector2 dir = (1, 0)\ndmg = 2\n[In] bool crit = false", lang, options));
+            r = TinyCompiler.Compile("[In] bool crit = false\n[Out] float dmg = 0\n[In] Vector2 dir = (1, 0)", lang, options);
+            Assert.That(r.Errors.Select(e => e.Message), Is.EqualTo(new[]
+            {
+                "This [In] row must be 'Vector2' to match the C# signature",
+                "This [In] row must be 'bool' to match the C# signature",
+            }));
+        }
+
+        [Test]
+        public void RowsAreVisibleFromTheFirstLine()
+        {
+            AssertClean(Method("[Out] int o = 0\no = a * 2\n[In] int a = 1"));
         }
 
         // ---- Method vs coroutine ------------------------------------------------------------

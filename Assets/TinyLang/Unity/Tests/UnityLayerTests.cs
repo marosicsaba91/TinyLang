@@ -76,56 +76,72 @@ namespace Tiny.Unity.Tests
         }
 
         [Test]
-        public void RowNamesComeFromTheField()
+        public void GeneratedRowsAreNamedAfterTheField()
         {
             UniMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)> both = Make<UniMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)>>("both", "");
-            Assert.That(both.Inputs.Select(r => r.name), Is.EqualTo(new[] { "name", "count" }));
-            Assert.That(both.Outputs.Select(r => r.name), Is.EqualTo(new[] { "success", "result" }));
-            Assert.That(both.Inputs.Select(r => r.typeName), Is.EqualTo(new[] { "string", "int" }));
+            Assert.That(both.Code, Is.EqualTo("[In] string name = \"\"\n[In] int count = 0\n[Out] bool success = false\n[Out] int result = 0\n"));
 
-            UniMethod<TinyLangTestCombat, int, bool> single = Make<UniMethod<TinyLangTestCombat, int, bool>>("single", "");
-            Assert.That(single.Inputs.Single().name, Is.EqualTo("input"));
-            Assert.That(single.Outputs.Single().name, Is.EqualTo("result"));
+            UniMethod<TinyLangTestCombat, int, bool> single = Make<UniMethod<TinyLangTestCombat, int, bool>>("single", "result = true");
+            Assert.That(single.Code, Is.EqualTo("[In] int input = 0\n[Out] bool result = false\nresult = true"));
 
             UniMethod<TinyLangTestCombat, None, (string label, int total)> noInput = Make<UniMethod<TinyLangTestCombat, None, (string label, int total)>>("noInput", "");
-            Assert.That(noInput.Inputs, Is.Empty);
-            Assert.That(noInput.Outputs.Select(r => r.name), Is.EqualTo(new[] { "label", "total" }));
+            Assert.That(noInput.Code, Is.EqualTo("[Out] string label = \"\"\n[Out] int total = 0\n"));
 
             // A subclass loses the tuple names: its rows get the defaults.
             DamageFormula sub = Make<DamageFormula>("subclass", "");
-            Assert.That(sub.Inputs.Select(r => r.name), Is.EqualTo(new[] { "in1", "in2" }));
-            Assert.That(sub.Outputs.Single().name, Is.EqualTo("result"));
+            Assert.That(sub.Code, Is.EqualTo("[In] Vector2 in1 = (0, 0)\n[In] bool in2 = false\n[Out] float result = 0\n"));
         }
 
         [Test]
-        public void RowsKeepNamesAndValuesWhileTheTypeMatches()
+        public void CodeWithRowsIsNeverChanged()
         {
-            UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = Make<UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float>>("named", "");
-            f.inputs[0].name = "renamed";
-            f.inputs[0].value = "(1, 2)";
+            const string code = "result = X(dir)\n[In] Vector2 dir = (1, 2)\n[Out] float result = 0\n[In] int wrong";
+            UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
+                { Code = code };
+            Assert.That(f.RowsNeedSync(Field("named")), Is.False);
             Assert.That(f.SyncRows(Field("named")), Is.False);
-            Assert.That(f.Inputs[0].name, Is.EqualTo("renamed"));
-            Assert.That(f.Inputs[0].value, Is.EqualTo("(1, 2)"));
-            Assert.That(f.Inputs[1].value, Is.EqualTo("false"));
-
-            // The C# type at that position changed: the row resets.
-            f.inputs[0].typeName = "int";
-            Assert.That(f.SyncRows(Field("named")), Is.True);
-            Assert.That(f.Inputs[0].name, Is.EqualTo("hitDir"));
-            Assert.That(f.Inputs[0].value, Is.EqualTo("(0, 0)"));
+            Assert.That(f.GetCompiled(), Is.Null); // the rows don't match the signature: an error, not a rewrite
+            Assert.That(f.LastCompileResult.Errors.Single().Message, Does.Contain("must be 'bool'"));
+            Assert.That(f.Code, Is.EqualTo(code));
         }
 
         [Test]
-        public void RowsMadeWithoutNamesAdoptThem()
+        public void CompilingCodeWithoutRowsAddsThem()
         {
             UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
-                { Code = "" };
-            f.GetCompiled(); // makes rows without knowing the field
-            Assert.That(f.Inputs[0].name, Is.EqualTo("in1"));
-            Assert.That(f.RowsNeedSync(Field("named")), Is.True);
-            f.SyncRows(Field("named"));
-            Assert.That(f.Inputs.Select(r => r.name), Is.EqualTo(new[] { "hitDir", "isCrit" }));
-            Assert.That(f.RowsNeedSync(Field("named")), Is.False);
+                { Code = "result = 1" };
+            Assert.That(f.GetCompiled(), Is.Not.Null); // without the field, the rows get the default names
+            Assert.That(f.Code, Is.EqualTo("[In] Vector2 in1 = (0, 0)\n[In] bool in2 = false\n[Out] float result = 0\nresult = 1"));
+        }
+
+        [Test]
+        public void RowsSavedApartFromTheCodeMoveIntoIt()
+        {
+            UniMethod<TinyLangTestCombat, (Vector2 dir, IStats target), float> f = new()
+                { Code = "result = X(dir) + Attack(target)" };
+            TestStats goblin = Stats(40, 8);
+            try
+            {
+                f.inputs.Add(new TinyRow { name = "dir", typeName = "Vector2", value = "(2, 0)" });
+                f.inputs.Add(new TinyRow { name = "target", typeName = "IStats", value = "@Ref", reference = goblin });
+                f.outputs.Add(new TinyRow { name = "result", typeName = "float", value = "0" });
+                f.MoveSavedRowsIntoCode();
+                Assert.That(f.Code, Is.EqualTo("[In] Vector2 dir = (2, 0)\n[In] IStats target = @Ref\n[Out] float result = 0\nresult = X(dir) + Attack(target)"));
+                Assert.That(f.inputs, Is.Empty);
+                Assert.That(f.outputs, Is.Empty);
+                Assert.That(f.Refs.Single().name, Is.EqualTo("target"));
+
+                // The Inspector run takes the [In] @Ref row's test object from the refs.
+                CompiledScript script = f.GetCompiled();
+                Execution run = f.GetExecution(script);
+                run.Start(f.EditorInputs(script));
+                run.RunToEnd();
+                Assert.That(run.GetOutputs()[0], Is.EqualTo(42f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(goblin);
+            }
         }
 
         // ---- Language -----------------------------------------------------------------------
@@ -225,7 +241,7 @@ namespace Tiny.Unity.Tests
         public void CompileErrorsLogAndReturnDefault()
         {
             UniMethod<TinyLangTestCombat, int, bool> f = Make<UniMethod<TinyLangTestCombat, int, bool>>("single", "result = nope");
-            LogAssert.Expect(LogType.Error, new Regex("Line 1: Unknown name 'nope'"));
+            LogAssert.Expect(LogType.Error, new Regex("Line 3: Unknown name 'nope'"));
             Assert.That(f.Run(4), Is.False);
         }
 
@@ -233,7 +249,7 @@ namespace Tiny.Unity.Tests
         public void RuntimeErrorsLogAndReturnDefault()
         {
             UniMethod<TinyLangTestCombat, int, bool> f = Make<UniMethod<TinyLangTestCombat, int, bool>>("single", "int z = 0\nint x = input / z\nresult = true");
-            LogAssert.Expect(LogType.Error, new Regex("Line 2: Division by zero"));
+            LogAssert.Expect(LogType.Error, new Regex("Line 4: Division by zero"));
             Assert.That(f.Run(4), Is.False);
             Assert.That(f.LastRun.Status, Is.EqualTo(ExecutionStatus.Failed));
         }
@@ -241,9 +257,8 @@ namespace Tiny.Unity.Tests
         [Test]
         public void EditorRunUsesTheRowDefaults()
         {
-            UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = Make<UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float>>("named", "result = X(hitDir) + (isCrit ? 100 : 0)");
-            f.inputs[0].value = "(5, 0)";
-            f.inputs[1].value = "true";
+            UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
+                { Code = "[Out] float result = 0\n[In] Vector2 hitDir = (5, 0)\nresult = X(hitDir) + (isCrit ? 100 : 0)\n[In] bool isCrit = true" };
             CompiledScript script = f.GetCompiled();
             Execution run = f.GetExecution(script);
             run.Start(f.EditorInputs(script));
@@ -252,14 +267,14 @@ namespace Tiny.Unity.Tests
         }
 
         [Test]
-        public void HeaderRowErrorsPointAtTheRow()
+        public void RowErrorsPointAtTheRowsLine()
         {
-            UniMethod<TinyLangTestCombat, int, bool> f = Make<UniMethod<TinyLangTestCombat, int, bool>>("single", "result = true");
-            f.inputs[0].value = "1.5";
+            UniMethod<TinyLangTestCombat, int, bool> f = new()
+                { Code = "result = true\n[In] int input = 1.5\n[Out] bool result = false" };
             Assert.That(f.GetCompiled(), Is.Null);
             Diagnostic d = f.LastCompileResult.Errors.Single();
-            Assert.That(d.Line, Is.EqualTo(1));
-            Assert.That(TinyScript.Describe(d.Line, 2), Is.EqualTo("Signature row 1"));
+            Assert.That(d.Line, Is.EqualTo(2));
+            Assert.That(f.CompileProblem(), Does.Contain("Line 2: "));
         }
 
         [Test]
@@ -430,7 +445,7 @@ namespace Tiny.Unity.Tests
                 { Code = "WaitFrame()\nresult = 1 / input" };
             f.SyncRows(null);
             TinyRun<int> run = f.Run(0);
-            LogAssert.Expect(LogType.Error, new Regex("Line 2: Division by zero"));
+            LogAssert.Expect(LogType.Error, new Regex("Line 4: Division by zero"));
             TinyRunner.TickAll(0.1f);
             Assert.That(run.Failed, Is.True);
         }

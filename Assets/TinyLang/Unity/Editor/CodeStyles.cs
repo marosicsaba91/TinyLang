@@ -12,7 +12,7 @@ namespace Tiny.Editor
     static class CodeStyles
     {
         static Font _font;
-        static GUIStyle _code, _codeInput, _gutter, _rowText, _rowField, _cell, _summary;
+        static GUIStyle _code, _codeInput, _gutter, _cell, _summary;
         static bool _pro;
 
         public static bool Pro => EditorGUIUtility.isProSkin;
@@ -32,8 +32,6 @@ namespace Tiny.Editor
         public static string PlainHex => Pro ? "#D4D4D4" : "#1E1E1E";
 
         public static Color BoxBackground => Pro ? new Color(0.13f, 0.13f, 0.13f) : new Color(0.97f, 0.97f, 0.97f);
-        public static Color HeaderBackground => Pro ? new Color(0.17f, 0.17f, 0.17f) : new Color(0.91f, 0.91f, 0.91f);
-        public static Color Separator => Pro ? new Color(0.32f, 0.32f, 0.32f) : new Color(0.7f, 0.7f, 0.7f);
         public static Color Muted => Pro ? new Color(0.55f, 0.55f, 0.55f) : new Color(0.4f, 0.4f, 0.4f);
         public static Color ErrorColor => Pro ? new Color(1f, 0.35f, 0.35f) : new Color(0.8f, 0.1f, 0.1f);
         public static Color WarningColor => Pro ? new Color(1f, 0.75f, 0.25f) : new Color(0.7f, 0.45f, 0f);
@@ -79,12 +77,6 @@ namespace Tiny.Editor
             _gutter = new GUIStyle(_code) { alignment = TextAnchor.UpperRight, richText = false, padding = new RectOffset(0, 6, 0, 0) };
             _gutter.normal.textColor = Muted;
 
-            _rowText = new GUIStyle(_code) { padding = new RectOffset(0, 0, 0, 0), alignment = TextAnchor.MiddleLeft };
-            _rowField = new GUIStyle(EditorStyles.textField) { font = _font, fontSize = 13, padding = new RectOffset(1, 1, 0, 0), alignment = TextAnchor.MiddleLeft };
-            foreach (GUIStyleState s in new[] { _rowField.normal, _rowField.hover })
-                s.background = null;
-            _rowField.normal.textColor = Hex(VariableHex);
-
             _cell = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip, padding = new RectOffset(4, 6, 0, 0) };
             _summary = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip };
             _summary.normal.textColor = Muted;
@@ -93,8 +85,6 @@ namespace Tiny.Editor
         public static GUIStyle Code { get { Ensure(); return _code; } }
         public static GUIStyle CodeInput { get { Ensure(); return _codeInput; } }
         public static GUIStyle Gutter { get { Ensure(); return _gutter; } }
-        public static GUIStyle RowText { get { Ensure(); return _rowText; } }
-        public static GUIStyle RowField { get { Ensure(); return _rowField; } }
         public static GUIStyle Cell { get { Ensure(); return _cell; } }
         public static GUIStyle Summary { get { Ensure(); return _summary; } }
 

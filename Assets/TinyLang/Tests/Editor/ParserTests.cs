@@ -379,9 +379,18 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void HeaderAfterCode()
+        public void RowsMayStandAmongTheCode()
         {
-            Assert.That(SingleError("x = 1\n[In] int a = 1").Message, Does.Contain("must come before the code"));
+            Script s = ParseClean("x = 1\n[Out] int b = 2\ny = 2\n[In] int a = 1\n// end");
+            Assert.That(s.Header.Select(r => r.Name.Text), Is.EqualTo(new[] { "b", "a" }));
+            Assert.That(s.Header[0].Span.Line, Is.EqualTo(2));
+            Assert.That(s.Statements.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void RowsCantBeInsideABlock()
+        {
+            Assert.That(SingleError("if (a)\n\t[In] int b = 1").Message, Does.Contain("can't be inside a block"));
         }
 
         [Test]

@@ -99,6 +99,13 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void RowsAmongTheCodeTakeTheInputsInTheirOrder()
+        {
+            object[] o = Outputs("[Out] int diff = 0\ndiff = a - b\n[In] int a = 0\n[Out] int sum = 0\nsum = a + b\n[In] int b = 0", 10, 3);
+            Assert.That(o, Is.EqualTo(new object[] { 7, 13 }));
+        }
+
+        [Test]
         public void VariablesLeaveScopeWithTheirBlock()
         {
             CompiledScript script = CompileOk("[Out] int o = 0\nif (true)\n\tint inner = 5\n\to = inner\nint after = 1\no += after", Lang());

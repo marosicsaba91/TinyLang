@@ -13,9 +13,9 @@ namespace Tiny.Editor
 {
     /// <summary>
     /// The Inspector of UniMethod / UniCoroutine fields (design doc, section 4): a foldout header with
-    /// the language, signature and state glyph; a control bar; one box with the [In] / [Out] rows and
-    /// the code, a gutter with line numbers and the pointer, and a value column; a resize grip; and an
-    /// error panel that appears only when there is something to report.
+    /// the language, signature and state glyph; a control bar; one box with the code (its [In] / [Out]
+    /// rows are lines of it), a gutter with line numbers and the pointer, and a value column; a resize
+    /// grip; and an error panel that appears only when there is something to report.
     /// </summary>
     [CustomPropertyDrawer(typeof(TinyScriptField), true)]
     [NoAutoStaticsCleanup]
@@ -31,7 +31,6 @@ namespace Tiny.Editor
 
         static float Line => EditorGUIUtility.singleLineHeight;
         static float CodeLine => CodeStyles.LineHeight;
-        static float RowHeight => Mathf.Max(CodeLine + 4, 18);
 
         sealed class State
         {
@@ -75,11 +74,10 @@ namespace Tiny.Editor
             public string Code;
             /// <summary>The code as the code box edits it: every tab as two no-break spaces (see <see cref="ToDisplay"/>).</summary>
             public string Display;
-            public int HeaderLines;
-            public int HeaderChars;
             public Execution Run; // the last run, if it belongs to the current compiled script
             public readonly List<PanelItem> Panel = new List<PanelItem>();
             public readonly Dictionary<int, VariableDeclaration> DeclarationsByLine = new Dictionary<int, VariableDeclaration>();
+            public readonly Dictionary<int, HeaderRow> RowsByLine = new Dictionary<int, HeaderRow>();
             public int CodeLineCount;
 
             public bool HasErrors => SignatureError != null || (Result != null && !Result.Success);
@@ -101,7 +99,7 @@ namespace Tiny.Editor
             if (field.RowsNeedSync(fieldInfo))
             {
                 Object target = property.serializedObject.targetObject;
-                Undo.RecordObject(target, "Update TinyLang signature rows");
+                Undo.RecordObject(target, "Add TinyLang signature rows");
                 field.SyncRows(fieldInfo);
                 EditorUtility.SetDirty(target);
                 if (PrefabUtility.IsPartOfPrefabInstance(target)) PrefabUtility.RecordPrefabInstancePropertyModifications(target);
@@ -114,8 +112,6 @@ namespace Tiny.Editor
             m.SignatureError = field.SignatureError;
             m.Code = field.Code ?? "";
             m.Display = ToDisplay(m.Code);
-            string source = TinyScriptField.BuildSource(field.Inputs, field.Outputs, m.Code, out m.HeaderLines);
-            m.HeaderChars = source.Length - m.Code.Length;
             m.CodeLineCount = 1;
             foreach (char c in m.Code) if (c == '\n') m.CodeLineCount++;
 
@@ -127,7 +123,12 @@ namespace Tiny.Editor
             // While the code doesn't compile, the run waits (paused) on its old version.
             if (run != null && m.Script == null && run.Status == ExecutionStatus.Running) m.Broken = run;
 
-            if (m.Result != null) CollectDeclarations(m.Result.Script.Statements, m);
+            if (m.Result != null)
+            {
+                CollectDeclarations(m.Result.Script.Statements, m);
+                foreach (HeaderRow row in m.Result.Script.Header)
+                    if (row.Symbol != null && !m.RowsByLine.ContainsKey(row.Span.Line)) m.RowsByLine[row.Span.Line] = row;
+            }
             BuildPanel(m);
             return m;
         }
@@ -142,7 +143,7 @@ namespace Tiny.Editor
             switch (s)
             {
                 case VariableDeclaration d:
-                    int line = d.Span.Line - m.HeaderLines;
+                    int line = d.Span.Line;
                     if (!m.DeclarationsByLine.ContainsKey(line)) m.DeclarationsByLine[line] = d;
                     if (d.Initializer is ForkExpression f && f.Body != null) CollectDeclarations(f.Body.Statements, m);
                     break;
@@ -166,17 +167,6 @@ namespace Tiny.Editor
             }
         }
 
-        string WhereIs(Model m, int sourceLine)
-        {
-            if (sourceLine > m.HeaderLines) return "Line " + (sourceLine - m.HeaderLines);
-            int index = sourceLine - 1;
-            var ins = m.Field.Inputs;
-            if (index < ins.Count) return "[In] " + ins[index].name;
-            index -= ins.Count;
-            var outs = m.Field.Outputs;
-            return index >= 0 && index < outs.Count ? "[Out] " + outs[index].name : "Signature";
-        }
-
         void BuildPanel(Model m)
         {
             if (m.SignatureError != null) m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = "✕ " + m.SignatureError });
@@ -186,10 +176,10 @@ namespace Tiny.Editor
                     m.Panel.Add(new PanelItem
                     {
                         Kind = d.IsError ? ItemKind.Error : ItemKind.Warning,
-                        Text = (d.IsError ? "✕ " : "⚠ ") + WhereIs(m, d.Line) + ": " + d.Message,
+                        Text = (d.IsError ? "✕ " : "⚠ ") + "Line " + d.Line + ": " + d.Message,
                     });
 
-                var declared = new HashSet<string>(m.Result.Refs.Select(v => v.Name));
+                var declared = new HashSet<string>(RefSymbols(m.Result).Select(v => v.Name));
                 IReadOnlyList<TinyRef> refs = m.Field.Refs;
                 for (int i = 0; i < refs.Count; i++)
                 {
@@ -200,7 +190,7 @@ namespace Tiny.Editor
                 }
             }
             if (m.Run != null && m.Run.Status == ExecutionStatus.Failed && m.Run.Error != null)
-                m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = "✕ Runtime error, " + WhereIs(m, m.Run.Error.Line) + ": " + m.Run.Error.Message });
+                m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = "✕ Runtime error, Line " + m.Run.Error.Line + ": " + m.Run.Error.Message });
         }
 
         // ---- Height ---------------------------------------------------------------------------
@@ -216,13 +206,7 @@ namespace Tiny.Editor
 
         static int VisibleLines(Model m) => Mathf.Clamp(m.Field.VisibleLines, MinLines, MaxLines);
 
-        static float RowsHeight(Model m)
-        {
-            int rows = m.Field.Inputs.Count + m.Field.Outputs.Count;
-            return rows == 0 ? 0 : rows * RowHeight + Pad * 2;
-        }
-
-        static float BoxHeight(Model m) => RowsHeight(m) + Pad + VisibleLines(m) * CodeLine + Pad + GripHeight;
+        static float BoxHeight(Model m) => Pad + VisibleLines(m) * CodeLine + Pad + GripHeight;
 
         static float PanelHeight(Model m) => m.Panel.Count == 0 ? 0 : Spacing * 2 + m.Panel.Count * (Line + 1);
 
@@ -377,116 +361,18 @@ namespace Tiny.Editor
             GUI.changed = true;
         }
 
-        // ---- The box: rows and code -----------------------------------------------------------
+        // ---- The box: the code -----------------------------------------------------------------
 
         void DrawBox(Rect box, SerializedProperty property, Model m)
         {
             EditorGUI.DrawRect(box, CodeStyles.BoxBackground);
             float valueWidth = Mathf.Clamp(box.width * 0.36f, 80, 260);
-            float y = box.y;
-
-            float rowsHeight = RowsHeight(m);
-            if (rowsHeight > 0)
-            {
-                EditorGUI.DrawRect(new Rect(box.x, y, box.width, rowsHeight), CodeStyles.HeaderBackground);
-                y += Pad;
-                SerializedProperty ins = property.FindPropertyRelative("inputs");
-                SerializedProperty outs = property.FindPropertyRelative("outputs");
-                for (int i = 0; i < m.Field.Inputs.Count && i < ins.arraySize; i++, y += RowHeight)
-                    DrawRow(new Rect(box.x, y, box.width, RowHeight), valueWidth, property, ins.GetArrayElementAtIndex(i), m, false, i);
-                for (int i = 0; i < m.Field.Outputs.Count && i < outs.arraySize; i++, y += RowHeight)
-                    DrawRow(new Rect(box.x, y, box.width, RowHeight), valueWidth, property, outs.GetArrayElementAtIndex(i), m, true, i);
-                y += Pad;
-                EditorGUI.DrawRect(new Rect(box.x, y - 1, box.width, 1), CodeStyles.Separator);
-            }
-
-            y += Pad;
+            float y = box.y + Pad;
             float codeHeight = VisibleLines(m) * CodeLine;
             DrawCode(new Rect(box.x, y, box.width, codeHeight), valueWidth, property, m);
             y += codeHeight + Pad;
             DrawGrip(new Rect(box.x, y, box.width, GripHeight), property, m);
         }
-
-        void DrawRow(Rect r, float valueWidth, SerializedProperty property, SerializedProperty row, Model m, bool output, int index)
-        {
-            TinyType[] types = output ? m.OutTypes : m.InTypes;
-            TinyType type = types != null && index < types.Length ? types[index] : null;
-            SerializedProperty nameProp = row.FindPropertyRelative("name");
-            SerializedProperty valueProp = row.FindPropertyRelative("value");
-            bool isRef = type != null && type.Kind == TypeKind.Reference;
-
-            float x = r.x + GutterWidth;
-            float textRight = r.xMax - valueWidth - 8;
-            GUIStyle text = CodeStyles.RowText;
-
-            string side = output ? "[Out]" : "[In]";
-            string typeName = type != null ? type.Name : row.FindPropertyRelative("typeName").stringValue;
-            float w = text.CalcSize(new GUIContent(side + " " + typeName + " ")).x;
-            GUI.Label(new Rect(x, r.y, w, r.height), CodeStyles.Colored(side, CodeStyles.SideHex) + " " + CodeStyles.Colored(typeName, CodeStyles.TypeHex), text);
-            x += w;
-
-            // Name: edited inline. The type is locked: it comes from the C# signature.
-            float nameWidth = Mathf.Max(24, CodeStyles.RowField.CalcSize(new GUIContent(nameProp.stringValue)).x + 8);
-            EditorGUI.BeginChangeCheck();
-            string newName = EditorGUI.TextField(new Rect(x, r.y + 1, Mathf.Min(nameWidth, textRight - x), r.height - 2), nameProp.stringValue, CodeStyles.RowField);
-            if (EditorGUI.EndChangeCheck())
-            {
-                nameProp.stringValue = newName.Trim();
-                ApplyAndStop(property, m);
-            }
-            x += nameWidth;
-
-            float eq = text.CalcSize(new GUIContent(" = ")).x;
-            GUI.Label(new Rect(x, r.y, eq, r.height), CodeStyles.Colored(" = ", CodeStyles.PlainHex), text);
-            x += eq;
-
-            int sourceLine = (output ? m.Field.Inputs.Count : 0) + index + 1;
-            if (isRef)
-            {
-                GUI.Label(new Rect(x, r.y, Mathf.Max(0, textRight - x), r.height), CodeStyles.Colored("@Ref", CodeStyles.RefHex), text);
-            }
-            else
-            {
-                var valueRect = new Rect(x, r.y + 1, Mathf.Max(20, textRight - x), r.height - 2);
-                EditorGUI.BeginChangeCheck();
-                string newValue = EditorGUI.TextField(valueRect, valueProp.stringValue, CodeStyles.RowField);
-                if (EditorGUI.EndChangeCheck())
-                {
-                    valueProp.stringValue = newValue;
-                    ApplyAndStop(property, m);
-                }
-                if (HasErrorOnLine(m, sourceLine))
-                    Squiggle(valueRect.x, Mathf.Min(valueRect.xMax, valueRect.x + CodeStyles.RowField.CalcSize(new GUIContent(valueProp.stringValue)).x + 4), valueRect.yMax - 2);
-            }
-            if (HasErrorOnLine(m, sourceLine) && isRef) Squiggle(r.x + GutterWidth, textRight, r.yMax - 3);
-
-            // Value column
-            var cell = new Rect(r.xMax - valueWidth - 4, r.y + 2, valueWidth, r.height - 4);
-            VariableSymbol symbol = null;
-            HeaderRow headerRow = null;
-            if (m.Script != null)
-            {
-                IReadOnlyList<VariableSymbol> list = output ? m.Script.Outputs : m.Script.Inputs;
-                if (index < list.Count) symbol = list[index];
-                IReadOnlyList<HeaderRow> rows = output ? m.Script.OutputRows : m.Script.InputRows;
-                if (index < rows.Count) headerRow = rows[index];
-            }
-
-            if (isRef && !output)
-            {
-                SerializedProperty refProp = row.FindPropertyRelative("reference");
-                DrawObjectField(cell, property, type, refProp.objectReferenceValue, picked =>
-                {
-                    refProp.objectReferenceValue = picked;
-                    property.serializedObject.ApplyModifiedProperties();
-                });
-                return;
-            }
-            DrawValueCell(cell, m, symbol, headerRow?.Default, type);
-        }
-
-        static bool HasErrorOnLine(Model m, int sourceLine) =>
-            m.Result != null && m.Result.Errors.Any(d => d.Line == sourceLine);
 
         /// <summary>Touching the code pauses the run (spec 5.3); it follows the edit once the code compiles.</summary>
         void ApplyAndStop(SerializedProperty property, Model m)
@@ -626,12 +512,23 @@ namespace Tiny.Editor
                     if (d.Initializer is RefExpression) DrawRefCell(cell, property, m, d.Symbol);
                     else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.Type);
                 }
+                // The [In] / [Out] rows: their values, or the test object of an [In] @Ref row.
+                foreach (KeyValuePair<int, HeaderRow> kv in m.RowsByLine)
+                {
+                    int line = kv.Key;
+                    if (line < 1 || line - 1 < first - 1 || line - 1 > last || m.DeclarationsByLine.ContainsKey(line)) continue;
+                    var cell = new Rect(cellX, (line - 1) * lineH + 1, valueWidth, lineH - 2);
+                    HeaderRow row = kv.Value;
+                    if (!row.IsOutput && row.Default is RefExpression && (m.Run == null || !m.Run.TryGetShownValue(row.Symbol, out _)))
+                        DrawRefCell(cell, property, m, row.Symbol);
+                    else DrawValueCell(cell, m, row.Symbol, row.Default, row.Symbol.Type);
+                }
 
                 // The current wait shows its progress on its own line.
                 ActiveWait wait = m.Run?.CurrentWait;
                 if (wait != null)
                 {
-                    int line = wait.Statement.Span.Line - m.HeaderLines;
+                    int line = wait.Statement.Span.Line;
                     if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
                         DrawWaitCell(new Rect(cellX, (line - 1) * lineH + 1, valueWidth, lineH - 2), m, wait);
                 }
@@ -759,13 +656,13 @@ namespace Tiny.Editor
             forkLines = new HashSet<int>();
             if (!m.Active) return pointers;
             Statement s = m.Run.CurrentStatement;
-            if (s != null) pointers.Add(s.Span.Line - m.HeaderLines);
+            if (s != null) pointers.Add(s.Span.Line);
             foreach (ForkTask t in m.Run.Tasks)
             {
                 if (!t.IsRunning) continue;
-                forkLines.Add(t.ForkStatement.Span.Line - m.HeaderLines);
+                forkLines.Add(t.ForkStatement.Span.Line);
                 if (t.Fork.Body != null && t.Flow.CurrentStatement != null)
-                    pointers.Add(t.Flow.CurrentStatement.Span.Line - m.HeaderLines);
+                    pointers.Add(t.Flow.CurrentStatement.Span.Line);
             }
             return pointers;
         }
@@ -773,7 +670,7 @@ namespace Tiny.Editor
         static void MovePointerTo(Model m, float y)
         {
             int line = Mathf.FloorToInt(y / CodeLine) + 1;
-            Statement target = m.Run.StatementAtLine(line + m.HeaderLines);
+            Statement target = m.Run.StatementAtLine(line);
             if (target == null || target == m.Run.CurrentStatement) return;
             if (m.Run.MovePointer(target)) GUI.changed = true;
         }
@@ -785,8 +682,7 @@ namespace Tiny.Editor
             GUIStyle style = CodeStyles.CodeInput;
             foreach (Diagnostic d in m.Result.Diagnostics)
             {
-                if (d.Line <= m.HeaderLines) continue;
-                int codeStart = Mathf.Clamp(d.Span.Start - m.HeaderChars, 0, m.Code.Length);
+                int codeStart = Mathf.Clamp(d.Span.Start, 0, m.Code.Length);
                 int codeEnd = Mathf.Clamp(codeStart + d.Span.Length, codeStart, m.Code.Length);
                 int start = ToDisplayIndex(m.Code, codeStart);
                 int lineEnd = m.Display.IndexOf('\n', start);
@@ -1021,6 +917,9 @@ namespace Tiny.Editor
             set(picked);
         }
 
+        /// <summary>The variables with an object in the refs: the [In] @Ref rows (their test objects), then the "T name = @Ref" lines.</summary>
+        static IEnumerable<VariableSymbol> RefSymbols(CompileResult result) => result.Inputs.Where(v => v.IsRef).Concat(result.Refs);
+
         /// <summary>
         /// Keeps the @Ref objects attached to their lines while code is edited in this drawer: a ref
         /// renamed in place (same type, same position) keeps its object, and deleting a ref's line
@@ -1030,7 +929,7 @@ namespace Tiny.Editor
         {
             if (m.Result == null || !m.Result.Success) return;
             State state = StateOf(property);
-            var current = m.Result.Refs.Select(v => new KeyValuePair<string, string>(v.Name, v.Type.Name)).ToList();
+            var current = RefSymbols(m.Result).Select(v => new KeyValuePair<string, string>(v.Name, v.Type.Name)).ToList();
             SerializedProperty list = property.FindPropertyRelative("refs");
             bool dirty = false;
 

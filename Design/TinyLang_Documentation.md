@@ -111,7 +111,7 @@ public class EnemyCombat : MonoBehaviour
 ```
 
 - **`Run`** is the only call. A `TinyMethod` returns `TOut`. A `TinyCoroutine` returns a run handle, and the outputs are read from the handle when it is done (5.2).
-- **Header rows take their names from the field.** The C# compiler stores tuple element names in a `TupleElementNamesAttribute` on the field. The drawer reads it and names the `[In]`/`[Out]` rows by position (4.2). The script can still rename them, because rows are matched by position, not by name. Unnamed tuples get `in1`, `in2` / `out1`, `out2`.
+- **Signature rows take their names from the field.** The C# compiler stores tuple element names in a `TupleElementNamesAttribute` on the field. When a field's code has no `[In]`/`[Out]` row yet, the drawer writes one line per row into the code, named after the tuple elements (4.2). The script can still rename them, because rows are matched by order, not by name. Unnamed tuples get `in1`, `in2` / `out1`, `out2`.
 - **No `[InOut]`.** A reference type (a `List`, an `IStats`) is shared, so the script can mutate it anyway. A value type that should be changed is passed in and returned in `TOut`.
 - **Packing.** The runtime packs and unpacks tuples through `ITuple`, or through a cached converter per tuple type. This costs a little per call, which is accepted because speed is not a goal (section 1).
 - **Loose typing is accepted.** C# can't constrain `TIn` / `TOut` to "a tuple or a single value". Any type that is not a `ValueTuple` is treated as one value. Tuples nest after 7 elements, so more than 7 inputs or outputs are reported as an Inspector error.
@@ -146,9 +146,8 @@ public class EnemyCombat : MonoBehaviour
 - **Waiting is running, not paused.** While a statement waits, the header glyph and the control bar show ▶ (running). Only ❚❚ means paused.
 - **Wait progress.** `WaitSeconds` shows a progress bar with progress text in the value column (`1.2 / 2 s`). While paused, you can drag the bar to change the remaining time. `WaitUntil(cond)` has no progress, so it shows the condition's current value (`false`), read-only. `WaitFrame()` shows nothing.
 - **Compile errors** are shown by a wavy red underline on the offending code, the `✕` in the header, and an **error panel** below the code box that lists each error with its line number (`✕ Line 2: 'bonus' is used before it is declared`). The same panel lists **warnings** in amber (`⚠`), for example an orphaned `@UniRef`, which has its own Select `→` / Restore `⇑` / Delete `×` buttons in its row (4.4). Warnings don't stop the code from running. The panel appears only when there is at least one error or warning. There is no hover tooltip and no gutter marker, because a dot there reads as a breakpoint. An error with no token to underline (e.g. a missing `)` at the end of a line) gets a short squiggle after the last character. Errors in `[In]` default values are underlined the same way.
-- **One box.** The signature rows and the code are drawn as a single box. A small gap and a separator line split the generated part (signature) from the real code. There are no section titles ("signature", "code", "orphaned").
-- **Line numbers** start at the first real code line (1). Signature and orphan rows have no numbers and no reorder handle.
-- **Implementation note.** A Unity TextArea can't lock part of its text, so the box is built from custom-drawn header rows with inline editable spans, followed by a real TextArea for the code. Arrow keys don't move the cursor between the two parts, and that's accepted.
+- **One box, one text.** The `[In]` / `[Out]` rows are lines of the code, saved with it and edited like any other line. There are no section titles ("signature", "code", "orphaned").
+- **Line numbers** start at the first line of the code (1), rows included. Orphan entries have no numbers and no reorder handle.
 
 ![TinyMethod before a run](mockups/slice1.png)
 *Before a run: a `TinyMethod` with `[In]`/`[Out]` rows, a `@UniRef` and the control bar (`mockups/slice1.png`).*
@@ -161,19 +160,21 @@ public class EnemyCombat : MonoBehaviour
 
 ### 4.2 Signature rows (`[In]` / `[Out]`)
 
-One row per element of `TIn` and `TOut`, derived by position. Names come from the field's tuple element names (section 3):
+One row per element of `TIn` and `TOut`. A row is a line of the code, like any other line:
 
 ```
-[In]  Vector2 hitDir = (1, 0)
-[In]  IStats  target = @UniRef        (inline Object field)
-[Out] float   damage = 0              → 42.5
+[In] Vector2 hitDir = (1, 0)
+[In] IStats target = @UniRef        (inline Object field)
+damage = Attack(target) * X(hitDir)
+[Out] float damage = 0              → 42.5
 ```
 
-- The **type** comes from the C# signature and is shown locked. The **name** and the **value** are edited inline in the row. There are no separate text fields.
+- **Anywhere in the code.** A row may stand on any line that is not inside a block (no indentation), before or after code lines, and every row's variable can be used on every line. The `[In]` rows must be in the order of the C# inputs and the `[Out]` rows in the order of the C# outputs; the two sides may be mixed. A row's **type** must match the C# signature at its position, and the number of rows must match; otherwise it is a compile error.
+- **Generated once.** When a field's code has no row at all, the drawer adds one line per row at the start of the code, named after the field's tuple element names (section 3), with the type's default value. After that the rows belong to the code: they are never rewritten, also not when the C# signature changes (then the code shows the error until it is edited).
 - The value is the **default**. It is used only when the field is invoked from the editor ▶. A call from C# always passes real arguments. For `[Out]`, the value is the initial value of the result variable.
 - Default values must be literals (`3`, `true`, `(1, 2)`, `@UniRef`). They cannot reference other variables, so they can always be evaluated in the editor.
 - During and after a run, the value column of the `[Out]` row shows the current result in the runtime color (4.5). It does **not** overwrite the serialized default.
-- An `[In] … = @UniRef` value is only a test object. It is stored **by position** (parameter index), so renaming the row never loses it. If the C# signature changes, rows are re-derived by position. Names and values are kept where the type still matches, and otherwise reset to `in1` / `default`.
+- An `[In] … = @UniRef` value is only a test object, picked in the row's value cell. It is stored with the other `@UniRef` objects, by name (4.3), so renaming the row in the code box keeps it.
 - `ValueTuple` (`None`) gives no rows on that side, so an action has no `[Out]` row. A coroutine's outputs are read from its run handle (5.2).
 
 ### 4.3 Object references in code (`@UniRef`)

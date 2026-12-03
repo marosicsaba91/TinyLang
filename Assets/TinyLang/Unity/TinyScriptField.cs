@@ -10,16 +10,16 @@ using Object = UnityEngine.Object;
 
 namespace Tiny
 {
-    /// <summary>One [In] or [Out] row: its name and default value as written, matched to the C# signature by position.</summary>
+    /// <summary>
+    /// An [In] / [Out] row as older versions saved it, apart from the code. Only read once, when such a
+    /// field is loaded: its rows become lines at the start of the code (see <see cref="TinyScriptField"/>).
+    /// </summary>
     [Serializable]
     public sealed class TinyRow
     {
         public string name;
-        /// <summary>The default value's literal text ("3", "(1, 0)", "true"...). Ignored for @Ref rows.</summary>
         public string value;
-        /// <summary>The test object of an [In] @Ref row (the Inspector ▶ uses it).</summary>
         public Object reference;
-        /// <summary>The TinyLang type the row was made for; a change resets the row.</summary>
         public string typeName;
     }
 
@@ -35,15 +35,18 @@ namespace Tiny
 
     /// <summary>
     /// The non-generic, serialized part shared by <see cref="UniMethod{TLang,TIn,TOut}"/> and
-    /// <see cref="UniCoroutine{TLang,TIn,TOut}"/>: the code, the signature rows and the @Ref
-    /// objects. Compiling, the cached script and the last run come from the core <see cref="TinyScript"/>.
+    /// <see cref="UniCoroutine{TLang,TIn,TOut}"/>: the code (its [In] / [Out] rows are lines of it, like
+    /// any other) and the @Ref objects. Compiling, the cached script and the last run come from the
+    /// core <see cref="TinyScript"/>.
     /// </summary>
     [Serializable]
-    public abstract class TinyScriptField : TinyScript
+    public abstract class TinyScriptField : TinyScript, ISerializationCallbackReceiver
     {
         [SerializeField, TextArea] internal string code = "";
-        [SerializeField] internal List<TinyRow> inputs = new();
-        [SerializeField] internal List<TinyRow> outputs = new();
+        /// <summary>Rows saved apart from the code by older versions; moved into the code on load, then empty.</summary>
+        [SerializeField, HideInInspector] internal List<TinyRow> inputs = new();
+        [SerializeField, HideInInspector] internal List<TinyRow> outputs = new();
+        /// <summary>The @Ref objects, by name: of the code's "T name = @Ref" lines, and the test objects of its "[In] T name = @Ref" rows.</summary>
         [SerializeField, FormerlySerializedAs("uniRefs")] internal List<TinyRef> refs = new();
         /// <summary>How many code lines the Inspector's code box shows.</summary>
         [SerializeField] internal int visibleLines = 8;
@@ -57,74 +60,60 @@ namespace Tiny
         /// <summary>How many code lines the Inspector shows.</summary>
         public int VisibleLines => visibleLines;
 
-        public IReadOnlyList<TinyRow> Inputs => inputs;
-        public IReadOnlyList<TinyRow> Outputs => outputs;
         public IReadOnlyList<TinyRef> Refs => refs;
 
+        // ---- Rows ---------------------------------------------------------------------------
+
         /// <summary>
-        /// Makes the rows match the C# signature, by position: keeps a row's name and value while its type
-        /// still matches, otherwise resets it. A new row is named after the field's tuple element; a
-        /// single (non-tuple) value is named "input" / "result"; an unnamed tuple element in1 / out1.
-        /// The names are only defaults: rename the rows in the Inspector, they are matched by position.
-        /// Returns true when something changed.
+        /// Gives code that has no [In] / [Out] row yet one generated line per row of the C# signature, at
+        /// its start ("[In] float attack = 0"). A row is named after the field's tuple element; a single
+        /// (non-tuple) value is named "input" / "result"; an unnamed tuple element in1 / out1. Code that
+        /// already has a row is never touched: the rows are the code's own lines, matched to the
+        /// signature by order. Returns true when the code changed.
         /// </summary>
-        public bool SyncRows(MemberInfo field) => SyncRows(field, true);
+        public bool SyncRows(MemberInfo field)
+        {
+            if (!RowsNeedSync(field)) return false;
+            TryGetSignature(out TinyType[] ins, out TinyType[] outs, out _);
+            code = GeneratedRows(field, ins, outs) + (code ?? "");
+            return true;
+        }
 
         /// <summary>Whether <see cref="SyncRows(MemberInfo)"/> would change anything (it changes nothing itself).</summary>
-        public bool RowsNeedSync(MemberInfo field) => SyncRows(field, false);
-
-        bool SyncRows(MemberInfo field, bool apply)
+        public bool RowsNeedSync(MemberInfo field)
         {
             if (!TryGetSignature(out TinyType[] ins, out TinyType[] outs, out _)) return false;
+            return ins.Length + outs.Length > 0 && !HasRowLines(code);
+        }
+
+        string GeneratedRows(MemberInfo field, TinyType[] ins, TinyType[] outs)
+        {
             TupleShape.ReadNames(field, InputShape, OutputShape, out string[] inNames, out string[] outNames);
-            bool changed = SyncSide(apply ? (inputs ??= new()) : Copy(inputs), ins, inNames, InputShape.IsTuple ? null : "input", "in");
-            changed |= SyncSide(apply ? (outputs ??= new()) : Copy(outputs), outs, outNames, OutputShape.IsTuple ? null : "result", "out");
-            return changed;
+            var sb = new StringBuilder();
+            for (int i = 0; i < ins.Length; i++)
+                AppendRow(sb, "[In]", ins[i].Name, inNames[i] ?? (InputShape.IsTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
+            for (int i = 0; i < outs.Length; i++)
+                AppendRow(sb, "[Out]", outs[i].Name, outNames[i] ?? (OutputShape.IsTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
+            return sb.ToString();
         }
 
-        static List<TinyRow> Copy(List<TinyRow> rows)
+        static void AppendRow(StringBuilder sb, string side, string typeName, string name, string value)
         {
-            var copy = new List<TinyRow>();
-            if (rows != null)
-                foreach (TinyRow r in rows)
-                    copy.Add(new()
-                        { name = r.name, value = r.value, reference = r.reference, typeName = r.typeName });
-            return copy;
+            sb.Append(side).Append(' ').Append(typeName).Append(' ').Append(string.IsNullOrEmpty(name) ? "_" : name);
+            if (!string.IsNullOrWhiteSpace(value)) sb.Append(" = ").Append(value.Replace('\n', ' ').Replace('\r', ' '));
+            sb.Append('\n');
         }
 
-        /// <param name="singleName">The name of the one row of a non-tuple value, or null for a tuple.</param>
-        static bool SyncSide(List<TinyRow> rows, TinyType[] types, string[] names, string singleName, string prefix)
+        /// <summary>Whether a line of the code starts with "[In" or "[Out" (after its indentation).</summary>
+        public static bool HasRowLines(string code)
         {
-            bool changed = false;
-            while (rows.Count > types.Length)
+            if (string.IsNullOrEmpty(code)) return false;
+            foreach (string line in code.Split('\n'))
             {
-                rows.RemoveAt(rows.Count - 1);
-                changed = true;
+                string t = line.TrimStart();
+                if (t.StartsWith("[In", StringComparison.Ordinal) || t.StartsWith("[Out", StringComparison.Ordinal)) return true;
             }
-            for (int i = 0; i < types.Length; i++)
-            {
-                if (i >= rows.Count)
-                {
-                    rows.Add(new());
-                    changed = true;
-                }
-                TinyRow row = rows[i];
-                if (row.typeName != types[i].Name)
-                {
-                    row.typeName = types[i].Name;
-                    row.name = names[i] ?? singleName ?? prefix + (i + 1);
-                    row.value = DefaultLiteral(types[i]);
-                    row.reference = null;
-                    changed = true;
-                }
-                else if (names[i] != null && row.name == prefix + (i + 1))
-                {
-                    // A row made without the field's names (in code, before the Inspector saw it) adopts them.
-                    row.name = names[i];
-                    changed = true;
-                }
-            }
-            return changed;
+            return false;
         }
 
         /// <summary>The literal of default(T) for a row, or "" when the type has none (the row then has no "= value").</summary>
@@ -143,37 +132,41 @@ namespace Tiny
             }
         }
 
-        // ---- Source and compiling -----------------------------------------------------------
+        // ---- Older saves ---------------------------------------------------------------------
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        void ISerializationCallbackReceiver.OnAfterDeserialize() => MoveSavedRowsIntoCode();
 
         /// <summary>
-        /// The text that is compiled: one generated line per row ("[In] Vector2 hitDir = (1, 0)"), then
-        /// the code. <paramref name="headerLines"/> is how many lines come before the code.
+        /// Older versions saved the rows apart from the code. Their rows become lines at the start of the
+        /// code ([In] rows first, then [Out]), and the test object of an [In] @Ref row moves to the refs.
         /// </summary>
-        public static string BuildSource(IReadOnlyList<TinyRow> ins, IReadOnlyList<TinyRow> outs, string code, out int headerLines)
+        internal void MoveSavedRowsIntoCode()
         {
+            if ((inputs == null || inputs.Count == 0) && (outputs == null || outputs.Count == 0)) return;
             var sb = new StringBuilder();
-            headerLines = 0;
-            AppendRows(sb, "[In]", ins, ref headerLines);
-            AppendRows(sb, "[Out]", outs, ref headerLines);
-            sb.Append(code ?? "");
-            return sb.ToString();
+            refs ??= new();
+            if (inputs != null)
+                foreach (TinyRow r in inputs)
+                {
+                    AppendRow(sb, "[In]", r.typeName, r.name, r.value);
+                    // ReferenceEquals: this may run off the main thread, where Unity's == can't be used.
+                    if (r.value == "@Ref" && !ReferenceEquals(r.reference, null) && !string.IsNullOrEmpty(r.name) && refs.TrueForAll(x => x.name != r.name))
+                        refs.Add(new TinyRef { name = r.name, value = r.reference, typeName = r.typeName });
+                }
+            if (outputs != null)
+                foreach (TinyRow r in outputs) AppendRow(sb, "[Out]", r.typeName, r.name, r.value);
+            code = sb + (code ?? "");
+            inputs?.Clear();
+            outputs?.Clear();
         }
 
-        static void AppendRows(StringBuilder sb, string side, IReadOnlyList<TinyRow> rows, ref int lines)
-        {
-            if (rows == null) return;
-            foreach (TinyRow r in rows)
-            {
-                sb.Append(side).Append(' ').Append(r.typeName).Append(' ').Append(string.IsNullOrEmpty(r.name) ? "_" : r.name);
-                string v = r.value;
-                if (r.typeName != null && IsReferenceRow(r)) v = "@Ref";
-                if (!string.IsNullOrWhiteSpace(v)) sb.Append(" = ").Append(v.Replace('\n', ' ').Replace('\r', ' '));
-                sb.Append('\n');
-                lines++;
-            }
-        }
+        // ---- Source and compiling -----------------------------------------------------------
 
-        static bool IsReferenceRow(TinyRow r) => r.value == "@Ref";
+        public override string BuildSource() => code ?? "";
+
+        protected override void BeforeCompile(TinyType[] inputTypes, TinyType[] outputTypes) => SyncRows(null);
 
         // ---- Running ------------------------------------------------------------------------
 
@@ -191,13 +184,6 @@ namespace Tiny
             if (!run.IsPaused) TinyRunner.TickRun(run, 0);
         }
 
-        public override string BuildSource(out int headerLines) => BuildSource(inputs, outputs, code, out headerLines);
-
-        protected override void BeforeCompile(TinyType[] inputTypes, TinyType[] outputTypes)
-        {
-            if (inputs == null || outputs == null || inputs.Count != inputTypes.Length || outputs.Count != outputTypes.Length) SyncRows(null);
-        }
-
         protected override void FillRefs(Execution run)
         {
             if (refs == null) return;
@@ -205,16 +191,20 @@ namespace Tiny
                 if (!string.IsNullOrEmpty(r.name) && r.value != null) run.Refs[r.name] = r.value;
         }
 
-        /// <summary>The [In] values for an Inspector run: test objects for @Ref rows, the row defaults otherwise.</summary>
+        /// <summary>The [In] values for an Inspector run: the test objects (from the refs, by name) for @Ref rows, the row defaults otherwise.</summary>
         public object[] EditorInputs(CompiledScript script)
         {
             var values = new object[script.Inputs.Count];
             for (int i = 0; i < values.Length; i++)
             {
-                TinyRow row = i < inputs.Count ? inputs[i] : null;
-                values[i] = row != null && script.Inputs[i].Type.Kind == TypeKind.Reference
-                    ? (row.reference == null ? null : (object)row.reference)
-                    : Execution.UseDefault;
+                VariableSymbol input = script.Inputs[i];
+                if (input.Type.Kind != TypeKind.Reference)
+                {
+                    values[i] = Execution.UseDefault;
+                    continue;
+                }
+                TinyRef r = refs?.Find(x => x.name == input.Name);
+                values[i] = r == null || r.value == null ? null : (object)r.value;
             }
             return values;
         }

@@ -31,6 +31,8 @@ namespace Tiny.Compiler
         // Index of the first token of the statement being parsed. A token that starts a new line
         // only ends a statement when it is not that statement's own first token.
         int _statementStart;
+        /// <summary>The script being parsed: [In] / [Out] rows found among the top-level lines go to its header.</summary>
+        Script _script;
 
         Parser(List<Token> tokens, DiagnosticBag diagnostics)
         {
@@ -189,17 +191,8 @@ namespace Tiny.Compiler
         Script ParseScript()
         {
             var script = new Script();
+            _script = script;
             Token first = Current;
-            SkipSeparators();
-            while (Current.Kind == TokenKind.OpenBracket)
-            {
-                _statementStart = _pos;
-                HeaderRow row = ParseHeaderRow();
-                if (row != null) script.Header.Add(row);
-                ExpectStatementEnd();
-                SkipSeparators();
-            }
-
             ParseStatements(script.Statements, false);
             script.Span = TextSpan.Cover(first.Span, Current.Span);
             return script;
@@ -270,7 +263,7 @@ namespace Tiny.Compiler
                     case TokenKind.While: return ParseWhile();
                     case TokenKind.For: return ParseFor();
                     case TokenKind.OpenBracket:
-                        Error(first.Span, "[In] and [Out] rows must come before the code");
+                        Error(first.Span, "[In] and [Out] rows can't be inside a block: write them with no indentation");
                         ParseHeaderRow();
                         return new ErrorStatement { Span = From(first) };
                     case TokenKind.Else:
@@ -471,8 +464,18 @@ namespace Tiny.Compiler
                     SkipSeparators();
                     continue;
                 }
-                Statement s = ParseStatement();
-                if (s != null) statements.Add(s);
+                if (!inBlock && Current.Kind == TokenKind.OpenBracket)
+                {
+                    // An [In] / [Out] row: any top-level line, in any place among the code lines.
+                    _statementStart = _pos;
+                    HeaderRow row = ParseHeaderRow();
+                    if (row != null) _script.Header.Add(row);
+                }
+                else
+                {
+                    Statement s = ParseStatement();
+                    if (s != null) statements.Add(s);
+                }
                 ExpectStatementEnd();
                 SkipSeparators();
                 if (_pos == start) Next();

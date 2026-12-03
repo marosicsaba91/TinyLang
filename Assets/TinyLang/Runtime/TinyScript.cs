@@ -82,8 +82,8 @@ namespace Tiny
 
         // ---- Source and compiling -----------------------------------------------------------
 
-        /// <summary>The text that is compiled: the [In] / [Out] rows, then the code. <paramref name="headerLines"/> is how many lines come before the code.</summary>
-        public abstract string BuildSource(out int headerLines);
+        /// <summary>The text that is compiled: the code, with its [In] / [Out] rows among its lines.</summary>
+        public abstract string BuildSource();
 
         /// <summary>Called with the signature's types right before compiling (the Unity field syncs its rows here).</summary>
         protected virtual void BeforeCompile(TinyType[] inputTypes, TinyType[] outputTypes) { }
@@ -104,7 +104,7 @@ namespace Tiny
             }
             _signatureError = null;
             BeforeCompile(ins, outs);
-            string source = BuildSource(out _);
+            string source = BuildSource();
             if (source == _compiledSource && _compileResult != null) return _compiled;
             _compiledSource = source;
             _compiled = CompiledScript.Compile(source, Language.Schema, MakeOptions(ins, outs), out _compileResult);
@@ -116,9 +116,8 @@ namespace Tiny
         {
             if (_signatureError != null) return "TinyLang: " + _signatureError;
             if (_compileResult == null) return null;
-            BuildSource(out int header);
             foreach (Diagnostic d in _compileResult.Errors)
-                return $"TinyLang: the code doesn't compile. {Describe(d.Span.Line, header)}: {d.Message}";
+                return $"TinyLang: the code doesn't compile. Line {d.Span.Line}: {d.Message}";
             return null;
         }
 
@@ -127,13 +126,8 @@ namespace Tiny
         {
             if (run == null || run.Status == ExecutionStatus.Finished) return null;
             if (run.Error == null) return "TinyLang: the run didn't finish";
-            BuildSource(out int header);
-            return $"TinyLang runtime error. {Describe(run.Error.Span.Line, header)}: {run.Error.Message}";
+            return $"TinyLang runtime error. Line {run.Error.Span.Line}: {run.Error.Message}";
         }
-
-        /// <summary>"Line N" of the code, or "Signature row N" for a line of the generated header.</summary>
-        public static string Describe(int sourceLine, int headerLines) =>
-            sourceLine > headerLines ? "Line " + (sourceLine - headerLines) : "Signature row " + sourceLine;
 
         // ---- Running ------------------------------------------------------------------------
 

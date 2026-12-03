@@ -28,7 +28,7 @@ namespace Tiny
             Source = source;
         }
 
-        /// <summary>The whole script: its [In] / [Out] rows, then the code.</summary>
+        /// <summary>The whole script: the code, with its [In] / [Out] rows among its lines.</summary>
         public string Source
         {
             get => _source;
@@ -43,11 +43,7 @@ namespace Tiny
         public override Type OutputType => typeof(TOut);
         public override ScriptKind Kind => ScriptKind.Method;
 
-        public override string BuildSource(out int headerLines)
-        {
-            headerLines = 0;
-            return _source;
-        }
+        public override string BuildSource() => _source;
 
         protected override void FillRefs(Execution run)
         {
@@ -87,7 +83,7 @@ namespace Tiny
             Source = source;
         }
 
-        /// <summary>The whole script: its [In] / [Out] rows, then the code.</summary>
+        /// <summary>The whole script: the code, with its [In] / [Out] rows among its lines.</summary>
         public string Source
         {
             get => _source;
@@ -102,11 +98,7 @@ namespace Tiny
         public override Type OutputType => typeof(TOut);
         public override ScriptKind Kind => ScriptKind.Coroutine;
 
-        public override string BuildSource(out int headerLines)
-        {
-            headerLines = 0;
-            return _source;
-        }
+        public override string BuildSource() => _source;
 
         protected override void FillRefs(Execution run)
         {
