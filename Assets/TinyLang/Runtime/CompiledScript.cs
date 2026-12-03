@@ -22,7 +22,7 @@ namespace Tiny.Runtime
         /// <summary>Every variable, header rows included, in declaration order.</summary>
         public readonly IReadOnlyList<VariableSymbol> Variables;
 
-        static readonly VariableSymbol[] NoLocals = new VariableSymbol[0];
+        static VariableSymbol[] NoLocals => Array.Empty<VariableSymbol>();
 
         // Variables declared directly in each scope. They are reset to default(T) each time the
         // scope is entered (so loop bodies get fresh variables) and dropped when it is left.

@@ -11,6 +11,7 @@ namespace Tiny
     /// the source comes from (<see cref="BuildSource"/>) and where @Ref values come from
     /// (<see cref="FillRefs"/>).
     /// </summary>
+    [Serializable]
     public abstract class TinyScript
     {
         string _compiledSource;
