@@ -40,7 +40,6 @@ namespace Tiny.Editor
         static float GutterWidth(int lineCount) => PointerWidth + NumberWidth(lineCount);
         /// <summary>Everything left of the code: the breakpoint column and the gutter.</summary>
         static float LeftWidth(int lineCount) => BreakWidth + GutterWidth(lineCount);
-        const float GripHeight = 8;
         const float Spacing = 2;
         const float ButtonHeight = 20;
         const int MinLines = 3;
@@ -55,7 +54,8 @@ namespace Tiny.Editor
             public List<KeyValuePair<string, string>> LastRefs; // (name, type) of the last good compile
             public bool EditedHere;
             public int DragStartLines;
-            public float DragStartY;
+            public Vector2 DragStart;
+            public float DragStartValueWidth;
             // The focused code area's caret and selection in the last pass.
             public int Cursor, Select;
             // Where the caret goes after the undo or redo just made of one of this field's edits (-1: none).
@@ -250,7 +250,7 @@ namespace Tiny.Editor
 
         static int VisibleLines(Model m) => Mathf.Clamp(m.Field.VisibleLines, MinLines, MaxLines);
 
-        static float BoxHeight(Model m, State s) => Pad + VisibleLines(m) * CodeLine + (s.HScrollShown ? HScrollHeight : 0) + Pad + GripHeight;
+        static float BoxHeight(Model m, State s) => Pad + VisibleLines(m) * CodeLine + (s.HScrollShown ? HScrollHeight : 0) + Pad;
 
         /// <summary>The horizontal scrollbar under the code, shown when a line is longer than the code column.</summary>
         const float HScrollHeight = 12;
@@ -433,7 +433,6 @@ namespace Tiny.Editor
                 });
             x += CommandWidth;
 
-
             if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Mid, "StepButton", m.Active ? "Step: run one statement (a wait ends at once)" : "Step: start and stop before the first statement", compiled, false))
                 Act(property, m, run =>
                 {
@@ -580,27 +579,29 @@ namespace Tiny.Editor
         void DrawBox(Rect box, SerializedProperty property, Model m)
         {
             float valueWidth = ValueWidth(box.width, LeftWidth(m.CodeLineCount));
-            // The dark code background ends at the value column's splitter: the values sit outside it.
+            // The dark code background ends just before the value column: the values sit outside it.
             bool scrolling = m.CodeLineCount > VisibleLines(m);
-            float codeWidth = box.width - (scrolling ? 14 : 0) - valueWidth - 7;
+            float codeWidth = box.width - (scrolling ? 14 : 0) - valueWidth - CodeGap;
             float y = box.y + Pad;
             float codeHeight = VisibleLines(m) * CodeLine;
-            // ...and at the last code line: the grip below is outside it too.
-            EditorGUI.DrawRect(new Rect(box.x, box.y, Mathf.Max(0, codeWidth), Pad + codeHeight), CodeStyles.BoxBackground);
+            // It takes the whole box height (the corner grip sits in its bottom-right corner).
+            EditorGUI.DrawRect(new Rect(box.x, box.y, Mathf.Max(0, codeWidth), box.height), CodeStyles.BoxBackground);
             DrawCode(new Rect(box.x, y, box.width, codeHeight), valueWidth, property, m);
             y += codeHeight;
             State state = StateOf(property);
             if (state.HScrollShown)
             {
-                // Under the code column only: from the code's left edge to the value splitter.
+                // Under the code column only, from the code's left edge, leaving room for the corner grip.
                 float left = LeftWidth(m.CodeLineCount);
-                var bar = new Rect(box.x + left, y + 2, Mathf.Max(0, codeWidth - left), HScrollHeight - 2);
-                EditorGUI.DrawRect(new Rect(box.x, y, Mathf.Max(0, codeWidth), HScrollHeight), CodeStyles.BoxBackground);
+                var bar = new Rect(box.x + left, y + 2, Mathf.Max(0, codeWidth - left - CornerGripSize - 2), HScrollHeight - 2);
                 state.HScroll = GUI.HorizontalScrollbar(bar, state.HScroll, state.HScrollView, 0, state.HScrollContent);
                 y += HScrollHeight;
             }
             y += Pad;
-            DrawGrip(new Rect(box.x, y, box.width, GripHeight), property, m);
+            // One resize handle, in the code box's bottom-right corner: sideways the value column's width,
+            // up and down the number of lines shown.
+            DrawCornerGrip(new Rect(box.x + codeWidth - CornerGripSize, y - CornerGripSize, CornerGripSize, CornerGripSize),
+                box.width, LeftWidth(m.CodeLineCount), valueWidth, property, m);
         }
 
         /// <summary>Touching the code pauses the run (spec 5.3); it follows the edit once the code compiles.</summary>
@@ -636,31 +637,57 @@ namespace Tiny.Editor
             return saved > 0 ? Mathf.Clamp(saved, MinValueWidth, MaxValueWidth(boxWidth, leftWidth)) : Mathf.Clamp(boxWidth * 0.36f, 80, 260);
         }
 
-        /// <summary>The drag handle on the left edge of the value column. The control id is always taken, so the code area's id never shifts.</summary>
-        static void DrawValueSplitter(Rect r, float innerWidth, float leftWidth)
+        /// <summary>The gap between the code box and the value column.</summary>
+        const float CodeGap = 6;
+        const float CornerGripSize = 10;
+
+        /// <summary>
+        /// The code box's resize handle: dragging it sideways changes the value column's width (kept in
+        /// EditorPrefs, one width for every field), up and down the number of lines shown (snapping to whole lines).
+        /// </summary>
+        void DrawCornerGrip(Rect r, float boxWidth, float leftWidth, float valueWidth, SerializedProperty property, Model m)
         {
+            State state = StateOf(property);
             int id = GUIUtility.GetControlID(FocusType.Passive);
-            EditorGUIUtility.AddCursorRect(r, MouseCursor.ResizeHorizontal);
+            EditorGUIUtility.AddCursorRect(r, MouseCursor.ResizeUpLeft);
             Event e = Event.current;
             switch (e.GetTypeForControl(id))
             {
+                case EventType.Repaint:
+                {
+                    // Three diagonal strokes of dots, like a window's resize corner.
+                    Color c = GUIUtility.hotControl == id || r.Contains(e.mousePosition) ? (EditorGUIUtility.isProSkin ? Color.white : Color.black) : CodeStyles.Muted;
+                    for (int i = 0; i < 3; i++)
+                        for (int j = 0; j <= i; j++)
+                            EditorGUI.DrawRect(new Rect(r.xMax - 3 - 3 * (i - j), r.yMax - 3 - 3 * j, 2, 2), c);
+                    break;
+                }
                 case EventType.MouseDown when e.button == 0 && r.Contains(e.mousePosition):
                     GUIUtility.hotControl = id;
+                    state.DragStart = e.mousePosition;
+                    state.DragStartLines = VisibleLines(m);
+                    state.DragStartValueWidth = valueWidth;
                     e.Use();
                     break;
                 case EventType.MouseDrag when GUIUtility.hotControl == id:
-                    // Keep the splitter under the mouse: the column starts 2 px right of it.
-                    _valueWidth = Mathf.Clamp(innerWidth - 4 - (e.mousePosition.x + 2), MinValueWidth, MaxValueWidth(innerWidth, leftWidth));
+                {
+                    Vector2 d = e.mousePosition - state.DragStart;
+                    _valueWidth = Mathf.Clamp(state.DragStartValueWidth - d.x, MinValueWidth, MaxValueWidth(boxWidth, leftWidth));
+                    int lines = Mathf.Clamp(state.DragStartLines + Mathf.RoundToInt(d.y / CodeLine), MinLines, MaxLines);
+                    SerializedProperty p = property.FindPropertyRelative("visibleLines");
+                    if (p.intValue != lines)
+                    {
+                        p.intValue = lines;
+                        property.serializedObject.ApplyModifiedProperties();
+                    }
                     GUI.changed = true;
                     e.Use();
                     break;
+                }
                 case EventType.MouseUp when GUIUtility.hotControl == id:
                     GUIUtility.hotControl = 0;
                     if (_valueWidth > 0) EditorPrefs.SetFloat(ValueWidthPref, _valueWidth);
                     e.Use();
-                    break;
-                case EventType.Repaint when GUIUtility.hotControl == id || r.Contains(e.mousePosition):
-                    EditorGUI.DrawRect(new Rect(r.center.x, r.y, 1, r.height), CodeStyles.Muted);
                     break;
             }
         }
@@ -700,7 +727,7 @@ namespace Tiny.Editor
             {
                 float numberWidth = NumberWidth(m.CodeLineCount);
                 float leftWidth = BreakWidth + PointerWidth + numberWidth;
-                var textRect = new Rect(leftWidth, 0, Mathf.Max(40, innerWidth - leftWidth - valueWidth - 10), contentHeight);
+                var textRect = new Rect(leftWidth, 0, Mathf.Max(40, innerWidth - leftWidth - valueWidth - CodeGap), contentHeight);
 
                 // Lines longer than the code column: a horizontal scrollbar under the box (see DrawBox).
                 float textWidth = LongestLineWidth(m.Display) + 8;
@@ -715,7 +742,6 @@ namespace Tiny.Editor
                 state.HScroll = wide ? Mathf.Clamp(state.HScroll, 0, state.HScrollContent - state.HScrollView) : 0;
                 // The code inside its clip group: shifted left by the horizontal scroll.
                 var codeRect = new Rect(-state.HScroll, 0, state.HScrollContent, contentHeight);
-                DrawValueSplitter(new Rect(innerWidth - valueWidth - 9, 0, 5, contentHeight), innerWidth, leftWidth);
                 HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
 
                 int first = Mathf.Max(0, Mathf.FloorToInt(state.Scroll.y / lineH));
@@ -1808,53 +1834,7 @@ namespace Tiny.Editor
             if (dirty) property.serializedObject.ApplyModifiedProperties();
         }
 
-        // ---- Grip and panel -------------------------------------------------------------------
-
-        void DrawGrip(Rect r, SerializedProperty property, Model m)
-        {
-            State state = StateOf(property);
-            int id = GUIUtility.GetControlID(FocusType.Passive);
-            EditorGUIUtility.AddCursorRect(r, MouseCursor.ResizeVertical);
-            Event e = Event.current;
-            switch (e.GetTypeForControl(id))
-            {
-                case EventType.Repaint:
-                    float cx = r.center.x;
-                    EditorGUI.DrawRect(new Rect(cx - 10, r.y + 2, 20, 1), CodeStyles.Muted);
-                    EditorGUI.DrawRect(new Rect(cx - 10, r.y + 4, 20, 1), CodeStyles.Muted);
-                    break;
-                case EventType.MouseDown:
-                    if (e.button == 0 && r.Contains(e.mousePosition))
-                    {
-                        GUIUtility.hotControl = id;
-                        state.DragStartY = e.mousePosition.y;
-                        state.DragStartLines = VisibleLines(m);
-                        e.Use();
-                    }
-                    break;
-                case EventType.MouseDrag:
-                    if (GUIUtility.hotControl == id)
-                    {
-                        // Snaps to whole lines.
-                        int lines = Mathf.Clamp(state.DragStartLines + Mathf.RoundToInt((e.mousePosition.y - state.DragStartY) / CodeLine), MinLines, MaxLines);
-                        SerializedProperty p = property.FindPropertyRelative("visibleLines");
-                        if (p.intValue != lines)
-                        {
-                            p.intValue = lines;
-                            property.serializedObject.ApplyModifiedProperties();
-                        }
-                        e.Use();
-                    }
-                    break;
-                case EventType.MouseUp:
-                    if (GUIUtility.hotControl == id)
-                    {
-                        GUIUtility.hotControl = 0;
-                        e.Use();
-                    }
-                    break;
-            }
-        }
+        // ---- Panel -------------------------------------------------------------------
 
         void DrawPanel(Rect r, SerializedProperty property, Model m)
         {
