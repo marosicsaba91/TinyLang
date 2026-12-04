@@ -50,10 +50,10 @@ namespace Tiny.Editor
             public int BurstEnd;
             public int SeenUndo;
             public bool BurstSingle;
-            // The code area's text as last seen focused, and how many more GUI passes may try to give
-            // the focus back after an undo or redo.
+            // The code area's text as last seen focused; whether its focus should be kept, and in which window.
             public string FocusedText;
-            public int RefocusTries;
+            public bool WantFocus;
+            public EditorWindow FocusWindow;
         }
 
         static readonly Dictionary<string, State> States = new Dictionary<string, State>();
@@ -843,32 +843,31 @@ namespace Tiny.Editor
         }
 
         /// <summary>
-        /// When an edit makes the error panel appear or go away, the field's height changes and the
-        /// Inspector drops the code area's keyboard focus. Give it back, with the caret where it was.
-        /// Call right after the code TextArea.
+        /// Keeps the code area's keyboard focus while you work in it. An edit, undo or redo that makes
+        /// the error box appear or go away changes the field's height, and the Inspector then drops the
+        /// focus, sometimes a pass or two later. A focus that goes away without a click, and while the
+        /// same window stays focused, was not given up on purpose: take it back, with the caret where it
+        /// was, or, after an undo or redo, where the text changed. Call right after the code TextArea.
         /// </summary>
         static void KeepCodeFocus(State state, string controlName, Model m)
         {
-            EventType type = Event.current.type;
-            bool mouse = type == EventType.MouseDown || type == EventType.MouseUp || type == EventType.MouseDrag || type == EventType.ContextClick;
+            // rawType: the TextArea may already have used the event.
+            EventType raw = Event.current.rawType;
+            bool mouse = raw == EventType.MouseDown || raw == EventType.MouseUp || raw == EventType.ContextClick;
             bool focused = GUI.GetNameOfFocusedControl() == controlName;
-            // An undo or redo made while typing here rebuilds the Inspector, which may drop the focus
-            // for a pass or two: keep trying for a few passes, until a click goes somewhere else.
-            bool undone = state.SeenUndo != _undoCount;
-            if (state.CodeFocused && undone) state.RefocusTries = 10;
-            if (mouse) state.RefocusTries = 0;
-            if (!focused && !mouse && ((state.CodeFocused && state.PanelCount != m.Panel.Count) || state.RefocusTries > 0))
+            if (mouse || EditorWindow.focusedWindow != state.FocusWindow) state.WantFocus = false;
+
+            if (!focused && state.WantFocus)
             {
-                if (state.RefocusTries > 0) state.RefocusTries--;
                 GUI.FocusControl(controlName);
                 focused = GUI.GetNameOfFocusedControl() == controlName;
                 if (focused && GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor restored)
                 {
                     restored.text = m.Display;
                     restored.OnFocus();
-                    if (undone && state.FocusedText != null && state.FocusedText != m.Display)
+                    if (state.FocusedText != null && state.FocusedText != m.Display)
                     {
-                        // After an undo or redo the caret goes to where the text changed.
+                        // The text changed while the focus was away (an undo or redo): the caret goes to the change.
                         Diff(state.FocusedText, m.Display, out int start, out _, out int inserted);
                         state.Cursor = state.Select = start + inserted;
                     }
@@ -878,12 +877,13 @@ namespace Tiny.Editor
                     state.BurstGroup = -1;
                 }
             }
-            if (focused) state.RefocusTries = 0;
             if (focused && FocusedTextEditor() is TextEditor te)
             {
                 state.Cursor = te.cursorIndex;
                 state.Select = te.selectIndex;
                 state.FocusedText = te.text;
+                state.WantFocus = true;
+                state.FocusWindow = EditorWindow.focusedWindow;
             }
             state.CodeFocused = focused;
             state.PanelCount = m.Panel.Count;
