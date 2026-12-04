@@ -260,31 +260,38 @@ namespace Tiny.Editor
             }
         }
 
-        void DrawSummary(Rect headerRect, Model m)
+        /// <summary>
+        /// "float attack, float armor → float": each type, then the C# tuple element's name when it has
+        /// one. The arrow is always there: "→ float total" with no inputs, "string name, int count →" with no outputs.
+        /// </summary>
+        static string Signature(Model m)
         {
-            // "float attack, float armor → float": the type, then the C# tuple element's name when it has one.
             string types(TinyType[] ts, string[] names) => ts == null ? "?" : string.Join(", ", ts.Select((t, i) =>
             {
                 string type = t == null ? "?" : t.Name;
                 string name = names != null && i < names.Length ? names[i] : null;
                 return string.IsNullOrEmpty(name) ? type : type + " " + name;
             }));
-            string signature = types(m.InTypes, m.InNames);
-            if (m.OutTypes != null && m.OutTypes.Length > 0) signature += " → " + types(m.OutTypes, m.OutNames);
-            if (m.InTypes != null && m.InTypes.Length == 0) signature = signature.TrimStart();
+            string ins = types(m.InTypes, m.InNames), outs = types(m.OutTypes, m.OutNames);
+            return ((ins.Length > 0 ? ins + " " : "") + "→" + (outs.Length > 0 ? " " + outs : ""));
+        }
 
+        /// <summary>The header line: the language and the kind ("UniLang Method"), then the state icon.</summary>
+        void DrawSummary(Rect headerRect, Model m)
+        {
             string glyph;
             if (m.HasErrors) glyph = "❌";
             else if (m.Paused) glyph = "⏸";
             else if (m.Running) glyph = "▶️";
             else glyph = "✅";
 
-            string text = (m.Field.Kind == ScriptKind.Coroutine ? "coroutine · " : "") +
-                          (signature.Length > 0 ? signature + " · " : "") + glyph;
+            string lang;
+            try { lang = m.Field.Language.DisplayName; }
+            catch (Exception) { lang = m.Field.LanguageType.Name; }
+            string text = lang + (m.Field.Kind == ScriptKind.Coroutine ? " Coroutine" : " Method") + " · " + glyph;
 
-            var style = new GUIStyle(CodeStyles.Summary) { richText = true };
             float x = headerRect.x + EditorGUIUtility.labelWidth;
-            GUI.Label(new Rect(x, headerRect.y, headerRect.xMax - x, headerRect.height), text, style);
+            GUI.Label(new Rect(x, headerRect.y, headerRect.xMax - x, headerRect.height), new GUIContent(text, m.Field.LanguageType.FullName), CodeStyles.Summary);
         }
 
         // ---- Controls -------------------------------------------------------------------------
@@ -352,11 +359,9 @@ namespace Tiny.Editor
                 }
             x += CommandWidth + 8;
 
-            // The language, at the end of the row.
-            string lang;
-            try { lang = m.Field.Language.DisplayName; }
-            catch (Exception) { lang = m.Field.LanguageType.Name; }
-            GUI.Label(new Rect(x, y, Mathf.Max(0, r.xMax - x), h), new GUIContent(lang, m.Field.LanguageType.FullName), CodeStyles.Summary);
+            // The method signature, at the end of the row.
+            string signature = Signature(m);
+            GUI.Label(new Rect(x, y, Mathf.Max(0, r.xMax - x), h), new GUIContent(signature, signature), CodeStyles.Summary);
         }
 
         enum CommandStyle { Left, Mid, Right }

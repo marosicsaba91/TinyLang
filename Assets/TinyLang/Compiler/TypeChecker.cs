@@ -191,7 +191,7 @@ namespace Tiny.Compiler
                 TinyType want = expected[i];
                 TinyType got = rows[i].Symbol != null ? rows[i].Symbol.Type : TinyType.Error;
                 if (got.IsError || want == null || got == want) continue;
-                Error(rows[i].TypeName.Span, $"The {Ordinal(i + 1)} {side} row must be '{want.Name}' to match the function signature");
+                Error(rows[i].TypeName.Span, $"The {Ordinal(i + 1)} {side} row must be '{want.Name}' to match the method signature");
             }
         }
 
