@@ -566,9 +566,14 @@ namespace Tiny.Editor
                     if (handled) e.Use();
                 }
 
+                // Read before the TextArea uses the event.
+                bool doubleClick = e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 2 && textRect.Contains(e.mousePosition);
+                Vector2 clickAt = e.mousePosition;
+
                 GUI.SetNextControlName(controlName);
                 EditorGUI.BeginChangeCheck();
                 string edited = GUI.TextArea(textRect, code, CodeStyles.CodeInput);
+                if (doubleClick) SelectTabRun(textRect, code, clickAt);
                 if (EditorGUI.EndChangeCheck() || changed)
                 {
                     SerializedProperty codeProp = property.FindPropertyRelative("code");
@@ -708,6 +713,24 @@ namespace Tiny.Editor
             int runStart = index;
             while (runStart > 0 && text[runStart - 1] == Nbsp) runStart--;
             return (index - runStart) % CodeStyles.TabWidth;
+        }
+
+        /// <summary>
+        /// A double-click on indentation selects only that line's tabs: the TextEditor's word selection
+        /// would also take the line break and the end of the line above.
+        /// </summary>
+        static void SelectTabRun(Rect textRect, string text, Vector2 clickAt)
+        {
+            if (!(GUIUtility.QueryStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)) return;
+            int index = CodeStyles.CodeInput.GetCursorStringIndex(textRect, new GUIContent(text), clickAt);
+            // The click may land just before or just after a tab's space.
+            if ((index >= text.Length || text[index] != Nbsp) && index > 0 && index - 1 < text.Length && text[index - 1] == Nbsp) index--;
+            if (index < 0 || index >= text.Length || text[index] != Nbsp) return;
+            int start = index, end = index;
+            while (start > 0 && text[start - 1] == Nbsp) start--;
+            while (end < text.Length && text[end] == Nbsp) end++;
+            te.selectIndex = start;
+            te.cursorIndex = end;
         }
 
         /// <summary>The caret never stops inside a display tab: it moves on in the direction it was going.</summary>
