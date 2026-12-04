@@ -56,6 +56,7 @@ namespace Tiny.Editor
             public int DragStartLines;
             public Vector2 DragStart;
             public float DragStartValueWidth;
+            public bool GripDragging;
             // The focused code area's caret and selection in the last pass.
             public int Cursor, Select;
             // Where the caret goes after the undo or redo just made of one of this field's edits (-1: none).
@@ -601,6 +602,11 @@ namespace Tiny.Editor
             float codeHeight = VisibleLines(m) * CodeLine;
             // It takes the whole box height (the corner grip sits in its bottom-right corner).
             EditorGUI.DrawRect(new Rect(box.x, box.y, Mathf.Max(0, codeWidth), box.height), CodeStyles.BoxBackground);
+            // One resize handle, in the code box's bottom-right corner: sideways the value column's width,
+            // up and down the number of lines shown. Handled before the code, so the text area under it
+            // never takes the click.
+            DrawCornerGrip(new Rect(box.x + codeWidth - CornerGripSize - 2, box.yMax - CornerGripSize - 2, CornerGripSize + 2, CornerGripSize + 2),
+                box.width, LeftWidth(m.CodeLineCount), valueWidth, property, m);
             DrawCode(new Rect(box.x, y, box.width, codeHeight), valueWidth, property, m);
             y += codeHeight;
             State state = StateOf(property);
@@ -612,11 +618,6 @@ namespace Tiny.Editor
                 state.HScroll = GUI.HorizontalScrollbar(bar, state.HScroll, state.HScrollView, 0, state.HScrollContent);
                 y += HScrollHeight;
             }
-            y += Pad;
-            // One resize handle, in the code box's bottom-right corner: sideways the value column's width,
-            // up and down the number of lines shown.
-            DrawCornerGrip(new Rect(box.x + codeWidth - CornerGripSize, y - CornerGripSize, CornerGripSize, CornerGripSize),
-                box.width, LeftWidth(m.CodeLineCount), valueWidth, property, m);
         }
 
         /// <summary>Touching the code pauses the run (spec 5.3); it follows the edit once the code compiles.</summary>
@@ -655,6 +656,7 @@ namespace Tiny.Editor
         /// <summary>The gap between the code box and the value column.</summary>
         const float CodeGap = 6;
         const float CornerGripSize = 10;
+        static readonly int CornerGripHint = "TinyCornerGrip".GetHashCode();
 
         /// <summary>
         /// The code box's resize handle: dragging it sideways changes the value column's width (kept in
@@ -663,15 +665,18 @@ namespace Tiny.Editor
         void DrawCornerGrip(Rect r, float boxWidth, float leftWidth, float valueWidth, SerializedProperty property, Model m)
         {
             State state = StateOf(property);
-            int id = GUIUtility.GetControlID(FocusType.Passive);
-            EditorGUIUtility.AddCursorRect(r, MouseCursor.ResizeUpLeft);
+            // The drag is kept in the field's state, not just in hotControl: the control id would follow the
+            // number of controls drawn before it, which changes from event to event.
+            int id = GUIUtility.GetControlID(CornerGripHint, FocusType.Passive);
+            if (state.GripDragging && GUIUtility.hotControl != id) GUIUtility.hotControl = id;
+            EditorGUIUtility.AddCursorRect(state.GripDragging ? new Rect(-10000, -10000, 20000, 20000) : r, MouseCursor.ResizeUpLeft);
             Event e = Event.current;
-            switch (e.GetTypeForControl(id))
+            switch (e.rawType)
             {
                 case EventType.Repaint:
                 {
                     // Three diagonal strokes of dots, like a window's resize corner.
-                    Color c = GUIUtility.hotControl == id || r.Contains(e.mousePosition) ? (EditorGUIUtility.isProSkin ? Color.white : Color.black) : CodeStyles.Muted;
+                    Color c = state.GripDragging || r.Contains(e.mousePosition) ? (EditorGUIUtility.isProSkin ? Color.white : Color.black) : CodeStyles.Muted;
                     for (int i = 0; i < 3; i++)
                         for (int j = 0; j <= i; j++)
                             EditorGUI.DrawRect(new Rect(r.xMax - 3 - 3 * (i - j), r.yMax - 3 - 3 * j, 2, 2), c);
@@ -679,12 +684,14 @@ namespace Tiny.Editor
                 }
                 case EventType.MouseDown when e.button == 0 && r.Contains(e.mousePosition):
                     GUIUtility.hotControl = id;
+                    GUIUtility.keyboardControl = 0;
+                    state.GripDragging = true;
                     state.DragStart = e.mousePosition;
                     state.DragStartLines = VisibleLines(m);
                     state.DragStartValueWidth = valueWidth;
                     e.Use();
                     break;
-                case EventType.MouseDrag when GUIUtility.hotControl == id:
+                case EventType.MouseDrag when state.GripDragging:
                 {
                     Vector2 d = e.mousePosition - state.DragStart;
                     _valueWidth = Mathf.Clamp(state.DragStartValueWidth - d.x, MinValueWidth, MaxValueWidth(boxWidth, leftWidth));
@@ -699,7 +706,8 @@ namespace Tiny.Editor
                     e.Use();
                     break;
                 }
-                case EventType.MouseUp when GUIUtility.hotControl == id:
+                case EventType.MouseUp when state.GripDragging:
+                    state.GripDragging = false;
                     GUIUtility.hotControl = 0;
                     if (_valueWidth > 0) EditorPrefs.SetFloat(ValueWidthPref, _valueWidth);
                     e.Use();
