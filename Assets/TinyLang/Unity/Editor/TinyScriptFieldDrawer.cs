@@ -173,14 +173,14 @@ namespace Tiny.Editor
 
         void BuildPanel(Model m)
         {
-            if (m.SignatureError != null) m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = "✕ " + m.SignatureError });
+            if (m.SignatureError != null) m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = m.SignatureError });
             if (m.Result != null)
             {
                 foreach (Diagnostic d in m.Result.Diagnostics)
                     m.Panel.Add(new PanelItem
                     {
                         Kind = d.IsError ? ItemKind.Error : ItemKind.Warning,
-                        Text = (d.IsError ? "✕ " : "⚠ ") + "Line " + d.Line + ": " + d.Message,
+                        Text = "Line " + d.Line + ": " + d.Message,
                     });
 
                 var declared = new HashSet<string>(RefSymbols(m.Result).Select(v => v.Name));
@@ -190,11 +190,11 @@ namespace Tiny.Editor
                     TinyRef r = refs[i];
                     if (string.IsNullOrEmpty(r.name) || declared.Contains(r.name)) continue;
                     string obj = r.value != null ? $" ({r.value.name})" : "";
-                    m.Panel.Add(new PanelItem { Kind = ItemKind.Orphan, Text = $"⚠ Orphaned @Ref '{r.name}'{obj}: no line declares it", OrphanIndex = i });
+                    m.Panel.Add(new PanelItem { Kind = ItemKind.Orphan, Text = $"Orphaned @Ref '{r.name}'{obj}: no line declares it", OrphanIndex = i });
                 }
             }
             if (m.Run != null && m.Run.Status == ExecutionStatus.Failed && m.Run.Error != null)
-                m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = "✕ Runtime error, Line " + m.Run.Error.Line + ": " + m.Run.Error.Message });
+                m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = "Runtime error, Line " + m.Run.Error.Line + ": " + m.Run.Error.Message });
         }
 
         // ---- Height ---------------------------------------------------------------------------
