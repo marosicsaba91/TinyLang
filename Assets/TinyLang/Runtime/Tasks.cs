@@ -38,8 +38,8 @@ namespace Tiny.Runtime
         public override bool IsRunning => Alive && !Flow.Stopped && !(Flow.IsFinished && Flow.Wait == null);
 
         /// <summary>
-        /// 0..1. A fork block: finished statements / its statements, with the current wait filling its
-        /// own step. A forked call: its wait's progress (WaitSeconds: elapsed / t; others 0 until done).
+        /// 0..1: finished statements of the fork block / its statements, with the current wait filling
+        /// its own step.
         /// </summary>
         public override float Progress
         {
@@ -150,8 +150,7 @@ namespace Tiny.Runtime
         /// <summary>
         /// Starts a task. The task sees the shared top-level variables and rows, and a copy of every
         /// block variable visible where it was forked (taken now: each loop iteration's task keeps its
-        /// own values). A forked call starts like a statement of its own: a C# coroutine runs until its
-        /// first yield right away.
+        /// own values).
         /// </summary>
         ForkTask StartFork(ForkExpression fork, Statement statement, string name)
         {
@@ -183,10 +182,6 @@ namespace Tiny.Runtime
                 {
                     PushBlock(flow, fork.Body);
                     Settle(flow);
-                }
-                else if (fork.Call?.Function != null)
-                {
-                    BeginWait(flow, statement, fork.Call);
                 }
             }
             finally

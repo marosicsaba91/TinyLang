@@ -72,7 +72,7 @@ namespace Tiny.Compiler
         public readonly List<Statement> Statements = new List<Statement>();
     }
 
-    /// <summary>int count = 10 / ILight lamp = @Ref / task t = fork Spawn(...) / float f</summary>
+    /// <summary>int count = 10 / ILight lamp = @Ref / task t = fork (block under it) / float f</summary>
     public sealed class VariableDeclaration : Statement
     {
         public NameToken TypeName;
@@ -239,12 +239,9 @@ namespace Tiny.Compiler
     /// <summary>@Ref as the whole initializer of a declaration or an [In] default.</summary>
     public sealed class RefExpression : Expression { }
 
-    /// <summary>fork Spawn(...) or fork with an indented block. Its type is task.</summary>
+    /// <summary>'fork' with the indented block under it (nothing may follow 'fork' on its line). Its type is task.</summary>
     public sealed class ForkExpression : Expression
     {
-        /// <summary>Set for "fork Call(...)".</summary>
-        public CallExpression Call;
-        /// <summary>Set for "fork { ... }".</summary>
         public Block Body;
     }
 

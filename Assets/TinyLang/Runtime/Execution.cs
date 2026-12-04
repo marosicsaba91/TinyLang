@@ -644,7 +644,7 @@ namespace Tiny.Runtime
                 case ExpressionStatement e:
                     if (e.Expression is ForkExpression fork)
                     {
-                        StartFork(fork, s, fork.Call != null ? fork.Call.Name.Text : "fork");
+                        StartFork(fork, s, "fork");
                         break;
                     }
                     if (e.Expression is CallExpression call && call.Function != null && call.Function.Kind != FunctionKind.Normal)

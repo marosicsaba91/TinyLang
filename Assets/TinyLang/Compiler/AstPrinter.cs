@@ -75,9 +75,7 @@ namespace Tiny.Compiler
                     sb.Append("@Ref");
                     break;
                 case ForkExpression f:
-                    sb.Append("fork ");
-                    if (f.Call != null) Print(f.Call, sb);
-                    else sb.Append("{…}");
+                    sb.Append("fork {…}");
                     break;
                 default:
                     sb.Append("<error>");

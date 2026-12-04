@@ -522,17 +522,7 @@ namespace Tiny.Compiler
             if (reported) _suppressCoroutineErrors++;
             try
             {
-                if (fork.Call != null)
-                {
-                    CheckCall(fork.Call, true);
-                    FunctionSymbol fn = fork.Call.Function;
-                    if (fn != null && fn.Kind == FunctionKind.Normal)
-                        Error(fork.Call.Name.Span, $"'fork' needs a coroutine or a wait, but '{fn.Name}' finishes at once");
-                }
-                else if (fork.Body != null)
-                {
-                    CheckBlock(fork.Body);
-                }
+                if (fork.Body != null) CheckBlock(fork.Body);
             }
             finally
             {

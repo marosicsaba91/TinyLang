@@ -258,7 +258,7 @@ namespace Tiny.Runtime
                 if (!task.IsRunning) continue;
                 Statement forkStatement = MapStatement(task.ForkStatement);
                 ForkExpression fork = forkStatement != null ? ScriptIndex.ForkOf(forkStatement) : null;
-                if (fork == null || (fork.Body != null) != (task.Fork.Body != null))
+                if (fork == null || fork.Body == null)
                 {
                     task.Stop();
                     continue;
@@ -269,22 +269,7 @@ namespace Tiny.Runtime
                 Flow flow = task.Flow;
                 flow.Vars = Translate(flow.Vars, symbols);
                 flow.Captured = Translate(flow.Captured, symbols);
-                if (fork.Body != null)
-                {
-                    RemapFlow(flow, fork.Body, oldIx, newIx, MapStatement, Identical, symbols);
-                }
-                else if (flow.Wait != null)
-                {
-                    if (fork.Call != null && fork.Call.Function == flow.Wait.Call.Function)
-                    {
-                        flow.Wait.Call = fork.Call;
-                        flow.Wait.Statement = forkStatement;
-                    }
-                    else
-                    {
-                        task.Stop();
-                    }
-                }
+                RemapFlow(flow, fork.Body, oldIx, newIx, MapStatement, Identical, symbols);
             }
 
             foreach (Flow flow in Flows())
