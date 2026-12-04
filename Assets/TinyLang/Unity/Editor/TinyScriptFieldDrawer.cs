@@ -54,6 +54,7 @@ namespace Tiny.Editor
             public string FocusedText;
             public bool WantFocus;
             public EditorWindow FocusWindow;
+            public int ClicksSeen;
         }
 
         static readonly Dictionary<string, State> States = new Dictionary<string, State>();
@@ -855,13 +856,29 @@ namespace Tiny.Editor
         /// same window stays focused, was not given up on purpose: take it back, with the caret where it
         /// was, or, after an undo or redo, where the text changed. Call right after the code TextArea.
         /// </summary>
+        /// <summary>Counts pointer presses in every window a code box was focused in (seen before any element handles them).</summary>
+        static int _clicks;
+        /// <summary>The code box that last had the focus: only it may take the focus back.</summary>
+        static State _focusOwner;
+        static readonly UnityEngine.UIElements.EventCallback<UnityEngine.UIElements.PointerDownEvent> CountClick = _ => _clicks++;
+
+        static void WatchClicks(EditorWindow window)
+        {
+            // Registering the same callback again does nothing.
+            UnityEngine.UIElements.VisualElement root = window != null ? window.rootVisualElement?.panel?.visualTree : null;
+            root?.RegisterCallback(CountClick, UnityEngine.UIElements.TrickleDown.TrickleDown);
+        }
+
         static void KeepCodeFocus(State state, string controlName, Model m)
         {
             // rawType: the TextArea may already have used the event.
             EventType raw = Event.current.rawType;
             bool mouse = raw == EventType.MouseDown || raw == EventType.MouseUp || raw == EventType.ContextClick;
             bool focused = GUI.GetNameOfFocusedControl() == controlName;
-            if (mouse || EditorWindow.focusedWindow != state.FocusWindow) state.WantFocus = false;
+            // A click anywhere else in the window (another code box, another field) also gives the
+            // focus up: the other box's IMGUI container gets that click, so this one never sees it.
+            if (mouse || EditorWindow.focusedWindow != state.FocusWindow || state.ClicksSeen != _clicks || _focusOwner != state)
+                state.WantFocus = false;
 
             if (!focused && state.WantFocus)
             {
@@ -890,6 +907,9 @@ namespace Tiny.Editor
                 state.FocusedText = te.text;
                 state.WantFocus = true;
                 state.FocusWindow = EditorWindow.focusedWindow;
+                WatchClicks(state.FocusWindow);
+                state.ClicksSeen = _clicks;
+                _focusOwner = state;
             }
             state.CodeFocused = focused;
             state.PanelCount = m.Panel.Count;
