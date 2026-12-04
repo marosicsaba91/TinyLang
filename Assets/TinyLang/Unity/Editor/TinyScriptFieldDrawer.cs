@@ -202,9 +202,10 @@ namespace Tiny.Editor
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
             if (property.serializedObject.isEditingMultipleObjects) return Line * 2 + Spacing;
-            if (!property.isExpanded) return Line;
             Model m = Build(property);
             if (m == null) return Line;
+            // The errors stay visible when the field is folded.
+            if (!property.isExpanded) return Line + (MessageBoxHeight(m) > 0 ? Spacing + MessageBoxHeight(m) + Spacing : 0);
             return Line + Spacing + ButtonHeight + Spacing + BoxHeight(m) + PanelHeight(m) + Spacing;
         }
 
@@ -212,7 +213,23 @@ namespace Tiny.Editor
 
         static float BoxHeight(Model m) => Pad + VisibleLines(m) * CodeLine + Pad + GripHeight;
 
-        static float PanelHeight(Model m) => m.Panel.Count == 0 ? 0 : Spacing * 2 + m.Panel.Count * (Line + 1);
+        static int MessageCount(Model m) => m.Panel.Count(i => i.Kind != ItemKind.Orphan);
+        static int OrphanCount(Model m) => m.Panel.Count(i => i.Kind == ItemKind.Orphan);
+
+        /// <summary>The errors and warnings box: one code line per message.</summary>
+        static float MessageBoxHeight(Model m)
+        {
+            int n = MessageCount(m);
+            return n == 0 ? 0 : n * CodeLine + Pad * 2;
+        }
+
+        static float PanelHeight(Model m)
+        {
+            float h = MessageBoxHeight(m) > 0 ? Spacing + MessageBoxHeight(m) : 0;
+            int orphans = OrphanCount(m);
+            if (orphans > 0) h += Spacing + orphans * (Line + 1);
+            return h > 0 ? h + Spacing : 0;
+        }
 
         // ---- Drawing --------------------------------------------------------------------------
 
@@ -233,7 +250,19 @@ namespace Tiny.Editor
                 property.isExpanded = EditorGUI.Foldout(headerRect, property.isExpanded, label, true);
                 if (m == null) return;
                 DrawSummary(headerRect, m);
-                if (!property.isExpanded) return;
+                if (!property.isExpanded)
+                {
+                    float h = MessageBoxHeight(m);
+                    if (h > 0)
+                    {
+                        int folded = EditorGUI.indentLevel;
+                        Rect r = EditorGUI.IndentedRect(new Rect(position.x, position.y + Line + Spacing, position.width, h));
+                        EditorGUI.indentLevel = 0;
+                        try { DrawMessages(r, m); }
+                        finally { EditorGUI.indentLevel = folded; }
+                    }
+                    return;
+                }
 
                 int indent = EditorGUI.indentLevel;
                 Rect body = EditorGUI.IndentedRect(new Rect(position.x, position.y + Line + Spacing, position.width, position.height - Line - Spacing));
@@ -372,7 +401,7 @@ namespace Tiny.Editor
 
         /// <summary>The styles of Unity's main toolbar Play / Pause / Step group, with plain button styles if a version lacks them.</summary>
         [NoAutoStaticsCleanup] // a style cache, rebuilt when the skin changes, like the drawer's own caches
-        static class CommandStyles
+        static class CommandStyles
         {
             static GUIStyle _left, _leftOn, _mid, _right, _single;
             static GUISkin _skin;
@@ -1203,18 +1232,53 @@ namespace Tiny.Editor
         {
             if (m.Panel.Count == 0) return;
             float y = r.y + Spacing;
+            float messages = MessageBoxHeight(m);
+            if (messages > 0)
+            {
+                DrawMessages(new Rect(r.x, y, r.width, messages), m);
+                y += messages + Spacing;
+            }
+
+            // Orphaned @Ref entries keep their own rows, with the Select / Restore / Delete buttons.
             var style = new GUIStyle(EditorStyles.label) { clipping = TextClipping.Clip };
+            style.normal.textColor = CodeStyles.WarningColor;
             foreach (PanelItem item in m.Panel)
             {
+                if (item.Kind != ItemKind.Orphan) continue;
                 var row = new Rect(r.x, y, r.width, Line);
-                style.normal.textColor = item.Kind == ItemKind.Error ? CodeStyles.ErrorColor : CodeStyles.WarningColor;
-                float buttons = item.Kind == ItemKind.Orphan ? 3 * 24 : 0;
+                const float buttons = 3 * 24;
                 GUI.Label(new Rect(row.x, row.y, row.width - buttons, row.height), new GUIContent(item.Text, item.Text), style);
-                if (item.Kind == ItemKind.Orphan) DrawOrphanButtons(new Rect(row.xMax - buttons, row.y, buttons, row.height), property, m, item.OrphanIndex);
+                DrawOrphanButtons(new Rect(row.xMax - buttons, row.y, buttons, row.height), property, m, item.OrphanIndex);
                 y += Line + 1;
             }
         }
 
+        /// <summary>
+        /// The errors and warnings, one per line, in a read-only box like the code box: the colored
+        /// text is drawn behind a selectable (not editable) text area, so the messages can be copied.
+        /// </summary>
+        static void DrawMessages(Rect r, Model m)
+        {
+            EditorGUI.DrawRect(r, CodeStyles.BoxBackground);
+            var plain = new System.Text.StringBuilder();
+            var rich = new System.Text.StringBuilder();
+            foreach (PanelItem item in m.Panel)
+            {
+                if (item.Kind == ItemKind.Orphan) continue;
+                if (plain.Length > 0)
+                {
+                    plain.Append('\n');
+                    rich.Append('\n');
+                }
+                plain.Append(item.Text);
+                string color = "#" + ColorUtility.ToHtmlStringRGB(item.Kind == ItemKind.Error ? CodeStyles.ErrorColor : CodeStyles.WarningColor);
+                rich.Append("<color=").Append(color).Append("><noparse>").Append(item.Text).Append("</noparse></color>");
+            }
+            var text = new Rect(r.x + Pad, r.y + Pad, r.width - Pad * 2, r.height - Pad * 2);
+            if (Event.current.type == EventType.Repaint)
+                CodeStyles.Code.Draw(text, new GUIContent(rich.ToString()), false, false, false, false);
+            EditorGUI.SelectableLabel(text, plain.ToString(), CodeStyles.CodeInput);
+        }
         void DrawOrphanButtons(Rect r, SerializedProperty property, Model m, int index)
         {
             SerializedProperty list = property.FindPropertyRelative("refs");
