@@ -60,7 +60,12 @@ namespace Tiny.Editor
 
         static State StateOf(SerializedProperty p)
         {
-            string key = p.serializedObject.targetObject.GetEntityId() + "/" + p.propertyPath;
+            // A SerializedObject disposed in the middle of a GUI pass (the Inspector was rebuilt) has no target.
+            Object target = null;
+            try { target = p.serializedObject.targetObject; }
+            catch (NullReferenceException) { }
+            if (target == null) return new State();
+            string key = target.GetEntityId() + "/" + p.propertyPath;
             if (!States.TryGetValue(key, out State s)) States[key] = s = new State();
             return s;
         }
@@ -671,11 +676,12 @@ namespace Tiny.Editor
                     textRect.Contains(e.mousePosition) && SelectTabRun(textRect, code, e.mousePosition))
                     e.Use();
 
-                // Ctrl+Z / Ctrl+Y (Cmd on macOS) are taken here, so the TextArea can't swallow them.
+                // Ctrl+Z / Ctrl+Y (Cmd on macOS) are taken here, so the TextArea can't swallow them. The
+                // undo runs after this GUI pass: it can rebuild the Inspector, which disposes the
+                // SerializedObject this pass is still drawing with.
                 if (focusedHere && e.type == EventType.KeyDown && UndoKey(e) is bool redo)
                 {
-                    if (redo) Undo.PerformRedo();
-                    else Undo.PerformUndo();
+                    EditorApplication.delayCall += redo ? (EditorApplication.CallbackFunction)Undo.PerformRedo : Undo.PerformUndo;
                     e.Use();
                 }
                 if (focusedHere) FollowUndo(state, code);
