@@ -250,6 +250,21 @@ namespace Tiny.Editor
 
         static int VisibleLines(Model m) => Mathf.Clamp(m.Field.VisibleLines, MinLines, MaxLines);
 
+        static readonly System.Reflection.PropertyInfo CurrentView =
+            typeof(EditorWindow).Assembly.GetType("UnityEditor.GUIView")?.GetProperty("current",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+
+        /// <summary>
+        /// True in an editor view's own OnGUI. Unity also calls the drawer to look up tooltips, outside any
+        /// view: there nothing may be repainted, and layout state isn't updated.
+        /// </summary>
+        static bool InEditorView => CurrentView == null || CurrentView.GetValue(null) != null;
+
+        static void RepaintView()
+        {
+            if (InEditorView) HandleUtility.Repaint();
+        }
+
         static float BoxHeight(Model m, State s) => Pad + VisibleLines(m) * CodeLine + (s.HScrollShown ? HScrollHeight : 0) + Pad;
 
         /// <summary>The horizontal scrollbar under the code, shown when a line is longer than the code column.</summary>
@@ -731,15 +746,20 @@ namespace Tiny.Editor
 
                 // Lines longer than the code column: a horizontal scrollbar under the box (see DrawBox).
                 float textWidth = LongestLineWidth(m.Display) + 8;
-                bool wide = textWidth > textRect.width;
-                if (wide != state.HScrollShown)
+                // Decided only in the Inspector's own GUI pass: Unity also runs OnGUI to find tooltips, with
+                // another width and no view to repaint, and switching there made the box jump a line every frame.
+                if (InEditorView)
                 {
-                    state.HScrollShown = wide; // the box's height changes with it
-                    HandleUtility.Repaint();
+                    bool wide = textWidth > textRect.width;
+                    if (wide != state.HScrollShown)
+                    {
+                        state.HScrollShown = wide; // the box's height changes with it
+                        RepaintView();
+                    }
+                    state.HScrollView = textRect.width;
+                    state.HScrollContent = Mathf.Max(textWidth, textRect.width);
+                    state.HScroll = wide ? Mathf.Clamp(state.HScroll, 0, state.HScrollContent - state.HScrollView) : 0;
                 }
-                state.HScrollView = textRect.width;
-                state.HScrollContent = Mathf.Max(textWidth, textRect.width);
-                state.HScroll = wide ? Mathf.Clamp(state.HScroll, 0, state.HScrollContent - state.HScrollView) : 0;
                 // The code inside its clip group: shifted left by the horizontal scroll.
                 var codeRect = new Rect(-state.HScroll, 0, state.HScrollContent, contentHeight);
                 HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
@@ -918,7 +938,7 @@ namespace Tiny.Editor
                         if (!Mathf.Approximately(target, state.HScroll))
                         {
                             state.HScroll = target;
-                            HandleUtility.Repaint();
+                            RepaintView();
                         }
                     }
 
@@ -1068,7 +1088,7 @@ namespace Tiny.Editor
                     if (hover != last)
                     {
                         last = hover;
-                        HandleUtility.Repaint();
+                        RepaintView();
                     }
                     break;
                 case EventType.Repaint:
