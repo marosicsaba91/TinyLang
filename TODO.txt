@@ -10,6 +10,10 @@ Horizontal slider if long lines
 
 ---
 
+@Ref vs BlackBoard ???
+
+---
+
 UI-Busyboard training, Test project
 Drawing shapes Test project
 Simulation with multiple agents Test project
