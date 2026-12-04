@@ -50,6 +50,8 @@ namespace Tiny
         [SerializeField, FormerlySerializedAs("uniRefs")] internal List<TinyRef> refs = new();
         /// <summary>How many code lines the Inspector's code box shows.</summary>
         [SerializeField] internal int visibleLines = 8;
+        /// <summary>The breakpoint lines (1-based): a run started in debug mode (RunDebug, the Inspector's ▶) pauses there.</summary>
+        [SerializeField, HideInInspector] internal List<int> breakpoints = new();
 
         public string Code
         {
@@ -136,7 +138,12 @@ namespace Tiny
 
         void ISerializationCallbackReceiver.OnBeforeSerialize() { }
 
-        void ISerializationCallbackReceiver.OnAfterDeserialize() => MoveSavedRowsIntoCode();
+        void ISerializationCallbackReceiver.OnAfterDeserialize()
+        {
+            MoveSavedRowsIntoCode();
+            // Loading may replace the list: a run in progress reads the current one.
+            if (LastRun != null) LastRun.Breakpoints = BreakpointLines;
+        }
 
         /// <summary>
         /// Older versions saved the rows apart from the code. Their rows become lines at the start of the
@@ -167,6 +174,11 @@ namespace Tiny
         public override string BuildSource() => code ?? "";
 
         protected override void BeforeCompile(TinyType[] inputTypes, TinyType[] outputTypes) => SyncRows(null);
+
+        protected override ICollection<int> BreakpointLines => breakpoints ??= new();
+
+        /// <summary>The breakpoint lines (1-based) a debug run pauses at.</summary>
+        public IReadOnlyList<int> Breakpoints => BreakpointLines as List<int>;
 
         // ---- Running ------------------------------------------------------------------------
 

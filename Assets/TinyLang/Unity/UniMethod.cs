@@ -42,6 +42,29 @@ namespace Tiny
             }
             return (TOut)PackOutputs(run.GetOutputs());
         }
+
+        /// <summary>
+        /// Like <see cref="Run"/>, in debug mode, so the result may come later: the run pauses at each
+        /// breakpoint it reaches, until it is continued (the Inspector's Pause button, or the handle's
+        /// Continue). Returns a handle like <see cref="UniCoroutine{TLang,TIn,TOut}.Run"/>: yield it from a
+        /// Unity coroutine, then read its Result. Without a breakpoint hit it is done at once.
+        /// <paramref name="owner"/> ties the run to an object: destroyed stops it.
+        /// </summary>
+        public TinyRun<TOut> RunDebug(TIn input, UnityEngine.Object owner = null)
+        {
+            CompiledScript script = GetCompiled();
+            if (script == null)
+            {
+                LogCompileProblem(owner);
+                return new(null, this);
+            }
+            Execution run = StartDebugRun(input);
+            run.RunToEnd();
+            // Paused at a breakpoint: the runner logs a runtime error once it is continued and ends.
+            if (run.Status == ExecutionStatus.Running) StartTicking(run, owner);
+            else if (run.Status != ExecutionStatus.Finished) Debug.LogError(RuntimeProblem(run), owner);
+            return new(run, this);
+        }
     }
 
     /// <summary>
@@ -63,7 +86,15 @@ namespace Tiny
         /// StartCoroutine, it runs right away until the first wait, then once per frame.
         /// <paramref name="owner"/> ties the run to an object: destroyed stops it, a disabled Behaviour holds it.
         /// </summary>
-        public TinyRun<TOut> Run(TIn input, UnityEngine.Object owner = null)
+        public TinyRun<TOut> Run(TIn input, UnityEngine.Object owner = null) => Begin(input, owner, false);
+
+        /// <summary>
+        /// Like <see cref="Run"/>, in debug mode: the run pauses at each breakpoint it reaches, until it
+        /// is continued (the Inspector's Pause button, or the handle's Continue).
+        /// </summary>
+        public TinyRun<TOut> RunDebug(TIn input, UnityEngine.Object owner = null) => Begin(input, owner, true);
+
+        TinyRun<TOut> Begin(TIn input, UnityEngine.Object owner, bool debug)
         {
             CompiledScript script = GetCompiled();
             if (script == null)
@@ -71,7 +102,7 @@ namespace Tiny
                 LogCompileProblem(owner);
                 return new(null, this);
             }
-            Execution run = StartRun(input);
+            Execution run = debug ? StartDebugRun(input) : StartRun(input);
             StartTicking(run, owner);
             return new(run, this);
         }

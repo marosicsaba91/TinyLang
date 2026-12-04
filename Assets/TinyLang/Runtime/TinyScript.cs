@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Tiny.Compiler;
 using Tiny.Runtime;
 
@@ -150,8 +151,15 @@ namespace Tiny
             }
             _execution.Refs.Clear();
             FillRefs(_execution);
+            _execution.Breakpoints = BreakpointLines ?? new HashSet<int>();
             return _execution;
         }
+
+        /// <summary>
+        /// The breakpoint lines a debug run pauses at (the Unity field keeps them with its code). The run
+        /// reads this collection live, so a change applies to a run in progress. Null: none.
+        /// </summary>
+        protected virtual ICollection<int> BreakpointLines => null;
 
         /// <summary>Puts the values of the code's "T name = @Ref" lines into <see cref="Execution.Refs"/>, by name.</summary>
         protected abstract void FillRefs(Execution run);
@@ -181,11 +189,23 @@ namespace Tiny
         /// <summary>Starts a coroutine run (it stays before its first statement until ticked).</summary>
         protected Execution StartRun(object input)
         {
-            CompiledScript script = GetCompiled();
-            if (script == null) return null;
-            Execution run = GetExecution(script);
-            run.Start(ToRuntimeInputs(InputShape.Unpack(input)));
+            Execution run = PrepareRun();
+            run?.Start(ToRuntimeInputs(InputShape.Unpack(input)));
             return run;
+        }
+
+        /// <summary>Like <see cref="StartRun"/>, in debug mode: the run pauses at the breakpoints.</summary>
+        protected Execution StartDebugRun(object input)
+        {
+            Execution run = PrepareRun();
+            run?.StartDebug(ToRuntimeInputs(InputShape.Unpack(input)));
+            return run;
+        }
+
+        Execution PrepareRun()
+        {
+            CompiledScript script = GetCompiled();
+            return script == null ? null : GetExecution(script);
         }
     }
 }

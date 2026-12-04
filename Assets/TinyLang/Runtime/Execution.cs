@@ -148,6 +148,46 @@ namespace Tiny.Runtime
             }
         }
 
+        /// <summary>
+        /// Like <see cref="Start"/>, but in debug mode: the run pauses itself before a statement on a
+        /// line of <see cref="Breakpoints"/> (see <see cref="BreakpointLine"/>). A run started with
+        /// <see cref="Start"/> ignores breakpoints.
+        /// </summary>
+        public void StartDebug(IReadOnlyList<object> inputs = null)
+        {
+            Start(inputs);
+            IsDebug = true;
+        }
+
+        /// <summary>Started with <see cref="StartDebug"/>: breakpoints pause it.</summary>
+        public bool IsDebug { get; private set; }
+
+        /// <summary>
+        /// The breakpoint lines (1-based source lines). The owner may keep and change this collection
+        /// while the run goes; only a debug run reads it.
+        /// </summary>
+        public ICollection<int> Breakpoints { get; set; } = new HashSet<int>();
+
+        /// <summary>The line of the breakpoint the run is paused at, or 0.</summary>
+        public int BreakpointLine { get; private set; }
+
+        /// <summary>
+        /// True (and the run is paused) when <paramref name="flow"/>'s next statement is on a breakpoint
+        /// line it hasn't stopped at yet.
+        /// </summary>
+        bool HitsBreakpoint(Flow flow)
+        {
+            if (!IsDebug || Breakpoints == null || Breakpoints.Count == 0) return false;
+            Statement next = flow.CurrentStatement;
+            if (next == null) return false;
+            int line = next.Span.Line;
+            if (line == flow.HeldLine || !Breakpoints.Contains(line)) return false;
+            flow.HeldLine = line;
+            BreakpointLine = line;
+            IsPaused = true;
+            return true;
+        }
+
         /// <summary>Back to <see cref="ExecutionStatus.NotStarted"/>: no pointer, no values.</summary>
         public void Reset()
         {
@@ -162,6 +202,8 @@ namespace Tiny.Runtime
             Error = null;
             StepCount = 0;
             IsPaused = false;
+            IsDebug = false;
+            BreakpointLine = 0;
         }
 
         static string Describe(object v) => v == null ? "null" : v.GetType().Name;
@@ -229,6 +271,8 @@ namespace Tiny.Runtime
         {
             Statement at = flow.CurrentStatement;
             _current = flow;
+            BreakpointLine = 0;
+            if (at != null) flow.HeldLine = at.Span.Line;
             try
             {
                 ExecuteUnit(flow);
@@ -263,7 +307,11 @@ namespace Tiny.Runtime
             if (Status == ExecutionStatus.Running) IsPaused = true;
         }
 
-        public void Continue() => IsPaused = false;
+        public void Continue()
+        {
+            IsPaused = false;
+            BreakpointLine = 0;
+        }
 
         /// <summary>The wait the run is in, or null.</summary>
         public ActiveWait CurrentWait => Status == ExecutionStatus.Running ? Main.Wait : null;
@@ -311,6 +359,7 @@ namespace Tiny.Runtime
                 {
                     if (budget <= 0 || Status != ExecutionStatus.Running || IsPaused) break;
                     if (!CanRun(flow)) continue;
+                    if (HitsBreakpoint(flow)) break;
                     StepFlow(flow);
                     budget--;
                     progressed = true;
@@ -323,12 +372,16 @@ namespace Tiny.Runtime
         /// <summary>
         /// Steps until the run finishes or fails, at most <see cref="ExecutionOptions.MaxSteps"/>
         /// statements per call; past that the run fails with a runtime error instead of freezing.
+        /// A debug run (<see cref="StartDebug"/>) also stops, paused and still running, at a breakpoint;
+        /// calling this again continues it.
         /// </summary>
         public ExecutionStatus RunToEnd()
         {
+            Continue();
             int budget = Options.MaxSteps;
             while (Status == ExecutionStatus.Running)
             {
+                if (CanRun(Main) && HitsBreakpoint(Main)) break;
                 if (budget-- <= 0)
                 {
                     Statement at = Main.CurrentStatement;

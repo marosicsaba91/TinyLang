@@ -143,8 +143,9 @@ namespace Tiny
     }
 
     /// <summary>
-    /// The handle of one coroutine run: yield it from a Unity coroutine to wait for the end. After the
-    /// field's Run is called again (a restart), an old handle reports that it is no longer running.
+    /// The handle of one coroutine run, or of a debug method run (UniMethod.RunDebug): yield it from a
+    /// Unity coroutine to wait for the end. After the field's Run is called again (a restart), an old
+    /// handle reports that it is no longer running.
     /// </summary>
     public sealed class TinyRun<TOut> : CustomYieldInstruction
     {
@@ -186,9 +187,12 @@ namespace Tiny
             if (IsCurrentRun) _run.Pause();
         }
 
+        /// <summary>Continues a paused run. A method run (UniMethod.RunDebug) runs on at once, to its end or the next breakpoint.</summary>
         public void Continue()
         {
-            if (IsCurrentRun) _run.Continue();
+            if (!IsCurrentRun) return;
+            if (_run.Program.Kind == Tiny.Compiler.ScriptKind.Method) _run.RunToEnd();
+            else _run.Continue();
         }
 
         public void Stop()

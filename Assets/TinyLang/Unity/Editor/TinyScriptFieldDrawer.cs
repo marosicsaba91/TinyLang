@@ -23,6 +23,10 @@ namespace Tiny.Editor
     {
         const float Pad = 4;
         const float GutterWidth = 30;
+        /// <summary>The breakpoint column, left of the line numbers and the pointer.</summary>
+        const float BreakWidth = 14;
+        /// <summary>Everything left of the code: the breakpoint column and the gutter.</summary>
+        const float LeftWidth = BreakWidth + GutterWidth;
         const float GripHeight = 8;
         const float Spacing = 2;
         const float ButtonHeight = 20;
@@ -371,7 +375,7 @@ namespace Tiny.Editor
                     if (coroutine) Begin(m, run, false);
                     else
                     {
-                        run.Start(m.Field.EditorInputs(run.Program));
+                        run.StartDebug(m.Field.EditorInputs(run.Program));
                         run.RunToEnd();
                     }
                 });
@@ -394,7 +398,7 @@ namespace Tiny.Editor
                     if (run.Status != ExecutionStatus.Running)
                     {
                         if (coroutine) Begin(m, run, true);
-                        else run.Start(m.Field.EditorInputs(run.Program));
+                        else run.StartDebug(m.Field.EditorInputs(run.Program));
                         return;
                     }
                     run.Pause();
@@ -480,10 +484,10 @@ namespace Tiny.Editor
             }
         }
 
-        /// <summary>Starts an Inspector run of a coroutine, ticked by the editor (in real time) until it ends.</summary>
+        /// <summary>Starts an Inspector run of a coroutine in debug mode, ticked by the editor (in real time) until it ends.</summary>
         static void Begin(Model m, Execution run, bool paused)
         {
-            run.Start(m.Field.EditorInputs(run.Program));
+            run.StartDebug(m.Field.EditorInputs(run.Program));
             if (paused) run.Pause();
             m.Field.StartTicking(run, null);
         }
@@ -536,7 +540,7 @@ namespace Tiny.Editor
             }
         }
 
-        static float MaxValueWidth(float width) => Mathf.Max(MinValueWidth, width - GutterWidth - 80);
+        static float MaxValueWidth(float width) => Mathf.Max(MinValueWidth, width - LeftWidth - 80);
 
         static float ValueWidth(float boxWidth)
         {
@@ -585,7 +589,7 @@ namespace Tiny.Editor
             state.Scroll = GUI.BeginScrollView(area, state.Scroll, new Rect(0, 0, innerWidth, contentHeight));
             try
             {
-                var textRect = new Rect(GutterWidth, 0, Mathf.Max(40, innerWidth - GutterWidth - valueWidth - 10), contentHeight);
+                var textRect = new Rect(LeftWidth, 0, Mathf.Max(40, innerWidth - LeftWidth - valueWidth - 10), contentHeight);
                 DrawValueSplitter(new Rect(innerWidth - valueWidth - 9, 0, 5, contentHeight), innerWidth);
                 HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
 
@@ -593,7 +597,7 @@ namespace Tiny.Editor
                 int last = Mathf.Min(m.CodeLineCount, first + visible + 1);
                 for (int i = first; i < last; i++)
                 {
-                    var g = new Rect(0, i * lineH, GutterWidth, lineH);
+                    var g = new Rect(BreakWidth, i * lineH, GutterWidth, lineH);
                     GUI.Label(g, (i + 1).ToString(CultureInfo.InvariantCulture), CodeStyles.Gutter);
                     // One ▶ per level (the main flow, and inside each running fork block); a hollow ▷
                     // marks a line whose forked task is still running.
@@ -606,12 +610,14 @@ namespace Tiny.Editor
                     }
                 }
 
+                DrawBreakpoints(new Rect(0, 0, BreakWidth, contentHeight), property, m, first, last);
+
                 // While paused, the main pointer can be dragged (or clicked) to another statement (spec 5.3).
                 // The id is taken even when not paused, so the code area's id (and focus) doesn't shift.
                 int dragId = GUIUtility.GetControlID(FocusType.Passive);
                 if (m.Paused)
                 {
-                    var gutterRect = new Rect(0, 0, GutterWidth, contentHeight);
+                    var gutterRect = new Rect(BreakWidth, 0, GutterWidth, contentHeight);
                     EditorGUIUtility.AddCursorRect(gutterRect, MouseCursor.MoveArrow);
                     Event ev = Event.current;
                     switch (ev.GetTypeForControl(dragId))
@@ -705,6 +711,7 @@ namespace Tiny.Editor
                     bool joins = BeginCodeEdit(state, m.Display, now);
                     SerializedProperty codeProp = property.FindPropertyRelative("code");
                     codeProp.stringValue = FromDisplay(now);
+                    ShiftBreakpoints(property, m.Code, codeProp.stringValue);
                     state.EditedHere = true;
                     ApplyAndStop(property, m);
                     int after = FocusedTextEditor() is TextEditor te ? te.cursorIndex : state.Cursor;
@@ -752,6 +759,99 @@ namespace Tiny.Editor
             {
                 GUI.EndScrollView();
             }
+        }
+
+        // ---- Breakpoints --------------------------------------------------------------------------
+        // A click in the column left of the line numbers toggles a line's breakpoint (a red dot). They
+        // are saved with the field; only a run started in debug mode stops at them.
+
+        static readonly Color BreakColor = new Color(0.85f, 0.2f, 0.2f);
+
+        /// <summary>The control id is always taken, so the code area's id never shifts.</summary>
+        void DrawBreakpoints(Rect column, SerializedProperty property, Model m, int first, int last)
+        {
+            int id = GUIUtility.GetControlID(FocusType.Passive);
+            float lineH = CodeLine;
+            Event e = Event.current;
+            IReadOnlyList<int> lines = m.Field.Breakpoints;
+            switch (e.GetTypeForControl(id))
+            {
+                case EventType.MouseDown when e.button == 0 && column.Contains(e.mousePosition):
+                {
+                    int line = Mathf.FloorToInt(e.mousePosition.y / lineH) + 1;
+                    if (line >= 1 && line <= m.CodeLineCount) ToggleBreakpoint(property, line);
+                    e.Use();
+                    break;
+                }
+                case EventType.Repaint:
+                {
+                    int hover = column.Contains(e.mousePosition) ? Mathf.FloorToInt(e.mousePosition.y / lineH) + 1 : 0;
+                    for (int i = first; i < last; i++)
+                    {
+                        int line = i + 1;
+                        bool on = lines != null && lines.Contains(line);
+                        if (!on && line != hover) continue;
+                        float d = Mathf.Min(9, lineH - 4);
+                        var dot = new Rect(column.x + (column.width - d) / 2 + 1, i * lineH + (lineH - d) / 2, d, d);
+                        Color c = on ? BreakColor : new Color(BreakColor.r, BreakColor.g, BreakColor.b, 0.35f);
+                        GUI.DrawTexture(dot, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0, c, 0, d / 2);
+                    }
+                    break;
+                }
+            }
+            EditorGUIUtility.AddCursorRect(column, MouseCursor.Link);
+        }
+
+        static void ToggleBreakpoint(SerializedProperty property, int line)
+        {
+            SerializedProperty list = property.FindPropertyRelative("breakpoints");
+            if (list == null) return;
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                if (list.GetArrayElementAtIndex(i).intValue != line) continue;
+                list.DeleteArrayElementAtIndex(i);
+                property.serializedObject.ApplyModifiedProperties();
+                GUI.changed = true;
+                return;
+            }
+            list.InsertArrayElementAtIndex(list.arraySize);
+            list.GetArrayElementAtIndex(list.arraySize - 1).intValue = line;
+            property.serializedObject.ApplyModifiedProperties();
+            GUI.changed = true;
+        }
+
+        /// <summary>
+        /// Keeps the breakpoints on their lines when a code edit adds or removes lines: those below the
+        /// edit move with it, those on removed lines go. Part of the same Undo step as the edit.
+        /// </summary>
+        static void ShiftBreakpoints(SerializedProperty property, string before, string after)
+        {
+            SerializedProperty list = property.FindPropertyRelative("breakpoints");
+            if (list == null || list.arraySize == 0) return;
+            Diff(before, after, out int start, out int removed, out int inserted);
+            int removedBreaks = Count(before, start, removed), insertedBreaks = Count(after, start, inserted);
+            if (removedBreaks == 0 && insertedBreaks == 0) return;
+            int editLine = Count(before, 0, start) + 1;
+            // An edit at the very start of a line that removes no line break pushes that line down too.
+            bool lineStart = start == 0 || before[start - 1] == '\n';
+            int lastKept = lineStart && removedBreaks == 0 ? editLine - 1 : editLine;
+            int delta = insertedBreaks - removedBreaks;
+            for (int i = list.arraySize - 1; i >= 0; i--)
+            {
+                SerializedProperty item = list.GetArrayElementAtIndex(i);
+                int line = item.intValue;
+                if (line <= lastKept) continue;
+                if (line <= editLine + removedBreaks && removedBreaks > 0) list.DeleteArrayElementAtIndex(i);
+                else item.intValue = line + delta;
+            }
+        }
+
+        static int Count(string text, int start, int length)
+        {
+            int n = 0;
+            for (int i = start; i < start + length; i++)
+                if (text[i] == '\n') n++;
+            return n;
         }
 
         // ---- Undo ---------------------------------------------------------------------------------

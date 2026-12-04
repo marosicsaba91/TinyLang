@@ -292,7 +292,10 @@ namespace Tiny.Runtime
                 _current = flow;
                 try { Settle(flow); }
                 finally { _current = Main; }
+                // The breakpoint a flow stopped at (or the line it last ran) moves with its line.
+                flow.HeldLine = flow.HeldLine > 0 && flow.HeldLine < lineMap.Length ? lineMap[flow.HeldLine] : 0;
             }
+            if (BreakpointLine > 0) BreakpointLine = BreakpointLine < lineMap.Length ? lineMap[BreakpointLine] : 0;
             UpdateStatus();
         }
 
@@ -458,6 +461,9 @@ namespace Tiny.Runtime
             if (frames == null) return false;
             Main.Wait = null;
             Main.ReplaceFrames(frames);
+            // Continuing from here doesn't stop at a breakpoint on this very line.
+            Main.HeldLine = target.Span.Line;
+            BreakpointLine = 0;
             FillFrameVariables(Main, frames, ix);
             return true;
         }

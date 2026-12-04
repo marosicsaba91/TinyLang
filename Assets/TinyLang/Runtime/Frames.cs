@@ -125,7 +125,15 @@ namespace Tiny.Runtime
         {
             _frames.Clear();
             Wait = null;
+            HeldLine = 0;
         }
+
+        /// <summary>
+        /// The line this flow last ran a unit on or stopped at a breakpoint on (0: none). A breakpoint
+        /// stops the flow only when it arrives on another line, so Continue moves on and a for header's
+        /// condition doesn't stop again right after its step.
+        /// </summary>
+        internal int HeldLine;
 
         /// <summary>The wait this flow is in (its pointer stays on the wait statement), or null.</summary>
         public ActiveWait Wait { get; internal set; }
