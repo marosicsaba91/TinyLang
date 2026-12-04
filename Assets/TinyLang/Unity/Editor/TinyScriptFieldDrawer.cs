@@ -367,7 +367,8 @@ namespace Tiny.Editor
         enum CommandStyle { Left, Mid, Right }
 
         /// <summary>The styles of Unity's main toolbar Play / Pause / Step group, with plain button styles if a version lacks them.</summary>
-        static class CommandStyles
+        [NoAutoStaticsCleanup] // a style cache, rebuilt when the skin changes, like the drawer's own caches
+        static class CommandStyles
         {
             static GUIStyle _left, _leftOn, _mid, _right, _single;
             static GUISkin _skin;
