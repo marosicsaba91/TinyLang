@@ -88,7 +88,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("Log(\"\" + (true ? (1, 2) : (3, 4)))")]
         [TestCase("WaitAll()")]
         [TestCase("Stop(1, 2)")]
-        [TestCase("task t = fork WaitAll(t)")]
+        [TestCase("task t = fork\n\tWaitAll(t)")]
         [TestCase("\0\u0001ÿ￿")]
         [TestCase("ü = 3")]
         public void EdgeCases(string source)

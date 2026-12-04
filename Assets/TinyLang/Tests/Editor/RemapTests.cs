@@ -231,7 +231,7 @@ namespace Tiny.Compiler.Tests
         public void RemovingAForkStopsItsTask()
         {
             Level lv = new Level();
-            Execution run = lv.Start("task t = fork WaitSeconds(100)\nWaitFrame()\nLog(\"end\")");
+            Execution run = lv.Start("task t = fork\n\tWaitSeconds(100)\nWaitFrame()\nLog(\"end\")");
             run.Tick(0);
             run.Pause();
             lv.Edit(run, "WaitFrame()\nLog(\"end\")");

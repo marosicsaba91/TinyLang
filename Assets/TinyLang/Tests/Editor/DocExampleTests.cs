@@ -30,14 +30,18 @@ for (int wave = 1; wave <= waveCount; wave++)
 	int count = 10 + wave * (hardMode ? 8 : 4)
 	float gap = Max(0.2, 1 - wave * 0.15)
 
-	task a = fork Spawn(left, grunt, count, gap)
-	task b = fork Spawn(right, grunt, count, gap)
+	task a = fork
+		Spawn(left, grunt, count, gap)
+	task b = fork
+		Spawn(right, grunt, count, gap)
 	spawned += count * 2
 
 	if (wave == waveCount)
 		// Final wave: a brute race on top
-		task l = fork Spawn(left, brute, 2, 1)
-		task r = fork Spawn(right, brute, 2, 1)
+		task l = fork
+			Spawn(left, brute, 2, 1)
+		task r = fork
+			Spawn(right, brute, 2, 1)
 		WaitAny(l, r)
 		Log(""Brute side first: "" + (IsRunning(l) ? ""right"" : ""left""))
 		Stop(l, r)
@@ -179,7 +183,7 @@ if (damage > 40)
         [Test]
         public void TaskAsCondition()
         {
-            AssertClean(Coroutine("task fx = fork WaitSeconds(1)\ntask a = fork WaitFrame()\ntask b = fork WaitFrame()\nWaitUntil(fx)\nWaitUntil(a & b)"));
+            AssertClean(Coroutine("task fx = fork\n\tWaitSeconds(1)\ntask a = fork\n\tWaitFrame()\ntask b = fork\n\tWaitFrame()\nWaitUntil(fx)\nWaitUntil(a & b)"));
         }
     }
 }

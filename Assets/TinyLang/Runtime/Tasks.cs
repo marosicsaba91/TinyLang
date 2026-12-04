@@ -75,7 +75,8 @@ namespace Tiny.Runtime
                 if (Flow.Stopped) return Name + ": stopped";
                 if (IsFinished) return Name + ": done";
                 string text = Name + ":";
-                if (Fork.Body != null && Flow.Frames.Count > 0)
+                bool steps = Fork.Body != null && Flow.Frames.Count > 0;
+                if (steps)
                 {
                     var root = (BlockFrame)Flow.Frames[0];
                     int index = root.Index - (Flow.Frames.Count > 1 || Flow.Wait != null ? 1 : 0);
@@ -83,7 +84,7 @@ namespace Tiny.Runtime
                     text += " " + (index + 1).ToString(CultureInfo.InvariantCulture) + "/" + root.Statements.Count.ToString(CultureInfo.InvariantCulture);
                 }
                 if (Flow.Wait != null)
-                    text += (Fork.Body != null ? " ·" : "") + " " + Describe(Flow.Wait);
+                    text += (steps ? " ·" : "") + " " + Describe(Flow.Wait);
                 return text;
             }
         }

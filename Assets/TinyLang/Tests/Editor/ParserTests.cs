@@ -212,10 +212,10 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void Forks()
         {
-            Script s = ParseClean("task a = fork Spawn(l, g, 1, 0.5)\nfork\n\tWaitFrame()\nt = fork F()\nfork G()");
+            Script s = ParseClean("task a = fork\n\tSpawn(l, g, 1, 0.5)\nfork\n\tWaitFrame()\nt = fork\n\tF()\nfork\n\tG()");
             VariableDeclaration d = (VariableDeclaration)s.Statements[0];
             ForkExpression f = (ForkExpression)d.Initializer;
-            Assert.That(f.Call.Name.Text, Is.EqualTo("Spawn"));
+            Assert.That(f.Body.Statements.Count, Is.EqualTo(1));
             ForkExpression block = (ForkExpression)((ExpressionStatement)s.Statements[1]).Expression;
             Assert.That(block.Body.Statements.Count, Is.EqualTo(1));
             Assert.That(((Assignment)s.Statements[2]).Value, Is.InstanceOf<ForkExpression>());
@@ -375,8 +375,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForkOnlyAtStatementLevel()
         {
-            Assert.That(SingleError("x = 1 + fork F()").Message, Does.Contain("'fork' must start a statement"));
-            Assert.That(SingleError("fork 3").Message, Does.Contain("'fork' needs a function call after it, or an indented block under it"));
+            Assert.That(SingleError("x = 1 + fork\n\tF()").Message, Does.Contain("'fork' must start a statement"));
+            Assert.That(SingleError("fork").Message, Does.Contain("'fork' needs an indented block under it"));
         }
 
         [Test]

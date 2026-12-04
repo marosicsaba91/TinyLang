@@ -566,7 +566,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForkErrorIsReportedOnTheKeyword()
         {
-            Diagnostic d = AssertSingleError(Method("[In] ISpawnPoint p = @Ref\n[In] IEnemy e = @Ref\nfork Spawn(p, e, 1, 0)", LevelLang()), "'fork' is only allowed");
+            Diagnostic d = AssertSingleError(Method("[In] ISpawnPoint p = @Ref\n[In] IEnemy e = @Ref\nfork\n\tSpawn(p, e, 1, 0)", LevelLang()), "'fork' is only allowed");
             Assert.That(d.Line, Is.EqualTo(3));
             Assert.That(d.Column, Is.EqualTo(1));
             Assert.That(d.Span.Length, Is.EqualTo(4));
@@ -587,24 +587,27 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void ForkNeedsACoroutineOrAWait()
+        public void NothingFollowsForkOnItsLine()
         {
-            AssertSingleError(Coroutine("task t = fork Log(\"a\")\nStop(t)"), "'fork' needs a coroutine or a wait, but 'Log' finishes at once");
-            AssertClean(Coroutine("task t = fork WaitSeconds(3)\nWaitAll(t)"));
+            AssertSingleError(Coroutine("task t = fork WaitSeconds(5)\nStop(t)"), "Nothing can follow 'fork' on its line: put the forked code in an indented block under it");
+            AssertSingleError(Coroutine("fork Log(\"a\")"), "Nothing can follow 'fork' on its line");
+            // A block under the line is still the fork's body: no second error for it.
+            AssertSingleError(Coroutine("task t = fork WaitSeconds(5)\n\tWaitFrame()\nStop(t)"), "Nothing can follow 'fork' on its line");
+            AssertClean(Coroutine("task t = fork\n\tWaitSeconds(3)\nWaitAll(t)"));
         }
 
         [Test]
         public void ForkGivesATask()
         {
-            AssertSingleError(Coroutine("float t = fork WaitSeconds(1)\nLog(\"\" + t)"), "'fork' gives a task, so 't' must be declared as 'task'");
-            AssertSingleError(Coroutine("[Out] int n = 0\nn = fork WaitSeconds(1)"), "'fork' gives a task, but 'n' is an int");
-            AssertSingleError(Coroutine("task t\nt += fork WaitSeconds(1)\nStop(t)"), "A fork can only be assigned with '='");
+            AssertSingleError(Coroutine("float t = fork\n\tWaitSeconds(1)\nLog(\"\" + t)"), "'fork' gives a task, so 't' must be declared as 'task'");
+            AssertSingleError(Coroutine("[Out] int n = 0\nn = fork\n\tWaitSeconds(1)"), "'fork' gives a task, but 'n' is an int");
+            AssertSingleError(Coroutine("task t\nt += fork\n\tWaitSeconds(1)\nStop(t)"), "A fork can only be assigned with '='");
         }
 
         [Test]
         public void TaskConvertsToBoolAndString()
         {
-            CompileResult r = Coroutine("task a = fork WaitSeconds(1)\ntask b = fork WaitSeconds(2)\nWaitUntil(a & b)\nWaitUntil(a)\nLog(\"a: \" + a)\nif (!b)\n\tStop(a, b)\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1)\n\tWaitAny(a, b)");
+            CompileResult r = Coroutine("task a = fork\n\tWaitSeconds(1)\ntask b = fork\n\tWaitSeconds(2)\nWaitUntil(a & b)\nWaitUntil(a)\nLog(\"a: \" + a)\nif (!b)\n\tStop(a, b)\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1)\n\tWaitAny(a, b)");
             AssertClean(r);
         }
 

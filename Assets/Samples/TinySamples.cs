@@ -68,7 +68,7 @@ namespace Tiny.Samples
                    "task wave = fork\n" +
                    "\tLog(\"wave starts\")\n" +
                    "\tWaitSeconds(1)\n" +
-                   "task timer = fork WaitSeconds(2)\n" +
+                   "task timer = fork\n\tWaitSeconds(2)\n" +
                    "WaitAll(wave, timer)\n" +
                    "Stop(pulse)\n" +
                    "Log(\"done: \" + pulse)",

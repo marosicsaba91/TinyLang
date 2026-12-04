@@ -284,7 +284,7 @@ On recompile:
 
 ### 5.4 Parallel tasks
 
-A script can start work that runs next to the main flow. Parallelism is always explicit: a coroutine call **without** `fork` blocks as usual, so a reader can see at a glance what runs in parallel.
+A script can start work that runs next to the main flow. Parallelism is always explicit: a coroutine call **without** `fork` blocks as usual, so a reader can see at a glance what runs in parallel. The forked code is always the indented block under `fork`, and nothing can follow `fork` on its line, not even a single call: `task timer = fork WaitSeconds(5)` is a compile error, and the timer is written as `task timer = fork` with `WaitSeconds(5)` indented on the next line.
 
 ```
 [In]  ISpawnPoint left = @UniRef
@@ -309,14 +309,18 @@ for (int wave = 1; wave <= waveCount; wave++)
 	int count = 10 + wave * (hardMode ? 8 : 4)
 	float gap = Max(0.2, 1 - wave * 0.15)
 
-	task a = fork Spawn(left, grunt, count, gap)
-	task b = fork Spawn(right, grunt, count, gap)
+	task a = fork
+		Spawn(left, grunt, count, gap)
+	task b = fork
+		Spawn(right, grunt, count, gap)
 	spawned += count * 2
 
 	if (wave == waveCount)
 		// Final wave: a brute race on top
-		task l = fork Spawn(left, brute, 2, 1)
-		task r = fork Spawn(right, brute, 2, 1)
+		task l = fork
+			Spawn(left, brute, 2, 1)
+		task r = fork
+			Spawn(right, brute, 2, 1)
 		WaitAny(l, r)
 		Log("Brute side first: " + (IsRunning(l) ? "right" : "left"))
 		Stop(l, r)

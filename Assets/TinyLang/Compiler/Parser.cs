@@ -427,6 +427,10 @@ namespace Tiny.Compiler
             return ParseExpression();
         }
 
+        /// <summary>
+        /// 'fork' ends its line; the forked code is the indented block under it. Nothing may follow it
+        /// on the same line, not even a call: "task t = fork WaitSeconds(5)" is an error.
+        /// </summary>
         Expression ParseFork()
         {
             Token fork = Next();
@@ -435,14 +439,16 @@ namespace Tiny.Compiler
                 Block body = ParseBlock();
                 return new ForkExpression { Body = body, Span = From(fork) };
             }
-            if (Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.OpenParen)
+            if (!AtStatementEnd)
             {
-                Expression call = ParsePrimary();
-                if (call is CallExpression c)
-                    return WithHeight(new ForkExpression { Call = c, Span = From(fork) }, c);
+                Token first = Current;
+                Error(first.Span, "Nothing can follow 'fork' on its line: put the forked code in an indented block under it");
+                SkipRestOfStatement();
+                // A block under the line is still the fork's body, so it isn't reported as unexpected.
+                if (AtBlockStart) ParseBlock();
                 return new ErrorExpression { Span = From(fork) };
             }
-            Error(MissingSpan(), "'fork' needs a function call after it, or an indented block under it");
+            Error(MissingSpan(), "'fork' needs an indented block under it");
             return new ErrorExpression { Span = fork.Span };
         }
 
