@@ -1659,13 +1659,10 @@ namespace Tiny.Editor
 
             if (type.Kind == TypeKind.Task)
             {
-                if (value is TaskHandle task)
-                {
-                    // A running task whose block sets 'prog': that, as a bar. Otherwise nothing to show.
-                    if (task is ForkTask fork && fork.UsesProgress && fork.IsRunning)
-                        DrawProgressBar(cell, task.Progress, !m.Running, task.StatusText);
-                }
-                else DrawField(cell, type, value, "", false, false, out _); // only a fork gives a task
+                // A running task whose block sets 'prog': that, as a bar. Otherwise (finished, no 'prog',
+                // or not forked yet) the cell stays empty.
+                if (value is ForkTask fork && fork.UsesProgress && fork.IsRunning)
+                    DrawProgressBar(cell, fork.Progress, !m.Running, fork.StatusText);
                 return;
             }
             if (type.Kind == TypeKind.Reference)
