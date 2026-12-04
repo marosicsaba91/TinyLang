@@ -39,10 +39,10 @@ namespace Tiny.Editor
             public bool EditedHere;
             public int DragStartLines;
             public float DragStartY;
-            // Keeps the code area's focus and caret when the error panel appears or goes away.
-            public bool CodeFocused;
+            // The focused code area's caret and selection in the last pass.
             public int Cursor, Select;
-            public int PanelCount;
+            // Where the caret goes after the undo or redo just made of one of this field's edits (-1: none).
+            public int UndoCursor = -1, UndoSelect;
             // Undo grouping of code edits (see RecordCodeEdit).
             public int BurstGroup = -1;
             public double BurstTime;
@@ -50,11 +50,6 @@ namespace Tiny.Editor
             public int BurstEnd;
             public int SeenUndo;
             public bool BurstSingle;
-            // The code area's text as last seen focused; whether its focus should be kept, and in which window.
-            public string FocusedText;
-            public bool WantFocus;
-            public EditorWindow FocusWindow;
-            public int ClicksSeen;
         }
 
         static readonly Dictionary<string, State> States = new Dictionary<string, State>();
@@ -698,10 +693,11 @@ namespace Tiny.Editor
                     codeProp.stringValue = FromDisplay(now);
                     state.EditedHere = true;
                     ApplyAndStop(property, m);
-                    EndCodeEdit(state, joins);
+                    int after = FocusedTextEditor() is TextEditor te ? te.cursorIndex : state.Cursor;
+                    EndCodeEdit(state, joins, after);
                 }
                 if (focusedHere) KeepCaretOutOfTabs(state);
-                KeepCodeFocus(state, controlName, m);
+                TrackCaret(state, controlName);
 
                 if (e.type == EventType.Repaint) DrawCodeSquiggles(textRect, m);
 
@@ -757,7 +753,29 @@ namespace Tiny.Editor
         static int _undoCount;
 
         [InitializeOnLoadMethod]
-        static void HookUndo() => Undo.undoRedoPerformed += () => _undoCount++;
+        static void HookUndo()
+        {
+            Undo.undoRedoPerformed += () => _undoCount++;
+            Undo.undoRedoEvent += OnUndoRedo;
+        }
+
+        /// <summary>The caret before and after one Undo step of code edits (a burst of typing counts as one).</summary>
+        sealed class CaretStep
+        {
+            public State State;
+            public int BeforeCursor, BeforeSelect, AfterCursor;
+        }
+
+        /// <summary>The caret of each code-edit Undo step, by Undo group.</summary>
+        static readonly Dictionary<int, CaretStep> CaretSteps = new Dictionary<int, CaretStep>();
+
+        /// <summary>An undo puts the caret (and selection) back where it was before the edit; a redo puts it where the edit left it.</summary>
+        static void OnUndoRedo(in UndoRedoInfo info)
+        {
+            if (!CaretSteps.TryGetValue(info.undoGroup, out CaretStep step)) return;
+            step.State.UndoCursor = info.isRedo ? step.AfterCursor : step.BeforeCursor;
+            step.State.UndoSelect = info.isRedo ? step.AfterCursor : step.BeforeSelect;
+        }
 
         /// <summary>The changed part of an edit: the common prefix length, and how much each side holds after it.</summary>
         static void Diff(string before, string after, out int start, out int removed, out int inserted)
@@ -823,13 +841,19 @@ namespace Tiny.Editor
             return joins;
         }
 
-        /// <summary>Names the Undo step of the applied code edit, and folds it into the burst's step when it joins it.</summary>
-        static void EndCodeEdit(State state, bool joins)
+        /// <summary>
+        /// Names the Undo step of the applied code edit, and folds it into the burst's step when it joins it.
+        /// Remembers the step's caret: <see cref="State.Cursor"/> still holds the caret from before the
+        /// edit, <paramref name="afterCursor"/> is where the edit left it.
+        /// </summary>
+        static void EndCodeEdit(State state, bool joins, int afterCursor)
         {
             Undo.SetCurrentGroupName("Edit Code");
+            int group = joins ? state.BurstGroup : Undo.GetCurrentGroup();
             if (joins) Undo.CollapseUndoOperations(state.BurstGroup);
-            else state.BurstGroup = Undo.GetCurrentGroup();
-            if (!state.BurstSingle) state.BurstGroup = -1;
+            if (joins && CaretSteps.TryGetValue(group, out CaretStep step)) step.AfterCursor = afterCursor;
+            else CaretSteps[group] = new CaretStep { State = state, BeforeCursor = state.Cursor, BeforeSelect = state.Select, AfterCursor = afterCursor };
+            state.BurstGroup = state.BurstSingle ? group : -1;
             Undo.IncrementCurrentGroup();
         }
 
@@ -842,77 +866,33 @@ namespace Tiny.Editor
             if (state.SeenUndo == _undoCount) return;
             state.SeenUndo = _undoCount;
             state.BurstGroup = -1;
+            int cursor = state.UndoCursor, select = state.UndoSelect;
+            state.UndoCursor = -1;
             if (!(FocusedTextEditor() is TextEditor te) || te.text == code) return;
-            Diff(te.text, code, out int start, out _, out int inserted);
+            if (cursor < 0)
+            {
+                // Not one of this box's recorded steps: put the caret at the end of the change.
+                Diff(te.text, code, out int start, out _, out int inserted);
+                cursor = select = start + inserted;
+            }
             te.text = code;
-            te.cursorIndex = te.selectIndex = Mathf.Clamp(start + inserted, 0, code.Length);
-            state.Cursor = state.Select = te.cursorIndex;
+            te.cursorIndex = Mathf.Clamp(cursor, 0, code.Length);
+            te.selectIndex = Mathf.Clamp(select, 0, code.Length);
+            state.Cursor = te.cursorIndex;
+            state.Select = te.selectIndex;
         }
 
         /// <summary>
-        /// Keeps the code area's keyboard focus while you work in it. An edit, undo or redo that makes
-        /// the error box appear or go away changes the field's height, and the Inspector then drops the
-        /// focus, sometimes a pass or two later. A focus that goes away without a click, and while the
-        /// same window stays focused, was not given up on purpose: take it back, with the caret where it
-        /// was, or, after an undo or redo, where the text changed. Call right after the code TextArea.
+        /// Remembers the caret and selection of the focused code area, so the next pass can tell which
+        /// way the caret moved (see <see cref="KeepCaretOutOfTabs"/>). Call right after the code TextArea.
         /// </summary>
-        /// <summary>Counts pointer presses in every window a code box was focused in (seen before any element handles them).</summary>
-        static int _clicks;
-        /// <summary>The code box that last had the focus: only it may take the focus back.</summary>
-        static State _focusOwner;
-        static readonly UnityEngine.UIElements.EventCallback<UnityEngine.UIElements.PointerDownEvent> CountClick = _ => _clicks++;
-
-        static void WatchClicks(EditorWindow window)
+        static void TrackCaret(State state, string controlName)
         {
-            // Registering the same callback again does nothing.
-            UnityEngine.UIElements.VisualElement root = window != null ? window.rootVisualElement?.panel?.visualTree : null;
-            root?.RegisterCallback(CountClick, UnityEngine.UIElements.TrickleDown.TrickleDown);
-        }
-
-        static void KeepCodeFocus(State state, string controlName, Model m)
-        {
-            // rawType: the TextArea may already have used the event.
-            EventType raw = Event.current.rawType;
-            bool mouse = raw == EventType.MouseDown || raw == EventType.MouseUp || raw == EventType.ContextClick;
-            bool focused = GUI.GetNameOfFocusedControl() == controlName;
-            // A click anywhere else in the window (another code box, another field) also gives the
-            // focus up: the other box's IMGUI container gets that click, so this one never sees it.
-            if (mouse || EditorWindow.focusedWindow != state.FocusWindow || state.ClicksSeen != _clicks || _focusOwner != state)
-                state.WantFocus = false;
-
-            if (!focused && state.WantFocus)
-            {
-                GUI.FocusControl(controlName);
-                focused = GUI.GetNameOfFocusedControl() == controlName;
-                if (focused && GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor restored)
-                {
-                    restored.text = m.Display;
-                    restored.OnFocus();
-                    if (state.FocusedText != null && state.FocusedText != m.Display)
-                    {
-                        // The text changed while the focus was away (an undo or redo): the caret goes to the change.
-                        Diff(state.FocusedText, m.Display, out int start, out _, out int inserted);
-                        state.Cursor = state.Select = start + inserted;
-                    }
-                    restored.cursorIndex = Mathf.Min(state.Cursor, m.Display.Length);
-                    restored.selectIndex = Mathf.Min(state.Select, m.Display.Length);
-                    state.SeenUndo = _undoCount;
-                    state.BurstGroup = -1;
-                }
-            }
-            if (focused && FocusedTextEditor() is TextEditor te)
-            {
-                state.Cursor = te.cursorIndex;
-                state.Select = te.selectIndex;
-                state.FocusedText = te.text;
-                state.WantFocus = true;
-                state.FocusWindow = EditorWindow.focusedWindow;
-                WatchClicks(state.FocusWindow);
-                state.ClicksSeen = _clicks;
-                _focusOwner = state;
-            }
-            state.CodeFocused = focused;
-            state.PanelCount = m.Panel.Count;
+            // In a used event every control id is -1, so the focused control can't be matched by name.
+            if (Event.current.type == EventType.Used || GUI.GetNameOfFocusedControl() != controlName) return;
+            if (!(FocusedTextEditor() is TextEditor te)) return;
+            state.Cursor = te.cursorIndex;
+            state.Select = te.selectIndex;
         }
 
         // ---- Tabs ------------------------------------------------------------------------------
