@@ -503,7 +503,7 @@ namespace Tiny.Compiler.Tests
             AssertClean(TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[In] bool crit = false\n[Out] float dmg = 0", lang, options));
 
             CompileResult r = TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[In] int crit = 0\n[Out] float dmg = 0", lang, options);
-            AssertSingleError(r, "This [In] row must be 'bool' to match the C# signature", 2, 6);
+            AssertSingleError(r, "The 2nd [In] row must be 'bool' to match the function signature", 2, 6);
 
             r = TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[Out] float dmg = 0", lang, options);
             AssertSingleError(r, "The C# signature has 2 [In] rows, but the code has 1");
@@ -516,8 +516,8 @@ namespace Tiny.Compiler.Tests
             r = TinyCompiler.Compile("[In] bool crit = false\n[Out] float dmg = 0\n[In] Vector2 dir = (1, 0)", lang, options);
             Assert.That(r.Errors.Select(e => e.Message), Is.EqualTo(new[]
             {
-                "This [In] row must be 'Vector2' to match the C# signature",
-                "This [In] row must be 'bool' to match the C# signature",
+                "The 1st [In] row must be 'Vector2' to match the function signature",
+                "The 2nd [In] row must be 'bool' to match the function signature",
             }));
         }
 

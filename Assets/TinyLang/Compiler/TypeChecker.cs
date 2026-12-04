@@ -191,7 +191,21 @@ namespace Tiny.Compiler
                 TinyType want = expected[i];
                 TinyType got = rows[i].Symbol != null ? rows[i].Symbol.Type : TinyType.Error;
                 if (got.IsError || want == null || got == want) continue;
-                Error(rows[i].TypeName.Span, $"This {side} row must be '{want.Name}' to match the C# signature");
+                Error(rows[i].TypeName.Span, $"The {Ordinal(i + 1)} {side} row must be '{want.Name}' to match the function signature");
+            }
+        }
+
+        /// <summary>1st, 2nd, 3rd, 4th ... 11th, 12th, 13th ... 21st.</summary>
+        static string Ordinal(int n)
+        {
+            int last2 = n % 100;
+            if (last2 >= 11 && last2 <= 13) return n + "th";
+            switch (n % 10)
+            {
+                case 1: return n + "st";
+                case 2: return n + "nd";
+                case 3: return n + "rd";
+                default: return n + "th";
             }
         }
 
