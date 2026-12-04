@@ -32,8 +32,8 @@ namespace Tiny.Editor
         public static string PlainHex => Pro ? "#D4D4D4" : "#1E1E1E";
 
         public static Color BoxBackground => Pro ? new Color(0.13f, 0.13f, 0.13f) : new Color(0.97f, 0.97f, 0.97f);
-        /// <summary>The value column beside the code: a shade between the code box and the Inspector.</summary>
-        public static Color ValueBackground => Pro ? new Color(0.17f, 0.17f, 0.17f) : new Color(0.91f, 0.91f, 0.91f);
+        /// <summary>The value column beside the code: the code box's colour, apart from it by a thin seam.</summary>
+        public static Color ValueBackground => BoxBackground;
         public static Color Muted => Pro ? new Color(0.55f, 0.55f, 0.55f) : new Color(0.4f, 0.4f, 0.4f);
         public static Color ErrorColor => Pro ? new Color(1f, 0.35f, 0.35f) : new Color(0.8f, 0.1f, 0.1f);
         public static Color WarningColor => Pro ? new Color(1f, 0.75f, 0.25f) : new Color(0.7f, 0.45f, 0f);

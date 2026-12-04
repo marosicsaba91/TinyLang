@@ -602,7 +602,7 @@ namespace Tiny.Editor
             float codeHeight = VisibleLines(m) * CodeLine;
             // It takes the whole box height (the corner grip sits in its bottom-right corner).
             EditorGUI.DrawRect(new Rect(box.x, box.y, Mathf.Max(0, codeWidth), box.height), CodeStyles.BoxBackground);
-            // The value column has its own, lighter shade, from just after the code to the box's scrollbar.
+            // The value column has the same background, from just after the code to the box's scrollbar.
             float valueX = Mathf.Max(0, codeWidth) + 2;
             EditorGUI.DrawRect(new Rect(box.x + valueX, box.y, Mathf.Max(0, box.width - (scrolling ? 14 : 0) - valueX), box.height), CodeStyles.ValueBackground);
             // One resize handle, in the code box's bottom-right corner: sideways the value column's width,
