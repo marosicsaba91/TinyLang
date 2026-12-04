@@ -566,14 +566,14 @@ namespace Tiny.Editor
                     if (handled) e.Use();
                 }
 
-                // Read before the TextArea uses the event.
-                bool doubleClick = e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 2 && textRect.Contains(e.mousePosition);
-                Vector2 clickAt = e.mousePosition;
+                // A double-click on indentation is handled here, before the TextArea's own word selection sees it.
+                if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 2 && focusedHere &&
+                    textRect.Contains(e.mousePosition) && SelectTabRun(textRect, code, e.mousePosition))
+                    e.Use();
 
                 GUI.SetNextControlName(controlName);
                 EditorGUI.BeginChangeCheck();
                 string edited = GUI.TextArea(textRect, code, CodeStyles.CodeInput);
-                if (doubleClick) SelectTabRun(textRect, code, clickAt);
                 if (EditorGUI.EndChangeCheck() || changed)
                 {
                     SerializedProperty codeProp = property.FindPropertyRelative("code");
@@ -717,20 +717,22 @@ namespace Tiny.Editor
 
         /// <summary>
         /// A double-click on indentation selects only that line's tabs: the TextEditor's word selection
-        /// would also take the line break and the end of the line above.
+        /// would also take the line break and the end of the line above. Returns false when the click is
+        /// not on a tab (the TextEditor then selects the word as usual).
         /// </summary>
-        static void SelectTabRun(Rect textRect, string text, Vector2 clickAt)
+        static bool SelectTabRun(Rect textRect, string text, Vector2 clickAt)
         {
-            if (!(FocusedTextEditor() is TextEditor te)) return;
+            if (!(FocusedTextEditor() is TextEditor te)) return false;
             int index = CodeStyles.CodeInput.GetCursorStringIndex(textRect, new GUIContent(text), clickAt);
             // The click may land just before or just after a tab's space.
             if ((index >= text.Length || text[index] != Nbsp) && index > 0 && index - 1 < text.Length && text[index - 1] == Nbsp) index--;
-            if (index < 0 || index >= text.Length || text[index] != Nbsp) return;
+            if (index < 0 || index >= text.Length || text[index] != Nbsp) return false;
             int start = index, end = index;
             while (start > 0 && text[start - 1] == Nbsp) start--;
             while (end < text.Length && text[end] == Nbsp) end++;
             te.selectIndex = start;
             te.cursorIndex = end;
+            return true;
         }
 
         /// <summary>
