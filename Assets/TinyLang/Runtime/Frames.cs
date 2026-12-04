@@ -126,7 +126,14 @@ namespace Tiny.Runtime
             _frames.Clear();
             Wait = null;
             HeldLine = 0;
+            Progress = 0;
         }
+
+        /// <summary>
+        /// This flow's 'progress' as the code set it (not clamped): the main code's, or the fork block's.
+        /// See <see cref="Execution.Progress"/> and <see cref="ForkTask.Progress"/> for the 0..1 value.
+        /// </summary>
+        public float Progress { get; internal set; }
 
         /// <summary>
         /// The line this flow last ran a unit on or stopped at a breakpoint on (0: none). A breakpoint

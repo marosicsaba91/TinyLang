@@ -310,7 +310,7 @@ namespace Tiny.Runtime
                     _current = flow;
                     try
                     {
-                        if (SkipWait(flow.Wait)) flow.Wait = null;
+                        AfterWait(flow, SkipWait(flow.Wait));
                         StepCount++;
                     }
                     catch (Exception e)
@@ -389,6 +389,11 @@ namespace Tiny.Runtime
             BreakpointLine = 0;
         }
 
+        /// <summary>0..1: what the main code set its 'progress' to (clamped). See <see cref="CompiledScript.Script"/>'s UsesProgress.</summary>
+        public float Progress => Clamp01(Main.Progress);
+
+        internal static float Clamp01(float f) => float.IsNaN(f) ? 0 : f < 0 ? 0 : f > 1 ? 1 : f;
+
         /// <summary>The wait the run is in, or null.</summary>
         public ActiveWait CurrentWait => Status == ExecutionStatus.Running ? Main.Wait : null;
 
@@ -411,7 +416,7 @@ namespace Tiny.Runtime
                 _current = flow;
                 try
                 {
-                    if (AdvanceWait(flow.Wait, deltaTime)) flow.Wait = null;
+                    AfterWait(flow, AdvanceWait(flow.Wait, deltaTime));
                 }
                 catch (Exception e)
                 {
@@ -579,6 +584,11 @@ namespace Tiny.Runtime
         void Write(VariableSymbol v, object value)
         {
             Flow f = _current;
+            if (v.Kind == VariableKind.Progress)
+            {
+                f.Progress = ToFloat(value);
+                return;
+            }
             if (f.Vars != null && f.Vars.ContainsKey(v)) f.Vars[v] = value;
             else if (f.Captured != null && f.Captured.ContainsKey(v)) f.Captured[v] = value;
             else _values[v] = value;
@@ -588,6 +598,11 @@ namespace Tiny.Runtime
         bool TryRead(VariableSymbol v, out object value)
         {
             Flow f = _current;
+            if (v.Kind == VariableKind.Progress)
+            {
+                value = f.Progress;
+                return true;
+            }
             if (f.Vars != null && f.Vars.TryGetValue(v, out value)) return true;
             if (f.Captured != null && f.Captured.TryGetValue(v, out value)) return true;
             return _values.TryGetValue(v, out value);
@@ -774,6 +789,14 @@ namespace Tiny.Runtime
 
         void ExecuteSimple(Flow flow, Statement s)
         {
+            if (s.WaitCall != null)
+            {
+                // The wait starts, and the statement runs at once with its progress (0, or 1 when there
+                // is nothing to wait for); then again on every frame of the wait, and when it ends.
+                BeginWait(flow, s, s.WaitCall);
+                RunWaitStatement(s);
+                return;
+            }
             switch (s)
             {
                 case VariableDeclaration d:
@@ -788,11 +811,6 @@ namespace Tiny.Runtime
                         StartFork(fork, s, "fork");
                         break;
                     }
-                    if (e.Expression is CallExpression call && call.Function != null && call.Function.Kind != FunctionKind.Normal)
-                    {
-                        BeginWait(flow, s, call);
-                        break;
-                    }
                     Evaluate(e.Expression);
                     break;
                 case RowStatement r:
@@ -803,6 +821,34 @@ namespace Tiny.Runtime
                 default:
                     throw new TinyRuntimeException(s.Span, "This statement can't run here");
             }
+        }
+
+        /// <summary>
+        /// Runs the statement of a wait (again): its wait call gives the progress of the flow's wait, or 1
+        /// once the wait is over. The checker keeps side effects out of it, so running it again is safe.
+        /// </summary>
+        void RunWaitStatement(Statement s)
+        {
+            switch (s)
+            {
+                case VariableDeclaration d:
+                    Write(d.Symbol, Evaluate(d.Initializer));
+                    break;
+                case Assignment a:
+                    ExecuteAssignment(a);
+                    break;
+                case ExpressionStatement e when e.Expression != s.WaitCall:
+                    Evaluate(e.Expression);
+                    break;
+            }
+        }
+
+        /// <summary>A wait got time (or was skipped): its statement runs again with the new progress; at the end the flow moves on.</summary>
+        void AfterWait(Flow flow, bool over)
+        {
+            ActiveWait w = flow.Wait;
+            if (over) flow.Wait = null;
+            if (w?.Statement != null && w.Statement.WaitCall != null) RunWaitStatement(w.Statement);
         }
 
         /// <summary>An [In] row takes the input the run was started with; an [Out] row its literal or computed value.</summary>

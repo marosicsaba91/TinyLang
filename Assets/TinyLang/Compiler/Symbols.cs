@@ -115,9 +115,13 @@ namespace Tiny.Compiler
     {
         /// <summary>Runs at once and returns. Usable anywhere.</summary>
         Normal,
-        /// <summary>WaitSeconds / WaitFrame / WaitUntil / WaitAll / WaitAny. Coroutine only, whole statement only.</summary>
+        /// <summary>
+        /// WaitSeconds / WaitFrame / WaitUntil / WaitAll / WaitAny. Coroutine only. Gives its overall
+        /// progress (0..1, 1 when over), and may be the value of '=' or of a declaration; that statement
+        /// runs again on every frame of the wait.
+        /// </summary>
         Wait,
-        /// <summary>A blocking C# coroutine (for example Spawn). Coroutine only, whole statement or fork only.</summary>
+        /// <summary>A blocking C# coroutine (for example Spawn). Coroutine only; gives its progress like a wait.</summary>
         Coroutine,
     }
 
@@ -186,6 +190,8 @@ namespace Tiny.Compiler
         Input,
         Output,
         Local,
+        /// <summary>The built-in 'progress' (one float per flow: the main code and every fork).</summary>
+        Progress,
     }
 
     public sealed class VariableSymbol

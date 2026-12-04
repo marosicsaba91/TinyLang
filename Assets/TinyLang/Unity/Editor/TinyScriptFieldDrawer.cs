@@ -453,6 +453,14 @@ namespace Tiny.Editor
             }
             x += CommandWidth + 8;
 
+            // The main code's 'progress', while a run goes (only when the code sets it).
+            if (m.Active && m.Script?.Script != null && m.Script.Script.UsesProgress)
+            {
+                const float barWidth = 90;
+                DrawProgressBar(new Rect(x, y, barWidth, h), m.Run.Progress, !m.Running, "progress");
+                x += barWidth + 8;
+            }
+
             // The method signature, at the end of the row.
             bool noIn = m.InTypes != null && m.InTypes.Length == 0, noOut = m.OutTypes != null && m.OutTypes.Length == 0;
             string tip = "Method Signature: " + (noIn && noOut ? "No input and no output params"
@@ -865,13 +873,19 @@ namespace Tiny.Editor
                     else DrawValueCell(cell, m, row.Symbol, row.Default ?? row.Computed, row.Symbol.Type);
                 }
 
-                // The current wait shows its progress on its own line.
-                ActiveWait wait = m.Run?.CurrentWait;
-                if (wait != null)
+                // Every flow's current wait (the main code's and each running task's) shows its progress on its own line.
+                if (m.Active)
                 {
-                    int line = wait.Statement.Span.Line;
-                    if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
-                        DrawWaitCell(CellRect(cellX, cellWidth, line, lineH), m, wait);
+                    var waits = new List<ActiveWait> { m.Run.CurrentWait };
+                    foreach (ForkTask t in m.Run.Tasks)
+                        if (t.IsRunning) waits.Add(t.Flow.Wait);
+                    foreach (ActiveWait wait in waits)
+                    {
+                        if (wait?.Statement == null) continue;
+                        int line = wait.Statement.Span.Line;
+                        if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
+                            DrawWaitCell(CellRect(cellX, cellWidth, line, lineH), m, wait);
+                    }
                 }
             }
             finally
@@ -1424,19 +1438,44 @@ namespace Tiny.Editor
             return new Rect(x, top, width, bottom - top);
         }
 
+        /// <summary>The progress bars' height, centred in their cell.</summary>
+        const float ProgressBarHeight = 14;
+
+        static GUIStyle _percent;
+
+        /// <summary>
+        /// A progress bar: the done part in the state colour (yellow paused, blue running), the rest in a
+        /// darker shade of it, and the percentage in the middle.
+        /// </summary>
+        static void DrawProgressBar(Rect cell, float progress, bool paused, string tooltip = null)
+        {
+            progress = Mathf.Clamp01(float.IsNaN(progress) ? 0 : progress);
+            var bar = new Rect(cell.x, Mathf.Round(cell.y + (cell.height - ProgressBarHeight) / 2), cell.width, ProgressBarHeight);
+            if (Event.current.type == EventType.Repaint)
+            {
+                Color tint = CodeStyles.StateTint(paused);
+                Color back = CodeStyles.BoxBackground;
+                EditorGUI.DrawRect(bar, Color.Lerp(back, tint, 0.2f));
+                EditorGUI.DrawRect(new Rect(bar.x, bar.y, Mathf.Round(bar.width * progress), bar.height), Color.Lerp(back, tint, 0.6f));
+            }
+            if (_percent == null)
+            {
+                _percent = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 0) };
+                _percent.normal.textColor = EditorGUIUtility.isProSkin ? Color.white : new Color(0.1f, 0.1f, 0.1f);
+            }
+            GUI.Label(bar, new GUIContent(Mathf.FloorToInt(progress * 100 + 1e-4f) + "%", tooltip), _percent);
+        }
+
+        /// <summary>
+        /// A wait's bar, on its line: WaitSeconds (draggable while paused, to change the time left) and a
+        /// C# coroutine that reports its progress. The other waits (WaitFrame, WaitUntil, WaitAll,
+        /// WaitAny) have no bar.
+        /// </summary>
         void DrawWaitCell(Rect cell, Model m, ActiveWait wait)
         {
-            if (wait.Kind == WaitKind.Frame) return;
-            bool paused = m.Paused;
-            if (wait.Kind != WaitKind.Seconds && wait.Kind != WaitKind.All && wait.Kind != WaitKind.Any && wait.Kind != WaitKind.Coroutine)
-            {
-                GUI.Label(cell, wait.Text, CodeStyles.Cell);
-                return;
-            }
-
-            var fill = new Rect(cell.x, cell.y, cell.width * wait.Progress, cell.height);
-            EditorGUI.DrawRect(fill, paused ? CodeStyles.PausedTint * new Color(1, 1, 1, 0.45f) : CodeStyles.RunningTint * new Color(1, 1, 1, 0.45f));
-            GUI.Label(cell, wait.Text, CodeStyles.Cell);
+            if (wait.Kind != WaitKind.Seconds && wait.Kind != WaitKind.Coroutine) return;
+            bool paused = !m.Running;
+            DrawProgressBar(cell, wait.Progress, paused, wait.Text);
 
             if (!paused || wait.Kind != WaitKind.Seconds) return;
             int id = GUIUtility.GetControlID(FocusType.Passive, cell);
@@ -1483,11 +1522,9 @@ namespace Tiny.Editor
             {
                 if (value is TaskHandle task)
                 {
-                    // A task: its status text over a progress bar.
-                    float progress = task.IsRunning ? task.Progress : 1;
-                    EditorGUI.DrawRect(new Rect(cell.x, cell.y, cell.width * progress, cell.height),
-                        (m.Paused ? CodeStyles.PausedTint : CodeStyles.RunningTint) * new Color(1, 1, 1, 0.45f));
-                    GUI.Label(cell, new GUIContent(task.StatusText, task.StatusText), CodeStyles.Cell);
+                    // A task whose block sets 'progress': that, as a bar. Otherwise nothing to show.
+                    if (task is ForkTask fork && fork.UsesProgress)
+                        DrawProgressBar(cell, task.Progress, !m.Running, task.StatusText);
                 }
                 else DrawField(cell, type, value, "", false, false, out _); // only a fork gives a task
                 return;

@@ -38,27 +38,13 @@ namespace Tiny.Runtime
         public override bool IsRunning => Alive && !Flow.Stopped && !(Flow.IsFinished && Flow.Wait == null);
 
         /// <summary>
-        /// 0..1: finished statements of the fork block / its statements, with the current wait filling
-        /// its own step.
+        /// 0..1: what the fork block set its 'progress' to (clamped), 1 once it has finished. A block that
+        /// doesn't use 'progress' (<see cref="UsesProgress"/>) is 0 until it finishes.
         /// </summary>
-        public override float Progress
-        {
-            get
-            {
-                if (IsFinished) return 1;
-                float wait = Flow.Wait?.Progress ?? 0;
-                if (Fork.Body == null || Flow.Frames.Count == 0) return Flow.Stopped ? 0 : wait;
-                var root = (BlockFrame)Flow.Frames[0];
-                int total = root.Statements.Count;
-                if (total == 0) return 1;
-                // The root's index is past the statement in progress (a loop, a block, or a wait).
-                bool inProgress = Flow.Frames.Count > 1 || Flow.Wait != null;
-                int done = root.Index - (inProgress ? 1 : 0);
-                if (done < 0) done = 0;
-                float p = (done + (Flow.Frames.Count == 1 ? wait : 0)) / total;
-                return p > 1 ? 1 : p;
-            }
-        }
+        public override float Progress => IsFinished ? 1 : Execution.Clamp01(Flow.Progress);
+
+        /// <summary>The fork block sets 'progress': the Inspector shows a bar for it.</summary>
+        public bool UsesProgress => Fork != null && Fork.UsesProgress;
 
         public override void Stop()
         {

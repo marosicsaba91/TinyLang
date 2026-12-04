@@ -30,6 +30,12 @@ namespace Tiny.Compiler
     {
         public readonly List<HeaderRow> Header = new List<HeaderRow>();
         public readonly List<Statement> Statements = new List<Statement>();
+
+        // Bound
+        /// <summary>The built-in 'progress' variable (one value per flow at run time).</summary>
+        public VariableSymbol Progress;
+        /// <summary>The main code (outside the fork blocks) uses 'progress'.</summary>
+        public bool UsesProgress;
     }
 
     /// <summary>[In] Vector2 hitDir = (1, 0)  or  [Out] float damage = 0  or  [Out] float damage = a * 2</summary>
@@ -55,7 +61,15 @@ namespace Tiny.Compiler
 
     // ---- Statements -------------------------------------------------------------------------
 
-    public abstract class Statement : Node { }
+    public abstract class Statement : Node
+    {
+        /// <summary>
+        /// Bound: the wait (or blocking coroutine call) in this statement, or null. The statement runs
+        /// again on every frame of the wait, the call giving the wait's progress (0..1), and once more,
+        /// with 1, when it is over.
+        /// </summary>
+        public CallExpression WaitCall;
+    }
 
     /// <summary>
     /// An [In] / [Out] row's line, run where it stands: an [In] row takes its input (given when the run
@@ -248,6 +262,10 @@ namespace Tiny.Compiler
     public sealed class ForkExpression : Expression
     {
         public Block Body;
+
+        // Bound
+        /// <summary>The fork block uses 'progress' (its task's progress is that value).</summary>
+        public bool UsesProgress;
     }
 
     /// <summary>Placeholder for an expression that could not be parsed. Its type is the error type.</summary>

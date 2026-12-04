@@ -53,6 +53,23 @@ namespace Tiny.Compiler
         Scope _scope;
         int _suppressCoroutineErrors;
 
+        // ---- Waits as values, and 'progress' ----
+        // A wait (or blocking coroutine call) gives its overall progress, 0..1, and may be part of the
+        // statement it is in: "progress = (WaitSeconds(1) + i) / 7". That statement runs again on every
+        // frame of the wait, so it may hold one wait only, and nothing else with a side effect.
+
+        /// <summary>The statement whose value may hold a wait, or null where no wait may be.</summary>
+        Statement _waitHost;
+        /// <summary>Why no wait may be here (when <see cref="_waitHost"/> is null).</summary>
+        string _noWaitReason;
+        /// <summary>The forks being checked, innermost last: a use of 'progress' belongs to the innermost.</summary>
+        readonly List<ForkExpression> _forks = new List<ForkExpression>();
+        VariableSymbol _progress;
+        Script _script;
+
+        /// <summary>The built-in float each flow (the main code and every fork) reports its progress in.</summary>
+        public const string ProgressName = "progress";
+
         public readonly List<VariableSymbol> Inputs = new List<VariableSymbol>();
         public readonly List<VariableSymbol> Outputs = new List<VariableSymbol>();
         public readonly List<VariableSymbol> Refs = new List<VariableSymbol>();
@@ -76,6 +93,10 @@ namespace Tiny.Compiler
             foreach (HeaderRow row in script.Header)
                 if (row.Name != null) _allDeclaredNames.Add(row.Name.Text);
             CollectDeclaredNames(script.Statements);
+
+            _script = script;
+            _progress = new VariableSymbol(ProgressName, TinyType.Float, VariableKind.Progress, new TextSpan(0, 0, 1, 1), false, 0);
+            script.Progress = _progress;
 
             // A row is declared at its own line, like a local: a line above it can't use it yet.
             _scope = new Scope(null);
@@ -153,6 +174,9 @@ namespace Tiny.Compiler
                         break;
                     case ExpressionStatement e when e.Expression is CallExpression call:
                         pending.RemoveAll(p => p.task != null && Joins(call, p.task));
+                        break;
+                    case Statement w when w.WaitCall != null: // "progress = WaitAll(t)"
+                        pending.RemoveAll(p => p.task != null && Joins(w.WaitCall, p.task));
                         break;
                     case IfStatement i:
                         foreach (IfBranch b in i.Branches)
@@ -360,7 +384,19 @@ namespace Tiny.Compiler
         {
             for (Scope s = _scope; s != null; s = s.Parent)
                 if (s.Variables.TryGetValue(name, out VariableSymbol v)) return v;
-            return null;
+            return name == ProgressName ? _progress : null;
+        }
+
+        /// <summary>A use of 'progress': it belongs to the innermost fork, or to the main code.</summary>
+        void UseProgress(TextSpan at)
+        {
+            if (!IsCoroutine)
+            {
+                if (_suppressCoroutineErrors == 0) Error(at, "'progress' is only for a TinyCoroutine");
+                return;
+            }
+            if (_forks.Count > 0) _forks[_forks.Count - 1].UsesProgress = true;
+            else if (_script != null) _script.UsesProgress = true;
         }
 
         TinyType ResolveType(NameToken name)
@@ -385,6 +421,11 @@ namespace Tiny.Compiler
             if (Lexer.IsKeyword(name.Text))
             {
                 ok = false; // already reported by the parser
+            }
+            else if (name.Text == ProgressName)
+            {
+                Error(name.Span, "'progress' is built in: the main code and every fork have their own, to report how far they are (0..1)");
+                ok = false;
             }
             else if (_schema.FindType(name.Text) != null)
             {
@@ -436,18 +477,94 @@ namespace Tiny.Compiler
 
         // ---- Statements ---------------------------------------------------------------------
 
-        void CheckStatement(Statement statement)
+        void CheckStatement(Statement statement, bool forHeader = false)
         {
-            switch (statement)
+            Statement host = _waitHost;
+            string reason = _noWaitReason;
+            _waitHost = null;
+            _noWaitReason = "a wait can only be a statement of its own, or the value of '=' or of a declaration, for example: progress = WaitSeconds(2)";
+            if (forHeader)
+                _noWaitReason = "a wait can't be in a for header";
+            else
             {
-                case VariableDeclaration d: CheckDeclaration(d); break;
-                case Assignment a: CheckAssignment(a); break;
-                case ExpressionStatement e: CheckExpressionStatement(e); break;
-                case IfStatement i: CheckIf(i); break;
-                case WhileStatement w: CheckWhile(w); break;
-                case ForStatement f: CheckFor(f); break;
-                case RowStatement r: CheckRow(r.Row); break;
-                case ErrorStatement _: break;
+                switch (statement)
+                {
+                    case VariableDeclaration d when d.Compound == null && d.Initializer != null && !(d.Initializer is ForkExpression) && !(d.Initializer is RefExpression):
+                    case Assignment a when a.Operator == AssignmentOperator.Assign && !(a.Value is ForkExpression):
+                    case ExpressionStatement _:
+                        _waitHost = statement;
+                        break;
+                    case Assignment _:
+                    case VariableDeclaration vd when vd.Compound != null:
+                        _noWaitReason = "a wait can't be in '+=', '-=' ...: the statement runs again on every frame of the wait, so write it with '=', for example: progress = (WaitSeconds(1) + i) / 7";
+                        break;
+                }
+            }
+            try
+            {
+                switch (statement)
+                {
+                    case VariableDeclaration d: CheckDeclaration(d); break;
+                    case Assignment a: CheckAssignment(a); break;
+                    case ExpressionStatement e: CheckExpressionStatement(e); break;
+                    case IfStatement i: CheckIf(i); break;
+                    case WhileStatement w: CheckWhile(w); break;
+                    case ForStatement f: CheckFor(f); break;
+                    case RowStatement r: CheckRow(r.Row); break;
+                    case ErrorStatement _: break;
+                }
+                if (statement.WaitCall != null) CheckWaitStatement(statement);
+            }
+            finally
+            {
+                _waitHost = host;
+                _noWaitReason = reason;
+            }
+        }
+
+        /// <summary>
+        /// A statement with a wait runs again on every frame of the wait (with the wait's progress so
+        /// far), so nothing else in it may have a side effect: no call of a function that returns nothing.
+        /// </summary>
+        void CheckWaitStatement(Statement s)
+        {
+            var calls = new List<CallExpression>();
+            switch (s)
+            {
+                case VariableDeclaration d: Calls(d.Initializer, calls); break;
+                case Assignment a: Calls(a.Value, calls); break;
+                case ExpressionStatement e:
+                    Calls(e.Expression, calls);
+                    if (e.Expression is CallExpression top && top != s.WaitCall && top.Function != null)
+                    {
+                        Error(top.Name.Span, $"'{top.Name.Text}' can't take a wait: the statement runs again on every frame of the wait. Wait first, on a line of its own");
+                        return;
+                    }
+                    break;
+            }
+            foreach (CallExpression c in calls)
+                if (c != s.WaitCall && c.Function != null && c.Function.ReturnType == TinyType.Void)
+                    Error(c.Name.Span, $"'{c.Name.Text}' can't be in the statement of a wait: the statement runs again on every frame of the wait");
+        }
+
+        static void Calls(Expression e, List<CallExpression> into)
+        {
+            switch (e)
+            {
+                case CallExpression c:
+                    into.Add(c);
+                    foreach (Expression a in c.Arguments) Calls(a, into);
+                    break;
+                case UnaryExpression u: Calls(u.Operand, into); break;
+                case BinaryExpression b: Calls(b.Left, into); Calls(b.Right, into); break;
+                case ConditionalExpression c:
+                    Calls(c.Condition, into);
+                    Calls(c.WhenTrue, into);
+                    Calls(c.WhenFalse, into);
+                    break;
+                case VectorExpression v:
+                    foreach (Expression el in v.Elements) Calls(el, into);
+                    break;
             }
         }
 
@@ -518,6 +635,7 @@ namespace Tiny.Compiler
                     ReportUnknownName(a.Target);
             }
             a.Symbol = target;
+            if (target != null && target == _progress) UseProgress(a.Target.Span);
             if (target != null && target.IsRef)
                 Error(a.Target.Span, $"'{a.Target.Text}' is a @Ref variable: its object is set in the Inspector, and the code can't change it");
             TinyType targetType = target != null ? target.Type : TinyType.Error;
@@ -642,9 +760,9 @@ namespace Tiny.Compiler
         void CheckFor(ForStatement s)
         {
             PushScope(); // the loop variable lives here, outside the body
-            if (s.Initializer != null) CheckStatement(s.Initializer);
+            if (s.Initializer != null) CheckStatement(s.Initializer, true);
             CheckCondition(s.Condition, "for");
-            if (s.Step != null) CheckStatement(s.Step);
+            if (s.Step != null) CheckStatement(s.Step, true);
             CheckBlock(s.Body);
             PopScope();
         }
@@ -660,12 +778,14 @@ namespace Tiny.Compiler
                 reported = true;
             }
             if (reported) _suppressCoroutineErrors++;
+            _forks.Add(fork);
             try
             {
                 if (fork.Body != null) CheckBlock(fork.Body);
             }
             finally
             {
+                _forks.RemoveAt(_forks.Count - 1);
                 if (reported) _suppressCoroutineErrors--;
             }
         }
@@ -698,6 +818,7 @@ namespace Tiny.Compiler
                     VariableSymbol v = FindVariable(name.Name.Text);
                     if (v != null)
                     {
+                        if (v == _progress) UseProgress(name.Span);
                         v.IsRead = true;
                         name.Variable = v;
                         return v.Type;
@@ -793,11 +914,17 @@ namespace Tiny.Compiler
                         ? $"'{name}' is only allowed in a TinyCoroutine"
                         : $"'{name}' is a coroutine, so it can only be called in a TinyCoroutine");
             }
-            else if (!isStatement)
+            else if (_waitHost == null)
             {
-                Error(call.Name.Span, fn.Kind == FunctionKind.Wait
-                    ? $"'{name}' must be a whole statement: waits happen only between statements"
-                    : $"'{name}' is a coroutine and must be a whole statement (or use 'fork')");
+                Error(call.Name.Span, $"'{name}' waits, and {_noWaitReason}");
+            }
+            else if (_waitHost.WaitCall != null)
+            {
+                Error(call.Name.Span, $"Only one wait per statement: '{_waitHost.WaitCall.Name.Text}' is already in it");
+            }
+            else
+            {
+                _waitHost.WaitCall = call;
             }
         }
 

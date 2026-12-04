@@ -107,7 +107,7 @@ namespace Tiny.Compiler
 
         /// <summary>Registers a blocking C# coroutine (for example Spawn). Coroutine scripts only.</summary>
         public FunctionSymbol AddCoroutine(string name, params TinyType[] parameters) =>
-            AddFunction(name, FunctionKind.Coroutine, false, TinyType.Void, parameters);
+            AddFunction(name, FunctionKind.Coroutine, false, TinyType.Float, parameters);
 
         public FunctionSymbol AddVariadicFunction(string name, TinyType returnType, params TinyType[] parameters) =>
             AddFunction(name, FunctionKind.Normal, true, returnType, parameters);
@@ -120,8 +120,8 @@ namespace Tiny.Compiler
             parameters = parameters ?? Array.Empty<TinyType>();
             foreach (TinyType p in parameters) CheckValueType(p);
             if (variadic && parameters.Length == 0) throw new ArgumentException("A variadic function needs a parameter to repeat");
-            if (kind == FunctionKind.Coroutine && returnType != TinyType.Void)
-                throw new ArgumentException("A blocking coroutine can't return a value");
+            if (kind == FunctionKind.Coroutine && returnType != TinyType.Float)
+                throw new ArgumentException("A blocking coroutine gives its progress: a float");
 
             if (!_functions.TryGetValue(name, out List<FunctionSymbol> list))
                 _functions.Add(name, list = new List<FunctionSymbol>());
@@ -223,11 +223,11 @@ namespace Tiny.Compiler
         void AddIntrinsics()
         {
             TinyType task = TinyType.Task;
-            AddFunction("WaitSeconds", FunctionKind.Wait, false, TinyType.Void, new[] { TinyType.Float }, true);
-            AddFunction("WaitFrame", FunctionKind.Wait, false, TinyType.Void, Array.Empty<TinyType>(), true);
-            AddFunction("WaitUntil", FunctionKind.Wait, false, TinyType.Void, new[] { TinyType.Bool }, true);
-            AddFunction("WaitAll", FunctionKind.Wait, true, TinyType.Void, new[] { task }, true);
-            AddFunction("WaitAny", FunctionKind.Wait, true, TinyType.Void, new[] { task }, true);
+            AddFunction("WaitSeconds", FunctionKind.Wait, false, TinyType.Float, new[] { TinyType.Float }, true);
+            AddFunction("WaitFrame", FunctionKind.Wait, false, TinyType.Float, Array.Empty<TinyType>(), true);
+            AddFunction("WaitUntil", FunctionKind.Wait, false, TinyType.Float, new[] { TinyType.Bool }, true);
+            AddFunction("WaitAll", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
+            AddFunction("WaitAny", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
             AddFunction("Stop", FunctionKind.Normal, true, TinyType.Void, new[] { task }, true);
             AddFunction("IsRunning", FunctionKind.Normal, false, TinyType.Bool, new[] { task }, true);
             AddFunction("Progress", FunctionKind.Normal, false, TinyType.Float, new[] { task }, true);

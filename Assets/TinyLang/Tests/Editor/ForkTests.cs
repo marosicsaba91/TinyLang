@@ -145,12 +145,13 @@ namespace Tiny.Compiler.Tests
         public void StatusTextAndProgress()
         {
             Level lv = new Level();
-            Execution run = lv.Start("task t = fork\n\tLog(\"a\")\n\tWaitSeconds(2)\n\tLog(\"b\")\nWaitAll(t)");
+            Execution run = lv.Start("task t = fork\n\tLog(\"a\")\n\tprogress = WaitSeconds(2)\n\tLog(\"b\")\nWaitAll(t)");
             run.Tick(0); // forks, then t logs "a" and starts its wait
             ForkTask t = run.Tasks[0];
+            Assert.That(t.UsesProgress, Is.True);
             run.Tick(1f);
             Assert.That(t.StatusText, Is.EqualTo("t: 2/3 · WaitSeconds 1.0/2 s"));
-            Assert.That(t.Progress, Is.EqualTo((1 + 0.5f) / 3).Within(1e-4f));
+            Assert.That(t.Progress, Is.EqualTo(0.5f).Within(1e-4f)); // what the block set its progress to
             Assert.That(run.CurrentWait.Kind, Is.EqualTo(WaitKind.All));
             Assert.That(run.CurrentWait.Progress, Is.EqualTo(t.Progress).Within(1e-4f));
             run.Tick(1f);
@@ -163,7 +164,7 @@ namespace Tiny.Compiler.Tests
         public void ForkedCallStatusText()
         {
             Level lv = new Level();
-            Execution run = lv.Start("task timer = fork\n\tWaitSeconds(4)\nWaitAll(timer)");
+            Execution run = lv.Start("task timer = fork\n\tprogress = WaitSeconds(4)\nWaitAll(timer)");
             run.Tick(0);
             run.Tick(1f);
             Assert.That(run.Tasks[0].StatusText, Is.EqualTo("timer: WaitSeconds 1.0/4 s"));
@@ -175,7 +176,7 @@ namespace Tiny.Compiler.Tests
         {
             Level lv = new Level();
             lv.lang.FindFunctions("Spawn")[0].Implement(a => Reporting((int)a[2]));
-            Execution run = lv.Start(spawners + "task t = fork\n\tSpawn(p, e, 4, 0)\nWaitAll(t)");
+            Execution run = lv.Start(spawners + "task t = fork\n\tprogress = Spawn(p, e, 4, 0)\nWaitAll(t)");
             run.Tick(0); // forks: the coroutine reports 0 and waits a frame
             Assert.That(run.Tasks[0].Progress, Is.EqualTo(0f));
             run.Tick(0.1f);
@@ -183,6 +184,53 @@ namespace Tiny.Compiler.Tests
             Assert.That(run.CurrentWait.Progress, Is.EqualTo(0.25f));
             lv.RunAll(run);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
+        public void WaitsGiveTheirProgressAndTheStatementRunsAgainEachFrame()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("task pulse = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprogress = (WaitSeconds(1) + i) / 4\nWaitAll(pulse)\nLog(\"done\")");
+            run.Tick(0);
+            ForkTask pulse = run.Tasks[0];
+            Assert.That(pulse.Progress, Is.EqualTo(0f));
+            run.Tick(0.5f);
+            Assert.That(pulse.Progress, Is.EqualTo(0.125f).Within(1e-4f));
+            run.Tick(0.5f); // the first wait ends (1/4), the second starts at 0
+            Assert.That(pulse.Progress, Is.EqualTo(0.25f).Within(1e-4f));
+            run.Tick(1.5f);
+            Assert.That(pulse.Progress, Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(run.CurrentWait.Progress, Is.EqualTo(0.5f).Within(1e-4f)); // WaitAll: its task's progress
+            lv.RunAll(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "done" }));
+            Assert.That(pulse.Progress, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void MainProgressAndAWaitWithNothingToWaitFor()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("float a = WaitSeconds(0)\nLog(\"a \" + a)\nprogress = WaitSeconds(2) / 2\nLog(\"p \" + progress)");
+            Assert.That(run.Program.Script.UsesProgress, Is.True);
+            run.Tick(0);
+            Assert.That(lv.log, Is.EqualTo(new[] { "a 1" }));
+            run.Tick(1f);
+            Assert.That(run.Progress, Is.EqualTo(0.25f).Within(1e-4f));
+            lv.RunAll(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "a 1", "p 0.5" }));
+        }
+
+        [Test]
+        public void ATaskWithoutProgressIsZeroUntilItEnds()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("task t = fork\n\tWaitSeconds(2)\nWaitAll(t)");
+            run.Tick(0);
+            run.Tick(1f);
+            Assert.That(run.Tasks[0].UsesProgress, Is.False);
+            Assert.That(run.Tasks[0].Progress, Is.EqualTo(0f));
+            lv.RunAll(run);
+            Assert.That(run.Tasks[0].Progress, Is.EqualTo(1f));
         }
 
         static IEnumerator Reporting(int count)

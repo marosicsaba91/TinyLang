@@ -109,7 +109,12 @@ namespace Tiny.Runtime
         {
             FunctionSymbol fn = call.Function;
             if (fn == null) throw new TinyRuntimeException(call.Span, $"'{call.Name.Text}' is not bound");
-            if (fn.Kind != FunctionKind.Normal) throw NotYet(call.Name.Span, $"'{fn.Name}'");
+            if (fn.Kind != FunctionKind.Normal)
+            {
+                // A wait gives its progress: the flow's wait while it goes on, 1 once it is over.
+                ActiveWait w = _current.Wait;
+                return w != null && w.Call == call ? w.Progress : 1f;
+            }
 
             var args = new object[call.Arguments.Count];
             for (int i = 0; i < args.Length; i++) args[i] = Evaluate(call.Arguments[i]);

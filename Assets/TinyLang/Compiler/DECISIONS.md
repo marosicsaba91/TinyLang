@@ -47,7 +47,7 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
 - The `for` loop variable lives in its own scope around the body, so the body can't redeclare it, and two loops can both use `i`.
 - **Globals are read-only** (open question in the spec: read-only is the safer start).
 - **`@Ref`** only as the whole initializer of a declaration at the **top level** of the code (not inside any block, since the reference dictionary is keyed by name), and only for `Reference` types (whitelisted interfaces / Object types).
-- **Waits** (`WaitX`) and **blocking coroutines** (registered with `AddCoroutine`) are errors in a `TinyMethod`, and in a coroutine they must be whole statements. A blocking coroutine can't return a value.
+- **Waits** (`WaitX`) and **blocking coroutines** (registered with `AddCoroutine`) are errors in a `TinyMethod`. In a coroutine they give a float, their overall progress (see "Waits give their progress" below); a blocking coroutine returns nothing else.
 - **`fork`**: only in a `TinyCoroutine`; only as a statement or as the whole value of `task t = …` / `t = …`. The forked code is always the indented block under `fork`; anything after `fork` on its line is an error (2026-12-04, Csaba: `task timer = fork WaitSeconds(5)` → "Nothing can follow 'fork' on its line: put the forked code in an indented block under it"). The older `fork Call()` form is gone, with its AST field and runtime path.
 - A **`fork` block** may read and also assign outer variables (tasks are green threads, so there are no races). How it captures loop variables is left to the interpreter (open question 8).
 - `task` variables may be declared without a value (`task t`).
@@ -115,7 +115,7 @@ The first two bullets describe step 3; since the split above, `TinyLang`, `TinyL
 ## Coroutines (step 4)
 
 - **Ticks.** `Execution.Tick(deltaTime)` is one frame: the current wait gets the (scaled) delta, then statements run until the next wait, the end, or `ExecutionOptions.MaxStepsPerTick` statements (default 10 000) without a wait. In that last case the run **yields to the next frame** (the spec's proposal) instead of failing: a coroutine loop that never waits slows down but can't freeze the game. `RunToEnd` (TinyMethod) keeps its 100 000-statement error, and fails with "This script waits: only a TinyCoroutine can run it" if a wait starts.
-- **Waits** are per flow (`Flow.Wait`), whole statements only; the pointer stays on the wait statement while it waits.
+- **Waits** are per flow (`Flow.Wait`); the pointer stays on the wait's statement while it waits.
   - `WaitSeconds(t)`: counts scaled time from the next tick (time of the frame in which it starts doesn't count). `t <= 0` doesn't wait at all.
   - `WaitFrame()`: resumes on the next tick.
   - `WaitUntil(c)`: checked when the statement runs (already true: no wait), then once per tick (the spec's v1 proposal).
@@ -136,10 +136,10 @@ The first two bullets describe step 3; since the split above, `TinyLang`, `TinyL
 - **The run ends when the main flow and all its tasks have ended**; an endless `fork` block with `while (true)` must be stopped (`Stop(fx)`). No warning yet for a forgotten endless task (open question). No limit on the number of tasks (open question).
 - **A runtime error in a task fails the whole run**, reported at the task's line.
 - `Stop(a, b, …)` stops tasks (stopping a finished or stopped task does nothing); stopping, restarting or resetting the run stops all of its tasks. `IsRunning(t)`, and `t` as a bool means "finished" (false while running).
-- **Progress:** `WaitSeconds` elapsed / t; a `fork` block finished top-level statements / its top-level statements, with the current wait filling its own step; `WaitAll` the average of its tasks, `WaitAny` the maximum; a forked C# coroutine or `WaitUntil` 0 until done (progress reported by a registered coroutine is not supported yet).
+- **Progress** (2026-12-04, Csaba, replaces the step-counting one): a task's progress is what its fork block set `progress` to (clamped to 0..1), 1 once it has finished, 0 for a block that never sets it; `WaitAll` the average of its tasks, `WaitAny` the maximum.
 - **Status text** (also for string `+` and the Inspector): `fx: 2/3 · WaitSeconds 0.4/1.5 s`, `timer: WaitSeconds 1.0/4 s`, `t: done`, `t: stopped`.
 - **⏭ with tasks:** one Step moves every flow (main, then tasks) by one statement; a flow that is waiting ends its wait instead. Pausing pauses all tasks.
-- **Inspector:** one ▶ per level: the main flow's, and one inside each running `fork` block; a line whose forked task still runs gets a hollow ▷. A `task` variable's value cell shows its status text over a progress bar; a WaitAll / WaitAny line shows the combined progress bar and "n/m done".
+- **Inspector:** one ▶ per level: the main flow's, and one inside each running `fork` block; a line whose forked task still runs gets a hollow ▷. Bars: see "Progress bars".
 
 ## Editing while paused (step 6)
 
@@ -165,6 +165,10 @@ The first two bullets describe step 3; since the split above, `TinyLang`, `TinyL
 - **Run-state colours** (2026-12-04, Csaba): yellow while paused (or with a pointer set by hand): the Play button, the pointer arrows, the wait / task bars. Blue while running: the Pause button, the bars, the arrows. The header ends in a small play button in that colour while a run is paused or goes; compiled with no run it shows a plain ✓, with errors ❌.
 - **What is saved** (2026-12-04, Csaba): per field, the code (rows included), the @Ref objects, the shown line count and the breakpoints. Pointers and variable values are not serialized: they are lost on recompile, domain reload or restart, as expected.
 - **Progress from a C# coroutine** (spec 5.4 progress table): a registered coroutine reports its progress by yielding `ProgressReport.Of(0..1)` (`Tiny.Runtime`); this doesn't wait, the coroutine continues in the same tick. The Inspector's bar on a waiting coroutine line use it; 0 until the first report.
+
+- **Waits give their progress** (2026-12-04, Csaba). A wait (`WaitSeconds`, `WaitFrame`, `WaitUntil`, `WaitAll`, `WaitAny`, or a blocking C# coroutine) is a float: its overall progress, 0..1, 1 once it is over. `WaitSeconds` elapsed / t, a C# coroutine what it reported (`ProgressReport`), `WaitAll` / `WaitAny` their tasks' average / maximum, `WaitFrame` / `WaitUntil` 0 until over. It can be a statement of its own, or the value of `=` or of a declaration: `progress = (WaitSeconds(1) + i) / 7`. That statement runs when the wait starts, again on every frame of the wait (with the progress so far), and once more with 1 when it ends. So (compile errors): one wait per statement; no wait in `+=` / `-=` ..., in a condition, a for header, an [Out] row, or as an argument of a call that returns nothing (`Log("x" + WaitSeconds(1))`); nothing else in the statement may call a function that returns nothing. Functions that return a value are taken to have no side effects.
+- **`progress`** (2026-12-04, Csaba): a built-in float, one per flow: the main code has one and every fork block its own. Read and written like a variable (`progress = 0.5`, `progress += 0.1`); it can't be declared. Only in a TinyCoroutine. Starts at 0 each run. `Execution.Progress` is the main code's (clamped), `ForkTask.Progress` the task's. The checker marks whether the main code (`Script.UsesProgress`) and each fork block (`ForkExpression.UsesProgress`) use it. Highlighted like a keyword.
+- **Progress bars** (2026-12-04, Csaba): 14 px high, centred in the value cell; the done part in the state colour (yellow paused, blue running), the rest a darker shade of it; only the percentage, in the middle (no text). Every flow's current `WaitSeconds` or C# coroutine wait gets a bar on its line (a paused WaitSeconds bar can be dragged to change the time left); `WaitFrame`, `WaitUntil`, `WaitAll`, `WaitAny` get none. A `task` variable's cell shows a bar only when its fork block uses `progress`, otherwise nothing. The main code's `progress` shows as a bar in the control row, after Reset, while a run goes and only when the code uses it.
 
 ## Still open (left as the spec's [OPEN] items)
 
