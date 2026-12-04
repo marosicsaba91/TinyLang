@@ -294,7 +294,7 @@ namespace Tiny.Editor
                 case TokenKind.Ref:
                     return RefHex;
                 case TokenKind.Identifier:
-                    if (tok.Text == TypeChecker.ProgressName) return KeywordHex; // the built-in 'progress'
+                    if (tok.Text == TypeChecker.ProgressName) return KeywordHex; // the built-in 'prog'
                     if (schema != null && schema.FindType(tok.Text) != null) return TypeHex;
                     if (next != null && next.Kind == TokenKind.OpenParen) return FunctionHex;
                     return VariableHex;

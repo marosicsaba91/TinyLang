@@ -145,7 +145,7 @@ namespace Tiny.Compiler.Tests
         public void StatusTextAndProgress()
         {
             Level lv = new Level();
-            Execution run = lv.Start("task t = fork\n\tLog(\"a\")\n\tprogress = WaitSeconds(2)\n\tLog(\"b\")\nWaitAll(t)");
+            Execution run = lv.Start("task t = fork\n\tLog(\"a\")\n\tprog = WaitSeconds(2)\n\tLog(\"b\")\nWaitAll(t)");
             run.Tick(0); // forks, then t logs "a" and starts its wait
             ForkTask t = run.Tasks[0];
             Assert.That(t.UsesProgress, Is.True);
@@ -164,7 +164,7 @@ namespace Tiny.Compiler.Tests
         public void ForkedCallStatusText()
         {
             Level lv = new Level();
-            Execution run = lv.Start("task timer = fork\n\tprogress = WaitSeconds(4)\nWaitAll(timer)");
+            Execution run = lv.Start("task timer = fork\n\tprog = WaitSeconds(4)\nWaitAll(timer)");
             run.Tick(0);
             run.Tick(1f);
             Assert.That(run.Tasks[0].StatusText, Is.EqualTo("timer: WaitSeconds 1.0/4 s"));
@@ -176,7 +176,7 @@ namespace Tiny.Compiler.Tests
         {
             Level lv = new Level();
             lv.lang.FindFunctions("Spawn")[0].Implement(a => Reporting((int)a[2]));
-            Execution run = lv.Start(spawners + "task t = fork\n\tprogress = Spawn(p, e, 4, 0)\nWaitAll(t)");
+            Execution run = lv.Start(spawners + "task t = fork\n\tprog = Spawn(p, e, 4, 0)\nWaitAll(t)");
             run.Tick(0); // forks: the coroutine reports 0 and waits a frame
             Assert.That(run.Tasks[0].Progress, Is.EqualTo(0f));
             run.Tick(0.1f);
@@ -190,7 +190,7 @@ namespace Tiny.Compiler.Tests
         public void WaitsGiveTheirProgressAndTheStatementRunsAgainEachFrame()
         {
             Level lv = new Level();
-            Execution run = lv.Start("task pulse = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprogress = (WaitSeconds(1) + i) / 4\nWaitAll(pulse)\nLog(\"done\")");
+            Execution run = lv.Start("task pulse = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprog = (WaitSeconds(1) + i) / 4\nWaitAll(pulse)\nLog(\"done\")");
             run.Tick(0);
             ForkTask pulse = run.Tasks[0];
             Assert.That(pulse.Progress, Is.EqualTo(0f));
@@ -210,7 +210,7 @@ namespace Tiny.Compiler.Tests
         public void MainProgressAndAWaitWithNothingToWaitFor()
         {
             Level lv = new Level();
-            Execution run = lv.Start("float a = WaitSeconds(0)\nLog(\"a \" + a)\nprogress = WaitSeconds(2) / 2\nLog(\"p \" + progress)");
+            Execution run = lv.Start("float a = WaitSeconds(0)\nLog(\"a \" + a)\nprog = WaitSeconds(2) / 2\nLog(\"p \" + prog)");
             Assert.That(run.Program.Script.UsesProgress, Is.True);
             run.Tick(0);
             Assert.That(lv.log, Is.EqualTo(new[] { "a 1" }));

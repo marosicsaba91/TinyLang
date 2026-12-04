@@ -190,7 +190,7 @@ namespace Tiny.Compiler
         Input,
         Output,
         Local,
-        /// <summary>The built-in 'progress' (one float per flow: the main code and every fork).</summary>
+        /// <summary>The built-in 'prog' (one float per flow: the main code and every fork).</summary>
         Progress,
     }
 

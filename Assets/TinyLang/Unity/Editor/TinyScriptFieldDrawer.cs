@@ -453,11 +453,11 @@ namespace Tiny.Editor
             }
             x += CommandWidth + 8;
 
-            // The main code's 'progress', while a run goes (only when the code sets it).
+            // The main code's 'prog', while a run goes (only when the code sets it).
             if (m.Active && m.Script?.Script != null && m.Script.Script.UsesProgress)
             {
                 const float barWidth = 90;
-                DrawProgressBar(new Rect(x, y, barWidth, h), m.Run.Progress, !m.Running, "progress");
+                DrawProgressBar(new Rect(x, y, barWidth, h), m.Run.Progress, !m.Running, "prog");
                 x += barWidth + 8;
             }
 
@@ -1522,7 +1522,7 @@ namespace Tiny.Editor
             {
                 if (value is TaskHandle task)
                 {
-                    // A running task whose block sets 'progress': that, as a bar. Otherwise nothing to show.
+                    // A running task whose block sets 'prog': that, as a bar. Otherwise nothing to show.
                     if (task is ForkTask fork && fork.UsesProgress && fork.IsRunning)
                         DrawProgressBar(cell, task.Progress, !m.Running, task.StatusText);
                 }

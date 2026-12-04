@@ -38,12 +38,12 @@ namespace Tiny.Runtime
         public override bool IsRunning => Alive && !Flow.Stopped && !(Flow.IsFinished && Flow.Wait == null);
 
         /// <summary>
-        /// 0..1: what the fork block set its 'progress' to (clamped), 1 once it has finished. A block that
-        /// doesn't use 'progress' (<see cref="UsesProgress"/>) is 0 until it finishes.
+        /// 0..1: what the fork block set its 'prog' to (clamped), 1 once it has finished. A block that
+        /// doesn't use 'prog' (<see cref="UsesProgress"/>) is 0 until it finishes.
         /// </summary>
         public override float Progress => IsFinished ? 1 : Execution.Clamp01(Flow.Progress);
 
-        /// <summary>The fork block sets 'progress': the Inspector shows a bar for it.</summary>
+        /// <summary>The fork block sets 'prog': the Inspector shows a bar for it.</summary>
         public bool UsesProgress => Fork != null && Fork.UsesProgress;
 
         public override void Stop()

@@ -389,7 +389,7 @@ namespace Tiny.Runtime
             BreakpointLine = 0;
         }
 
-        /// <summary>0..1: what the main code set its 'progress' to (clamped). See <see cref="CompiledScript.Script"/>'s UsesProgress.</summary>
+        /// <summary>0..1: what the main code set its 'prog' to (clamped). See <see cref="CompiledScript.Script"/>'s UsesProgress.</summary>
         public float Progress => Clamp01(Main.Progress);
 
         internal static float Clamp01(float f) => float.IsNaN(f) ? 0 : f < 0 ? 0 : f > 1 ? 1 : f;

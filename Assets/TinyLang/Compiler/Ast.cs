@@ -32,9 +32,9 @@ namespace Tiny.Compiler
         public readonly List<Statement> Statements = new List<Statement>();
 
         // Bound
-        /// <summary>The built-in 'progress' variable (one value per flow at run time).</summary>
+        /// <summary>The built-in 'prog' variable (one value per flow at run time).</summary>
         public VariableSymbol Progress;
-        /// <summary>The main code (outside the fork blocks) uses 'progress'.</summary>
+        /// <summary>The main code (outside the fork blocks) uses 'prog'.</summary>
         public bool UsesProgress;
     }
 
@@ -264,7 +264,7 @@ namespace Tiny.Compiler
         public Block Body;
 
         // Bound
-        /// <summary>The fork block uses 'progress' (its task's progress is that value).</summary>
+        /// <summary>The fork block uses 'prog' (its task's progress is that value).</summary>
         public bool UsesProgress;
     }
 

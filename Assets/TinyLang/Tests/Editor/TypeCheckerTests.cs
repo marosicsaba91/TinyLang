@@ -585,19 +585,19 @@ namespace Tiny.Compiler.Tests
             AssertError(Coroutine("Log(\"\" + WaitFrame())"), "'Log' can't take a wait: the statement runs again on every frame of the wait");
             AssertError(Coroutine("[In] IDoor door = @Ref\nLog(\"x\" + OpenSlowly(door))"), "'Log' can't take a wait");
             AssertError(Coroutine("if (WaitSeconds(1) > 0)\n\tLog(\"x\")"), "'WaitSeconds' waits, and a wait can only be a statement of its own, or the value of '=' or of a declaration");
-            AssertError(Coroutine("progress += WaitSeconds(1) / 7"), "a wait can't be in '+=', '-=' ...");
+            AssertError(Coroutine("prog += WaitSeconds(1) / 7"), "a wait can't be in '+=', '-=' ...");
             AssertError(Coroutine("float p = WaitSeconds(1) + WaitSeconds(2)"), "Only one wait per statement");
             AssertError(Coroutine("for (float f = WaitSeconds(1); f < 1; f += 1)\n\tLog(\"x\")"), "a wait can't be in a for header");
             AssertClean(Coroutine("[In] bool b = true\nif (b)\n\tWaitSeconds(1)"));
-            AssertClean(Coroutine("for (int i = 0; i < 7; i++)\n\tprogress = (WaitSeconds(1) + i) / 7\nfloat p = WaitSeconds(2)\nLog(\"\" + p)"));
+            AssertClean(Coroutine("for (int i = 0; i < 7; i++)\n\tprog = (WaitSeconds(1) + i) / 7\nfloat p = WaitSeconds(2)\nLog(\"\" + p)"));
         }
 
         [Test]
         public void ProgressIsBuiltIn()
         {
-            AssertError(Coroutine("float progress = 0"), "'progress' is built in");
-            AssertError(Method("progress = 1"), "'progress' is only for a TinyCoroutine");
-            CompileResult r = Coroutine("task t = fork\n\tprogress = WaitSeconds(1)\ntask u = fork\n\tWaitSeconds(1)\nWaitAll(t, u)");
+            AssertError(Coroutine("float prog = 0"), "'prog' is built in");
+            AssertError(Method("prog = 1"), "'prog' is only for a TinyCoroutine");
+            CompileResult r = Coroutine("task t = fork\n\tprog = WaitSeconds(1)\ntask u = fork\n\tWaitSeconds(1)\nWaitAll(t, u)");
             AssertClean(r);
             Assert.That(r.Script.UsesProgress, Is.False);
             var forks = r.Script.Statements.OfType<Tiny.Compiler.VariableDeclaration>().Select(d => (Tiny.Compiler.ForkExpression)d.Initializer).ToList();

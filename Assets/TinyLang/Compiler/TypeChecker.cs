@@ -53,22 +53,22 @@ namespace Tiny.Compiler
         Scope _scope;
         int _suppressCoroutineErrors;
 
-        // ---- Waits as values, and 'progress' ----
+        // ---- Waits as values, and 'prog' ----
         // A wait (or blocking coroutine call) gives its overall progress, 0..1, and may be part of the
-        // statement it is in: "progress = (WaitSeconds(1) + i) / 7". That statement runs again on every
+        // statement it is in: "prog = (WaitSeconds(1) + i) / 7". That statement runs again on every
         // frame of the wait, so it may hold one wait only, and nothing else with a side effect.
 
         /// <summary>The statement whose value may hold a wait, or null where no wait may be.</summary>
         Statement _waitHost;
         /// <summary>Why no wait may be here (when <see cref="_waitHost"/> is null).</summary>
         string _noWaitReason;
-        /// <summary>The forks being checked, innermost last: a use of 'progress' belongs to the innermost.</summary>
+        /// <summary>The forks being checked, innermost last: a use of 'prog' belongs to the innermost.</summary>
         readonly List<ForkExpression> _forks = new List<ForkExpression>();
         VariableSymbol _progress;
         Script _script;
 
         /// <summary>The built-in float each flow (the main code and every fork) reports its progress in.</summary>
-        public const string ProgressName = "progress";
+        public const string ProgressName = "prog";
 
         public readonly List<VariableSymbol> Inputs = new List<VariableSymbol>();
         public readonly List<VariableSymbol> Outputs = new List<VariableSymbol>();
@@ -175,7 +175,7 @@ namespace Tiny.Compiler
                     case ExpressionStatement e when e.Expression is CallExpression call:
                         pending.RemoveAll(p => p.task != null && Joins(call, p.task));
                         break;
-                    case Statement w when w.WaitCall != null: // "progress = WaitAll(t)"
+                    case Statement w when w.WaitCall != null: // "prog = WaitAll(t)"
                         pending.RemoveAll(p => p.task != null && Joins(w.WaitCall, p.task));
                         break;
                     case IfStatement i:
@@ -387,12 +387,12 @@ namespace Tiny.Compiler
             return name == ProgressName ? _progress : null;
         }
 
-        /// <summary>A use of 'progress': it belongs to the innermost fork, or to the main code.</summary>
+        /// <summary>A use of 'prog': it belongs to the innermost fork, or to the main code.</summary>
         void UseProgress(TextSpan at)
         {
             if (!IsCoroutine)
             {
-                if (_suppressCoroutineErrors == 0) Error(at, "'progress' is only for a TinyCoroutine");
+                if (_suppressCoroutineErrors == 0) Error(at, "'prog' is only for a TinyCoroutine");
                 return;
             }
             if (_forks.Count > 0) _forks[_forks.Count - 1].UsesProgress = true;
@@ -424,7 +424,7 @@ namespace Tiny.Compiler
             }
             else if (name.Text == ProgressName)
             {
-                Error(name.Span, "'progress' is built in: the main code and every fork have their own, to report how far they are (0..1)");
+                Error(name.Span, "'prog' is built in: the main code and every fork have their own, to report how far they are (0..1)");
                 ok = false;
             }
             else if (_schema.FindType(name.Text) != null)
@@ -482,7 +482,7 @@ namespace Tiny.Compiler
             Statement host = _waitHost;
             string reason = _noWaitReason;
             _waitHost = null;
-            _noWaitReason = "a wait can only be a statement of its own, or the value of '=' or of a declaration, for example: progress = WaitSeconds(2)";
+            _noWaitReason = "a wait can only be a statement of its own, or the value of '=' or of a declaration, for example: prog = WaitSeconds(2)";
             if (forHeader)
                 _noWaitReason = "a wait can't be in a for header";
             else
@@ -496,7 +496,7 @@ namespace Tiny.Compiler
                         break;
                     case Assignment _:
                     case VariableDeclaration vd when vd.Compound != null:
-                        _noWaitReason = "a wait can't be in '+=', '-=' ...: the statement runs again on every frame of the wait, so write it with '=', for example: progress = (WaitSeconds(1) + i) / 7";
+                        _noWaitReason = "a wait can't be in '+=', '-=' ...: the statement runs again on every frame of the wait, so write it with '=', for example: prog = (WaitSeconds(1) + i) / 7";
                         break;
                 }
             }
