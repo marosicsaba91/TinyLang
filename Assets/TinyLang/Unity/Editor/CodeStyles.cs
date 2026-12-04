@@ -89,11 +89,24 @@ namespace Tiny.Editor
 
         const string FontPref = "TinyLang.CodeFont";
         const string FontSizePref = "TinyLang.CodeFontSize";
-        public const string DefaultFontName = "Consolas";
+        /// <summary>The JetBrains Mono that ships with TinyLang (Assets/TinyLang/Unity), listed under this name.</summary>
+        public const string BundledFontName = "JetBrains Mono (TinyLang)";
+        const string BundledFontGuid = "31fed17c66e0ff44790a5dcb842769a8";
+        public const string DefaultFontName = BundledFontName;
+
+        /// <summary>The bundled font asset, found by its GUID so moving the file keeps it; null if it is gone.</summary>
+        public static Font BundledFont
+        {
+            get
+            {
+                string path = AssetDatabase.GUIDToAssetPath(BundledFontGuid);
+                return string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<Font>(path);
+            }
+        }
         public const int DefaultFontSize = 14;
         public const int MinFontSize = 8, MaxFontSize = 40;
 
-        /// <summary>The code font, an installed OS font (a missing one falls back to Consolas and the like).</summary>
+        /// <summary>The code font: the bundled one or an installed OS font (a missing one falls back to Consolas and the like).</summary>
         public static string FontName
         {
             get => EditorPrefs.GetString(FontPref, DefaultFontName);

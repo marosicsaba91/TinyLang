@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Tiny.Editor
 {
@@ -9,6 +11,7 @@ namespace Tiny.Editor
     /// Preferences > TinyLang (also Tools > TinyLang > Settings): the code box's font and font size.
     /// Kept in EditorPrefs, so they are per user, for every project.
     /// </summary>
+    [NoAutoStaticsCleanup]
     static class TinyLangSettings
     {
         const string Path = "Preferences/TinyLang";
@@ -28,7 +31,8 @@ namespace Tiny.Editor
 
         static void Draw()
         {
-            _fonts ??= Font.GetOSInstalledFontNames();
+            // The bundled font first, then the installed ones.
+            _fonts ??= new[] { CodeStyles.BundledFontName }.Concat(Font.GetOSInstalledFontNames()).ToArray();
             EditorGUIUtility.labelWidth = 120;
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Code box", EditorStyles.boldLabel);
@@ -60,7 +64,11 @@ namespace Tiny.Editor
             EditorGUILayout.LabelField("Line height", CodeStyles.LineHeight.ToString("0.##") + " px", EditorStyles.miniLabel);
 
             EditorGUILayout.Space();
-            if (GUILayout.Button("Reset to Consolas 14", GUILayout.Width(160)))
+            if (CodeStyles.FontName == CodeStyles.BundledFontName && CodeStyles.BundledFont == null)
+                EditorGUILayout.HelpBox("The bundled JetBrains Mono font asset is missing: the code box falls back to Consolas (or another monospace font).", MessageType.Warning);
+
+            EditorGUILayout.Space();
+            if (GUILayout.Button("Reset to JetBrains Mono 14", GUILayout.Width(190)))
             {
                 CodeStyles.FontName = CodeStyles.DefaultFontName;
                 CodeStyles.FontSize = CodeStyles.DefaultFontSize;
