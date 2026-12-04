@@ -647,7 +647,7 @@ namespace Tiny.Editor
                     restored.selectIndex = Mathf.Min(state.Select, m.Display.Length);
                 }
             }
-            if (focused && GUIUtility.QueryStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)
+            if (focused && FocusedTextEditor() is TextEditor te)
             {
                 state.Cursor = te.cursorIndex;
                 state.Select = te.selectIndex;
@@ -721,7 +721,7 @@ namespace Tiny.Editor
         /// </summary>
         static void SelectTabRun(Rect textRect, string text, Vector2 clickAt)
         {
-            if (!(GUIUtility.QueryStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)) return;
+            if (!(FocusedTextEditor() is TextEditor te)) return;
             int index = CodeStyles.CodeInput.GetCursorStringIndex(textRect, new GUIContent(text), clickAt);
             // The click may land just before or just after a tab's space.
             if ((index >= text.Length || text[index] != Nbsp) && index > 0 && index - 1 < text.Length && text[index - 1] == Nbsp) index--;
@@ -733,10 +733,23 @@ namespace Tiny.Editor
             te.cursorIndex = end;
         }
 
+        /// <summary>
+        /// The TextEditor of the focused text control, or null. QueryStateObject throws (instead of
+        /// returning null) when the focused control has no state object, for example during the
+        /// tooltip pass of an IMGUIContainer.
+        /// </summary>
+        static TextEditor FocusedTextEditor()
+        {
+            int id = GUIUtility.keyboardControl;
+            if (id == 0) return null;
+            try { return GUIUtility.QueryStateObject(typeof(TextEditor), id) as TextEditor; }
+            catch (KeyNotFoundException) { return null; }
+        }
+
         /// <summary>The caret never stops inside a display tab: it moves on in the direction it was going.</summary>
         static void KeepCaretOutOfTabs(State state)
         {
-            if (!(GUIUtility.QueryStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)) return;
+            if (!(FocusedTextEditor() is TextEditor te)) return;
             string t = te.text;
             int Fix(int index, int previous)
             {
