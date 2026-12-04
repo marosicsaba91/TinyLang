@@ -43,6 +43,12 @@ namespace Tiny.Editor
             public bool CodeFocused;
             public int Cursor, Select;
             public int PanelCount;
+            // Undo grouping of code edits (see RecordCodeEdit).
+            public int BurstGroup = -1;
+            public double BurstTime;
+            public EditKind BurstKind;
+            public int BurstEnd;
+            public int SeenUndo;
         }
 
         static readonly Dictionary<string, State> States = new Dictionary<string, State>();
@@ -660,15 +666,19 @@ namespace Tiny.Editor
                     textRect.Contains(e.mousePosition) && SelectTabRun(textRect, code, e.mousePosition))
                     e.Use();
 
+                if (focusedHere) FollowUndo(state, code);
+
                 GUI.SetNextControlName(controlName);
                 EditorGUI.BeginChangeCheck();
                 string edited = GUI.TextArea(textRect, code, CodeStyles.CodeInput);
                 if (EditorGUI.EndChangeCheck() || changed)
                 {
+                    string now = changed ? code : edited;
                     SerializedProperty codeProp = property.FindPropertyRelative("code");
-                    codeProp.stringValue = FromDisplay(changed ? code : edited);
+                    codeProp.stringValue = FromDisplay(now);
                     state.EditedHere = true;
                     ApplyAndStop(property, m);
+                    RecordCodeEdit(state, m.Display, now);
                 }
                 if (focusedHere) KeepCaretOutOfTabs(state);
                 KeepCodeFocus(state, controlName, m);
@@ -712,6 +722,83 @@ namespace Tiny.Editor
             {
                 GUI.EndScrollView();
             }
+        }
+
+        // ---- Undo ---------------------------------------------------------------------------------
+        // Every code edit is a Unity Undo step on the serialized code, so Ctrl+Z / Ctrl+Y (and Edit >
+        // Undo) work while typing and the Inspector, scene and prefab stay in step. Keystrokes are
+        // grouped like in a code editor: one step per run of typing or of deleting at one place, which
+        // ends after a pause, at a new word, at a line break, when the caret jumps, or at a paste or a
+        // replaced selection. After an undo or redo the caret goes to where the text changed.
+
+        internal enum EditKind { None, Insert, Delete }
+
+        const double BurstPause = 1.0;
+        static int _undoCount;
+
+        [InitializeOnLoadMethod]
+        static void HookUndo() => Undo.undoRedoPerformed += () => _undoCount++;
+
+        /// <summary>The changed part of an edit: the common prefix length, and how much each side holds after it.</summary>
+        static void Diff(string before, string after, out int start, out int removed, out int inserted)
+        {
+            start = 0;
+            int max = Mathf.Min(before.Length, after.Length);
+            while (start < max && before[start] == after[start]) start++;
+            int end = 0;
+            while (end < max - start && before[before.Length - 1 - end] == after[after.Length - 1 - end]) end++;
+            removed = before.Length - start - end;
+            inserted = after.Length - start - end;
+        }
+
+        /// <summary>Names the Undo step of a code edit and folds it into the step of the edit before it when they are one burst.</summary>
+        static void RecordCodeEdit(State state, string before, string after)
+        {
+            Diff(before, after, out int start, out int removed, out int inserted);
+            EditKind kind = removed == 0 && inserted > 0 ? EditKind.Insert : inserted == 0 && removed > 0 ? EditKind.Delete : EditKind.None;
+            string typed = kind == EditKind.Insert ? after.Substring(start, inserted) : "";
+            double now = EditorApplication.timeSinceStartup;
+
+            bool joins = state.BurstGroup >= 0 && kind != EditKind.None && kind == state.BurstKind &&
+                         now - state.BurstTime < BurstPause && state.SeenUndo == _undoCount;
+            if (joins && kind == EditKind.Insert)
+            {
+                // One character typed right after the last one, and not the start of a new word or line.
+                bool newWord = typed.Length > 0 && !char.IsWhiteSpace(typed[0]) && start > 0 && char.IsWhiteSpace(after[start - 1]) && after[start - 1] != Nbsp;
+                joins = start == state.BurstEnd && typed.Length == 1 && typed[0] != '\n' && !newWord;
+            }
+            else if (joins && kind == EditKind.Delete)
+            {
+                // Backspace keeps the caret at the left of what it removed; Delete keeps it in place.
+                joins = start + removed == state.BurstEnd || start == state.BurstEnd;
+            }
+
+            Undo.SetCurrentGroupName("Edit Code");
+            if (joins) Undo.CollapseUndoOperations(state.BurstGroup);
+            else state.BurstGroup = Undo.GetCurrentGroup();
+            // A paste, a replaced selection or a typed line break is a step of its own.
+            bool single = kind == EditKind.Insert ? typed.Length == 1 && typed[0] != '\n' : kind == EditKind.Delete;
+            if (!single) state.BurstGroup = -1;
+            state.BurstKind = kind;
+            state.BurstTime = now;
+            state.BurstEnd = start + inserted;
+            state.SeenUndo = _undoCount;
+        }
+
+        /// <summary>
+        /// After an undo or redo, the focused code area shows the restored text with the caret where
+        /// the text changed, instead of keeping a caret that may now be anywhere. Call before the TextArea.
+        /// </summary>
+        static void FollowUndo(State state, string code)
+        {
+            if (state.SeenUndo == _undoCount) return;
+            state.SeenUndo = _undoCount;
+            state.BurstGroup = -1;
+            if (!(FocusedTextEditor() is TextEditor te) || te.text == code) return;
+            Diff(te.text, code, out int start, out _, out int inserted);
+            te.text = code;
+            te.cursorIndex = te.selectIndex = Mathf.Clamp(start + inserted, 0, code.Length);
+            state.Cursor = state.Select = te.cursorIndex;
         }
 
         /// <summary>
