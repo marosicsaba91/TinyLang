@@ -297,9 +297,19 @@ namespace Tiny.Editor
             }
             finally
             {
-                EditorGUI.EndProperty();
+                if (_undoExit)
+                {
+                    // After an undo the property may be disposed: only the property stack must be popped.
+                    _undoExit = false;
+                    try { EditorGUI.EndProperty(); }
+                    catch (Exception ex) when (!(ex is ExitGUIException)) { }
+                }
+                else EditorGUI.EndProperty();
             }
         }
+
+        /// <summary>Set while a GUI pass ends early because of an undo or redo made in it.</summary>
+        static bool _undoExit;
 
         /// <summary>
         /// "float attack, float armor → float": each type, then the C# tuple element's name when it has
@@ -673,12 +683,16 @@ namespace Tiny.Editor
                     e.Use();
 
                 // Ctrl+Z / Ctrl+Y (Cmd on macOS) are taken here, so the TextArea can't swallow them. The
-                // undo runs after this GUI pass: it can rebuild the Inspector, which disposes the
-                // SerializedObject this pass is still drawing with.
+                // undo runs at once (not on the next editor tick, which you can feel), and the GUI pass
+                // ends right after it: the undo can rebuild the Inspector, which disposes the
+                // SerializedObject this pass is drawing with.
                 if (focusedHere && e.type == EventType.KeyDown && UndoKey(e) is bool redo)
                 {
-                    EditorApplication.delayCall += redo ? (EditorApplication.CallbackFunction)Undo.PerformRedo : Undo.PerformUndo;
                     e.Use();
+                    _undoExit = true;
+                    if (redo) Undo.PerformRedo();
+                    else Undo.PerformUndo();
+                    GUIUtility.ExitGUI();
                 }
                 if (focusedHere) FollowUndo(state, code);
 
