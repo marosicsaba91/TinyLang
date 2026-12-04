@@ -49,6 +49,7 @@ namespace Tiny.Editor
             public EditKind BurstKind;
             public int BurstEnd;
             public int SeenUndo;
+            public bool BurstSingle;
         }
 
         static readonly Dictionary<string, State> States = new Dictionary<string, State>();
@@ -666,6 +667,13 @@ namespace Tiny.Editor
                     textRect.Contains(e.mousePosition) && SelectTabRun(textRect, code, e.mousePosition))
                     e.Use();
 
+                // Ctrl+Z / Ctrl+Y (Cmd on macOS) are taken here, so the TextArea can't swallow them.
+                if (focusedHere && e.type == EventType.KeyDown && UndoKey(e) is bool redo)
+                {
+                    if (redo) Undo.PerformRedo();
+                    else Undo.PerformUndo();
+                    e.Use();
+                }
                 if (focusedHere) FollowUndo(state, code);
 
                 GUI.SetNextControlName(controlName);
@@ -674,11 +682,12 @@ namespace Tiny.Editor
                 if (EditorGUI.EndChangeCheck() || changed)
                 {
                     string now = changed ? code : edited;
+                    bool joins = BeginCodeEdit(state, m.Display, now);
                     SerializedProperty codeProp = property.FindPropertyRelative("code");
                     codeProp.stringValue = FromDisplay(now);
                     state.EditedHere = true;
                     ApplyAndStop(property, m);
-                    RecordCodeEdit(state, m.Display, now);
+                    EndCodeEdit(state, joins);
                 }
                 if (focusedHere) KeepCaretOutOfTabs(state);
                 KeepCodeFocus(state, controlName, m);
@@ -751,8 +760,28 @@ namespace Tiny.Editor
             inserted = after.Length - start - end;
         }
 
-        /// <summary>Names the Undo step of a code edit and folds it into the step of the edit before it when they are one burst.</summary>
-        static void RecordCodeEdit(State state, string before, string after)
+        /// <summary>
+        /// Ctrl+Z → false (undo); Ctrl+Y or Ctrl+Shift+Z → true (redo); anything else → null. Also
+        /// matches the character half of the key press, so the TextArea never types a control character.
+        /// </summary>
+        static bool? UndoKey(Event e)
+        {
+            bool action = Application.platform == RuntimePlatform.OSXEditor ? e.command : e.control;
+            if (!action || e.alt) return null;
+            KeyCode k = e.keyCode;
+            char c = char.ToLowerInvariant(e.character);
+            bool z = k == KeyCode.Z || c == 'z' || c == '\u001a';
+            bool y = k == KeyCode.Y || c == 'y' || c == '\u0019';
+            if (z) return e.shift;
+            if (y) return true;
+            return null;
+        }
+
+        /// <summary>
+        /// Decides, before a code edit is applied, whether it joins the Undo step of the edit before it.
+        /// When it doesn't, a new Undo group is started, so the edit is a step of its own.
+        /// </summary>
+        static bool BeginCodeEdit(State state, string before, string after)
         {
             Diff(before, after, out int start, out int removed, out int inserted);
             EditKind kind = removed == 0 && inserted > 0 ? EditKind.Insert : inserted == 0 && removed > 0 ? EditKind.Delete : EditKind.None;
@@ -773,16 +802,24 @@ namespace Tiny.Editor
                 joins = start + removed == state.BurstEnd || start == state.BurstEnd;
             }
 
-            Undo.SetCurrentGroupName("Edit Code");
-            if (joins) Undo.CollapseUndoOperations(state.BurstGroup);
-            else state.BurstGroup = Undo.GetCurrentGroup();
+            if (!joins) Undo.IncrementCurrentGroup();
             // A paste, a replaced selection or a typed line break is a step of its own.
-            bool single = kind == EditKind.Insert ? typed.Length == 1 && typed[0] != '\n' : kind == EditKind.Delete;
-            if (!single) state.BurstGroup = -1;
+            state.BurstSingle = kind == EditKind.Insert ? typed.Length == 1 && typed[0] != '\n' : kind == EditKind.Delete;
             state.BurstKind = kind;
             state.BurstTime = now;
             state.BurstEnd = start + inserted;
             state.SeenUndo = _undoCount;
+            return joins;
+        }
+
+        /// <summary>Names the Undo step of the applied code edit, and folds it into the burst's step when it joins it.</summary>
+        static void EndCodeEdit(State state, bool joins)
+        {
+            Undo.SetCurrentGroupName("Edit Code");
+            if (joins) Undo.CollapseUndoOperations(state.BurstGroup);
+            else state.BurstGroup = Undo.GetCurrentGroup();
+            if (!state.BurstSingle) state.BurstGroup = -1;
+            Undo.IncrementCurrentGroup();
         }
 
         /// <summary>
@@ -944,6 +981,7 @@ namespace Tiny.Editor
                 te.selectIndex = select;
             }
         }
+        
 
         static HashSet<int> PointerLines(Model m, out HashSet<int> forkLines)
         {
