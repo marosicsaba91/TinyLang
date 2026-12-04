@@ -131,12 +131,12 @@ public class EnemyCombat : MonoBehaviour
 
 ### 4.1 Field layout
 
-- **Foldout header.** The field label, then gray text showing the language, the signature and one state icon at the end of the line: `CombatLang · Vector2, bool → float · ✅`. A coroutine adds the word: `LevelLang · coroutine · IDoor · ▶️`. It does not show the C# type name. The icon stays visible when the foldout is collapsed:
+- **Foldout header.** The field label, then gray text showing the signature and one state icon at the end of the line: `Vector2 hitDir, bool isCrit → float · ✅`. Each input and output shows its type and, when the C# tuple names it, that name. A coroutine adds the word: `coroutine · IDoor · ▶️`. It does not show the C# type name. The language (`CombatLang`) is shown at the end of the control bar instead. The icon stays visible when the foldout is collapsed:
   - `✅` the code compiles and nothing is running (never run, finished or stopped all look the same)
   - `▶️` running (including while waiting, since a wait is part of running)
   - `⏸` paused
   - `❌` the code does not compile. This wins over `⏸`, so a paused run with broken code shows `❌`.
-- **Control bar**, always visible, even when nothing is running. There is no separate "Test Run" row. Play, Pause and Step look like Unity's own toolbar buttons: one joined group of narrow buttons with the editor's built-in icons.
+- **Control bar**, always visible, even when nothing is running. There is no separate "Test Run" row. Play, Pause and Step look like Unity's own toolbar buttons: one joined group of narrow buttons with the editor's built-in icons. The language's name ends the row.
   - `▶` Run, with the `[In]` default values. While a run is going (paused included) this button is pressed and shows Stop (`■`): clicking it stops the run, like leaving Play mode. There is no separate Stop button. Run works for both classes: the editor run of a `TinyMethod` can still be paused and stepped statement by statement, it just never waits. A `Run` from game code of a `TinyMethod` always runs to completion.
   - `❚❚` Pause. It stays pressed while paused; clicking it again continues.
   - `⏭` Step: executes exactly one statement, then pauses. If nothing is running, it starts a run and stops before the first statement.

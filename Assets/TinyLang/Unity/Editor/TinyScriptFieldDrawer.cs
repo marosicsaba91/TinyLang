@@ -71,6 +71,8 @@ namespace Tiny.Editor
             public CompileResult Result;
             public string SignatureError;
             public TinyType[] InTypes, OutTypes;
+            /// <summary>The C# tuple element names of the signature (null where a value has none).</summary>
+            public string[] InNames, OutNames;
             public string Code;
             /// <summary>The code as the code box edits it: every tab as two no-break spaces (see <see cref="ToDisplay"/>).</summary>
             public string Display;
@@ -107,6 +109,8 @@ namespace Tiny.Editor
             }
 
             field.TryGetSignature(out m.InTypes, out m.OutTypes, out _);
+            try { TupleShape.ReadNames(fieldInfo, field.InputShape, field.OutputShape, out m.InNames, out m.OutNames); }
+            catch (Exception) { m.InNames = m.OutNames = null; }
             m.Script = field.GetCompiled();
             m.Result = field.LastCompileResult;
             m.SignatureError = field.SignatureError;
@@ -258,9 +262,15 @@ namespace Tiny.Editor
 
         void DrawSummary(Rect headerRect, Model m)
         {
-            string types(TinyType[] ts) => ts == null ? "?" : string.Join(", ", ts.Select(t => t == null ? "?" : t.Name));
-            string signature = types(m.InTypes);
-            if (m.OutTypes != null && m.OutTypes.Length > 0) signature += " → " + types(m.OutTypes);
+            // "float attack, float armor → float": the type, then the C# tuple element's name when it has one.
+            string types(TinyType[] ts, string[] names) => ts == null ? "?" : string.Join(", ", ts.Select((t, i) =>
+            {
+                string type = t == null ? "?" : t.Name;
+                string name = names != null && i < names.Length ? names[i] : null;
+                return string.IsNullOrEmpty(name) ? type : type + " " + name;
+            }));
+            string signature = types(m.InTypes, m.InNames);
+            if (m.OutTypes != null && m.OutTypes.Length > 0) signature += " → " + types(m.OutTypes, m.OutNames);
             if (m.InTypes != null && m.InTypes.Length == 0) signature = signature.TrimStart();
 
             string glyph;
@@ -269,10 +279,7 @@ namespace Tiny.Editor
             else if (m.Running) glyph = "▶️";
             else glyph = "✅";
 
-            string lang;
-            try { lang = m.Field.Language.DisplayName; }
-            catch (Exception) { lang = m.Field.LanguageType.Name; }
-            string text = lang + " · " + (m.Field.Kind == ScriptKind.Coroutine ? "coroutine · " : "") +
+            string text = (m.Field.Kind == ScriptKind.Coroutine ? "coroutine · " : "") +
                           (signature.Length > 0 ? signature + " · " : "") + glyph;
 
             var style = new GUIStyle(CodeStyles.Summary) { richText = true };
@@ -343,6 +350,13 @@ namespace Tiny.Editor
                     m.Field.ClearRun();
                     GUI.changed = true;
                 }
+            x += CommandWidth + 8;
+
+            // The language, at the end of the row.
+            string lang;
+            try { lang = m.Field.Language.DisplayName; }
+            catch (Exception) { lang = m.Field.LanguageType.Name; }
+            GUI.Label(new Rect(x, y, Mathf.Max(0, r.xMax - x), h), new GUIContent(lang, m.Field.LanguageType.FullName), CodeStyles.Summary);
         }
 
         enum CommandStyle { Left, Mid, Right }
