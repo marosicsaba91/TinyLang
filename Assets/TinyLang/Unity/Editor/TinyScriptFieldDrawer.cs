@@ -746,11 +746,13 @@ namespace Tiny.Editor
 
                 // Lines longer than the code column: a horizontal scrollbar under the box (see DrawBox).
                 float textWidth = LongestLineWidth(m.Display) + 8;
-                // Decided only in the Inspector's own GUI pass: Unity also runs OnGUI to find tooltips, with
-                // another width and no view to repaint, and switching there made the box jump a line every frame.
-                if (InEditorView)
+                // Decided only when the Inspector repaints: in the Layout event the rect is a placeholder (often
+                // 1 px wide), and Unity also runs OnGUI outside the view to find tooltips, with another width.
+                // Deciding in those passes made the box jump a line every frame. Once shown, the bar stays until
+                // the code is clearly narrower, so a width at the edge doesn't flip it either.
+                if (Event.current.type == EventType.Repaint && InEditorView)
                 {
-                    bool wide = textWidth > textRect.width;
+                    bool wide = state.HScrollShown ? textWidth > textRect.width - 16 : textWidth > textRect.width;
                     if (wide != state.HScrollShown)
                     {
                         state.HScrollShown = wide; // the box's height changes with it
