@@ -20,25 +20,25 @@ namespace Tiny
     {
         sealed class Entry
         {
-            public Execution Run;
-            public Object Owner;
-            public bool HasOwner;
-            public Action<Execution> OnEnd;
+            public Execution run;
+            public Object owner;
+            public bool hasOwner;
+            public Action<Execution> onEnd;
         }
 
         [AutoStaticsCleanup]
-        static readonly List<Entry> Active = new();
+        static readonly List<Entry> active = new();
         [AutoStaticsCleanup]
         static TinyRunner _driver;
 
-        public static int ActiveCount => Active.Count;
+        public static int ActiveCount => active.Count;
 
         /// <summary>Starts ticking a started run. Registering the same run again replaces its entry.</summary>
         public static void Register(Execution run, Object owner, Action<Execution> onEnd = null)
         {
             Unregister(run);
-            Active.Add(new()
-                { Run = run, Owner = owner, HasOwner = !ReferenceEquals(owner, null), OnEnd = onEnd });
+            active.Add(new()
+                { run = run, owner = owner, hasOwner = !ReferenceEquals(owner, null), onEnd = onEnd });
             if (Application.isPlaying && _driver == null)
             {
                 var go = new GameObject("TinyRunner") { hideFlags = HideFlags.HideAndDontSave };
@@ -47,40 +47,40 @@ namespace Tiny
             }
         }
 
-        public static void Unregister(Execution run) => Active.RemoveAll(e => e.Run == run);
+        public static void Unregister(Execution run) => active.RemoveAll(e => e.run == run);
 
-        public static bool IsRegistered(Execution run) => Active.Exists(e => e.Run == run);
+        public static bool IsRegistered(Execution run) => active.Exists(e => e.run == run);
 
         /// <summary>Stops and forgets every run (leaving Play mode).</summary>
         public static void StopAll()
         {
-            foreach (Entry e in Active.ToArray()) e.Run.Stop();
-            Active.Clear();
+            foreach (Entry e in active.ToArray()) e.run.Stop();
+            active.Clear();
         }
 
         /// <summary>One frame for every run. Public so the editor (and tests) can drive it.</summary>
         public static void TickAll(float deltaTime)
         {
-            foreach (Entry e in Active.ToArray()) TickEntry(e, deltaTime);
+            foreach (Entry e in active.ToArray()) TickEntry(e, deltaTime);
         }
 
         /// <summary>One tick for one registered run (used to run a new run up to its first wait).</summary>
         public static void TickRun(Execution run, float deltaTime)
         {
-            Entry e = Active.Find(x => x.Run == run);
+            Entry e = active.Find(x => x.run == run);
             if (e != null) TickEntry(e, deltaTime);
         }
 
         static void TickEntry(Entry e, float deltaTime)
         {
             {
-                Execution run = e.Run;
-                if (e.HasOwner && e.Owner == null) run.Stop();
-                else if (run.Status == ExecutionStatus.Running && !(e.Owner is Behaviour b && !b.isActiveAndEnabled))
+                Execution run = e.run;
+                if (e.hasOwner && e.owner == null) run.Stop();
+                else if (run.Status == ExecutionStatus.Running && !(e.owner is Behaviour b && !b.isActiveAndEnabled))
                     run.Tick(deltaTime);
                 if (run.Status == ExecutionStatus.Running) return;
-                Active.Remove(e);
-                e.OnEnd?.Invoke(run);
+                active.Remove(e);
+                e.onEnd?.Invoke(run);
             }
         }
 
@@ -94,7 +94,7 @@ namespace Tiny
         // ---- Unity yield instructions inside registered C# coroutines --------------------------
 
         [NoAutoStaticsCleanup]
-        static readonly FieldInfo WaitForSecondsField = typeof(WaitForSeconds).GetField("m_Seconds", BindingFlags.Instance | BindingFlags.NonPublic);
+        static readonly FieldInfo waitForSecondsField = typeof(WaitForSeconds).GetField("m_Seconds", BindingFlags.Instance | BindingFlags.NonPublic);
 
         /// <summary>
         /// Makes Unity yield instructions understood by the interpreter: WaitForSeconds becomes its
@@ -126,7 +126,7 @@ namespace Tiny
                 switch (y)
                 {
                     case null: return null;
-                    case WaitForSeconds w: return WaitForSecondsField != null ? (object)(float)WaitForSecondsField.GetValue(w) : null;
+                    case WaitForSeconds w: return waitForSecondsField != null ? (object)(float)waitForSecondsField.GetValue(w) : null;
                     case AsyncOperation op: return WaitWhileNotDone(op);
                     case UnityYields _: return y;
                     case ProgressReport _: return y;

@@ -1,0 +1,22 @@
+
+Better input value fields at the end
+Code numbers & icons are not lined up
+Better command buttons look and behaviour
+Better icons at the end of the header line
+Step button should not jump a whole WaitSeconds(999)
+check what happens on infinite loop and give a solution
+Double clicking the tabs at the start of the row shoul select the tabs
+Horizontal slider if long lines
+
+---
+
+UI-Busyboard training, Test project
+Drawing shapes Test project
+Simulation with multiple agents Test project
+
+---
+
+Breakpoint suppor
+Ingame Editor
+Intelisense
+Support for /**/ comments

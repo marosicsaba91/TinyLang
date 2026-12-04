@@ -73,6 +73,7 @@ namespace Tiny.Samples
                    "Stop(pulse)\n" +
                    "Log(\"done: \" + pulse)",
         };
+        
 
         [ContextMenu("Hit (attack 40, armor 8)")]
         void Hit()

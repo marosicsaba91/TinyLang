@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
+  m_SkyboxMaterial: {fileID: 0}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -119,133 +119,6 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &75863639
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 75863642}
-  - component: {fileID: 75863641}
-  - component: {fileID: 75863640}
-  m_Layer: 0
-  m_Name: Directional Light
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &75863640
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 75863639}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
-  m_UsePipelineSettings: 1
-  m_AdditionalLightsShadowResolutionTier: 2
-  m_CustomShadowLayers: 0
-  m_LightCookieSize: {x: 1, y: 1}
-  m_LightCookieOffset: {x: 0, y: 0}
-  m_SoftShadowQuality: 0
-  m_RenderingLayersMask:
-    serializedVersion: 0
-    m_Bits: 1
-  m_ShadowRenderingLayersMask:
-    serializedVersion: 0
-    m_Bits: 1
-  m_Version: 4
-  m_LightLayerMask: 1
-  m_ShadowLayerMask: 1
-  m_RenderingLayers: 1
-  m_ShadowRenderingLayers: 1
---- !u!108 &75863641
-Light:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 75863639}
-  m_Enabled: 1
-  serializedVersion: 13
-  m_Type: 1
-  m_Color: {r: 1, g: 0.95686275, b: 0.8392157, a: 1}
-  m_Intensity: 1
-  m_Range: 10
-  m_SpotAngle: 30
-  m_InnerSpotAngle: 21.80208
-  m_CookieSize2D: {x: 0.5, y: 0.5}
-  m_Shadows:
-    m_Type: 2
-    m_Resolution: -1
-    m_CustomResolution: -1
-    m_Strength: 1
-    m_Bias: 0.05
-    m_NormalBias: 0.4
-    m_NearPlane: 0.2
-    m_CullingMatrixOverride:
-      e00: 1
-      e01: 0
-      e02: 0
-      e03: 0
-      e10: 0
-      e11: 1
-      e12: 0
-      e13: 0
-      e20: 0
-      e21: 0
-      e22: 1
-      e23: 0
-      e30: 0
-      e31: 0
-      e32: 0
-      e33: 1
-    m_UseCullingMatrixOverride: 0
-  m_Cookie: {fileID: 0}
-  m_DrawHalo: 0
-  m_Flare: {fileID: 0}
-  m_RenderMode: 0
-  m_CullingMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_RenderingLayerMask: 1
-  m_Lightmapping: 4
-  m_LightShadowCasterMode: 0
-  m_AreaSize: {x: 1, y: 1}
-  m_BounceIntensity: 1
-  m_ColorTemperature: 6570
-  m_UseColorTemperature: 0
-  m_BoundingSphereOverride: {x: 0, y: 0, z: 0, w: 0}
-  m_UseBoundingSphereOverride: 0
-  m_UseViewFrustumForShadowCasterCull: 1
-  m_ForceVisible: 0
-  m_ShapeRadius: 0.025
-  m_ShadowAngle: 0
-  m_LightUnit: 1
-  m_LuxAtDistance: 1
-  m_EnableSpotReflector: 1
---- !u!4 &75863642
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 75863639}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0.40821788, y: -0.23456968, z: 0.10938163, w: 0.8754261}
-  m_LocalPosition: {x: 0, y: 3, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 50, y: -30, z: 0}
 --- !u!1 &1510790614
 GameObject:
   m_ObjectHideFlags: 0
@@ -257,7 +130,7 @@ GameObject:
   - component: {fileID: 1510790615}
   - component: {fileID: 1510790616}
   m_Layer: 0
-  m_Name: Goblin
+  m_Name: Test
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -290,52 +163,62 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ae558a9d132b373c822504132adf4f48, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Tiny.Samples::Tiny.Samples.EnemyCombat
+  damageFormula:
+    code: '[In] float attack = 5
+
+      [In] float armor = 8
+
+      [In] bool isCrit = false
+
+      float m = isCrit ? 2.5 : 1
+
+      [Out] float result = Max(0, armor - attack * m)'
+    inputs: []
+    outputs: []
+    refs: []
+    visibleLines: 8
   isEven:
-    code: 'out1 = in1 % 2 == 0
+    code: '[In] int in1 = 0
+
+      [Out] bool out1 = false
+
+      out1 = in1 % 2 == 0
 
       int a = 10+2;
 
       out1 = a % 2 == 0'
-    inputs:
-    - name: in1
-      value: 0
-      reference: {fileID: 0}
-      typeName: int
-    outputs:
-    - name: out1
-      value: false
-      reference: {fileID: 0}
-      typeName: bool
-    refs: []
-    visibleLines: 8
-  sumUp:
-    code: "for (int i = 1; i <= 10; i += 1) {\n    total += i\n}\nlabel = \"Sum at \" + Round(time, 1) + \" s\""
     inputs: []
-    outputs:
-    - name: label
-      value: '""'
-      reference: {fileID: 0}
-      typeName: string
-    - name: total
-      value: 0
-      reference: {fileID: 0}
-      typeName: int
-    refs: []
-    visibleLines: 8
-  log:
-    code: Log(name, count)
-    inputs:
-    - name: name
-      value: '"gbhnm"'
-      reference: {fileID: 0}
-      typeName: string
-    - name: count
-      value: 78
-      reference: {fileID: 0}
-      typeName: int
     outputs: []
     refs: []
     visibleLines: 8
+  sumUp:
+    code: "[Out] string label = \"\"\n[Out] int total = 0\nfor (int i = 1; i <= 10; i += 1)\n\ttotal += i\nlabel = \"Sum at \" + Round(time, 1) + \" s\""
+    inputs: []
+    outputs: []
+    refs: []
+    visibleLines: 8
+  log:
+    code: '[In] string name = "gbhnm"
+
+      [In] int count = 78
+
+      Log(name, count)'
+    inputs: []
+    outputs: []
+    refs: []
+    visibleLines: 8
+  taunt:
+    code: "[In] int input = 10\nfor (int i = input; i > 0; i -= 1)\n\tLog(\"Attack in \" + i)\n\tWaitSeconds(1)\nLog(\"ATTACK!\")"
+    inputs: []
+    outputs: []
+    refs: []
+    visibleLines: 8
+  forkDemo:
+    code: "Log(\"START\")\nint i = 0\ntask timer = fork\n\tWaitSeconds(5)\ntask pulse = fork\n\twhile (true)\n\t\ti++   \n\t\tLog(\"pulse \" + i)\n\t\tWaitSeconds(1)\nWaitAll(timer)\nStop(pulse)\nLog(\"DONE\")"
+    inputs: []
+    outputs: []
+    refs: []
+    visibleLines: 13
 --- !u!1 &1618790700
 GameObject:
   m_ObjectHideFlags: 0
@@ -372,7 +255,7 @@ Camera:
   m_GameObject: {fileID: 1618790700}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 1
+  m_ClearFlags: 2
   m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
@@ -394,10 +277,10 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.3
-  far clip plane: 1000
+  near clip plane: 1
+  far clip plane: 10
   field of view: 60
-  orthographic: 0
+  orthographic: 1
   orthographic size: 5
   m_Depth: -1
   m_CullingMask:
@@ -478,5 +361,4 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 1618790703}
-  - {fileID: 75863642}
   - {fileID: 1510790615}
