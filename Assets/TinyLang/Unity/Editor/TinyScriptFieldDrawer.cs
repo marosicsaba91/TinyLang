@@ -1522,8 +1522,8 @@ namespace Tiny.Editor
             {
                 if (value is TaskHandle task)
                 {
-                    // A task whose block sets 'progress': that, as a bar. Otherwise nothing to show.
-                    if (task is ForkTask fork && fork.UsesProgress)
+                    // A running task whose block sets 'progress': that, as a bar. Otherwise nothing to show.
+                    if (task is ForkTask fork && fork.UsesProgress && fork.IsRunning)
                         DrawProgressBar(cell, task.Progress, !m.Running, task.StatusText);
                 }
                 else DrawField(cell, type, value, "", false, false, out _); // only a fork gives a task
