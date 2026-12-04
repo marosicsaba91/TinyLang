@@ -38,13 +38,16 @@ namespace Tiny.Compiler
         public bool IsOutput;
         public NameToken TypeName;
         public NameToken Name;
-        /// <summary>The literal start value; null when the row has no "= value" or its value is computed.</summary>
+        /// <summary>The literal value; null when the row has no "= value" or its value is computed.</summary>
         public Expression Default;
-        /// <summary>
-        /// An [Out] row whose value is not a literal ("[Out] float r = Max(0, a)"): the output starts at
-        /// default(T), and this assignment, placed among the statements at the row's line, sets it.
-        /// </summary>
-        public Assignment ComputedBy;
+        /// <summary>The value of an [Out] row that is not a literal ("[Out] float r = Max(0, a)"), computed when its line runs.</summary>
+        public Expression Computed;
+        /// <summary>The row's line among the statements: running it gives the row its value.</summary>
+        public RowStatement Statement;
+
+        // Bound
+        /// <summary>The row's position among the [In] rows (or among the [Out] rows): its place in the C# signature.</summary>
+        public int Index;
 
         // Bound
         public VariableSymbol Symbol;
@@ -53,6 +56,16 @@ namespace Tiny.Compiler
     // ---- Statements -------------------------------------------------------------------------
 
     public abstract class Statement : Node { }
+
+    /// <summary>
+    /// An [In] / [Out] row's line, run where it stands: an [In] row takes its input (given when the run
+    /// started, or the row's default), an [Out] row its literal or computed value. Before that line
+    /// the row's variable holds default(T).
+    /// </summary>
+    public sealed class RowStatement : Statement
+    {
+        public HeaderRow Row;
+    }
 
     public sealed class Block : Node
     {

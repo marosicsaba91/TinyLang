@@ -101,8 +101,28 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RowsAmongTheCodeTakeTheInputsInTheirOrder()
         {
-            object[] o = Outputs("[Out] int diff = 0\ndiff = a - b\n[In] int a = 0\n[Out] int sum = 0\nsum = a + b\n[In] int b = 0", 10, 3);
+            object[] o = Outputs("[Out] int diff = 0\n[In] int a = 0\n[In] int b = 0\ndiff = a - b\n[Out] int sum = 0\nsum = a + b", 10, 3);
             Assert.That(o, Is.EqualTo(new object[] { 7, 13 }));
+        }
+
+        [Test]
+        public void AnInputIsGivenWhenItsLineRuns()
+        {
+            // Before its row's line an input holds default(T); the value given to Start lands on the line.
+            object[] o = Outputs("[Out] int early = 0\n[Out] int late = 0\nearly = a\n[In] int a = 5\nlate = a", 10);
+            Assert.That(o, Is.EqualTo(new object[] { 0, 10 }));
+            CompiledScript script = CompileOk("[In] int a = 5\n[Out] int o = 1\no = a", Lang());
+            Execution run = new Execution(script);
+            run.Start(new object[] { 10 });
+            Assert.That(run.CurrentStatement.Span.Line, Is.EqualTo(1));
+            Assert.That(run.TryGetShownValue(script.Inputs[0], out _), Is.False);
+            run.Step(); // [In] int a
+            Assert.That(run.GetValue(script.Inputs[0]), Is.EqualTo(10));
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(0));
+            run.Step(); // [Out] int o = 1
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(1));
+            run.RunToEnd();
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(10));
         }
 
         [TestCase(40f, 8f, false, 52f)]
@@ -265,8 +285,8 @@ namespace Tiny.Compiler.Tests
             Assert.That(MethodRunner.Run(script, null, new ExecutionOptions { MaxSteps = 50 }).Status, Is.EqualTo(ExecutionStatus.Failed));
             MethodResult ok = MethodRunner.Run(script, null, new ExecutionOptions { MaxSteps = 1000 });
             Assert.That(ok.Status, Is.EqualTo(ExecutionStatus.Finished));
-            // 1 init + 101 conditions + 100 bodies + 100 steps
-            Assert.That(ok.Steps, Is.EqualTo(302));
+            // the [Out] row + 1 init + 101 conditions + 100 bodies + 100 steps
+            Assert.That(ok.Steps, Is.EqualTo(303));
         }
 
         // ---- Stepping and state -------------------------------------------------------------
@@ -286,10 +306,9 @@ namespace Tiny.Compiler.Tests
                 values.Add(run.GetOutputs()[0]);
                 run.Step();
             }
-            // Code lines (the header row is line 1):
-            // 2 o = 1 | 3 if | 4 o = 2 | 5 while | 6 o += 1 | 5 | 6 | 5 (false) | 7 for init, 7 cond | 8 | 7 step | 7 cond
-            Assert.That(lines, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 5, 6, 5, 7, 7, 8, 7, 7 }));
-            Assert.That(values.Take(5), Is.EqualTo(new object[] { 0, 1, 1, 2, 2 }));
+            // 1 [Out] row | 2 o = 1 | 3 if | 4 o = 2 | 5 while | 6 o += 1 | 5 | 6 | 5 (false) | 7 for init, 7 cond | 8 | 7 step | 7 cond
+            Assert.That(lines, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 5, 6, 5, 7, 7, 8, 7, 7 }));
+            Assert.That(values.Take(6), Is.EqualTo(new object[] { 0, 0, 1, 1, 2, 2 }));
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(run.GetOutputs()[0], Is.EqualTo(14));
             Assert.That(run.CurrentStatement, Is.Null);
@@ -311,6 +330,7 @@ namespace Tiny.Compiler.Tests
             CompiledScript script = CompileOk("[Out] int o = 0\nint x = 1\no = x * 100", Lang());
             Execution run = new Execution(script);
             run.Start();
+            run.Step(); // the [Out] row
             run.Step(); // int x = 1
             VariableSymbol x = run.Values.Select(kv => kv.Key).Single(v => v.Name == "x");
             run.SetValue(x, 7);
@@ -348,10 +368,10 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void EmptyScriptFinishesAtOnce()
         {
-            Execution run = new Execution(CompileOk("[Out] int o = 3", Lang()));
+            Execution run = new Execution(CompileOk("// nothing to run", Lang()));
             run.Start();
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
-            Assert.That(run.GetOutputs()[0], Is.EqualTo(3));
+            Assert.That(run.GetOutputs(), Is.Empty);
         }
 
         [Test]

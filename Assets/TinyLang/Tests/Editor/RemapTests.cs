@@ -186,6 +186,7 @@ namespace Tiny.Compiler.Tests
             Level lv = new Level();
             Execution run = lv.Start("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1)\n\tn += 1\n\tLog(\"x\")");
             run.Pause();
+            run.Step(); // the [Out] row
             run.Step(); // for init
             run.Step(); // condition
             run.Step(); // n += 1 -> pointer on Log
@@ -322,6 +323,7 @@ namespace Tiny.Compiler.Tests
             Level lv = new Level();
             Execution run = lv.Start("[Out] int o = 0\nint start = 2\nLog(\"top\")\nfor (int i = start; i < 4; i += 1)\n\tint twice = i * 2\n\to += twice");
             run.Pause();
+            run.Step(); // the [Out] row
             run.Step(); // int start = 2 (variables keep their values: a skipped declaration leaves default(T))
             Assert.That(run.MovePointer(run.StatementAtLine(6)), Is.True); // o += twice, inside the loop
             Assert.That(Value(run, "i"), Is.EqualTo(2));     // the loop variable is declared above: initialized

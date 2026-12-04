@@ -583,7 +583,7 @@ namespace Tiny.Editor
                     HeaderRow row = kv.Value;
                     if (!row.IsOutput && row.Default is RefExpression && (m.Run == null || !m.Run.TryGetShownValue(row.Symbol, out _)))
                         DrawRefCell(cell, property, m, row.Symbol);
-                    else DrawValueCell(cell, m, row.Symbol, row.Default ?? row.ComputedBy?.Value, row.Symbol.Type);
+                    else DrawValueCell(cell, m, row.Symbol, row.Default ?? row.Computed, row.Symbol.Type);
                 }
 
                 // The current wait shows its progress on its own line.

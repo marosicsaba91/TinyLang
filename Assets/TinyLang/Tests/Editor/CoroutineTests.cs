@@ -223,6 +223,7 @@ namespace Tiny.Compiler.Tests
             Level lv = new Level();
             Execution run = lv.Start("[In] IDoor door = @Ref\nOpenSlowly(door)\nLog(\"after\")");
             run.Pause();
+            run.Step(); // the [In] row
             run.Step(); // starts it: runs to its first yield
             Assert.That(lv.log, Is.EqualTo(new[] { "opening" }));
             run.Step();
@@ -244,7 +245,7 @@ namespace Tiny.Compiler.Tests
             int after1 = (int)run.GetOutputs()[0];
             run.Tick(0.016f);
             Assert.That((int)run.GetOutputs()[0], Is.GreaterThan(after1));
-            Assert.That(after1, Is.EqualTo(50)); // 100 steps: 50 conditions + 50 bodies
+            Assert.That(after1, Is.EqualTo(49)); // 100 steps: the [Out] row, 50 conditions + 49 bodies
             run.Stop();
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Stopped));
         }

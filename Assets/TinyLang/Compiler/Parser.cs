@@ -472,20 +472,15 @@ namespace Tiny.Compiler
                     if (row != null)
                     {
                         _script.Header.Add(row);
-                        // An [Out] row with a computed value is also an assignment, run where it stands.
+                        // An [Out] row's value may be computed (checked and run at the row's line).
                         if (row.IsOutput && row.Default != null && !(row.Default is RefExpression) && !TypeChecker.IsLiteral(row.Default))
                         {
-                            row.ComputedBy = new Assignment
-                            {
-                                Target = row.Name,
-                                Operator = AssignmentOperator.Assign,
-                                OperatorSpan = row.Name.Span,
-                                Value = row.Default,
-                                Span = row.Span,
-                            };
+                            row.Computed = row.Default;
                             row.Default = null;
-                            statements.Add(row.ComputedBy);
                         }
+                        // The row's line is also a statement: its value is given where it stands.
+                        row.Statement = new RowStatement { Row = row, Span = row.Span };
+                        statements.Add(row.Statement);
                     }
                 }
                 else

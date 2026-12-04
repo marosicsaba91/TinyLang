@@ -227,6 +227,7 @@ namespace Tiny.Compiler.Tests
         {
             Script s = ParseClean("[In]  Vector2 hitDir = (1, 0)\n[In]  IStats  target = @Ref\n[Out] float   damage = 0\n[Out] int n\n\nx = 1");
             Assert.That(s.Header.Count, Is.EqualTo(4));
+            Assert.That(s.Statements.Take(4), Is.EqualTo(s.Header.Select(r => r.Statement))); // each row's line is a statement too
             Assert.That(s.Header[0].IsOutput, Is.False);
             Assert.That(s.Header[0].TypeName.Text, Is.EqualTo("Vector2"));
             Assert.That(s.Header[0].Name.Text, Is.EqualTo("hitDir"));
@@ -234,7 +235,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(s.Header[1].Default, Is.InstanceOf<RefExpression>());
             Assert.That(s.Header[2].IsOutput, Is.True);
             Assert.That(s.Header[3].Default, Is.Null);
-            Assert.That(s.Statements.Count, Is.EqualTo(1));
+            Assert.That(s.Statements.Count, Is.EqualTo(5));
         }
 
         [Test]
@@ -384,7 +385,7 @@ namespace Tiny.Compiler.Tests
             Script s = ParseClean("x = 1\n[Out] int b = 2\ny = 2\n[In] int a = 1\n// end");
             Assert.That(s.Header.Select(r => r.Name.Text), Is.EqualTo(new[] { "b", "a" }));
             Assert.That(s.Header[0].Span.Line, Is.EqualTo(2));
-            Assert.That(s.Statements.Count, Is.EqualTo(2));
+            Assert.That(s.Statements.Select(st => st.GetType().Name), Is.EqualTo(new[] { "Assignment", "RowStatement", "Assignment", "RowStatement" }));
         }
 
         [Test]

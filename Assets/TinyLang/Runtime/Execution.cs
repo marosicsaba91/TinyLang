@@ -104,9 +104,10 @@ namespace Tiny.Runtime
         // ---- Lifecycle ----------------------------------------------------------------------
 
         /// <summary>
-        /// Resets everything and puts the pointer before the first statement. Inputs are bound by
-        /// position; a missing (or too short) list uses the [In] rows' default values, as the
-        /// Inspector's ▶ does. [Out] variables start at their row's default value.
+        /// Resets everything and puts the pointer before the first statement. Inputs are taken by
+        /// position (checked now) and given to their [In] row's variable when that row's line runs; a
+        /// missing (or too short) list uses the [In] rows' default values, as the Inspector's ▶ does.
+        /// Every row's variable holds default(T) until its line runs.
         /// </summary>
         public void Start(IReadOnlyList<object> inputs = null)
         {
@@ -129,14 +130,13 @@ namespace Tiny.Runtime
                     {
                         value = RowDefault(row);
                     }
-                    Write(row.Symbol, value);
                     _inputs[i] = value;
                 }
                 if (inputs != null && inputs.Count > Program.InputRows.Count)
                     throw new TinyRuntimeException(new TextSpan(0, 0, 1, 1),
                         $"The script takes {Program.InputRows.Count} input(s), but {inputs.Count} were given");
-                foreach (HeaderRow row in Program.OutputRows)
-                    Write(row.Symbol, RowDefault(row));
+                foreach (HeaderRow row in Program.Script.Header)
+                    if (row.Symbol != null) _values[row.Symbol] = RuntimeValues.Default(row.Symbol.Type);
 
                 Main.Push(Enter(Main, new BlockFrame(null, Program.Script.Statements, Program.RootLocals)));
                 Settle(Main);
@@ -601,11 +601,24 @@ namespace Tiny.Runtime
                     }
                     Evaluate(e.Expression);
                     break;
+                case RowStatement r:
+                    ExecuteRow(r.Row);
+                    break;
                 case ErrorStatement _:
                     break;
                 default:
                     throw new TinyRuntimeException(s.Span, "This statement can't run here");
             }
+        }
+
+        /// <summary>An [In] row takes the input the run was started with; an [Out] row its literal or computed value.</summary>
+        void ExecuteRow(HeaderRow row)
+        {
+            object value;
+            if (!row.IsOutput) value = row.Index < _inputs.Length ? _inputs[row.Index] : RowDefault(row);
+            else if (row.Computed != null) value = Evaluate(row.Computed);
+            else value = RowDefault(row);
+            Write(row.Symbol, value);
         }
 
         static TinyRuntimeException NotYet(TextSpan span, string what) =>

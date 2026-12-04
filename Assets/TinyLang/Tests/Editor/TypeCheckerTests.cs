@@ -6,6 +6,9 @@ namespace Tiny.Compiler.Tests
 {
     public class TypeCheckerTests
     {
+        /// <summary>The first statement that is not an [In] / [Out] row's line.</summary>
+        static Statement FirstCode(CompileResult r) => r.Script.Statements.First(s => !(s is RowStatement));
+
         // ---- Declarations and scoping -------------------------------------------------------
 
         [Test]
@@ -176,7 +179,7 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("[Out] float o = 0\nfloat f = 5\no = f + 1");
             AssertClean(r);
-            VariableDeclaration decl = (VariableDeclaration)r.Script.Statements[0];
+            VariableDeclaration decl = (VariableDeclaration)FirstCode(r);
             Assert.That(decl.Initializer.Type, Is.EqualTo(TinyType.Int));
             Assert.That(decl.Initializer.ConvertedType, Is.EqualTo(TinyType.Float));
         }
@@ -231,7 +234,7 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("[In] int wave = 1\n[Out] string o = \"\"\no = \"Wave \" + wave + \" at \" + 1.5 + \" \" + true\no += 3\no += \"!\"");
             AssertClean(r);
-            Assignment a = (Assignment)r.Script.Statements[0];
+            Assignment a = (Assignment)FirstCode(r);
             BinaryExpression b = (BinaryExpression)a.Value;
             Assert.That(b.IsStringConcat, Is.True);
             Assert.That(b.Type, Is.EqualTo(TinyType.String));
@@ -243,7 +246,7 @@ namespace Tiny.Compiler.Tests
             // Same as C#: 1 + 2 + "x" is "3x".
             CompileResult r = Method("[Out] string o = \"\"\no = 1 + 2 + \"x\"");
             AssertClean(r);
-            BinaryExpression b = (BinaryExpression)((Assignment)r.Script.Statements[0]).Value;
+            BinaryExpression b = (BinaryExpression)((Assignment)FirstCode(r)).Value;
             BinaryExpression left = (BinaryExpression)b.Left;
             Assert.That(left.IsStringConcat, Is.False);
             Assert.That(left.Type, Is.EqualTo(TinyType.Int));
@@ -296,7 +299,7 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\no = X(v) + X((1, 2))\nif (p == (1, 2, 3))\n\to = 1");
             AssertClean(r);
-            VectorExpression v = (VectorExpression)((VariableDeclaration)r.Script.Statements[0]).Initializer;
+            VectorExpression v = (VectorExpression)((VariableDeclaration)FirstCode(r)).Initializer;
             Assert.That(v.Type, Is.EqualTo(TinyType.Vector2));
             Assert.That(v.Constructor.Type, Is.EqualTo(TinyType.Vector2));
             Assert.That(v.Elements[0].ConvertedType, Is.EqualTo(TinyType.Float));
@@ -326,7 +329,7 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("[In] bool h = false\n[Out] Vector2 o = (0, 0)\no = h ? (1, 2) : (3, 4)");
             AssertClean(r);
-            ConditionalExpression c = (ConditionalExpression)((Assignment)r.Script.Statements[0]).Value;
+            ConditionalExpression c = (ConditionalExpression)((Assignment)FirstCode(r)).Value;
             Assert.That(c.Type, Is.EqualTo(TinyType.Vector2));
             Assert.That(((VectorExpression)c.WhenTrue).Constructor, Is.Not.Null);
         }
@@ -354,7 +357,7 @@ namespace Tiny.Compiler.Tests
 
             r = Method("[In] Vector2 a = (1, 0)\n[Out] Vector2 o = (0, 0)\no = -(a + (1, 2)) * 2\no += a", lang);
             AssertClean(r);
-            BinaryExpression bin = (BinaryExpression)((Assignment)r.Script.Statements[0]).Value;
+            BinaryExpression bin = (BinaryExpression)((Assignment)FirstCode(r)).Value;
             Assert.That(bin.OperatorFunction, Is.Not.Null);
             Assert.That(bin.Type, Is.EqualTo(TinyType.Vector2));
 
@@ -368,12 +371,12 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("[Out] int o = 0\no = Max(1, 2)");
             AssertClean(r);
-            CallExpression call = (CallExpression)((Assignment)r.Script.Statements[0]).Value;
+            CallExpression call = (CallExpression)((Assignment)FirstCode(r)).Value;
             Assert.That(call.Function.ReturnType, Is.EqualTo(TinyType.Int));
 
             r = Method("[Out] float o = 0\no = Max(1, 2.5) + Clamp(o, 0, 1) + Round(o, 2) + Abs(-3)");
             AssertClean(r);
-            call = (CallExpression)((BinaryExpression)((BinaryExpression)((BinaryExpression)((Assignment)r.Script.Statements[0]).Value).Left).Left).Left;
+            call = (CallExpression)((BinaryExpression)((BinaryExpression)((BinaryExpression)((Assignment)FirstCode(r)).Value).Left).Left).Left;
             Assert.That(call.Function.ReturnType, Is.EqualTo(TinyType.Float));
             Assert.That(call.Arguments[0].ConvertedType, Is.EqualTo(TinyType.Float));
         }
@@ -531,7 +534,8 @@ namespace Tiny.Compiler.Tests
             AssertClean(r);
             HeaderRow row = r.Script.Header[1];
             Assert.That(row.Default, Is.Null);
-            Assert.That(r.Script.Statements.Last(), Is.SameAs(row.ComputedBy));
+            Assert.That(row.Computed, Is.Not.Null);
+            Assert.That(r.Script.Statements.Last(), Is.SameAs(row.Statement));
             AssertSingleError(Method("[Out] float o = m * 2\nfloat m = 2"), "used before it is declared");
             AssertSingleError(Method("[Out] int o = \"x\" + 1"), "Cannot convert string to int");
             AssertSingleError(Method("[In] float a = 1 + 2"), "default must be a literal");
@@ -614,10 +618,10 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("[In] float a = 1\n[Out] float o = 0\no = a + time");
             AssertClean(r);
-            BinaryExpression b = (BinaryExpression)((Assignment)r.Script.Statements[0]).Value;
+            BinaryExpression b = (BinaryExpression)((Assignment)FirstCode(r)).Value;
             Assert.That(((NameExpression)b.Left).Variable, Is.SameAs(r.Inputs[0]));
             Assert.That(((NameExpression)b.Right).Global.Name, Is.EqualTo("time"));
-            Assert.That(((Assignment)r.Script.Statements[0]).Symbol, Is.SameAs(r.Outputs[0]));
+            Assert.That(((Assignment)FirstCode(r)).Symbol, Is.SameAs(r.Outputs[0]));
         }
 
         [Test]

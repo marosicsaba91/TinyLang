@@ -148,7 +148,9 @@ namespace Tiny.Compiler
 
             VariableSymbol v = Declare(row.Name, type, row.IsOutput ? VariableKind.Output : VariableKind.Input, isRef);
             row.Symbol = v;
-            (row.IsOutput ? Outputs : Inputs).Add(v);
+            List<VariableSymbol> rows = row.IsOutput ? Outputs : Inputs;
+            row.Index = rows.Count;
+            rows.Add(v);
         }
 
         internal static bool IsLiteral(Expression e)
@@ -298,8 +300,22 @@ namespace Tiny.Compiler
                 case IfStatement i: CheckIf(i); break;
                 case WhileStatement w: CheckWhile(w); break;
                 case ForStatement f: CheckFor(f); break;
+                case RowStatement r: CheckComputedRow(r.Row); break;
                 case ErrorStatement _: break;
             }
+        }
+
+        /// <summary>A computed [Out] value is checked at the row's line, so it sees the variables declared above it.</summary>
+        void CheckComputedRow(HeaderRow row)
+        {
+            if (row.Computed == null || row.Symbol == null) return;
+            if (row.Computed is ForkExpression)
+            {
+                Error(row.Computed.Span, "An [Out] row's value can't be a fork");
+                return;
+            }
+            CheckExpression(row.Computed);
+            Convert(row.Computed, row.Symbol.Type);
         }
 
         void CheckBlock(Block block)
