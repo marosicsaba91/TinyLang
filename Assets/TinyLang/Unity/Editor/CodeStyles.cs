@@ -37,9 +37,6 @@ namespace Tiny.Editor
         public static Color WarningColor => Pro ? new Color(1f, 0.75f, 0.25f) : new Color(0.7f, 0.45f, 0f);
         public static Color RunningTint => Pro ? new Color(0.55f, 0.85f, 0.35f) : new Color(0.2f, 0.55f, 0.1f);
         public static Color PausedTint => Pro ? new Color(0.95f, 0.85f, 0.3f) : new Color(0.65f, 0.5f, 0f);
-        public static Color RunningCell => Pro ? new Color(0.32f, 0.38f, 0.2f) : new Color(0.83f, 0.93f, 0.76f);
-        public static Color PausedCell => Pro ? new Color(0.4f, 0.37f, 0.15f) : new Color(0.97f, 0.92f, 0.7f);
-        public static Color NeutralCell => Pro ? new Color(0.19f, 0.19f, 0.19f) : new Color(0.93f, 0.93f, 0.93f);
 
         /// <summary>How many characters wide a tab is drawn in the code box.</summary>
         public const int TabWidth = 2;
@@ -49,12 +46,12 @@ namespace Tiny.Editor
             if (_code != null && _pro == Pro && _font != null) return;
             _pro = Pro;
             if (_font == null)
-                _font = Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Cascadia Mono", "Menlo", "DejaVu Sans Mono", "Courier New" }, 13);
+                _font = Font.CreateDynamicFontFromOSFont(new[] { FontName, "Consolas", "Cascadia Mono", "Menlo", "DejaVu Sans Mono", "Courier New" }, FontSize);
 
             _code = new GUIStyle(EditorStyles.label)
             {
                 font = _font,
-                fontSize = 13,
+                fontSize = FontSize,
                 richText = true,
                 wordWrap = false,
                 clipping = TextClipping.Clip,
@@ -88,8 +85,81 @@ namespace Tiny.Editor
         public static GUIStyle Cell { get { Ensure(); return _cell; } }
         public static GUIStyle Summary { get { Ensure(); return _summary; } }
 
-        /// <summary>Height of one code line (the TextArea's own line pitch).</summary>
-        public static float LineHeight => Mathf.Ceil(Code.lineHeight);
+        // ---- Font settings (Preferences > TinyLang), kept in EditorPrefs ---------------------------
+
+        const string FontPref = "TinyLang.CodeFont";
+        const string FontSizePref = "TinyLang.CodeFontSize";
+        public const string DefaultFontName = "Consolas";
+        public const int DefaultFontSize = 14;
+        public const int MinFontSize = 8, MaxFontSize = 40;
+
+        /// <summary>The code font, an installed OS font (a missing one falls back to Consolas and the like).</summary>
+        public static string FontName
+        {
+            get => EditorPrefs.GetString(FontPref, DefaultFontName);
+            set
+            {
+                EditorPrefs.SetString(FontPref, string.IsNullOrEmpty(value) ? DefaultFontName : value);
+                Reload();
+            }
+        }
+
+        public static int FontSize
+        {
+            get => Mathf.Clamp(EditorPrefs.GetInt(FontSizePref, DefaultFontSize), MinFontSize, MaxFontSize);
+            set
+            {
+                EditorPrefs.SetInt(FontSizePref, Mathf.Clamp(value, MinFontSize, MaxFontSize));
+                Reload();
+            }
+        }
+
+        /// <summary>Rebuilds the font and the styles (and re-measures the line height) on next use.</summary>
+        public static void Reload()
+        {
+            _font = null;
+            _code = null;
+            _pitchOf = null;
+            _pitch = 0;
+        }
+
+        static float _pitch;
+        static GUIStyle _pitchOf;
+
+        /// <summary>The laid-out line pitch, rounded when it is a whole number of pixels.</summary>
+        static void MeasureLineHeight(GUIStyle code)
+        {
+            float p = MeasurePitch(code);
+            if (p <= 0) p = code.lineHeight;
+            _pitch = Mathf.Abs(p - Mathf.Round(p)) < 0.02f ? Mathf.Round(p) : p;
+        }
+
+        /// <summary>The distance between two line starts, from the caret positions of a 41-line text.</summary>
+        static float MeasurePitch(GUIStyle style)
+        {
+            const int n = 40;
+            string text = string.Join("\n", System.Linq.Enumerable.Repeat("0", n + 1));
+            var content = new GUIContent(text);
+            var rect = new Rect(0, 0, 10000, 10000);
+            float y0 = style.GetCursorPixelPosition(rect, content, 0).y;
+            float yn = style.GetCursorPixelPosition(rect, content, n * 2).y;
+            return (yn - y0) / n;
+        }
+
+        /// <summary>Height of one code line: the TextArea's line pitch measured from the text layout.</summary>
+        public static float LineHeight
+        {
+            get
+            {
+                GUIStyle code = Code;
+                if (_pitchOf != code || _pitch <= 0)
+                {
+                    MeasureLineHeight(code);
+                    _pitchOf = code;
+                }
+                return _pitch;
+            }
+        }
 
         public static string Colored(string text, string hex) => "<color=" + hex + ">" + Escape(text) + "</color>";
 

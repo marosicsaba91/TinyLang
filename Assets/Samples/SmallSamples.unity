@@ -177,6 +177,7 @@ MonoBehaviour:
     outputs: []
     refs: []
     visibleLines: 8
+    breakpoints: 
   isEven:
     code: '[In] int in1 = 0
 
@@ -191,12 +192,14 @@ MonoBehaviour:
     outputs: []
     refs: []
     visibleLines: 8
+    breakpoints: 
   sumUp:
     code: "[Out] string label = \"\"\n[Out] int total = 0\nfor (int i = 1; i <= 10; i += 1)\n\ttotal += i\nlabel = \"Sum at \" + Round(time, 1) + \" s\""
     inputs: []
     outputs: []
     refs: []
     visibleLines: 8
+    breakpoints: 
   log:
     code: '[In] string name = "gbhnm"
 
@@ -207,18 +210,21 @@ MonoBehaviour:
     outputs: []
     refs: []
     visibleLines: 8
+    breakpoints: 
   taunt:
     code: "[In] int input = 10\nfor (int i = input; i > 0; i -= 1)\n\tLog(\"Attack in \" + i)\n\tWaitSeconds(1)\nLog(\"ATTACK!\")"
     inputs: []
     outputs: []
     refs: []
     visibleLines: 8
+    breakpoints: 
   forkDemo:
-    code: "Log(\"START\")\nint i = 0\ntask timer = fork\n\tWaitSeconds(5)\ntask pulse = fork\n\twhile (true)\n\t\ti++   \n\t\tLog(\"pulse \" + i)\n\t\tWaitSeconds(1)\nWaitAll(timer)\nStop(pulse)\nLog(\"DONE\")"
+    code: "Log(\"START\")\nint i = 0\ntask timer = fork\n\tWaitSeconds(5)\ntask pulse = fork\n\twhile (true)\n\t\ti++\n\t\tLog(\"pulse \" + i)\n\t\tWaitSeconds(1)\nWaitAll(timer)\nStop(pulse)\nLog(\"DONE\")"
     inputs: []
     outputs: []
     refs: []
     visibleLines: 13
+    breakpoints: 
 --- !u!1 &1618790700
 GameObject:
   m_ObjectHideFlags: 0
@@ -306,7 +312,7 @@ Transform:
   m_GameObject: {fileID: 1618790700}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1, z: -10}
+  m_LocalPosition: {x: 0, y: 0, z: -10}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
