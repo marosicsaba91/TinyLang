@@ -108,9 +108,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AnInputIsGivenWhenItsLineRuns()
         {
-            // Before its row's line an input holds default(T); the value given to Start lands on the line.
-            object[] o = Outputs("[Out] int early = 0\n[Out] int late = 0\nearly = a\n[In] int a = 5\nlate = a", 10);
-            Assert.That(o, Is.EqualTo(new object[] { 0, 10 }));
+            // The value given to Start lands on the row's line; before it, the row has no shown value.
             CompiledScript script = CompileOk("[In] int a = 5\n[Out] int o = 1\no = a", Lang());
             Execution run = new Execution(script);
             run.Start(new object[] { 10 });
@@ -141,9 +139,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AComputedOutRowRunsWhereItStands()
         {
-            // The output starts at default(T); the row's line sets it, and later lines may change it.
-            object[] o = Outputs("[In] int a = 0\n[Out] int before = 0\nbefore = r\n[Out] int r = a * 2\nr += 1", 5);
-            Assert.That(o, Is.EqualTo(new object[] { 0, 11 }));
+            // The row's line sets the output; later lines may change it.
+            object[] o = Outputs("[In] int a = 0\n[Out] int r = a * 2\nr += 1", 5);
+            Assert.That(o, Is.EqualTo(new object[] { 11 }));
         }
 
         [Test]

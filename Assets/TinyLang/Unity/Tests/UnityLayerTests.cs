@@ -95,7 +95,7 @@ namespace Tiny.Unity.Tests
         [Test]
         public void CodeWithRowsIsNeverChanged()
         {
-            const string code = "result = X(dir)\n[In] Vector2 dir = (1, 2)\n[Out] float result = 0\n[In] int wrong";
+            const string code = "[In] Vector2 dir = (1, 2)\n[Out] float result = 0\nresult = X(dir)\n[In] int wrong";
             UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
                 { Code = code };
             Assert.That(f.RowsNeedSync(Field("named")), Is.False);
@@ -258,7 +258,7 @@ namespace Tiny.Unity.Tests
         public void EditorRunUsesTheRowDefaults()
         {
             UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
-                { Code = "[Out] float result = 0\n[In] Vector2 hitDir = (5, 0)\nresult = X(hitDir) + (isCrit ? 100 : 0)\n[In] bool isCrit = true" };
+                { Code = "[Out] float result = 0\n[In] Vector2 hitDir = (5, 0)\n[In] bool isCrit = true\nresult = X(hitDir) + (isCrit ? 100 : 0)" };
             CompiledScript script = f.GetCompiled();
             Execution run = f.GetExecution(script);
             run.Start(f.EditorInputs(script));
@@ -270,7 +270,7 @@ namespace Tiny.Unity.Tests
         public void RowErrorsPointAtTheRowsLine()
         {
             UniMethod<TinyLangTestCombat, int, bool> f = new()
-                { Code = "result = true\n[In] int input = 1.5\n[Out] bool result = false" };
+                { Code = "[Out] bool result = false\n[In] int input = 1.5\nresult = true" };
             Assert.That(f.GetCompiled(), Is.Null);
             Diagnostic d = f.LastCompileResult.Errors.Single();
             Assert.That(d.Line, Is.EqualTo(2));

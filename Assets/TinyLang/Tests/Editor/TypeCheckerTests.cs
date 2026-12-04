@@ -522,9 +522,19 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void RowsAreVisibleFromTheFirstLine()
+        public void ARowIsDeclaredAtItsLine()
         {
-            AssertClean(Method("[Out] int o = 0\no = a * 2\n[In] int a = 1"));
+            AssertClean(Method("[In] int a = 1\nint b = a * 2\n[Out] int o = 0\no = b"));
+            AssertSingleError(Method("[Out] int o = 0\no = a * 2\n[In] int a = 1"), "'a' is used before it is declared", 2, 5);
+            AssertSingleError(Method("o = 1\n[Out] int o = 0"), "'o' is used before it is declared");
+            AssertSingleError(Method("[Out] int o = o + 1"), "'o' is used before it is declared");
+        }
+
+        [Test]
+        public void TheRowAttributeIsOnlyOnTheDeclarationLine()
+        {
+            AssertSingleError(Method("[Out] int o = 0\n[Out] o = 5"), "[In] and [Out] only go on the line that declares the row");
+            AssertSingleError(Method("[In] int a = 0\n[In] a"), "[In] and [Out] only go on the line that declares the row");
         }
 
         [Test]

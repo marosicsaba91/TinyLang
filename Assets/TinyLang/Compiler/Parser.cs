@@ -219,6 +219,13 @@ namespace Tiny.Compiler
 
             Token type = Expect(TokenKind.Identifier, "a type name");
             if (type == null) { SkipRestOfStatement(); return null; }
+            if (Current.Kind == TokenKind.Assign || IsStatementEnd(Current.Kind))
+            {
+                // "[Out] result = 5": the attribute only goes on the line that declares the row.
+                Error(TextSpan.Cover(open.Span, type.Span), $"[In] and [Out] only go on the line that declares the row, with its type: [{kind.Text}] Type {type.Text}. Other lines use the name alone");
+                SkipRestOfStatement();
+                return null;
+            }
             Token name = ExpectName();
             if (name == null) { SkipRestOfStatement(); return null; }
             row.TypeName = new NameToken(type.Text, type.Span);

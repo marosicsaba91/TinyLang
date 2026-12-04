@@ -77,10 +77,10 @@ namespace Tiny.Compiler
                 if (row.Name != null) _allDeclaredNames.Add(row.Name.Text);
             CollectDeclaredNames(script.Statements);
 
+            // A row is declared at its own line, like a local: a line above it can't use it yet.
             _scope = new Scope(null);
-            foreach (HeaderRow row in script.Header) CheckHeaderRow(row);
-            CheckSignature(script);
             foreach (Statement s in script.Statements) CheckStatement(s);
+            CheckSignature(script);
             PopScope();
         }
 
@@ -300,22 +300,23 @@ namespace Tiny.Compiler
                 case IfStatement i: CheckIf(i); break;
                 case WhileStatement w: CheckWhile(w); break;
                 case ForStatement f: CheckFor(f); break;
-                case RowStatement r: CheckComputedRow(r.Row); break;
+                case RowStatement r: CheckRow(r.Row); break;
                 case ErrorStatement _: break;
             }
         }
 
-        /// <summary>A computed [Out] value is checked at the row's line, so it sees the variables declared above it.</summary>
-        void CheckComputedRow(HeaderRow row)
+        /// <summary>
+        /// A row's line declares its variable. A computed [Out] value is checked first, like a local's
+        /// initializer, so it sees only what is declared above the row.
+        /// </summary>
+        void CheckRow(HeaderRow row)
         {
-            if (row.Computed == null || row.Symbol == null) return;
-            if (row.Computed is ForkExpression)
-            {
-                Error(row.Computed.Span, "An [Out] row's value can't be a fork");
-                return;
-            }
-            CheckExpression(row.Computed);
-            Convert(row.Computed, row.Symbol.Type);
+            Expression computed = row.Computed;
+            bool fork = computed is ForkExpression;
+            if (fork) Error(computed.Span, "An [Out] row's value can't be a fork");
+            else if (computed != null) CheckExpression(computed);
+            CheckHeaderRow(row);
+            if (computed != null && !fork && row.Symbol != null) Convert(computed, row.Symbol.Type);
         }
 
         void CheckBlock(Block block)
