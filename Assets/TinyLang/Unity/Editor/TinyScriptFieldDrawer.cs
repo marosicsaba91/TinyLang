@@ -316,7 +316,7 @@ namespace Tiny.Editor
             return ((ins.Length > 0 ? ins + " " : "") + "→" + (outs.Length > 0 ? " " + outs : ""));
         }
 
-        /// <summary>The header line: the language and the kind ("UniLang Method"), then the state icon.</summary>
+        /// <summary>The header line: the language and the kind ("UniLang · Method"), then the state icon.</summary>
         void DrawSummary(Rect headerRect, Model m)
         {
             string glyph;
@@ -328,7 +328,7 @@ namespace Tiny.Editor
             string lang;
             try { lang = m.Field.Language.DisplayName; }
             catch (Exception) { lang = m.Field.LanguageType.Name; }
-            string text = lang + (m.Field.Kind == ScriptKind.Coroutine ? " Coroutine" : " Method") + " · " + glyph;
+            string text = lang + (m.Field.Kind == ScriptKind.Coroutine ? " · Coroutine" : " · Method") + " · " + glyph;
 
             float x = headerRect.x + EditorGUIUtility.labelWidth;
             GUI.Label(new Rect(x, headerRect.y, headerRect.xMax - x, headerRect.height), new GUIContent(text, m.Field.LanguageType.FullName), CodeStyles.Summary);

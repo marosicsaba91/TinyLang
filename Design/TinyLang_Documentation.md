@@ -131,7 +131,7 @@ public class EnemyCombat : MonoBehaviour
 
 ### 4.1 Field layout
 
-- **Foldout header.** The field label, then gray text showing the language and the kind, and one state icon at the end of the line: `CombatLang Method · ✅`, `LevelLang Coroutine · ▶️`. It does not show the C# type name. The method signature is shown at the end of the control bar instead. The icon stays visible when the foldout is collapsed:
+- **Foldout header.** The field label, then gray text showing the language and the kind, and one state icon at the end of the line: `CombatLang · Method · ✅`, `LevelLang · Coroutine · ▶️`. It does not show the C# type name. The method signature is shown at the end of the control bar instead. The icon stays visible when the foldout is collapsed:
   - `✅` the code compiles and nothing is running (never run, finished or stopped all look the same)
   - `▶️` running (including while waiting, since a wait is part of running)
   - `⏸` paused
