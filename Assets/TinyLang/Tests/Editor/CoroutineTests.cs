@@ -193,10 +193,10 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void StepWhilePausedRunsOneStatementAndSkipsWaits()
+        public void StepWhilePausedRunsOneStatementAndStepsThroughWaits()
         {
             Level lv = new Level();
-            Execution run = lv.Start("Log(\"a\")\nWaitSeconds(5)\nLog(\"b\")\nWaitFrame()\nLog(\"c\")");
+            Execution run = lv.Start("Log(\"a\")\nWaitSeconds(0.25)\nLog(\"b\")\nWaitFrame()\nLog(\"c\")");
             run.Pause();
             Assert.That(Line(run), Is.EqualTo(1));
             run.Step();
@@ -205,7 +205,11 @@ namespace Tiny.Compiler.Tests
             run.Step(); // starts the wait: the pointer stays on it
             Assert.That(run.CurrentWait, Is.Not.Null);
             Assert.That(Line(run), Is.EqualTo(2));
-            run.Step(); // finishes the wait
+            run.Step(); // 0.1 s of the wait
+            Assert.That(run.CurrentWait.Elapsed, Is.EqualTo(0.1f).Within(1e-5f));
+            run.Step(); // 0.2 s
+            Assert.That(Line(run), Is.EqualTo(2));
+            run.Step(); // the last 0.05 s: the wait is over
             Assert.That(run.CurrentWait, Is.Null);
             Assert.That(Line(run), Is.EqualTo(3));
             Assert.That(lv.log, Is.EqualTo(new[] { "a" }));

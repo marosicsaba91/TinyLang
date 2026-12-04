@@ -292,8 +292,8 @@ namespace Tiny.Runtime
 
         /// <summary>
         /// Runs exactly one statement (a loop or if header counts as one) and stops on the next: the
-        /// Inspector's ⏭. Works while paused. When the run is waiting, the step finishes the wait
-        /// instead (a blocking C# coroutine is advanced by one of its own steps), so the pointer moves on.
+        /// Inspector's ⏭. Works while paused. A flow that is waiting gets 0.1 s of its wait instead (see StepWait)
+        /// and moves on once the wait is over.
         /// Returns true while the run can continue.
         /// </summary>
         public bool Step()
@@ -310,7 +310,7 @@ namespace Tiny.Runtime
                     _current = flow;
                     try
                     {
-                        AfterWait(flow, SkipWait(flow.Wait));
+                        AfterWait(flow, StepWait(flow.Wait));
                         StepCount++;
                     }
                     catch (Exception e)

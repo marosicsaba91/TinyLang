@@ -194,16 +194,36 @@ namespace Tiny.Runtime
             }
         }
 
-        /// <summary>The ⏭ on a waiting run: ends the wait (a C# coroutine is advanced by one of its own steps). True when it is over.</summary>
-        bool SkipWait(ActiveWait w)
+        /// <summary>How much time one ⏭ gives a waiting flow (scaled seconds).</summary>
+        public const float StepSeconds = 0.1f;
+
+        /// <summary>
+        /// The ⏭ on a waiting flow: the wait gets <see cref="StepSeconds"/> at most, so a WaitSeconds is
+        /// stepped through slowly (a C# coroutine's number wait too, then it runs one of its own steps).
+        /// WaitAll / WaitAny check their tasks (which step too), WaitFrame ends, and WaitUntil is skipped
+        /// (its condition may never come true while paused). True when it is over.
+        /// </summary>
+        bool StepWait(ActiveWait w)
         {
-            if (w.Kind != WaitKind.Coroutine)
+            switch (w.Kind)
             {
-                if (w.Kind == WaitKind.Seconds) w.Elapsed = w.Duration;
-                return true;
+                case WaitKind.Seconds:
+                    w.Elapsed = Math.Min(w.Duration, w.Elapsed + StepSeconds);
+                    return w.Elapsed >= w.Duration;
+                case WaitKind.Coroutine:
+                    if (w.CoroutineDelay > StepSeconds)
+                    {
+                        w.CoroutineDelay -= StepSeconds;
+                        return false;
+                    }
+                    w.CoroutineDelay = 0;
+                    return RunCoroutine(w, 0);
+                case WaitKind.All:
+                case WaitKind.Any:
+                    return TasksDone(w);
+                default:
+                    return true;
             }
-            w.CoroutineDelay = 0;
-            return RunCoroutine(w, 0);
         }
 
         static bool TasksDone(ActiveWait w)
