@@ -133,14 +133,16 @@ namespace Tiny
         // ---- Running ------------------------------------------------------------------------
 
         /// <summary>
-        /// The run state of this script instance, reused between calls. When the code changed, a run in
-        /// progress follows the edited code (spec 5.3); anything else starts fresh.
+        /// The run state of this script instance, reused between calls: the variables keep their values
+        /// from one run to the next (only <see cref="Reset"/> or a "= value" resets them), so a shared
+        /// instance shares its state. When the code changed, a run in progress follows the edited code
+        /// (spec 5.3) and the values are carried over.
         /// </summary>
         public Execution GetExecution(CompiledScript script)
         {
             if (_execution == null || _executionScript != script)
             {
-                if (_execution != null && _execution.Status == ExecutionStatus.Running && _execution.Recompile(script))
+                if (_execution != null && _execution.Recompile(script))
                     _executionScript = script;
                 else
                 {
@@ -164,8 +166,8 @@ namespace Tiny
         /// <summary>Puts the values of the code's "T name = @Ref" lines into <see cref="Execution.Refs"/>, by name.</summary>
         protected abstract void FillRefs(Execution run);
 
-        /// <summary>Forgets the last run.</summary>
-        public void ClearRun() => _execution?.Reset();
+        /// <summary>Stops a run in progress, clears the pointers, and puts every variable back to default(T).</summary>
+        public void Reset() => _execution?.Reset();
 
         /// <summary>C# input values (unpacked from TIn) as interpreter values.</summary>
         protected object[] ToRuntimeInputs(object[] host)
@@ -186,7 +188,7 @@ namespace Tiny
             return shape.Pack(host);
         }
 
-        /// <summary>Starts a coroutine run (it stays before its first statement until ticked).</summary>
+        /// <summary>Starts a coroutine run from the top (it stays before its first statement until ticked); the values stay.</summary>
         protected Execution StartRun(object input)
         {
             Execution run = PrepareRun();
@@ -194,11 +196,14 @@ namespace Tiny
             return run;
         }
 
-        /// <summary>Like <see cref="StartRun"/>, in debug mode: the run pauses at the breakpoints.</summary>
+        /// <summary>
+        /// Like <see cref="StartRun"/>, in debug mode (the run pauses at the breakpoints), but a run that
+        /// has a pointer (paused, or a pointer set by hand) plays on from it with the new inputs.
+        /// </summary>
         protected Execution StartDebugRun(object input)
         {
             Execution run = PrepareRun();
-            run?.StartDebug(ToRuntimeInputs(InputShape.Unpack(input)));
+            run?.Resume(ToRuntimeInputs(InputShape.Unpack(input)), true);
             return run;
         }
 

@@ -82,6 +82,138 @@ namespace Tiny.Compiler
             foreach (Statement s in script.Statements) CheckStatement(s);
             CheckSignature(script);
             PopScope();
+            CheckForkJoins(script.Statements);
+            CheckOutputsAssigned(script.Statements);
+        }
+
+        // ---- [Out] rows get a value on every path ------------------------------------------------
+
+        /// <summary>
+        /// An [Out] row without a value ("[Out] int n") must be assigned ("n = ...", or "n += ...") on
+        /// every path after its line: the method's result is always something the code meant to give.
+        /// </summary>
+        void CheckOutputsAssigned(List<Statement> statements)
+        {
+            for (int i = 0; i < statements.Count; i++)
+            {
+                if (!(statements[i] is RowStatement r)) continue;
+                HeaderRow row = r.Row;
+                if (!row.IsOutput || row.Default != null || row.Computed != null || row.Symbol == null || row.Symbol.Type.IsError) continue;
+                if (!AssignsAll(statements, i + 1, row.Symbol))
+                    Error(row.Name.Span, $"The [Out] row '{row.Name.Text}' must get a value on every path: give the row one ('= ...') or assign it below");
+            }
+        }
+
+        /// <summary>
+        /// Whether running <paramref name="statements"/> from <paramref name="from"/> always assigns
+        /// <paramref name="v"/> ("=", or a compound "+=" / "++" ..., which works on the value it keeps).
+        /// </summary>
+        static bool AssignsAll(List<Statement> statements, int from, VariableSymbol v)
+        {
+            for (int i = from; i < statements.Count; i++)
+            {
+                switch (statements[i])
+                {
+                    case Assignment a when a.Symbol == v:
+                        return true;
+                    case IfStatement f when f.Else != null:
+                        bool all = AssignsAll(f.Else.Statements, 0, v);
+                        foreach (IfBranch b in f.Branches)
+                            all &= b.Body != null && AssignsAll(b.Body.Statements, 0, v);
+                        if (all) return true;
+                        break;
+                }
+            }
+            return false;
+        }
+
+        // ---- One instance per fork ---------------------------------------------------------------
+
+        /// <summary>
+        /// Every fork has at most one running instance (one pointer per fork block), so a fork inside a loop
+        /// must have ended before the next iteration: later in the loop body (in the fork's block or an
+        /// enclosing one) a WaitAll / WaitUntil / Stop must name its task variable. Returns the forks of
+        /// <paramref name="statements"/> that are not joined yet (each with its task variable or null).
+        /// </summary>
+        List<(ForkExpression fork, VariableSymbol task)> CheckForkJoins(List<Statement> statements)
+        {
+            var pending = new List<(ForkExpression fork, VariableSymbol task)>();
+            foreach (Statement s in statements)
+            {
+                switch (s)
+                {
+                    case VariableDeclaration d when d.Initializer is ForkExpression f:
+                        AddFork(pending, f, d.Symbol);
+                        break;
+                    case Assignment a when a.Value is ForkExpression f:
+                        AddFork(pending, f, a.Symbol);
+                        break;
+                    case ExpressionStatement e when e.Expression is ForkExpression f:
+                        AddFork(pending, f, null);
+                        break;
+                    case ExpressionStatement e when e.Expression is CallExpression call:
+                        pending.RemoveAll(p => p.task != null && Joins(call, p.task));
+                        break;
+                    case IfStatement i:
+                        foreach (IfBranch b in i.Branches)
+                            if (b.Body != null) pending.AddRange(CheckForkJoins(b.Body.Statements));
+                        if (i.Else != null) pending.AddRange(CheckForkJoins(i.Else.Statements));
+                        break;
+                    case WhileStatement w:
+                        if (w.Body != null) LoopBody(w.Body);
+                        break;
+                    case ForStatement fo:
+                        if (fo.Body != null) LoopBody(fo.Body);
+                        break;
+                }
+            }
+            return pending;
+
+            void LoopBody(Block body)
+            {
+                foreach ((ForkExpression fork, VariableSymbol task) in CheckForkJoins(body.Statements))
+                {
+                    var at = new TextSpan(fork.Span.Start, 4, fork.Span.Line, fork.Span.Column);
+                    if (task == null)
+                        Error(at, "A fork inside a loop needs a task variable, so the loop body can wait for it (WaitAll) or Stop it before the next iteration: a fork runs only once at a time");
+                    else
+                        Error(at, $"A fork inside a loop must end before the next iteration: wait for '{task.Name}' (WaitAll or WaitUntil) or Stop it later in the loop body");
+                }
+            }
+        }
+
+        void AddFork(List<(ForkExpression fork, VariableSymbol task)> pending, ForkExpression fork, VariableSymbol task)
+        {
+            // The fork block is its own flow: its loops are checked on their own, and nothing leaks out.
+            if (fork.Body != null) CheckForkJoins(fork.Body.Statements);
+            pending.Add((fork, task));
+        }
+
+        /// <summary>WaitAll(.., t, ..), Stop(.., t, ..), or WaitUntil(t) / WaitUntil(t &amp; ...): the task has ended after this call.</summary>
+        static bool Joins(CallExpression call, VariableSymbol task)
+        {
+            FunctionSymbol fn = call.Function;
+            if (fn == null || !fn.IsIntrinsic) return false;
+            switch (fn.Name)
+            {
+                case "WaitAll":
+                case "Stop":
+                    foreach (Expression arg in call.Arguments)
+                        if (arg is NameExpression n && n.Variable == task) return true;
+                    return false;
+                case "WaitUntil":
+                    return call.Arguments.Count == 1 && ConjunctionNames(call.Arguments[0], task);
+                default:
+                    return false;
+            }
+        }
+
+        static bool ConjunctionNames(Expression e, VariableSymbol task)
+        {
+            if (e is NameExpression n) return n.Variable == task;
+            if (e is BinaryExpression b && b.Operator == BinaryOperator.And && b.OperatorFunction == null)
+                return ConjunctionNames(b.Left, task) || ConjunctionNames(b.Right, task);
+            return false;
         }
 
         void CollectDeclaredNames(List<Statement> statements)
@@ -363,10 +495,16 @@ namespace Tiny.Compiler
             }
             else if (init != null)
             {
+                // Declared first, so the value may use the variable itself: "int n = n + 1" reads the value
+                // it keeps (from its last time in scope, or the last run; default(T) at first).
+                d.Symbol = Declare(d.Name, type, VariableKind.Local, isRef);
                 CheckExpression(init);
                 Convert(init, type);
+                return;
             }
             d.Symbol = Declare(d.Name, type, VariableKind.Local, isRef);
+            // "int o += g": declared first, then checked like the assignment "o += g".
+            if (d.Compound != null) CheckAssignment(d.Compound);
         }
 
         void CheckAssignment(Assignment a)
@@ -380,6 +518,8 @@ namespace Tiny.Compiler
                     ReportUnknownName(a.Target);
             }
             a.Symbol = target;
+            if (target != null && target.IsRef)
+                Error(a.Target.Span, $"'{a.Target.Text}' is a @Ref variable: its object is set in the Inspector, and the code can't change it");
             TinyType targetType = target != null ? target.Type : TinyType.Error;
 
             Expression value = a.Value;

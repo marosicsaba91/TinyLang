@@ -26,9 +26,10 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void SelfReferenceInInitializerIsUseBeforeDeclare()
+        public void AnInitializerMayUseTheVariableItself()
         {
-            AssertError(Method("int x = x + 1"), "'x' is used before it is declared");
+            // Values are kept between runs: "int x = x + 1" reads what x holds (default(T) at first).
+            AssertClean(Method("[Out] int o = 0\nint x = x + 1\no = x"));
         }
 
         [Test]
@@ -642,6 +643,59 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("int a = 1.5\nint b = \"x\"\nint c = true");
             Assert.That(r.Errors.Select(e => e.Line), Is.EqualTo(new[] { 1, 2, 3 }));
+        }
+
+        // ---- One instance per fork, @Ref is read-only ------------------------------------------
+
+        [TestCase("for (int i = 0; i < 3; i++)\n\tfork\n\t\tWaitFrame()", "A fork inside a loop needs a task variable")]
+        [TestCase("for (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()", "must end before the next iteration: wait for 't'")]
+        [TestCase("while (true)\n\ttask t = fork\n\t\tWaitFrame()\n\tWaitAny(t)", "must end before the next iteration")]
+        [TestCase("task t = fork\n\tWaitFrame()\nwhile (true)\n\tt = fork\n\t\tWaitFrame()\n\tWaitFrame()", "must end before the next iteration")]
+        [TestCase("[In] bool b = true\nfor (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()\n\tif (b)\n\t\tStop(t)", "must end before the next iteration")]
+        [TestCase("task outer = fork\n\tfor (int i = 0; i < 3; i++)\n\t\tfork\n\t\t\tWaitFrame()\nWaitAll(outer)", "A fork inside a loop needs a task variable")]
+        public void AForkInALoopMustEndInTheSameIteration(string source, string error)
+        {
+            AssertSingleError(Coroutine(source), error);
+        }
+
+        [TestCase("for (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()\n\tWaitAll(t)")]
+        [TestCase("for (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()\n\tStop(t)")]
+        [TestCase("for (int i = 0; i < 3; i++)\n\ttask a = fork\n\t\tWaitFrame()\n\ttask b = fork\n\t\tWaitFrame()\n\tWaitUntil(a & b)")]
+        [TestCase("[In] bool b = true\nfor (int i = 0; i < 3; i++)\n\tif (b)\n\t\ttask t = fork\n\t\t\tWaitFrame()\n\t\tWaitAll(t)")]
+        [TestCase("[In] bool b = true\ntask t = fork\n\tWaitFrame()\nfor (int i = 0; i < 3; i++)\n\tif (b)\n\t\tt = fork\n\t\t\tWaitFrame()\n\tWaitAll(t)")]
+        [TestCase("fork\n\tWaitFrame()\ntask fx = fork\n\twhile (true)\n\t\tWaitFrame()\nStop(fx)")]
+        public void AJoinedForkInALoopIsFine(string source)
+        {
+            AssertClean(Coroutine(source));
+        }
+
+        [Test]
+        public void RefVariablesCantBeAssigned()
+        {
+            AssertSingleError(Coroutine("ILight a = @Ref\nILight b = @Ref\na = b"), "'a' is a @Ref variable: its object is set in the Inspector, and the code can't change it");
+            AssertSingleError(Coroutine("[In] ILight a = @Ref\nILight b = @Ref\na = b"), "'a' is a @Ref variable");
+            AssertClean(Coroutine("ILight a = @Ref\nILight b = a\nb = a\nFlash(b, 1)"));
+        }
+
+        [Test]
+        public void ADeclarationCanUseACompoundAssignment()
+        {
+            AssertClean(Method("[In] int g = 1\n[Out] int r = 0\nint o += g\nr = o"));
+            AssertClean(Method("[Out] string r = \"\"\nstring s += \"a\"\nfloat f *= 2\nr = s + f"));
+            AssertSingleError(Method("[Out] int r = 0\nint o += \"a\"\nr = o"), "");
+            AssertSingleError(Coroutine("task t += fork\n\tWaitFrame()\nWaitAll(t)"), "A fork can only be assigned with '='");
+        }
+
+        [Test]
+        public void AnOutRowWithoutAValueMustBeAssignedOnEveryPath()
+        {
+            AssertSingleError(Method("[Out] int n\nint k = 1"), "The [Out] row 'n' must get a value on every path");
+            AssertSingleError(Method("[In] bool b = false\n[Out] int n\nif (b)\n\tn = 1"), "The [Out] row 'n' must get a value on every path");
+            AssertClean(Method("[Out] int n\nn += 1"));
+            AssertClean(Method("[Out] int n\nn++"));
+            AssertClean(Method("[Out] int n\nn = 2"));
+            AssertClean(Method("[In] bool b = false\n[Out] int n\nif (b)\n\tn = 1\nelse\n\tn = 2"));
+            AssertClean(Method("[Out] int n = 0\nn += 1"));
         }
     }
 }

@@ -240,12 +240,15 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void ARunThatIsNotRunningIsNotRemapped()
+        public void ARunThatIsNotRunningCarriesItsValuesOverAnEdit()
         {
             Level lv = new Level();
-            Execution run = lv.Start("Log(\"a\")");
-            run.Tick(0);
-            Assert.That(run.Recompile(lv.Compile("Log(\"b\")")), Is.False);
+            Execution run = lv.Start("[Out] int o = 0\nint n\nn += 1\no = n");
+            lv.Finish(run);
+            Assert.That(run.Recompile(lv.Compile("[Out] int o = 0\nint n\nn += 2\no = n")), Is.True);
+            run.Start();
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(3));
         }
 
         [Test]
@@ -335,13 +338,110 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void ThePointerCantMoveIntoAForkBlock()
+        public void ThePointerCantMoveIntoTheBlockOfAForkThatIsntRunning()
         {
             Level lv = new Level();
-            Execution run = lv.Start("fork\n\tLog(\"in\")\nLog(\"out\")");
+            Execution run = lv.Start("Log(\"top\")\ntask t = fork\n\tLog(\"in\")\nWaitAll(t)");
             run.Pause();
-            Assert.That(run.StatementAtLine(2), Is.Null);
+            Assert.That(run.StatementAtLine(3), Is.Null);
+            Assert.That(run.MovePointer(run.StatementAtLine(4)), Is.True);
+        }
+
+        [Test]
+        public void ARunningForksPointerMovesInsideItsBlock()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("task t = fork\n\tLog(\"a\")\n\tWaitSeconds(100)\n\tLog(\"b\")\nWaitAll(t)\nLog(\"end\")");
+            run.Tick(0); // t logs "a" and starts its wait
+            run.Pause();
+            Statement b = run.StatementAtLine(4);
+            Assert.That(b, Is.Not.Null);
+            Assert.That(run.MovePointer(b), Is.True);
+            Assert.That(run.MovePointer(b), Is.False); // already there
+            Assert.That(run.Tasks[0].Flow.Wait, Is.Null);
+            lv.Finish(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "a", "b", "end" }));
+        }
+
+        [Test]
+        public void AForkCantStartAgainWhileItRuns()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("task t = fork\n\tWaitSeconds(100)\nLog(\"x\")\nWaitAll(t)");
+            run.Tick(0);
+            run.Pause();
+            Assert.That(run.MovePointer(run.StatementAtLine(1)), Is.True);
+            run.Continue();
+            run.Tick(0);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Failed));
+            Assert.That(run.Error.Message, Does.Contain("This fork is still running ('t')"));
+            Assert.That(run.Error.Line, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void MovingIntoAForLoopWithoutItsVariableStartsTheFirstIteration()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("Log(\"top\")\nfor (int i = 0; i < 2; i++)\n\tLog(\"i\" + i)");
+            run.Pause();
             Assert.That(run.MovePointer(run.StatementAtLine(3)), Is.True);
+            Assert.That(Value(run, "i"), Is.EqualTo(0));
+            lv.Finish(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "i0", "i1" }));
+        }
+
+        [Test]
+        public void ValuesCanBeSetAfterTheRunAndAfterReset()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("[Out] int o = 1\nint k = 5\no = k");
+            lv.Finish(run);
+            VariableSymbol k = run.Program.Variables.First(x => x.Name == "k");
+            VariableSymbol o = run.Program.Variables.First(x => x.Name == "o");
+            run.SetValue(k, 7);
+            run.SetValue(o, 9);
+            Assert.That(run.TryGetShownValue(k, out object kv) ? kv : null, Is.EqualTo(7));
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(9));
+            run.Reset();
+            Assert.That(run.TryGetSlot(k, out _), Is.False);
+            run.SetValue(k, 1); // kept for when its block is entered
+            Assert.That(run.TryGetSlot(k, out object kept) ? kept : null, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ADeclarationWithoutAValueKeepsWhatTheVariableHolds()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("[Out] int o = 0\nWaitSeconds(100)\nint x\no = x");
+            run.Tick(0); // waiting on line 2: x exists (default 0), its line hasn't run
+            VariableSymbol x = run.Program.Variables.First(v => v.Name == "x");
+            run.SetValue(x, 42);
+            Assert.That(run.TryGetShownValue(x, out _), Is.False); // still undeclared
+            run.Pause();
+            Assert.That(run.MovePointer(run.StatementAtLine(3)), Is.True);
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(42));
+        }
+        [Test]
+        public void BlockVariablesKeepTheirValueAcrossIterations()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("[Out] string s = \"\"\nfor (int i = 0; i < 3; i++)\n\tint n\n\tint z = 0\n\tn += 1\n\tz += 1\n\ts += \"\" + n + z + \" \"");
+            lv.Finish(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo("11 21 31 ")); // n keeps counting, z = 0 resets
+        }
+        [Test]
+        public void SettingARefDuringARunChangesItsValueAndWhatTheLineGives()
+        {
+            Level lv = new Level();
+            Execution run = lv.Start("ILight a = @Ref\nWaitSeconds(100)\nFlash(a, 1)");
+            run.Tick(0);
+            VariableSymbol a = run.Program.Variables.First(x => x.Name == "a");
+            Assert.That(run.TryGetShownValue(a, out object before) ? before : "none", Is.Null);
+            var lamp = new object();
+            run.SetRef(a, lamp);
+            Assert.That(run.Refs["a"], Is.SameAs(lamp));
+            Assert.That(run.TryGetShownValue(a, out object after) ? after : null, Is.SameAs(lamp));
         }
 
         [Test]

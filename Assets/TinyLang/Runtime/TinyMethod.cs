@@ -52,8 +52,10 @@ namespace Tiny
         }
 
         /// <summary>
-        /// Runs the script with real arguments and returns its outputs. A compile error or a runtime
-        /// error throws an <see cref="InvalidOperationException"/>.
+        /// Runs the script from the top with real arguments and returns its outputs. The variables keep
+        /// their values from the last run (only a "= value" in the code resets one; see
+        /// <see cref="ResetAndRun"/>). A compile error or a runtime error throws an
+        /// <see cref="InvalidOperationException"/>.
         /// </summary>
         public TOut Run(TIn input)
         {
@@ -63,6 +65,13 @@ namespace Tiny
             MethodRunner.Run(run, ToRuntimeInputs(InputShape.Unpack(input)));
             if (run.Status != ExecutionStatus.Finished) throw new InvalidOperationException(RuntimeProblem(run));
             return (TOut)PackOutputs(run.GetOutputs());
+        }
+
+        /// <summary><see cref="TinyScript.Reset"/> (every variable back to default), then <see cref="Run"/>.</summary>
+        public TOut ResetAndRun(TIn input)
+        {
+            Reset();
+            return Run(input);
         }
     }
 
@@ -108,13 +117,21 @@ namespace Tiny
 
         /// <summary>
         /// Starts the script from the beginning (a run in progress restarts) and runs it up to its first
-        /// wait. A compile error throws an <see cref="InvalidOperationException"/>.
+        /// wait. The variables keep their values from the last run (see <see cref="ResetAndStart"/>). A
+        /// compile error throws an <see cref="InvalidOperationException"/>.
         /// </summary>
         public void Start(TIn input)
         {
             Execution run = StartRun(input);
             if (run == null) throw new InvalidOperationException(CompileProblem());
             run.Tick(0);
+        }
+
+        /// <summary><see cref="TinyScript.Reset"/> (every variable back to default), then <see cref="Start"/>.</summary>
+        public void ResetAndStart(TIn input)
+        {
+            Reset();
+            Start(input);
         }
 
         /// <summary>Advances the run by <paramref name="deltaTime"/> seconds. Returns its status.</summary>

@@ -79,6 +79,11 @@ namespace Tiny.Compiler
         public NameToken Name;
         /// <summary>Null when there is no initializer. May be a <see cref="RefExpression"/> or <see cref="ForkExpression"/>.</summary>
         public Expression Initializer;
+        /// <summary>
+        /// "int o += g" (also -=, *=, /=): declares, then works on the value the variable already holds
+        /// (kept from its last time in scope, or default(T)). Then <see cref="Initializer"/> is null.
+        /// </summary>
+        public Assignment Compound;
 
         // Bound
         public VariableSymbol Symbol;

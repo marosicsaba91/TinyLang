@@ -191,13 +191,21 @@ namespace Tiny.Runtime
         /// next statement that survived; variables keep their values while name and type match; a
         /// new variable gets its initial value (evaluated now when its declaration is above the
         /// pointer) or default(T); variables no longer in scope are dropped. Every task is moved the
-        /// same way. Returns false (and changes nothing) when the run isn't running or a text is unknown.
+        /// same way. A run that isn't running only carries its values over. Returns false (and changes
+        /// nothing) when a source text is unknown.
         /// </summary>
         public bool Recompile(CompiledScript newProgram)
         {
-            if (newProgram == null || Status != ExecutionStatus.Running) return false;
+            if (newProgram == null) return false;
             if (newProgram == Program) return true;
             if (Program.Source == null || newProgram.Source == null) return false;
+            // Not running: no pointer to move, only the values (an instance keeps them across edits too).
+            if (Status != ExecutionStatus.Running)
+            {
+                ParkValues();
+                Main.Clear();
+                _tasks.Clear();
+            }
 
             try
             {
@@ -248,6 +256,12 @@ namespace Tiny.Runtime
                 if (symbols.TryGetValue(kv.Key, out VariableSymbol to)) shown[to] = kv.Value;
             _shown.Clear();
             foreach (KeyValuePair<VariableSymbol, object> kv in shown) _shown[kv.Key] = kv.Value;
+
+            var kept = new Dictionary<VariableSymbol, object>();
+            foreach (KeyValuePair<VariableSymbol, object> kv in _kept)
+                if (symbols.TryGetValue(kv.Key, out VariableSymbol to)) kept[to] = kv.Value;
+            _kept.Clear();
+            foreach (KeyValuePair<VariableSymbol, object> kv in kept) _kept[kv.Key] = kv.Value;
 
             // The main flow.
             RemapFlow(Main, null, oldIx, newIx, MapStatement, Identical, symbols);
@@ -410,6 +424,12 @@ namespace Tiny.Runtime
                     {
                         keep.Add(v);
                         if (store.ContainsKey(v)) continue;
+                        // A value kept from the block's last end comes back, like on a normal entry.
+                        if (_kept.TryGetValue(v, out object kept))
+                        {
+                            store[v] = kept;
+                            continue;
+                        }
                         bool declaredAbove;
                         if (f is ForFrame ff) declaredAbove = ff.Phase != LoopPhase.Initializer;
                         else declaredAbove = newIx.DeclarationOf.TryGetValue(v, out VariableDeclaration d) &&
@@ -428,38 +448,76 @@ namespace Tiny.Runtime
             var drop = new List<VariableSymbol>();
             foreach (VariableSymbol v in store.Keys)
                 if (!keep.Contains(v) && v.Kind == VariableKind.Local) drop.Add(v);
-            foreach (VariableSymbol v in drop) store.Remove(v);
+            foreach (VariableSymbol v in drop)
+            {
+                _kept[v] = store[v];
+                store.Remove(v);
+            }
         }
 
         /// <summary>
-        /// Moves the main pointer to another statement (the Inspector's draggable pointer, spec 5.3).
-        /// Variables keep their values; a scope entered this way gets its variables declared above the
-        /// new position initialized, the rest at default(T); the current wait is abandoned. Not into a
-        /// fork block. Returns false when the run isn't running or the target can't be reached.
+        /// Moves a pointer to another statement (the Inspector's draggable pointer, spec 5.3): the main
+        /// pointer, or, for a statement inside a fork block, the pointer of that fork's running task (a
+        /// fork block whose task isn't running has no pointer to move). Variables keep their values; a
+        /// scope entered this way gets its variables declared above the new position initialized, the
+        /// rest at default(T), so a loop entered this way starts its first iteration unless its loop
+        /// variable is already set; the flow's current wait is abandoned (a wait moved onto starts fresh).
+        /// Without a run, a main-flow target starts one, paused there (see the code).
+        /// Returns false when the target can't be reached, or the pointer is already there.
         /// </summary>
         public bool MovePointer(Statement target)
         {
-            if (Status != ExecutionStatus.Running || target == null) return false;
+            if (target == null) return false;
             var ix = new ScriptIndex(Program.Script);
-            if (!ix.Loc.ContainsKey(target) || ix.RootOf(target) != null) return false;
-            List<Frame> frames = BuildFrames(ix, target, false, null);
+            if (!ix.Loc.ContainsKey(target)) return false;
+            Block root = ix.RootOf(target);
+            if (Status != ExecutionStatus.Running)
+            {
+                // No run: a pointer set by hand starts one, paused (debug, with the [In] rows' defaults), at
+                // the target. Only the main pointer can be set so; a fork block has no task yet.
+                if (root != null) return false;
+                StartDebug();
+                if (Status != ExecutionStatus.Running) return false;
+                IsPaused = true;
+                if (Main.CurrentStatement == target) return true;
+            }
+            Flow flow = FlowOf(root);
+            if (flow == null || (flow.Wait == null && flow.CurrentStatement == target)) return false;
+            List<Frame> frames = BuildFrames(ix, target, false, root);
             if (frames == null) return false;
-            Main.Wait = null;
-            Main.ReplaceFrames(frames);
+            flow.Wait = null;
+            flow.ReplaceFrames(frames);
             // Continuing from here doesn't stop at a breakpoint on this very line.
-            Main.HeldLine = target.Span.Line;
+            flow.HeldLine = target.Span.Line;
             BreakpointLine = 0;
-            FillFrameVariables(Main, frames, ix);
+            FillFrameVariables(flow, frames, ix);
+            UpdateStatus();
             return true;
         }
 
-        /// <summary>The first statement of the main flow on a source line (not inside a fork block), or null.</summary>
+        /// <summary>The main flow (root null), or the flow of the running task of the fork block <paramref name="root"/>, or null.</summary>
+        Flow FlowOf(Block root)
+        {
+            if (root == null) return Main;
+            foreach (ForkTask t in _tasks)
+                if (t.Fork.Body == root && t.IsRunning) return t.Flow;
+            return null;
+        }
+
+        /// <summary>
+        /// The first statement on a source line that a pointer can move to: one of the main flow, or one
+        /// inside the block of a fork whose task is running. Null otherwise.
+        /// </summary>
         public Statement StatementAtLine(int line)
         {
             var ix = new ScriptIndex(Program.Script);
             if (!ix.ByLine.TryGetValue(line, out List<Statement> list)) return null;
+            bool running = Status == ExecutionStatus.Running;
             foreach (Statement s in list)
-                if (ix.RootOf(s) == null) return s;
+            {
+                Block root = ix.RootOf(s);
+                if (running ? FlowOf(root) != null : root == null) return s;
+            }
             return null;
         }
 

@@ -154,6 +154,12 @@ namespace Tiny.Runtime
         /// </summary>
         ForkTask StartFork(ForkExpression fork, Statement statement, string name)
         {
+            // One pointer per fork block: a fork can't start again while its previous instance runs.
+            foreach (ForkTask t in _tasks)
+                if (t.Fork == fork && t.IsRunning)
+                    throw new TinyRuntimeException(statement.Span,
+                        $"This fork is still running ('{t.Name}'): wait for it or Stop it before it starts again, a fork runs only once at a time");
+
             Flow parent = _current;
             var flow = new Flow
             {

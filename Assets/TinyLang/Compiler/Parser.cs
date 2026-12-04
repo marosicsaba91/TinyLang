@@ -356,9 +356,17 @@ namespace Tiny.Compiler
             }
             else if (IsAssignmentOperator(Current.Kind))
             {
-                Error(Current.Span, $"A declaration is initialized with '=', not '{Current.Text}'");
-                Next();
-                decl.Initializer = ParseInitializer(true);
+                // "int o += g": the variable keeps its value between runs, so it can be worked on as it is declared.
+                Token op = Next();
+                var a = new Assignment
+                {
+                    Target = decl.Name,
+                    OperatorSpan = op.Span,
+                    Operator = ToAssignmentOperator(op.Kind),
+                };
+                a.Value = ParseInitializer(false);
+                a.Span = From(type);
+                decl.Compound = a;
             }
             decl.Span = From(type);
             return decl;
@@ -373,17 +381,22 @@ namespace Tiny.Compiler
                 Target = new NameToken(target.Text, target.Span),
                 OperatorSpan = op.Span,
             };
-            switch (op.Kind)
-            {
-                case TokenKind.PlusAssign: a.Operator = AssignmentOperator.Add; break;
-                case TokenKind.MinusAssign: a.Operator = AssignmentOperator.Subtract; break;
-                case TokenKind.StarAssign: a.Operator = AssignmentOperator.Multiply; break;
-                case TokenKind.SlashAssign: a.Operator = AssignmentOperator.Divide; break;
-                default: a.Operator = AssignmentOperator.Assign; break;
-            }
+            a.Operator = ToAssignmentOperator(op.Kind);
             a.Value = ParseInitializer(false);
             a.Span = From(target);
             return a;
+        }
+
+        static AssignmentOperator ToAssignmentOperator(TokenKind kind)
+        {
+            switch (kind)
+            {
+                case TokenKind.PlusAssign: return AssignmentOperator.Add;
+                case TokenKind.MinusAssign: return AssignmentOperator.Subtract;
+                case TokenKind.StarAssign: return AssignmentOperator.Multiply;
+                case TokenKind.SlashAssign: return AssignmentOperator.Divide;
+                default: return AssignmentOperator.Assign;
+            }
         }
 
         /// <summary>x++ or x--: a statement on its own, like an assignment.</summary>

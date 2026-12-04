@@ -77,11 +77,13 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void BlockVariablesAreFreshOnEachIteration()
+        public void BlockVariablesKeepTheirValueUnlessGivenOne()
         {
-            // x starts at 0 in every iteration, so it is 1 at the end of each one.
-            const string src = "[Out] int total = 0\nfor (int i = 0; i < 5; i += 1)\n\tint x\n\tx += 1\n\ttotal += x";
-            Assert.That(Outputs(src)[0], Is.EqualTo(5));
+            // Nothing resets a variable but its own "= value": x keeps counting (1+2+3+4+5), y = 0 starts over.
+            const string src = "[Out] int total = 0\n[Out] int other = 0\nfor (int i = 0; i < 5; i += 1)\n\tint x\n\tint y = 0\n\tx += 1\n\ty += 1\n\ttotal += x\n\tother += y";
+            object[] o = Outputs(src);
+            Assert.That(o[0], Is.EqualTo(15));
+            Assert.That(o[1], Is.EqualTo(5));
         }
 
         [Test]
@@ -94,7 +96,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void HeaderRowWithoutDefaultStartsAtDefault()
         {
-            object[] o = Outputs("[In] int a\n[In] string s\n[Out] float f\n[Out] Vector2 v\n[Out] string echo = \"\"\necho = s + a");
+            object[] o = Outputs("[In] int a\n[In] string s\n[Out] float f\n[Out] Vector2 v\n[Out] string echo = \"\"\nf = a\nv = (a, a)\necho = s + a");
             Assert.That(o, Is.EqualTo(new object[] { 0f, default(TinyVector2), "0" }));
         }
 

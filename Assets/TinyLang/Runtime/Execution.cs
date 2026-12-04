@@ -77,6 +77,9 @@ namespace Tiny.Runtime
         readonly object[] _inputs;
         // Values written in this run, kept after their scope ends: what the Inspector shows.
         readonly Dictionary<VariableSymbol, object> _shown = new Dictionary<VariableSymbol, object>();
+        // The values of block variables whose block has ended: entering the block again (a loop's next
+        // iteration too) gives them back. A variable is only reset by its own "= value" (or by Start).
+        readonly Dictionary<VariableSymbol, object> _kept = new Dictionary<VariableSymbol, object>();
 
         /// <summary>Pass this as an input to use the [In] row's default value instead.</summary>
         public static readonly object UseDefault = new object();
@@ -104,39 +107,22 @@ namespace Tiny.Runtime
         // ---- Lifecycle ----------------------------------------------------------------------
 
         /// <summary>
-        /// Resets everything and puts the pointer before the first statement. Inputs are taken by
-        /// position (checked now) and given to their [In] row's variable when that row's line runs; a
-        /// missing (or too short) list uses the [In] rows' default values, as the Inspector's ▶ does.
-        /// Every row's variable holds default(T) until its line runs.
+        /// Puts the pointer before the first statement and runs from there. Variables keep the values they
+        /// hold (from earlier runs, or set by hand): only a "= value" in the code, or <see cref="Reset"/>,
+        /// resets one. Inputs are taken by position (checked now) and given to their [In] variables at
+        /// once (the caller always overwrites them); a missing (or too short) list uses the [In] rows'
+        /// default values, as the Inspector's ▶ does.
         /// </summary>
         public void Start(IReadOnlyList<object> inputs = null)
         {
-            Reset();
+            ClearPointer();
             RunId++;
             Status = ExecutionStatus.Running;
             try
             {
-                for (int i = 0; i < Program.InputRows.Count; i++)
-                {
-                    HeaderRow row = Program.InputRows[i];
-                    object value;
-                    if (inputs != null && i < inputs.Count && !ReferenceEquals(inputs[i], UseDefault))
-                    {
-                        if (!RuntimeValues.Fits(inputs[i], row.Symbol.Type, out value))
-                            throw new TinyRuntimeException(row.Span,
-                                $"Input {i + 1} ('{row.Symbol.Name}') must be {row.Symbol.Type.Name}, but got {Describe(inputs[i])}");
-                    }
-                    else
-                    {
-                        value = RowDefault(row);
-                    }
-                    _inputs[i] = value;
-                }
-                if (inputs != null && inputs.Count > Program.InputRows.Count)
-                    throw new TinyRuntimeException(new TextSpan(0, 0, 1, 1),
-                        $"The script takes {Program.InputRows.Count} input(s), but {inputs.Count} were given");
                 foreach (HeaderRow row in Program.Script.Header)
-                    if (row.Symbol != null) _values[row.Symbol] = RuntimeValues.Default(row.Symbol.Type);
+                    if (row.Symbol != null && !_values.ContainsKey(row.Symbol)) _values[row.Symbol] = KeptOrDefault(row.Symbol);
+                TakeInputs(inputs);
 
                 Main.Push(Enter(Main, new BlockFrame(null, Program.Script.Statements, Program.RootLocals)));
                 Settle(Main);
@@ -148,6 +134,95 @@ namespace Tiny.Runtime
             }
         }
 
+        /// <summary>
+        /// Plays on from the pointer when there is one (a run paused, or a pointer set by hand), with new
+        /// inputs: they overwrite the [In] variables. Without a pointer it starts from the top. Debug or
+        /// not, as asked. Returns false when there was no pointer (it started instead).
+        /// </summary>
+        public bool Resume(IReadOnlyList<object> inputs = null, bool debug = true)
+        {
+            if (Status != ExecutionStatus.Running)
+            {
+                if (debug) StartDebug(inputs);
+                else Start(inputs);
+                return false;
+            }
+            try
+            {
+                TakeInputs(inputs);
+            }
+            catch (Exception e)
+            {
+                Fail(e, new TextSpan(0, 0, 1, 1));
+                return true;
+            }
+            IsDebug = debug;
+            Continue();
+            return true;
+        }
+
+        /// <summary>Checks the inputs and gives each [In] variable its value now (and to its row's line, when it runs).</summary>
+        void TakeInputs(IReadOnlyList<object> inputs)
+        {
+            for (int i = 0; i < Program.InputRows.Count; i++)
+            {
+                HeaderRow row = Program.InputRows[i];
+                object value;
+                if (inputs != null && i < inputs.Count && !ReferenceEquals(inputs[i], UseDefault))
+                {
+                    if (!RuntimeValues.Fits(inputs[i], row.Symbol.Type, out value))
+                        throw new TinyRuntimeException(row.Span,
+                            $"Input {i + 1} ('{row.Symbol.Name}') must be {row.Symbol.Type.Name}, but got {Describe(inputs[i])}");
+                }
+                else
+                {
+                    value = RowDefault(row);
+                }
+                _inputs[i] = value;
+                _values[row.Symbol] = value;
+                if (_shown.ContainsKey(row.Symbol)) _shown[row.Symbol] = value;
+            }
+            if (inputs != null && inputs.Count > Program.InputRows.Count)
+                throw new TinyRuntimeException(new TextSpan(0, 0, 1, 1),
+                    $"The script takes {Program.InputRows.Count} input(s), but {inputs.Count} were given");
+        }
+
+        /// <summary>
+        /// No pointer and no tasks any more; the values stay. The values of block variables (the main
+        /// flow's and the tasks') are kept aside, so their blocks get them back when entered again.
+        /// </summary>
+        void ClearPointer()
+        {
+            ParkValues();
+            Main.Clear();
+            StopTasks();
+            _tasks.Clear();
+            _current = Main;
+            _shown.Clear();
+            Error = null;
+            StepCount = 0;
+            IsPaused = false;
+            IsDebug = false;
+            BreakpointLine = 0;
+        }
+
+        void ParkValues()
+        {
+            var locals = new List<VariableSymbol>();
+            foreach (KeyValuePair<VariableSymbol, object> kv in _values)
+                if (kv.Key.Kind == VariableKind.Local) locals.Add(kv.Key);
+            foreach (VariableSymbol v in locals)
+            {
+                _kept[v] = _values[v];
+                _values.Remove(v);
+            }
+            foreach (ForkTask t in _tasks)
+            {
+                if (t.Flow.Vars == null) continue;
+                foreach (KeyValuePair<VariableSymbol, object> kv in t.Flow.Vars) _kept[kv.Key] = kv.Value;
+                t.Flow.Vars.Clear();
+            }
+        }
         /// <summary>
         /// Like <see cref="Start"/>, but in debug mode: the run pauses itself before a statement on a
         /// line of <see cref="Breakpoints"/> (see <see cref="BreakpointLine"/>). A run started with
@@ -188,7 +263,7 @@ namespace Tiny.Runtime
             return true;
         }
 
-        /// <summary>Back to <see cref="ExecutionStatus.NotStarted"/>: no pointer, no values.</summary>
+        /// <summary>Back to <see cref="ExecutionStatus.NotStarted"/>: no pointer, and every variable back to default(T).</summary>
         public void Reset()
         {
             Main.Clear();
@@ -197,6 +272,7 @@ namespace Tiny.Runtime
             _current = Main;
             _values.Clear();
             _shown.Clear();
+            _kept.Clear();
             Array.Clear(_inputs, 0, _inputs.Length);
             Status = ExecutionStatus.NotStarted;
             Error = null;
@@ -424,16 +500,73 @@ namespace Tiny.Runtime
         /// <summary>True while the variable is in scope (it exists from its scope's entry until the scope ends).</summary>
         public bool TryGetValue(VariableSymbol variable, out object value) => _values.TryGetValue(variable, out value);
 
+        /// <summary>
+        /// The value a variable holds in this run, declared or not: in scope (the main flow or a task), or
+        /// kept from its block's last end. False when its block was never entered in this run.
+        /// </summary>
+        public bool TryGetSlot(VariableSymbol variable, out object value)
+        {
+            if (_values.TryGetValue(variable, out value)) return true;
+            foreach (ForkTask t in _tasks)
+            {
+                Flow f = t.Flow;
+                if (f.Vars != null && f.Vars.TryGetValue(variable, out value)) return true;
+            }
+            return _kept.TryGetValue(variable, out value);
+        }
+
         public object GetValue(VariableSymbol variable) =>
             _values.TryGetValue(variable, out object v) ? v : throw new InvalidOperationException($"'{variable.Name}' is not in scope");
 
-        /// <summary>Changes a live value (the Inspector edits values while paused). The value must fit the variable's type.</summary>
+        /// <summary>
+        /// Changes a variable's value, at any time (the Inspector's value fields): its live value wherever
+        /// it is in scope (the main flow or a task), and the value shown for it. A variable whose block
+        /// isn't entered keeps the value for when it is. The value must fit its type.
+        /// </summary>
         public void SetValue(VariableSymbol variable, object value)
         {
-            if (!_values.ContainsKey(variable)) throw new InvalidOperationException($"'{variable.Name}' is not in scope");
+            if (variable == null) throw new ArgumentNullException(nameof(variable));
             if (!RuntimeValues.Fits(value, variable.Type, out object converted))
                 throw new ArgumentException($"'{variable.Name}' is {variable.Type.Name}, not {Describe(value)}");
-            Write(variable, converted);
+            bool found = false;
+            if (_values.ContainsKey(variable)) { _values[variable] = converted; found = true; }
+            if (_kept.ContainsKey(variable)) { _kept[variable] = converted; found = true; }
+            foreach (ForkTask t in _tasks)
+            {
+                Flow f = t.Flow;
+                if (f.Vars != null && f.Vars.ContainsKey(variable)) { f.Vars[variable] = converted; found = true; }
+                if (f.Captured != null && f.Captured.ContainsKey(variable)) { f.Captured[variable] = converted; found = true; }
+            }
+            // Not entered yet: a row lives with the shared values, a block variable waits for its block.
+            if (!found)
+            {
+                if (variable.Kind == VariableKind.Local) _kept[variable] = converted;
+                else _values[variable] = converted;
+            }
+            // A variable set before its declaration ran stays undeclared (it keeps no shown value of its own).
+            if (_shown.ContainsKey(variable)) _shown[variable] = converted;
+        }
+
+        /// <summary>
+        /// Sets the object of a @Ref variable (the Inspector's object field, also during a run): what its
+        /// "T name = @Ref" line, or its [In] row, gives from now on, and its value if it is declared already.
+        /// </summary>
+        public void SetRef(VariableSymbol variable, object obj)
+        {
+            if (variable == null || !variable.IsRef) throw new ArgumentException("Not a @Ref variable");
+            if (!RuntimeValues.Fits(obj, variable.Type, out object fitted))
+                throw new ArgumentException($"'{variable.Name}' is {variable.Type.Name}, not {Describe(obj)}");
+            if (variable.Kind == VariableKind.Input)
+            {
+                for (int i = 0; i < Program.Inputs.Count && i < _inputs.Length; i++)
+                    if (Program.Inputs[i] == variable) _inputs[i] = fitted;
+            }
+            else
+            {
+                Refs[variable.Name] = fitted;
+            }
+            if (_values.ContainsKey(variable)) _values[variable] = fitted;
+            if (_shown.ContainsKey(variable)) _shown[variable] = fitted;
         }
 
         /// <summary>The variables in scope right now, with their values.</summary>
@@ -471,14 +604,15 @@ namespace Tiny.Runtime
                 value = null;
                 return false;
             }
-            if (!_values.TryGetValue(variable, out value)) value = _shown[variable];
+            if (!TryGetSlot(variable, out value)) value = _shown[variable];
             return true;
         }
 
-        /// <summary>Ends a running run. Its last values stay readable until <see cref="Start"/> or <see cref="Reset"/>.</summary>
+        /// <summary>Ends a running run: no pointer any more. The values stay (until <see cref="Reset"/>).</summary>
         public void Stop()
         {
             if (Status != ExecutionStatus.Running) return;
+            ParkValues();
             Main.Clear();
             StopTasks();
             Status = ExecutionStatus.Stopped;
@@ -503,15 +637,22 @@ namespace Tiny.Runtime
         Frame Enter(Flow flow, Frame f)
         {
             Dictionary<VariableSymbol, object> store = StoreOf(flow);
-            foreach (VariableSymbol v in f.Locals) store[v] = RuntimeValues.Default(v.Type);
+            foreach (VariableSymbol v in f.Locals) store[v] = KeptOrDefault(v);
             return f;
         }
+
+        /// <summary>The value a variable had when its block last ended in this run, else default(T).</summary>
+        object KeptOrDefault(VariableSymbol v) => _kept.TryGetValue(v, out object value) ? value : RuntimeValues.Default(v.Type);
 
         void Leave(Flow flow)
         {
             Frame f = flow.Pop();
             Dictionary<VariableSymbol, object> store = StoreOf(flow);
-            foreach (VariableSymbol v in f.Locals) store.Remove(v);
+            foreach (VariableSymbol v in f.Locals)
+            {
+                if (store.TryGetValue(v, out object value)) _kept[v] = value;
+                store.Remove(v);
+            }
         }
 
         void PushBlock(Flow flow, Block block) =>
@@ -681,10 +822,19 @@ namespace Tiny.Runtime
         {
             VariableSymbol v = d.Symbol;
             object value;
+            if (d.Compound != null)
+            {
+                // "int o += g": works on the value the slot holds (kept, set by hand, or default(T)).
+                if (!TryRead(v, out _)) Write(v, RuntimeValues.Default(v.Type));
+                ExecuteAssignment(d.Compound);
+                return;
+            }
             switch (d.Initializer)
             {
                 case null:
-                    value = RuntimeValues.Default(v.Type);
+                    // "int x" declares without touching the value: the slot already holds default(T) from its
+                    // block's entry, or whatever was set in it since (by hand, or before a pointer moved back).
+                    if (!TryRead(v, out value)) value = RuntimeValues.Default(v.Type);
                     break;
                 case RefExpression _:
                     Refs.TryGetValue(v.Name, out value);

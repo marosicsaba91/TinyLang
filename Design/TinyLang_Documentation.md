@@ -46,7 +46,7 @@ public class CombatLang : TinyLang
   - The parser and type checker are simpler: a call is just an overload lookup by name and argument types.
   - The cost is less discoverability, which is accepted because a language won't register hundreds of functions.
 - Vector literals need no `new`: a bracketed, comma-separated list is typed from its target. `Vector2 v = (5, 5.25)` and `Vector3 p = (1, 2, 3)`. `(5)` stays an ordinary bracketed number.
-- **Statements:** declarations (`int count = 10`), assignments (`=`, `+=`, `-=`, `*=`, `/=`), increment and decrement (`count++`, `count--`, on `int` and `float` variables only), function calls, waits (5.1), `fork` (5.4), and control flow:
+- **Statements:** declarations (`int count = 10`, or `int total += gain`: a compound operator in a declaration works on the value the variable keeps from its last time in scope, or the last run, `default(T)` at first; `int n = n + 1` reads it the same way), assignments (`=`, `+=`, `-=`, `*=`, `/=`), increment and decrement (`count++`, `count--`, on `int` and `float` variables only), function calls, waits (5.1), `fork` (5.4), and control flow:
   - `if (…)` / `else if (…)` / `else`
   - `while (…)`
   - `for (int i = 1; i <= n; i++)`, C-style, with the loop variable scoped to the loop.
@@ -62,7 +62,7 @@ public class CombatLang : TinyLang
   		odds++
   ```
 - **Expressions:** arithmetic `+ - * / %`, comparison `== != < <= > >=`, logic `&` `|` `!` (always evaluated on `bool`), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`"Wave " + wave`). Standard library functions include `Min`, `Max`, `Clamp`, `Abs`, `Round(x, digits)` and `Select`. **[OPEN]** `&` / `|` vs C#'s `&&` / `||`: the doc uses `&` so far. Short-circuiting doesn't matter much without side effects, but `&&` is what C# users will type.
-- **Scoping:** using a variable before its declaration is a compile error, and so is declaring a variable with the same name as a global (e.g. `ITimeSetting time = @UniRef` when the language defines `time`). Variables declared inside an `if`, loop or `fork` body are **block-scoped**: they are fresh on each loop iteration and not visible after the block. Shadowing an outer variable inside a block is also a compile error, so a name always means one variable.
+- **Scoping:** using a variable before its declaration is a compile error, and so is declaring a variable with the same name as a global (e.g. `ITimeSetting time = @UniRef` when the language defines `time`). Variables declared inside an `if`, loop or `fork` body are **block-scoped**: they are not visible after the block, and they keep their value when the block is entered again (each loop iteration, and the next run): only an explicit `= value` (or Reset) resets a variable. Shadowing an outer variable inside a block is also a compile error, so a name always means one variable.
 - **[OPEN]** Can globals be writable (shared game state), or read-only only? Read-only is the safer start.
 - **[OPEN]** How the language is instantiated: one shared static instance per `TinyLang` type is the simplest choice.
 
@@ -137,10 +137,10 @@ public class EnemyCombat : MonoBehaviour
   - `⏸` paused
   - `❌` the code does not compile. This wins over `⏸`, so a paused run with broken code shows `❌`.
 - **Control bar**, always visible, even when nothing is running. There is no separate "Test Run" row. Play, Pause and Step look like Unity's own toolbar buttons: one joined group of narrow buttons with the editor's built-in icons. The method signature ends the row: `Vector2 hitDir, bool isCrit → float`. Each input and output shows its type and, when the C# tuple names it, that name. The arrow is always shown: `→ string label, int total` with no inputs, `string name, int count →` with no outputs.
-  - `▶` Run, with the `[In]` default values. While a run is going (paused included) this button is pressed and shows Stop (`■`): clicking it stops the run, like leaving Play mode. There is no separate Stop button. Run works for both classes: the editor run of a `TinyMethod` can still be paused and stepped statement by statement, it just never waits. A `Run` from game code of a `TinyMethod` always runs to completion.
-  - `❚❚` Pause. It stays pressed while paused; clicking it again continues.
+  - `▶` / `❚❚` Play / Pause, one button. Play runs with the `[In]` default values: from the pointer when there is one (a paused run, or a pointer set by clicking a line number), otherwise from the top. While a run goes it shows Pause. Play works for both classes: the editor run of a `TinyMethod` can still be paused and stepped statement by statement, it just never waits. A `Run` from game code of a `TinyMethod` always runs to completion.
+  - `■` Stop: ends the run and clears the pointers. The values stay.
   - `⏭` Step: executes exactly one statement, then pauses. If nothing is running, it starts a run and stops before the first statement.
-  - `↺` Reset values, a little apart from the group: returns every row's value field to its default, setting or "-" (4.5). It does not move the pointer.
+  - `↺` Reset, a little apart from the group: stops the run, clears the pointers, and puts every variable back to its default (the field's `Reset()`).
 - **No status row.** The run state (stopped, running, paused) is shown only by the control buttons, for example a pressed Stop while running and a pressed ⏸ while paused. The current statement is marked by the pointer in the gutter, which is always `▶`, also while paused. The gutter shows *where* the run is, and the buttons and header glyph show *what state* it is in.
 - **Waiting is running, not paused.** While a statement waits, the header glyph and the control bar show ▶ (running). Only ❚❚ means paused.
 - **Wait progress.** `WaitSeconds` shows a progress bar with progress text in the value column (`1.2 / 2 s`). While paused, you can drag the bar to change the remaining time. `WaitUntil(cond)` has no progress, so it shows the condition's current value (`false`), read-only. `WaitFrame()` shows nothing.
@@ -212,9 +212,9 @@ Every code line that declares a variable, and every `[In]`/`[Out]` row, has a fi
 
 - "Not declared yet" means: nothing is running, or the declaration line is below the pointer. It is a **display** state only. Internally the variable still holds `default(T)`, so the "no unset value" rule still holds.
 - **Runtime values use a different color** from default and setting values, so you can see at a glance which lines have executed: green while running, yellow while paused (the values are editable then). Rows that have not run yet keep the neutral color.
-- Runtime values are **editable while paused**. Starting to edit a value pauses the run automatically, like editing the code, so the field needs no separate "editable" color.
-- When the run **finishes**, the runtime values stay until `↺` Reset values. Reset returns every row to its default, setting or "-".
-- When nothing is running, only settings are editable (the `@UniRef` Object fields and the `[In]`/`[Out]` defaults). Defaults of code variables are changed in the code itself.
+- Value fields are **never disabled**: before, during and after a run, declared or not, a field shows what the variable holds and can be edited.
+- A script instance **keeps its values from run to run**: only an explicit `= value` in the code or `↺` Reset resets them. `[In]` variables are always overwritten by the caller, and an `[Out]` row without a value must be assigned on every path (compile error). A shared instance shares its state.
+- Pointers and values are not saved: they are lost on recompile, domain reload or restart. The code, the `@Ref` objects, the shown line count and the breakpoints are saved.
 
 ## 5. Running over time: waits, pausing, live editing
 
@@ -240,7 +240,7 @@ WaitUntil(IsOpen(door))
 A single hidden `TinyRunner` MonoBehaviour (created on demand, `DontDestroyOnLoad`) ticks all active coroutine runs once per frame.
 
 ```csharp
-TinyRun<None> r = openSequence.Run(door);   // reset state, pointer to the start, start running
+TinyRun<None> r = openSequence.Run(door);   // pointer to the start, start running (values kept; ResetAndRun resets them)
 yield return r;                       // a run handle can be yielded from a Unity coroutine
 bool running = r.IsRunning;  bool paused = r.IsPaused;
 r.Pause();  r.Continue();  r.Stop();  // also on the field: openSequence.Stop()
@@ -251,7 +251,7 @@ var w = buildWave.Run(("north", 5));                   // TinyCoroutine<…, (st
 if (w.IsDone) { (bool ok, int count) = w.Result; }
 ```
 
-- `Run` while a run is in progress restarts from the beginning. There is no queuing.
+- `Run` while a run is in progress restarts from the beginning. There is no queuing. `RunDebug` instead plays on from an existing pointer (a paused run, or one set in the Inspector) with the new inputs. `Reset()` puts every variable back to default; `ResetAndRun(...)` resets, then runs.
 - Each field instance has one run, with its own pointer and state. The same subclass used on two GameObjects runs independently.
 - Reading the outputs before the run is done throws, the same way as reading a result that doesn't exist yet. An optional `onFinished` callback is **[OPEN]**: the handle plus `yield return` may be enough.
 - A `TinyMethod` has no runner state. The inline values show its last `Run`.

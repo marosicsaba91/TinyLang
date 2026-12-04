@@ -117,7 +117,7 @@ namespace Tiny.Compiler.Tests
         public void EachIterationsTaskKeepsItsOwnBlockVariables()
         {
             Level lv = new Level();
-            Execution run = lv.Start("for (int i = 0; i < 3; i += 1)\n\tint c = i * 10\n\tfork\n\t\tWaitFrame()\n\t\tLog(\"\" + c + \"/\" + i)");
+            Execution run = lv.Start("for (int i = 0; i < 3; i += 1)\n\tint c = i * 10\n\ttask t = fork\n\t\tWaitFrame()\n\t\tLog(\"\" + c + \"/\" + i)\n\tWaitAll(t)");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EquivalentTo(new[] { "0/0", "10/1", "20/2" }));
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
@@ -136,7 +136,7 @@ namespace Tiny.Compiler.Tests
         public void ATasksOwnVariablesAreSeparateFromOtherTasks()
         {
             Level lv = new Level();
-            Execution run = lv.Start("for (int i = 1; i <= 2; i += 1)\n\tfork\n\t\tint mine = i * 100\n\t\tWaitFrame()\n\t\tmine += 1\n\t\tLog(\"\" + mine)");
+            Execution run = lv.Start("for (int i = 1; i <= 2; i += 1)\n\ttask t = fork\n\t\tint mine = i * 100\n\t\tWaitFrame()\n\t\tmine += 1\n\t\tLog(\"\" + mine)\n\tWaitAll(t)");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EquivalentTo(new[] { "101", "201" }));
         }

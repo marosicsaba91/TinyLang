@@ -37,6 +37,8 @@ namespace Tiny.Editor
         public static Color WarningColor => Pro ? new Color(1f, 0.75f, 0.25f) : new Color(0.7f, 0.45f, 0f);
         public static Color RunningTint => Pro ? new Color(0.55f, 0.85f, 0.35f) : new Color(0.2f, 0.55f, 0.1f);
         public static Color PausedTint => Pro ? new Color(0.95f, 0.85f, 0.3f) : new Color(0.65f, 0.5f, 0f);
+        /// <summary>The gutter's pointer arrows: the blue of the pressed Play button, lighter so it reads on the code background.</summary>
+        public static Color PointerTint => Pro ? new Color(0.45f, 0.66f, 0.95f) : new Color(0.2f, 0.45f, 0.85f);
 
         /// <summary>How many characters wide a tab is drawn in the code box.</summary>
         public const int TabWidth = 2;

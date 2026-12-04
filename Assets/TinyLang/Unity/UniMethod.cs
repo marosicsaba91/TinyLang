@@ -21,7 +21,8 @@ namespace Tiny
         public override ScriptKind Kind => ScriptKind.Method;
 
         /// <summary>
-        /// Runs the script with real arguments and returns its outputs. When the code doesn't compile
+        /// Runs the script from the top with real arguments and returns its outputs. The variables keep
+        /// their values from the last run (see <see cref="ResetAndRun"/>). When the code doesn't compile
         /// or fails at runtime, it logs an error (with <paramref name="context"/>) and returns
         /// default(TOut).
         /// </summary>
@@ -43,8 +44,17 @@ namespace Tiny
             return (TOut)PackOutputs(run.GetOutputs());
         }
 
+        /// <summary><see cref="TinyScript.Reset"/> (every variable back to default), then <see cref="Run"/>.</summary>
+        public TOut ResetAndRun(TIn input, UnityEngine.Object context = null)
+        {
+            Reset();
+            return Run(input, context);
+        }
+
         /// <summary>
-        /// Like <see cref="Run"/>, in debug mode, so the result may come later: the run pauses at each
+        /// Like <see cref="Run"/>, in debug mode, so the result may come later. When the run has a pointer
+        /// (paused at a breakpoint, or set by hand in the Inspector), it plays on from there with these
+        /// inputs instead of starting from the top. The run pauses at each
         /// breakpoint it reaches, until it is continued (the Inspector's Pause button, or the handle's
         /// Continue). Returns a handle like <see cref="UniCoroutine{TLang,TIn,TOut}.Run"/>: yield it from a
         /// Unity coroutine, then read its Result. Without a breakpoint hit it is done at once.
@@ -82,15 +92,25 @@ namespace Tiny
         public override ScriptKind Kind => ScriptKind.Coroutine;
 
         /// <summary>
-        /// Starts the script from the beginning (a run in progress restarts; there is no queue). Like
+        /// Starts the script from the beginning (a run in progress restarts; there is no queue). The
+        /// variables keep their values from the last run (see <see cref="ResetAndRun"/>). Like
         /// StartCoroutine, it runs right away until the first wait, then once per frame.
         /// <paramref name="owner"/> ties the run to an object: destroyed stops it, a disabled Behaviour holds it.
         /// </summary>
         public TinyRun<TOut> Run(TIn input, UnityEngine.Object owner = null) => Begin(input, owner, false);
 
+        /// <summary><see cref="TinyScript.Reset"/> (every variable back to default), then <see cref="Run"/>.</summary>
+        public TinyRun<TOut> ResetAndRun(TIn input, UnityEngine.Object owner = null)
+        {
+            Reset();
+            return Run(input, owner);
+        }
+
         /// <summary>
         /// Like <see cref="Run"/>, in debug mode: the run pauses at each breakpoint it reaches, until it
-        /// is continued (the Inspector's Pause button, or the handle's Continue).
+        /// is continued (the Inspector's Play button, or the handle's Continue). When the run has a
+        /// pointer (paused, or set by hand in the Inspector), it plays on from there with these inputs
+        /// instead of starting from the top.
         /// </summary>
         public TinyRun<TOut> RunDebug(TIn input, UnityEngine.Object owner = null) => Begin(input, owner, true);
 

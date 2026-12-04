@@ -143,10 +143,10 @@ namespace Tiny.Editor
             foreach (char c in m.Code) if (c == '\n') m.CodeLineCount++;
 
             Execution run = field.LastRun;
-            // A paused run follows edited code as soon as it compiles again (spec 5.3).
-            if (run != null && m.Script != null && run.Program != m.Script && run.Status == ExecutionStatus.Running)
+            // A run (paused, or only its values) follows edited code as soon as it compiles again (spec 5.3).
+            if (run != null && m.Script != null && run.Program != m.Script)
                 run = field.GetExecution(m.Script);
-            if (run != null && m.Script != null && run.Program == m.Script && run.Status != ExecutionStatus.NotStarted) m.Run = run;
+            if (run != null && m.Script != null && run.Program == m.Script) m.Run = run;
             // While the code doesn't compile, the run waits (paused) on its old version.
             if (run != null && m.Script == null && run.Status == ExecutionStatus.Running) m.Broken = run;
 
@@ -361,64 +361,60 @@ namespace Tiny.Editor
 
         // ---- Controls -------------------------------------------------------------------------
 
-        // Like Unity's own Play / Pause / Step: one joined group of narrow buttons with the editor's
-        // built-in icons. Play turns into Stop while a run is going (paused included), and Pause is
-        // pressed while paused: pressing it again continues.
+        // One joined group of narrow buttons with the editor's built-in icons: Play / Pause (one
+        // button: Play from the pointer, or from the top when there is none; Pause while it goes),
+        // Stop (ends the run and clears the pointers, the values stay), Step. Then, apart, Reset (the
+        // values back to default too).
         const float CommandWidth = 30;
 
         void DrawControls(Rect r, SerializedProperty property, Model m)
         {
             bool compiled = m.Script != null;
-            bool paused = m.Paused, running = m.Running;
+            bool running = m.Running;
             bool coroutine = m.Field.Kind == ScriptKind.Coroutine;
-            bool stoppable = m.Active || m.Broken != null;
-            float y = r.y, h = r.height, x = r.x;
+            // Whole pixels, so the 1 px gaps between the joined buttons all look the same.
+            float y = Mathf.Round(r.y), h = Mathf.Round(r.height), x = Mathf.Round(r.x);
 
-            if (stoppable)
+            if (running)
             {
-                if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "StopButton", "Stop", true, true))
-                    (m.Run ?? m.Broken).Stop();
+                if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "PauseButton", "Pause", true, false))
+                    m.Run.Pause();
             }
-            else if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "PlayButton", "Run with the [In] values", compiled, false))
+            // Paused (or a pointer set by hand): the play arrow on blue; clicking plays on from the pointer.
+            else if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "PlayButton",
+                         m.Paused ? "Play on from the pointer, with the [In] values" : "Play from the top, with the [In] values", compiled, m.Paused))
                 Act(property, m, run =>
                 {
-                    if (coroutine) Begin(m, run, false);
-                    else
-                    {
-                        run.StartDebug(m.Field.EditorInputs(run.Program));
-                        run.RunToEnd();
-                    }
-                });
-            x += CommandWidth;
-
-            // A UniMethod never waits, so its Inspector run is always paused or done: Pause only continues it.
-            string pauseTip = paused ? "Continue" : coroutine ? "Pause" : "Pause (a method run is always paused or done)";
-            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Mid, "PauseButton", pauseTip, paused || (coroutine && running), paused))
-                Act(property, m, run =>
-                {
-                    if (!paused) run.Pause();
-                    else if (coroutine) run.Continue();
+                    // A run with a pointer (paused, or set by hand) plays on from it; otherwise it starts from the top.
+                    run.Resume(m.Field.EditorInputs(run.Program));
+                    if (coroutine) m.Field.StartTicking(run, null);
                     else run.RunToEnd();
                 });
             x += CommandWidth;
 
-            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Right, "StepButton", m.Active ? "Step: run one statement (a wait ends at once)" : "Step: start and stop before the first statement", compiled, false))
+
+            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Mid, "StepButton", m.Active ? "Step: run one statement (a wait ends at once)" : "Step: start and stop before the first statement", compiled, false))
                 Act(property, m, run =>
                 {
                     if (run.Status != ExecutionStatus.Running)
                     {
-                        if (coroutine) Begin(m, run, true);
-                        else run.StartDebug(m.Field.EditorInputs(run.Program));
+                        run.StartDebug(m.Field.EditorInputs(run.Program));
+                        run.Pause();
+                        if (coroutine) m.Field.StartTicking(run, null);
                         return;
                     }
                     run.Pause();
                     run.Step();
                 });
-            x += CommandWidth + 8;
+            x += CommandWidth;
 
-            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Single, new GUIContent("↺", "Reset values: stop and clear the run values"), m.Run != null, false))
+            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Right, "StopButton", "Stop: end the run and clear the pointers (the values stay)", true, false))
+                (m.Run != null && m.Active ? m.Run : m.Broken)?.Stop();
+            x += CommandWidth + 6;
+
+            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Single, new GUIContent("↺", "Reset: stop, clear the pointers, and put every value back to its default"), m.Run != null, false))
             {
-                m.Field.ClearRun();
+                m.Field.Reset();
                 GUI.changed = true;
             }
             x += CommandWidth + 8;
@@ -439,7 +435,10 @@ namespace Tiny.Editor
         static Color CommandNormal => EditorGUIUtility.isProSkin ? new Color32(80, 80, 80, 255) : new Color32(228, 228, 228, 255);
         static Color CommandHover => EditorGUIUtility.isProSkin ? new Color32(90, 90, 90, 255) : new Color32(236, 236, 236, 255);
         static Color CommandDisabled => EditorGUIUtility.isProSkin ? new Color32(58, 58, 58, 255) : new Color32(210, 210, 210, 255);
+        static Color CommandPressed => EditorGUIUtility.isProSkin ? new Color32(66, 66, 66, 255) : new Color32(200, 200, 200, 255);
         static Color CommandOn => EditorGUIUtility.isProSkin ? new Color32(70, 96, 124, 255) : new Color32(150, 195, 251, 255);
+        static Color CommandOnHover => EditorGUIUtility.isProSkin ? new Color32(82, 110, 140, 255) : new Color32(166, 206, 255, 255);
+        static Color CommandOnPressed => EditorGUIUtility.isProSkin ? new Color32(58, 80, 104, 255) : new Color32(124, 172, 232, 255);
         const float CommandRadius = 3;
 
         static GUIStyle _commandContent;
@@ -475,30 +474,37 @@ namespace Tiny.Editor
 
         /// <summary>One button of the group, with a built-in editor icon; <paramref name="on"/> draws it pressed. Returns true when clicked.</summary>
         static bool Command(Rect r, CommandStyle side, string icon, string tooltip, bool enabled, bool on) =>
-            Command(r, side, Icon(on && icon != "StopButton" ? icon + " On" : icon, tooltip), enabled, on);
+            // Only the color shows "on": Unity's "PlayButton On" icon is a stop square, so the plain icon is kept.
+            Command(r, side, Icon(icon, tooltip), enabled, on);
+
+        // The button under a mouse press (drawn darker until the mouse is released).
+        static Rect _pressedCommand;
+        static bool _commandPressed;
 
         static bool Command(Rect r, CommandStyle side, GUIContent content, bool enabled, bool on)
         {
             Event e = Event.current;
+            if (e.rawType == EventType.MouseUp) _commandPressed = false;
+            else if (e.type == EventType.MouseDown && e.button == 0 && enabled && r.Contains(e.mousePosition))
+            {
+                _pressedCommand = r;
+                _commandPressed = true;
+            }
             if (e.type == EventType.Repaint)
             {
+                bool hover = enabled && r.Contains(e.mousePosition);
+                bool pressed = hover && _commandPressed && _pressedCommand == r;
                 // A 1 px gap between joined buttons, and round outer corners, like the toolbar's group.
                 Rect body = side == CommandStyle.Left || side == CommandStyle.Mid ? new Rect(r.x, r.y, r.width - 1, r.height) : r;
                 float left = side == CommandStyle.Left || side == CommandStyle.Single ? CommandRadius : 0;
                 float right = side == CommandStyle.Right || side == CommandStyle.Single ? CommandRadius : 0;
-                Color color = on ? CommandOn : !enabled ? CommandDisabled : r.Contains(e.mousePosition) ? CommandHover : CommandNormal;
+                Color color = on
+                    ? (pressed ? CommandOnPressed : hover ? CommandOnHover : CommandOn)
+                    : !enabled ? CommandDisabled : pressed ? CommandPressed : hover ? CommandHover : CommandNormal;
                 GUI.DrawTexture(body, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0, color, Vector4.zero, new Vector4(left, right, right, left));
             }
             using (new EditorGUI.DisabledScope(!enabled))
                 return GUI.Button(r, content, CommandContent) && enabled;
-        }
-
-        /// <summary>Starts an Inspector run of a coroutine in debug mode, ticked by the editor (in real time) until it ends.</summary>
-        static void Begin(Model m, Execution run, bool paused)
-        {
-            run.StartDebug(m.Field.EditorInputs(run.Program));
-            if (paused) run.Pause();
-            m.Field.StartTicking(run, null);
         }
 
         void Act(SerializedProperty property, Model m, Action<Execution> action)
@@ -593,6 +599,19 @@ namespace Tiny.Editor
         void DrawCode(Rect area, float valueWidth, SerializedProperty property, Model m)
         {
             State state = StateOf(property);
+            // Ctrl (Cmd) + mouse wheel over the code box changes the font size (the Preferences > TinyLang setting).
+            Event wheel = Event.current;
+            if (wheel.type == EventType.ScrollWheel && (wheel.control || wheel.command) && area.Contains(wheel.mousePosition))
+            {
+                int size = CodeStyles.FontSize + (wheel.delta.y < 0 ? 1 : -1);
+                if (size >= CodeStyles.MinFontSize && size <= CodeStyles.MaxFontSize)
+                {
+                    CodeStyles.FontSize = size;
+                    UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+                }
+                wheel.Use();
+            }
+
             float lineH = CodeLine;
             int visible = VisibleLines(m);
             bool scrolling = m.CodeLineCount > visible;
@@ -621,17 +640,18 @@ namespace Tiny.Editor
                     if (pointer || forkLines.Contains(i + 1))
                     {
                         var p = new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 0) };
-                        p.normal.textColor = m.Paused ? CodeStyles.PausedTint : CodeStyles.RunningTint;
+                        p.normal.textColor = CodeStyles.PointerTint;
                         GUI.Label(g, pointer ? "▶" : "▷", p);
                     }
                 }
 
                 DrawBreakpoints(new Rect(0, 0, BreakWidth, contentHeight), property, m, first, last);
 
-                // While paused, the main pointer can be dragged (or clicked) to another statement (spec 5.3).
-                // The id is taken even when not paused, so the code area's id (and focus) doesn't shift.
+                // While paused, or with no run, the main pointer can be dragged (or clicked) to another
+                // statement (spec 5.3); with no run this sets a pointer, and Play goes on from it.
+                // The id is taken even when it can't, so the code area's id (and focus) doesn't shift.
                 int dragId = GUIUtility.GetControlID(FocusType.Passive);
-                if (m.Paused)
+                if (m.Script != null && (m.Paused || !m.Active) && m.Broken == null)
                 {
                     var gutterRect = new Rect(BreakWidth, 0, GutterWidth, contentHeight);
                     EditorGUIUtility.AddCursorRect(gutterRect, MouseCursor.MoveArrow);
@@ -1189,9 +1209,19 @@ namespace Tiny.Editor
         static void MovePointerTo(Model m, float y)
         {
             int line = Mathf.FloorToInt(y / CodeLine) + 1;
-            Statement target = m.Run.StatementAtLine(line);
-            if (target == null || target == m.Run.CurrentStatement) return;
-            if (m.Run.MovePointer(target)) GUI.changed = true;
+            Execution run = RunOf(m);
+            if (run == null) return;
+            // The main pointer, or the pointer of a running fork whose block holds the line. With no run,
+            // the main pointer: the run starts there, paused.
+            Statement target = run.StatementAtLine(line);
+            if (target != null && run.MovePointer(target)) GUI.changed = true;
+        }
+
+        /// <summary>The field's run for the current code, made when there is none yet (a value or a pointer set before any run).</summary>
+        static Execution RunOf(Model m)
+        {
+            if (m.Run == null && m.Script != null) m.Run = m.Field.GetExecution(m.Script);
+            return m.Run;
         }
 
         void DrawCodeSquiggles(Rect textRect, Model m)
@@ -1234,10 +1264,32 @@ namespace Tiny.Editor
         /// A value cell: one pixel taller than its line and nudged up, so neighbours overlap by a pixel. The first
         /// row can't go above the box, so it starts at 0 and is a pixel shorter: its bottom stays where the others' are.
         /// </summary>
+        /// <summary>A text field's look for both states of the bool toggle (a text field's "on" state has no background).</summary>
+        static GUIStyle BoolFieldStyle
+        {
+            get
+            {
+                if (_boolField == null)
+                {
+                    _boolField = new GUIStyle(EditorStyles.textField);
+                    _boolField.onNormal = _boolField.normal;
+                    _boolField.onHover = _boolField.hover;
+                    _boolField.onActive = _boolField.active;
+                    _boolField.onFocused = _boolField.focused;
+                }
+                return _boolField;
+            }
+        }
+
+        static GUIStyle _boolField;
+        /// <summary>The height of every value field, whatever the code's line height.</summary>
+        const float FieldHeight = 18;
+
         static Rect CellRect(float x, float width, int line, float lineH)
         {
-            float top = (line - 1) * lineH + RowNudge;
-            float bottom = line * lineH + RowNudge + 1;
+            // Always FieldHeight tall, centered on the text (as the earlier line-high field was), on whole pixels.
+            float top = Mathf.Round((line - 1) * lineH + (lineH - FieldHeight) / 2 + (RowNudge + 0.5f));
+            float bottom = top + FieldHeight;
             if (top < 0) top = 0;
             return new Rect(x, top, width, bottom - top);
         }
@@ -1286,113 +1338,69 @@ namespace Tiny.Editor
         }
 
         /// <summary>
-        /// The value as an input field: editable while paused and in scope, otherwise disabled, showing
-        /// the runtime value, the default, or "-" (spec 4.5).
+        /// The variable's value as an input field, never disabled: before, during and after a run,
+        /// declared or not. It shows what the variable holds (kept from earlier runs too), or default(T)
+        /// before it ever had a value; an edit sets it (see <see cref="Execution.SetValue"/>).
         /// </summary>
         void DrawValueCell(Rect cell, Model m, VariableSymbol symbol, Expression initializer, TinyType type)
         {
-            if (symbol != null && m.Run != null && m.Run.TryGetShownValue(symbol, out object value))
+            if (symbol == null || type == null) return;
+            object value;
+            if (m.Run == null || !(m.Run.TryGetShownValue(symbol, out value) || m.Run.TryGetSlot(symbol, out value)))
+                value = RuntimeValues.Default(type);
+
+            if (type.Kind == TypeKind.Task)
             {
-                bool paused = m.Paused;
                 if (value is TaskHandle task)
                 {
                     // A task: its status text over a progress bar.
                     float progress = task.IsRunning ? task.Progress : 1;
                     EditorGUI.DrawRect(new Rect(cell.x, cell.y, cell.width * progress, cell.height),
-                        (paused ? CodeStyles.PausedTint : CodeStyles.RunningTint) * new Color(1, 1, 1, 0.45f));
+                        (m.Paused ? CodeStyles.PausedTint : CodeStyles.RunningTint) * new Color(1, 1, 1, 0.45f));
                     GUI.Label(cell, new GUIContent(task.StatusText, task.StatusText), CodeStyles.Cell);
-                    return;
                 }
-                if (symbol.Type.Kind == TypeKind.Reference)
+                else DrawField(cell, type, value, "", false, false, out _); // only a fork gives a task
+                return;
+            }
+            if (type.Kind == TypeKind.Reference)
+            {
+                EditorGUI.BeginChangeCheck();
+                Object picked = EditorGUI.ObjectField(cell, value as Object, typeof(Object), true);
+                if (EditorGUI.EndChangeCheck())
                 {
-                    using (new EditorGUI.DisabledScope(true))
-                        EditorGUI.ObjectField(cell, value as Object, typeof(Object), true);
-                    return;
-                }
-                bool editable = paused && m.Run.TryGetValue(symbol, out _);
-                if (DrawField(cell, symbol.Type, value, ValueText.Of(value, symbol.Type), editable, out object edited))
-                {
-                    try { m.Run.SetValue(symbol, edited); }
-                    catch (ArgumentException) { }
+                    try { RunOf(m)?.SetValue(symbol, picked); }
+                    catch (ArgumentException) { Debug.LogWarning($"TinyLang: {(picked != null ? picked.name : "none")} is not {type.Name}"); }
                 }
                 return;
             }
-
-            DefaultValue(initializer, type, out object shown);
-            DrawField(cell, type, shown, DefaultText(initializer, type), false, out _);
+            if (DrawField(cell, type, value, ValueText.Of(value, type), true, false, out object edited))
+            {
+                try { RunOf(m)?.SetValue(symbol, edited); }
+                catch (ArgumentException) { }
+            }
         }
-
         /// <summary>
         /// An input field of the type's kind (a disabled one unless <paramref name="editable"/>); a
         /// disabled text field with <paramref name="text"/> when there is no value or no field for the
         /// type. Returns true when the user changed the value.
         /// </summary>
-        static bool DrawField(Rect cell, TinyType type, object value, string text, bool editable, out object edited)
+        static bool DrawField(Rect cell, TinyType type, object value, string text, bool editable, bool grayed, out object edited)
         {
             edited = value;
             bool typed = value != null && type != null && (type.Kind == TypeKind.Int || type.Kind == TypeKind.Float ||
                 type.Kind == TypeKind.Bool || type.Kind == TypeKind.String || type.Kind == TypeKind.Vector2 || type.Kind == TypeKind.Vector3);
+            if (!editable && !grayed)
+            {
+                // Read-only during a run: looks like the field, but can't be changed (only grayed when no run is active).
+                bool isBool = typed && type.Kind == TypeKind.Bool;
+                EditorGUI.SelectableLabel(cell, text ?? "", isBool ? BoolFieldStyle : EditorStyles.textField);
+                return false;
+            }
             using (new EditorGUI.DisabledScope(!editable || !typed))
             {
                 if (typed) return TryEditValue(cell, type, value, out edited) && editable;
                 EditorGUI.TextField(cell, text ?? "");
                 return false;
-            }
-        }
-
-        /// <summary>The constant initializer's value, or default(T) when there is none; false (null) otherwise.</summary>
-        static bool DefaultValue(Expression initializer, TinyType type, out object value)
-        {
-            value = null;
-            if (type == null) return false;
-            try
-            {
-                if (initializer == null) value = RuntimeValues.Default(type);
-                else if (initializer is LiteralExpression lit)
-                    value = lit.Kind == LiteralKind.Int && type == TinyType.Float ? (float)(int)lit.Value
-                        : lit.Kind == LiteralKind.Float && type == TinyType.Float ? lit.Value
-                        : RuntimeValues.Fits(lit.Value, type, out object fit) ? fit : null;
-                else if (initializer is VectorExpression vec && vec.Elements.All(el => el is LiteralExpression l && (l.Kind == LiteralKind.Int || l.Kind == LiteralKind.Float)))
-                {
-                    float[] f = vec.Elements.Select(el => { object v = ((LiteralExpression)el).Value; return v is int i ? i : (float)v; }).ToArray();
-                    if (f.Length == 2 && type.Kind == TypeKind.Vector2) value = new TinyVector2(f[0], f[1]);
-                    else if (f.Length == 3 && type.Kind == TypeKind.Vector3) value = new TinyVector3(f[0], f[1], f[2]);
-                }
-            }
-            catch (Exception) { value = null; }
-            return value != null;
-        }
-
-        /// <summary>The shown default: the constant initializer's value, default(T) when there is none, otherwise "-".</summary>
-        static string DefaultText(Expression initializer, TinyType type)
-        {
-            if (type == null) return "-";
-            if (initializer == null) return ValueText.Of(RuntimeValues.Default(type), type) is string s && s.Length > 0 ? s : (type == TinyType.String ? "" : "-");
-            if (initializer is LiteralExpression lit)
-            {
-                object v = lit.Value;
-                if (lit.Kind == LiteralKind.Int && type == TinyType.Float) v = (float)(int)v;
-                return ValueText.Of(v, lit.Kind == LiteralKind.Int && type == TinyType.Float ? TinyType.Float : LiteralType(lit));
-            }
-            if (initializer is VectorExpression vec && vec.Elements.All(el => el is LiteralExpression l && (l.Kind == LiteralKind.Int || l.Kind == LiteralKind.Float)))
-            {
-                return "(" + string.Join(", ", vec.Elements.Select(el =>
-                {
-                    object v = ((LiteralExpression)el).Value;
-                    return ValueText.Float(v is int i ? i : (float)v);
-                })) + ")";
-            }
-            return "-";
-        }
-
-        static TinyType LiteralType(LiteralExpression lit)
-        {
-            switch (lit.Kind)
-            {
-                case LiteralKind.Int: return TinyType.Int;
-                case LiteralKind.Float: return TinyType.Float;
-                case LiteralKind.Bool: return TinyType.Bool;
-                default: return TinyType.String;
             }
         }
 
@@ -1405,7 +1413,13 @@ namespace Tiny.Editor
             {
                 case TypeKind.Int: edited = EditorGUI.DelayedIntField(cell, (int)value); break;
                 case TypeKind.Float: edited = EditorGUI.DelayedFloatField(cell, (float)value); break;
-                case TypeKind.Bool: edited = EditorGUI.Toggle(cell, (bool)value); break;
+                case TypeKind.Bool:
+                {
+                    // A toggle button that looks like an input field, reading true / false.
+                    bool b = (bool)value;
+                    edited = GUI.Toggle(cell, b, b ? "true" : "false", BoolFieldStyle);
+                    break;
+                }
                 case TypeKind.String: edited = EditorGUI.DelayedTextField(cell, (string)value ?? ""); break;
                 case TypeKind.Vector2:
                 case TypeKind.Vector3:
@@ -1454,6 +1468,12 @@ namespace Tiny.Editor
                 entry.FindPropertyRelative("value").objectReferenceValue = picked;
                 entry.FindPropertyRelative("typeName").stringValue = symbol.Type.Name;
                 property.serializedObject.ApplyModifiedProperties();
+                // A run in progress (or ended, until Reset) uses the new object from now on; the refs keep it.
+                if (m.Run != null && symbol.IsRef && symbol.Kind == VariableKind.Local)
+                {
+                    try { m.Run.SetRef(symbol, picked); }
+                    catch (ArgumentException) { }
+                }
             });
         }
 

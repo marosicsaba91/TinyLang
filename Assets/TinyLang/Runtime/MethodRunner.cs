@@ -22,7 +22,7 @@ namespace Tiny.Runtime
         public static MethodResult Run(CompiledScript script, IReadOnlyList<object> inputs = null, ExecutionOptions options = null) =>
             Run(new Execution(script, options), inputs);
 
-        /// <summary>Restarts <paramref name="execution"/> (its state is replaced) and runs it to the end.</summary>
+        /// <summary>Runs <paramref name="execution"/> from the top to the end. Its variables keep their values (see <see cref="Execution.Start"/>).</summary>
         public static MethodResult Run(Execution execution, IReadOnlyList<object> inputs = null)
         {
             execution.Start(inputs);
