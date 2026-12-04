@@ -43,10 +43,18 @@ namespace Tiny.Editor
 
         static void Ensure()
         {
-            if (_code != null && _pro == Pro && _font != null) return;
+            // A missing font asset (e.g. mid-import) is retried every couple of seconds instead of sticking to the fallback.
+            if (_code != null && _pro == Pro && _font != null &&
+                (!_fontIsFallback || EditorApplication.timeSinceStartup < _retryAt)) return;
             _pro = Pro;
-            if (_font == null)
-                _font = Font.CreateDynamicFontFromOSFont(new[] { FontName, "Consolas", "Cascadia Mono", "Menlo", "DejaVu Sans Mono", "Courier New" }, FontSize);
+            if (_font == null || _fontIsFallback)
+            {
+                Font sized = SizedFont(FontSize);
+                _fontIsFallback = sized == null;
+                _retryAt = EditorApplication.timeSinceStartup + 2;
+                _font = sized ?? Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Cascadia Mono", "Menlo", "DejaVu Sans Mono", "Courier New" }, FontSize);
+                _pitchOf = null;
+            }
 
             _code = new GUIStyle(EditorStyles.label)
             {
@@ -85,37 +93,68 @@ namespace Tiny.Editor
         public static GUIStyle Cell { get { Ensure(); return _cell; } }
         public static GUIStyle Summary { get { Ensure(); return _summary; } }
 
+        // ---- The errors / warnings box: Unity's default editor font, not the code font --------------
+
+        static GUIStyle _message, _messageInput;
+        static float _messagePitch;
+
+        static void EnsureMessage()
+        {
+            if (_message != null) return;
+            _message = new GUIStyle(EditorStyles.label)
+            {
+                richText = true,
+                wordWrap = false,
+                clipping = TextClipping.Clip,
+                alignment = TextAnchor.UpperLeft,
+                padding = new RectOffset(4, 4, 0, 0),
+                margin = new RectOffset(0, 0, 0, 0),
+                border = new RectOffset(0, 0, 0, 0),
+            };
+            _messageInput = new GUIStyle(_message) { richText = false };
+            foreach (GUIStyleState s in new[] { _messageInput.normal, _messageInput.focused, _messageInput.hover, _messageInput.active,
+                         _messageInput.onNormal, _messageInput.onFocused, _messageInput.onHover, _messageInput.onActive })
+            {
+                s.textColor = Color.clear;
+                s.background = null;
+            }
+            float p = MeasurePitch(_message);
+            _messagePitch = p > 0 ? p : _message.lineHeight;
+        }
+
+        public static GUIStyle Message { get { EnsureMessage(); return _message; } }
+        public static GUIStyle MessageInput { get { EnsureMessage(); return _messageInput; } }
+        /// <summary>Height of one line in the errors / warnings box.</summary>
+        public static float MessageLineHeight { get { EnsureMessage(); return _messagePitch; } }
+
         // ---- Font settings (Preferences > TinyLang), kept in EditorPrefs ---------------------------
 
-        const string FontPref = "TinyLang.CodeFont";
         const string FontSizePref = "TinyLang.CodeFontSize";
-        /// <summary>The JetBrains Mono that ships with TinyLang (Assets/TinyLang/Unity), listed under this name.</summary>
-        public const string BundledFontName = "JetBrains Mono (TinyLang)";
-        const string BundledFontGuid = "31fed17c66e0ff44790a5dcb842769a8";
-        public const string DefaultFontName = BundledFontName;
-
-        /// <summary>The bundled font asset, found by its GUID so moving the file keeps it; null if it is gone.</summary>
-        public static Font BundledFont
-        {
-            get
-            {
-                string path = AssetDatabase.GUIDToAssetPath(BundledFontGuid);
-                return string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<Font>(path);
-            }
-        }
         public const int DefaultFontSize = 14;
-        public const int MinFontSize = 8, MaxFontSize = 40;
+        public const int MinFontSize = 12, MaxFontSize = 18;
 
-        /// <summary>The code font: the bundled one or an installed OS font (a missing one falls back to Consolas and the like).</summary>
-        public static string FontName
+        static bool _fontIsFallback;
+        static double _retryAt;
+
+        /// <summary>
+        /// The bundled JetBrains Mono (Assets/TinyLang/Unity/Font/JetBrainsMono[wght].ttf), found by its GUID so moving
+        /// the folder keeps it. Next to it is one copy per size (JetBrainsMono-12.ttf ... -18.ttf) whose line
+        /// metrics are edited so the line height is a whole pixel: 12-15 -> 17 px, 16 -> 18, 17 -> 19, 18 -> 20 px.
+        /// </summary>
+        const string BundledFontGuid = "31fed17c66e0ff44790a5dcb842769a8";
+
+        /// <summary>The copy of the bundled font made for this size, or null if it can't be found.</summary>
+        public static Font SizedFont(int size)
         {
-            get => EditorPrefs.GetString(FontPref, DefaultFontName);
-            set
-            {
-                EditorPrefs.SetString(FontPref, string.IsNullOrEmpty(value) ? DefaultFontName : value);
-                Reload();
-            }
+            string main = AssetDatabase.GUIDToAssetPath(BundledFontGuid);
+            if (string.IsNullOrEmpty(main)) return null;
+            string folder = System.IO.Path.GetDirectoryName(main).Replace('\\', '/');
+            return AssetDatabase.LoadAssetAtPath<Font>($"{folder}/JetBrainsMono-{size}.ttf");
         }
+
+        /// <summary>The font the code box draws with now (for the settings page).</summary>
+        public static Font CurrentFont { get { Ensure(); return _font; } }
+        public static bool CurrentFontIsFallback { get { Ensure(); return _fontIsFallback; } }
 
         public static int FontSize
         {

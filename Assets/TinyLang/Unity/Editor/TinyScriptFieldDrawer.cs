@@ -227,8 +227,8 @@ namespace Tiny.Editor
             if (property.serializedObject.isEditingMultipleObjects) return Line * 2 + Spacing;
             Model m = Build(property);
             if (m == null) return Line;
-            // The errors stay visible when the field is folded.
-            if (!property.isExpanded) return Line + (MessageBoxHeight(m) > 0 ? Spacing + MessageBoxHeight(m) + Spacing : 0);
+            // The errors (not the warnings) stay visible when the field is folded.
+            if (!property.isExpanded) return Line + (MessageBoxHeight(m, true) > 0 ? Spacing + MessageBoxHeight(m, true) + Spacing : 0);
             return Line + Spacing + ButtonHeight + Spacing + BoxHeight(m) + PanelHeight(m) + Spacing;
         }
 
@@ -236,14 +236,17 @@ namespace Tiny.Editor
 
         static float BoxHeight(Model m) => Pad + VisibleLines(m) * CodeLine + Pad + GripHeight;
 
-        static int MessageCount(Model m) => m.Panel.Count(i => i.Kind != ItemKind.Orphan);
+        /// <summary>Whether the messages box shows the item: errors always, warnings only when not errorsOnly.</summary>
+        static bool Shown(PanelItem i, bool errorsOnly) => errorsOnly ? i.Kind == ItemKind.Error : i.Kind != ItemKind.Orphan;
+
+        static int MessageCount(Model m, bool errorsOnly = false) => m.Panel.Count(i => Shown(i, errorsOnly));
         static int OrphanCount(Model m) => m.Panel.Count(i => i.Kind == ItemKind.Orphan);
 
-        /// <summary>The errors and warnings box: one code line per message.</summary>
-        static float MessageBoxHeight(Model m)
+        /// <summary>The errors and warnings box: one line (in the default editor font) per message.</summary>
+        static float MessageBoxHeight(Model m, bool errorsOnly = false)
         {
-            int n = MessageCount(m);
-            return n == 0 ? 0 : n * CodeLine + Pad * 2;
+            int n = MessageCount(m, errorsOnly);
+            return n == 0 ? 0 : n * CodeStyles.MessageLineHeight + Pad * 2;
         }
 
         static float PanelHeight(Model m)
@@ -275,13 +278,13 @@ namespace Tiny.Editor
                 DrawSummary(headerRect, m);
                 if (!property.isExpanded)
                 {
-                    float h = MessageBoxHeight(m);
+                    float h = MessageBoxHeight(m, true);
                     if (h > 0)
                     {
                         int folded = EditorGUI.indentLevel;
                         Rect r = EditorGUI.IndentedRect(new Rect(position.x, position.y + Line + Spacing, position.width, h));
                         EditorGUI.indentLevel = 0;
-                        try { DrawMessages(r, m); }
+                        try { DrawMessages(r, m, true); }
                         finally { EditorGUI.indentLevel = folded; }
                     }
                     return;
@@ -754,7 +757,7 @@ namespace Tiny.Editor
                 {
                     int line = kv.Key;
                     if (line < 1 || line - 1 < first - 1 || line - 1 > last) continue;
-                    var cell = new Rect(cellX, Mathf.Max(0, (line - 1) * lineH + RowNudge), cellWidth, lineH + 1);
+                    Rect cell = CellRect(cellX, cellWidth, line, lineH);
                     VariableDeclaration d = kv.Value;
                     if (d.Symbol == null) continue;
                     if (d.Initializer is RefExpression) DrawRefCell(cell, property, m, d.Symbol);
@@ -765,7 +768,7 @@ namespace Tiny.Editor
                 {
                     int line = kv.Key;
                     if (line < 1 || line - 1 < first - 1 || line - 1 > last || m.DeclarationsByLine.ContainsKey(line)) continue;
-                    var cell = new Rect(cellX, Mathf.Max(0, (line - 1) * lineH + RowNudge), cellWidth, lineH + 1);
+                    Rect cell = CellRect(cellX, cellWidth, line, lineH);
                     HeaderRow row = kv.Value;
                     if (!row.IsOutput && row.Default is RefExpression && (m.Run == null || !m.Run.TryGetShownValue(row.Symbol, out _)))
                         DrawRefCell(cell, property, m, row.Symbol);
@@ -778,7 +781,7 @@ namespace Tiny.Editor
                 {
                     int line = wait.Statement.Span.Line;
                     if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
-                        DrawWaitCell(new Rect(cellX, Mathf.Max(0, (line - 1) * lineH + RowNudge), cellWidth, lineH + 1), m, wait);
+                        DrawWaitCell(CellRect(cellX, cellWidth, line, lineH), m, wait);
                 }
             }
             finally
@@ -1227,6 +1230,18 @@ namespace Tiny.Editor
         /// WaitSeconds: a progress bar with "1.2 / 2 s", draggable while paused to change the time left.
         /// WaitUntil: the condition's value. A C# coroutine: its name. WaitFrame: nothing (spec 4.1).
         /// </summary>
+        /// <summary>
+        /// A value cell: one pixel taller than its line and nudged up, so neighbours overlap by a pixel. The first
+        /// row can't go above the box, so it starts at 0 and is a pixel shorter: its bottom stays where the others' are.
+        /// </summary>
+        static Rect CellRect(float x, float width, int line, float lineH)
+        {
+            float top = (line - 1) * lineH + RowNudge;
+            float bottom = line * lineH + RowNudge + 1;
+            if (top < 0) top = 0;
+            return new Rect(x, top, width, bottom - top);
+        }
+
         void DrawWaitCell(Rect cell, Model m, ActiveWait wait)
         {
             if (wait.Kind == WaitKind.Frame) return;
@@ -1603,14 +1618,14 @@ namespace Tiny.Editor
         /// The errors and warnings, one per line, in a read-only box like the code box: the colored
         /// text is drawn behind a selectable (not editable) text area, so the messages can be copied.
         /// </summary>
-        static void DrawMessages(Rect r, Model m)
+        static void DrawMessages(Rect r, Model m, bool errorsOnly = false)
         {
             EditorGUI.DrawRect(r, CodeStyles.BoxBackground);
             var plain = new System.Text.StringBuilder();
             var rich = new System.Text.StringBuilder();
             foreach (PanelItem item in m.Panel)
             {
-                if (item.Kind == ItemKind.Orphan) continue;
+                if (!Shown(item, errorsOnly)) continue;
                 if (plain.Length > 0)
                 {
                     plain.Append('\n');
@@ -1622,8 +1637,8 @@ namespace Tiny.Editor
             }
             var text = new Rect(r.x + Pad, r.y + Pad, r.width - Pad * 2, r.height - Pad * 2);
             if (Event.current.type == EventType.Repaint)
-                CodeStyles.Code.Draw(text, new GUIContent(rich.ToString()), false, false, false, false);
-            EditorGUI.SelectableLabel(text, plain.ToString(), CodeStyles.CodeInput);
+                CodeStyles.Message.Draw(text, new GUIContent(rich.ToString()), false, false, false, false);
+            EditorGUI.SelectableLabel(text, plain.ToString(), CodeStyles.MessageInput);
         }
         void DrawOrphanButtons(Rect r, SerializedProperty property, Model m, int index)
         {

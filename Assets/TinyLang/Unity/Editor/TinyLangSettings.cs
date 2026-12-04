@@ -1,17 +1,13 @@
-using System;
-using System.Linq;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
-using Unity.Scripting.LifecycleManagement;
 
 namespace Tiny.Editor
 {
     /// <summary>
-    /// Preferences > TinyLang (also Tools > TinyLang > Settings): the code box's font and font size.
-    /// Kept in EditorPrefs, so they are per user, for every project.
+    /// Preferences > TinyLang (also Tools > TinyLang > Settings): the code box's font size (12-18).
+    /// The font is always the bundled JetBrains Mono. Kept in EditorPrefs, so it is per user, for every project.
     /// </summary>
-    [NoAutoStaticsCleanup]
     static class TinyLangSettings
     {
         const string Path = "Preferences/TinyLang";
@@ -27,33 +23,14 @@ namespace Tiny.Editor
             keywords = new[] { "TinyLang", "font", "code", "size" },
         };
 
-        static string[] _fonts;
-
         static void Draw()
         {
-            // The bundled font first, then the installed ones.
-            _fonts ??= new[] { CodeStyles.BundledFontName }.Concat(Font.GetOSInstalledFontNames()).ToArray();
             EditorGUIUtility.labelWidth = 120;
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Code box", EditorStyles.boldLabel);
 
-            string font = CodeStyles.FontName;
-            int index = Array.IndexOf(_fonts, font);
             EditorGUI.BeginChangeCheck();
-            if (index >= 0)
-                index = EditorGUILayout.Popup("Font", index, _fonts);
-            else
-                font = EditorGUILayout.TextField("Font", font);
-            if (EditorGUI.EndChangeCheck())
-            {
-                CodeStyles.FontName = index >= 0 ? _fonts[index] : font;
-                InternalEditorUtility.RepaintAllViews();
-            }
-            if (index < 0)
-                EditorGUILayout.HelpBox($"'{font}' is not installed: the code box falls back to Consolas (or another monospace font).", MessageType.Warning);
-
-            EditorGUI.BeginChangeCheck();
-            int size = EditorGUILayout.IntSlider("Size", CodeStyles.FontSize, CodeStyles.MinFontSize, CodeStyles.MaxFontSize);
+            int size = EditorGUILayout.IntSlider("Font size", CodeStyles.FontSize, CodeStyles.MinFontSize, CodeStyles.MaxFontSize);
             if (EditorGUI.EndChangeCheck())
             {
                 CodeStyles.FontSize = size;
@@ -61,16 +38,15 @@ namespace Tiny.Editor
             }
 
             EditorGUILayout.Space();
+            Font font = CodeStyles.CurrentFont;
+            EditorGUILayout.LabelField("Font in use", font != null ? font.name : "-", EditorStyles.miniLabel);
             EditorGUILayout.LabelField("Line height", CodeStyles.LineHeight.ToString("0.##") + " px", EditorStyles.miniLabel);
+            if (CodeStyles.CurrentFontIsFallback)
+                EditorGUILayout.HelpBox($"The bundled font for size {CodeStyles.FontSize} (Font/JetBrainsMono-{CodeStyles.FontSize}.ttf) is missing: the code box falls back to Consolas.", MessageType.Warning);
 
             EditorGUILayout.Space();
-            if (CodeStyles.FontName == CodeStyles.BundledFontName && CodeStyles.BundledFont == null)
-                EditorGUILayout.HelpBox("The bundled JetBrains Mono font asset is missing: the code box falls back to Consolas (or another monospace font).", MessageType.Warning);
-
-            EditorGUILayout.Space();
-            if (GUILayout.Button("Reset to JetBrains Mono 14", GUILayout.Width(190)))
+            if (GUILayout.Button("Reset to 14", GUILayout.Width(120)))
             {
-                CodeStyles.FontName = CodeStyles.DefaultFontName;
                 CodeStyles.FontSize = CodeStyles.DefaultFontSize;
                 InternalEditorUtility.RepaintAllViews();
             }
