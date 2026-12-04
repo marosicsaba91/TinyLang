@@ -452,7 +452,7 @@ namespace Tiny.Editor
         void DrawBox(Rect box, SerializedProperty property, Model m)
         {
             EditorGUI.DrawRect(box, CodeStyles.BoxBackground);
-            float valueWidth = Mathf.Clamp(box.width * 0.36f, 80, 260);
+            float valueWidth = ValueWidth(box.width);
             float y = box.y + Pad;
             float codeHeight = VisibleLines(m) * CodeLine;
             DrawCode(new Rect(box.x, y, box.width, codeHeight), valueWidth, property, m);
@@ -468,6 +468,60 @@ namespace Tiny.Editor
             m.Broken?.Pause();
         }
 
+        // ---- Value column width ------------------------------------------------------------------
+        // Dragged on the splitter between the code and the value column; one width for every field,
+        // kept in EditorPrefs. Until it is dragged, the column takes about a third of the box.
+
+        const string ValueWidthPref = "TinyLang.ValueColumnWidth";
+        const float MinValueWidth = 40;
+        static float _valueWidth = float.NaN;
+
+        static float SavedValueWidth
+        {
+            get
+            {
+                if (float.IsNaN(_valueWidth)) _valueWidth = EditorPrefs.GetFloat(ValueWidthPref, -1);
+                return _valueWidth;
+            }
+        }
+
+        static float MaxValueWidth(float width) => Mathf.Max(MinValueWidth, width - GutterWidth - 80);
+
+        static float ValueWidth(float boxWidth)
+        {
+            float saved = SavedValueWidth;
+            return saved > 0 ? Mathf.Clamp(saved, MinValueWidth, MaxValueWidth(boxWidth)) : Mathf.Clamp(boxWidth * 0.36f, 80, 260);
+        }
+
+        /// <summary>The drag handle on the left edge of the value column. The control id is always taken, so the code area's id never shifts.</summary>
+        static void DrawValueSplitter(Rect r, float innerWidth)
+        {
+            int id = GUIUtility.GetControlID(FocusType.Passive);
+            EditorGUIUtility.AddCursorRect(r, MouseCursor.ResizeHorizontal);
+            Event e = Event.current;
+            switch (e.GetTypeForControl(id))
+            {
+                case EventType.MouseDown when e.button == 0 && r.Contains(e.mousePosition):
+                    GUIUtility.hotControl = id;
+                    e.Use();
+                    break;
+                case EventType.MouseDrag when GUIUtility.hotControl == id:
+                    // Keep the splitter under the mouse: the column starts 2 px right of it.
+                    _valueWidth = Mathf.Clamp(innerWidth - 4 - (e.mousePosition.x + 2), MinValueWidth, MaxValueWidth(innerWidth));
+                    GUI.changed = true;
+                    e.Use();
+                    break;
+                case EventType.MouseUp when GUIUtility.hotControl == id:
+                    GUIUtility.hotControl = 0;
+                    if (_valueWidth > 0) EditorPrefs.SetFloat(ValueWidthPref, _valueWidth);
+                    e.Use();
+                    break;
+                case EventType.Repaint when GUIUtility.hotControl == id || r.Contains(e.mousePosition):
+                    EditorGUI.DrawRect(new Rect(r.center.x, r.y, 1, r.height), CodeStyles.Muted);
+                    break;
+            }
+        }
+
         void DrawCode(Rect area, float valueWidth, SerializedProperty property, Model m)
         {
             State state = StateOf(property);
@@ -481,6 +535,7 @@ namespace Tiny.Editor
             try
             {
                 var textRect = new Rect(GutterWidth, 0, Mathf.Max(40, innerWidth - GutterWidth - valueWidth - 10), contentHeight);
+                DrawValueSplitter(new Rect(innerWidth - valueWidth - 9, 0, 5, contentHeight), innerWidth);
                 HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
 
                 int first = Mathf.Max(0, Mathf.FloorToInt(state.Scroll.y / lineH));
