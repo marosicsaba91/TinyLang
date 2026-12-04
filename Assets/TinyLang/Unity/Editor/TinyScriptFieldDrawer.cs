@@ -354,21 +354,42 @@ namespace Tiny.Editor
         }
 
         /// <summary>The header line: the language and the kind ("UniLang · Method"), then the state icon.</summary>
+        /// <remarks>
+        /// The state: ❌ with errors; a plain ✓ when it compiles and no run goes; while a run is paused
+        /// (or has a pointer set by hand) a yellow, while it runs a blue, play button at the end.
+        /// </remarks>
         void DrawSummary(Rect headerRect, Model m)
         {
-            string glyph;
-            if (m.HasErrors) glyph = "❌";
-            else if (m.Paused) glyph = "⏸";
-            else if (m.Running) glyph = "▶️";
-            else glyph = "✅";
+            bool active = !m.HasErrors && (m.Paused || m.Running);
+            string glyph = m.HasErrors ? " · ❌" : active ? "" : " · ✓";
 
             string lang;
             try { lang = m.Field.Language.DisplayName; }
             catch (Exception) { lang = m.Field.LanguageType.Name; }
-            string text = lang + (m.Field.Kind == ScriptKind.Coroutine ? " · Coroutine" : " · Method") + " · " + glyph;
+            string text = lang + (m.Field.Kind == ScriptKind.Coroutine ? " · Coroutine" : " · Method") + glyph;
 
             float x = headerRect.x + EditorGUIUtility.labelWidth;
-            GUI.Label(new Rect(x, headerRect.y, headerRect.xMax - x, headerRect.height), new GUIContent(text, m.Field.LanguageType.FullName), CodeStyles.Summary);
+            float right = headerRect.xMax;
+            if (active)
+            {
+                // The Control row's Play button in small: the state colour with the play icon.
+                float h = Mathf.Round(headerRect.height - 2), w = h + 6;
+                var mark = new Rect(Mathf.Round(right - w), Mathf.Round(headerRect.y + (headerRect.height - h) / 2), w, h);
+                if (Event.current.type == EventType.Repaint)
+                {
+                    GUI.DrawTexture(mark, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0,
+                        m.Paused ? CommandPaused : CommandOn, 0, CommandRadius);
+                    Texture icon = Icon("PlayButton", null).image;
+                    if (icon != null)
+                    {
+                        float s = Mathf.Min(16, h - 2);
+                        GUI.DrawTexture(new Rect(mark.x + (w - s) / 2, mark.y + (h - s) / 2, s, s), icon, ScaleMode.ScaleToFit);
+                    }
+                }
+                GUI.Label(mark, new GUIContent("", m.Paused ? "Paused" : "Running"));
+                right = mark.x - 4;
+            }
+            GUI.Label(new Rect(x, headerRect.y, Mathf.Max(0, right - x), headerRect.height), new GUIContent(text, m.Field.LanguageType.FullName), CodeStyles.Summary);
         }
 
         // ---- Controls -------------------------------------------------------------------------
@@ -389,12 +410,13 @@ namespace Tiny.Editor
 
             if (running)
             {
-                if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "PauseButton", "Pause", true, false))
+                // Running: the pause icon on blue.
+                if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "PauseButton", "Pause", true, true))
                     m.Run.Pause();
             }
-            // Paused (or a pointer set by hand): the play arrow on blue; clicking plays on from the pointer.
+            // Paused (or a pointer set by hand): the play arrow on yellow; clicking plays on from the pointer.
             else if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "PlayButton",
-                         m.Paused ? "Play on from the pointer, with the [In] values" : "Play from the top, with the [In] values", compiled, m.Paused))
+                         m.Paused ? "Play on from the pointer, with the [In] values" : "Play from the top, with the [In] values", compiled, m.Paused, true))
                 Act(property, m, run =>
                 {
                     // A run with a pointer (paused, or set by hand) plays on from it; otherwise it starts from the top.
@@ -451,6 +473,10 @@ namespace Tiny.Editor
         static Color CommandOn => EditorGUIUtility.isProSkin ? new Color32(70, 96, 124, 255) : new Color32(150, 195, 251, 255);
         static Color CommandOnHover => EditorGUIUtility.isProSkin ? new Color32(82, 110, 140, 255) : new Color32(166, 206, 255, 255);
         static Color CommandOnPressed => EditorGUIUtility.isProSkin ? new Color32(58, 80, 104, 255) : new Color32(124, 172, 232, 255);
+        // The paused (yellow) "on" look of the Play button.
+        static Color CommandPaused => EditorGUIUtility.isProSkin ? new Color32(124, 106, 40, 255) : new Color32(250, 222, 120, 255);
+        static Color CommandPausedHover => EditorGUIUtility.isProSkin ? new Color32(138, 119, 50, 255) : new Color32(255, 230, 145, 255);
+        static Color CommandPausedPressed => EditorGUIUtility.isProSkin ? new Color32(106, 90, 32, 255) : new Color32(232, 202, 98, 255);
         const float CommandRadius = 3;
 
         static GUIStyle _commandContent;
@@ -484,16 +510,19 @@ namespace Tiny.Editor
             return new GUIContent(icon.image, tooltip);
         }
 
-        /// <summary>One button of the group, with a built-in editor icon; <paramref name="on"/> draws it pressed. Returns true when clicked.</summary>
-        static bool Command(Rect r, CommandStyle side, string icon, string tooltip, bool enabled, bool on) =>
+        /// <summary>
+        /// One button of the group, with a built-in editor icon; <paramref name="on"/> draws it pressed, in
+        /// blue (running) or, with <paramref name="paused"/>, yellow. Returns true when clicked.
+        /// </summary>
+        static bool Command(Rect r, CommandStyle side, string icon, string tooltip, bool enabled, bool on, bool paused = false) =>
             // Only the color shows "on": Unity's "PlayButton On" icon is a stop square, so the plain icon is kept.
-            Command(r, side, Icon(icon, tooltip), enabled, on);
+            Command(r, side, Icon(icon, tooltip), enabled, on, paused);
 
         // The button under a mouse press (drawn darker until the mouse is released).
         static Rect _pressedCommand;
         static bool _commandPressed;
 
-        static bool Command(Rect r, CommandStyle side, GUIContent content, bool enabled, bool on)
+        static bool Command(Rect r, CommandStyle side, GUIContent content, bool enabled, bool on, bool paused = false)
         {
             Event e = Event.current;
             if (e.rawType == EventType.MouseUp) _commandPressed = false;
@@ -510,7 +539,9 @@ namespace Tiny.Editor
                 Rect body = side == CommandStyle.Left || side == CommandStyle.Mid ? new Rect(r.x, r.y, r.width - 1, r.height) : r;
                 float left = side == CommandStyle.Left || side == CommandStyle.Single ? CommandRadius : 0;
                 float right = side == CommandStyle.Right || side == CommandStyle.Single ? CommandRadius : 0;
-                Color color = on
+                Color color = on && paused
+                    ? (pressed ? CommandPausedPressed : hover ? CommandPausedHover : CommandPaused)
+                    : on
                     ? (pressed ? CommandOnPressed : hover ? CommandOnHover : CommandOn)
                     : !enabled ? CommandDisabled : pressed ? CommandPressed : hover ? CommandHover : CommandNormal;
                 GUI.DrawTexture(body, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0, color, Vector4.zero, new Vector4(left, right, right, left));
@@ -675,8 +706,10 @@ namespace Tiny.Editor
                         bool pointer = pointerLines.Contains(line);
                         bool hovered = line == pointerHover;
                         if (!pointer && !hovered && !forkLines.Contains(line)) continue;
-                        p.normal.textColor = pointer ? (hovered ? Color.white : CodeStyles.PointerTint)
-                            : hovered ? Dimmed(CodeStyles.PointerTint) : CodeStyles.PointerTint;
+                        // Yellow while paused (or with no run: a pointer can only be moved then), blue while running.
+                        Color tint = CodeStyles.StateTint(!m.Running);
+                        p.normal.textColor = pointer ? (hovered ? Color.white : tint)
+                            : hovered ? Dimmed(tint) : tint;
                         p.Draw(g, new GUIContent(pointer || hovered ? "▶" : "▷"), false, false, false, false);
                     }
                 }

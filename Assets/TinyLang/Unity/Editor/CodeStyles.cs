@@ -35,10 +35,12 @@ namespace Tiny.Editor
         public static Color Muted => Pro ? new Color(0.55f, 0.55f, 0.55f) : new Color(0.4f, 0.4f, 0.4f);
         public static Color ErrorColor => Pro ? new Color(1f, 0.35f, 0.35f) : new Color(0.8f, 0.1f, 0.1f);
         public static Color WarningColor => Pro ? new Color(1f, 0.75f, 0.25f) : new Color(0.7f, 0.45f, 0f);
-        public static Color RunningTint => Pro ? new Color(0.55f, 0.85f, 0.35f) : new Color(0.2f, 0.55f, 0.1f);
+        // The run's state colours: blue while it runs, yellow while it is paused (or has a pointer set
+        // by hand). The pointer arrows, the wait / task bars, the Play / Pause button and the header's
+        // state mark all use them.
+        public static Color RunningTint => Pro ? new Color(0.45f, 0.66f, 0.95f) : new Color(0.2f, 0.45f, 0.85f);
         public static Color PausedTint => Pro ? new Color(0.95f, 0.85f, 0.3f) : new Color(0.65f, 0.5f, 0f);
-        /// <summary>The gutter's pointer arrows: the blue of the pressed Play button, lighter so it reads on the code background.</summary>
-        public static Color PointerTint => Pro ? new Color(0.45f, 0.66f, 0.95f) : new Color(0.2f, 0.45f, 0.85f);
+        public static Color StateTint(bool paused) => paused ? PausedTint : RunningTint;
 
         /// <summary>How many characters wide a tab is drawn in the code box.</summary>
         public const int TabWidth = 2;
