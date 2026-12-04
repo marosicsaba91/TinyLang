@@ -24,16 +24,22 @@ namespace Tiny.Editor
         const float Pad = 4;
         /// <summary>The pointer column (▶), between the breakpoints and the numbers: never over a number.</summary>
         const float PointerWidth = 14;
-        /// <summary>The line numbers' column: room for three digits.</summary>
-        const float NumberWidth = 30;
-        /// <summary>The pointer and number columns.</summary>
-        const float GutterWidth = PointerWidth + NumberWidth;
         /// <summary>The breakpoint column, left of the line numbers and the pointer.</summary>
         const float BreakWidth = 14;
         /// <summary>Moves the breakpoint dots, the pointers and the value fields onto the text's middle.</summary>
         const float RowNudge = -1;
+
+        /// <summary>The line numbers' column: as wide as the highest number's digits, in the code font.</summary>
+        static float NumberWidth(int lineCount)
+        {
+            int digits = Mathf.Max(1, lineCount).ToString(CultureInfo.InvariantCulture).Length;
+            // CalcSize includes the gutter style's right padding.
+            return CodeStyles.Gutter.CalcSize(new GUIContent(new string('0', digits))).x + 2;
+        }
+        /// <summary>The pointer and number columns.</summary>
+        static float GutterWidth(int lineCount) => PointerWidth + NumberWidth(lineCount);
         /// <summary>Everything left of the code: the breakpoint column and the gutter.</summary>
-        const float LeftWidth = BreakWidth + GutterWidth;
+        static float LeftWidth(int lineCount) => BreakWidth + GutterWidth(lineCount);
         const float GripHeight = 8;
         const float Spacing = 2;
         const float ButtonHeight = 20;
@@ -63,6 +69,8 @@ namespace Tiny.Editor
             public bool BurstSingle;
             // The breakpoint-column line under the mouse in the last pass (0: none).
             public int BreakHover;
+            // The same for the pointer column (with the numbers).
+            public int PointerHover;
             // The mouse left the window (until it moves in it again).
             public bool MouseOut;
         }
@@ -525,7 +533,7 @@ namespace Tiny.Editor
 
         void DrawBox(Rect box, SerializedProperty property, Model m)
         {
-            float valueWidth = ValueWidth(box.width);
+            float valueWidth = ValueWidth(box.width, LeftWidth(m.CodeLineCount));
             // The dark code background ends at the value column's splitter: the values sit outside it.
             bool scrolling = m.CodeLineCount > VisibleLines(m);
             float codeWidth = box.width - (scrolling ? 14 : 0) - valueWidth - 7;
@@ -563,16 +571,16 @@ namespace Tiny.Editor
             }
         }
 
-        static float MaxValueWidth(float width) => Mathf.Max(MinValueWidth, width - LeftWidth - 80);
+        static float MaxValueWidth(float width, float leftWidth) => Mathf.Max(MinValueWidth, width - leftWidth - 80);
 
-        static float ValueWidth(float boxWidth)
+        static float ValueWidth(float boxWidth, float leftWidth)
         {
             float saved = SavedValueWidth;
-            return saved > 0 ? Mathf.Clamp(saved, MinValueWidth, MaxValueWidth(boxWidth)) : Mathf.Clamp(boxWidth * 0.36f, 80, 260);
+            return saved > 0 ? Mathf.Clamp(saved, MinValueWidth, MaxValueWidth(boxWidth, leftWidth)) : Mathf.Clamp(boxWidth * 0.36f, 80, 260);
         }
 
         /// <summary>The drag handle on the left edge of the value column. The control id is always taken, so the code area's id never shifts.</summary>
-        static void DrawValueSplitter(Rect r, float innerWidth)
+        static void DrawValueSplitter(Rect r, float innerWidth, float leftWidth)
         {
             int id = GUIUtility.GetControlID(FocusType.Passive);
             EditorGUIUtility.AddCursorRect(r, MouseCursor.ResizeHorizontal);
@@ -585,7 +593,7 @@ namespace Tiny.Editor
                     break;
                 case EventType.MouseDrag when GUIUtility.hotControl == id:
                     // Keep the splitter under the mouse: the column starts 2 px right of it.
-                    _valueWidth = Mathf.Clamp(innerWidth - 4 - (e.mousePosition.x + 2), MinValueWidth, MaxValueWidth(innerWidth));
+                    _valueWidth = Mathf.Clamp(innerWidth - 4 - (e.mousePosition.x + 2), MinValueWidth, MaxValueWidth(innerWidth, leftWidth));
                     GUI.changed = true;
                     e.Use();
                     break;
@@ -625,8 +633,10 @@ namespace Tiny.Editor
             state.Scroll = GUI.BeginScrollView(area, state.Scroll, new Rect(0, 0, innerWidth, contentHeight));
             try
             {
-                var textRect = new Rect(LeftWidth, 0, Mathf.Max(40, innerWidth - LeftWidth - valueWidth - 10), contentHeight);
-                DrawValueSplitter(new Rect(innerWidth - valueWidth - 9, 0, 5, contentHeight), innerWidth);
+                float numberWidth = NumberWidth(m.CodeLineCount);
+                float leftWidth = BreakWidth + PointerWidth + numberWidth;
+                var textRect = new Rect(leftWidth, 0, Mathf.Max(40, innerWidth - leftWidth - valueWidth - 10), contentHeight);
+                DrawValueSplitter(new Rect(innerWidth - valueWidth - 9, 0, 5, contentHeight), innerWidth, leftWidth);
                 HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
 
                 int first = Mathf.Max(0, Mathf.FloorToInt(state.Scroll.y / lineH));
@@ -634,18 +644,40 @@ namespace Tiny.Editor
                 // The numbers are one label in the code's own font and layout, so they line up with the code
                 // on every line, whatever the font's metrics.
                 if (Event.current.type == EventType.Repaint)
-                    CodeStyles.Gutter.Draw(new Rect(BreakWidth + PointerWidth, 0, NumberWidth, contentHeight), new GUIContent(LineNumbers(m.CodeLineCount)), false, false, false, false);
-                for (int i = first; i < last; i++)
+                    CodeStyles.Gutter.Draw(new Rect(BreakWidth + PointerWidth, 0, numberWidth, contentHeight), new GUIContent(LineNumbers(m.CodeLineCount)), false, false, false, false);
+                // While paused, or with no run, the main pointer can be dragged (or clicked) to another
+                // statement (spec 5.3); with no run this sets a pointer, and Play goes on from it.
+                bool movable = m.Script != null && (m.Paused || !m.Active) && m.Broken == null;
+                var gutterRect = new Rect(BreakWidth, 0, PointerWidth + numberWidth, contentHeight);
+                // Like the breakpoints: the mouse over a line the pointer can go to shows a dimmed ▶,
+                // over a pointer a white one.
+                int pointerHover = 0;
+                if (movable)
                 {
-                    var g = new Rect(BreakWidth, i * lineH + RowNudge, PointerWidth, lineH);
-                    // One ▶ per level (the main flow, and inside each running fork block); a hollow ▷
-                    // marks a line whose forked task is still running.
-                    bool pointer = pointerLines.Contains(i + 1);
-                    if (pointer || forkLines.Contains(i + 1))
+                    int over = TrackHoverLine(gutterRect, new Rect(gutterRect.x, state.Scroll.y, gutterRect.width, area.height),
+                        state, m.CodeLineCount, ref state.PointerHover);
+                    if (over > 0 && Event.current.type == EventType.Repaint && !pointerLines.Contains(over) &&
+                        (m.Run != null ? m.Run.StatementAtLine(over) : Execution.MainStatementAtLine(m.Script, over)) == null)
+                        over = 0; // no statement the pointer can go to
+                    pointerHover = over;
+                }
+                else state.PointerHover = 0;
+
+                if (Event.current.type == EventType.Repaint)
+                {
+                    GUIStyle p = GutterMark();
+                    for (int i = first; i < last; i++)
                     {
-                        var p = new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 0) };
-                        p.normal.textColor = CodeStyles.PointerTint;
-                        GUI.Label(g, pointer ? "▶" : "▷", p);
+                        var g = new Rect(BreakWidth, i * lineH + RowNudge, PointerWidth, lineH);
+                        // One ▶ per level (the main flow, and inside each running fork block); a hollow ▷
+                        // marks a line whose forked task is still running.
+                        int line = i + 1;
+                        bool pointer = pointerLines.Contains(line);
+                        bool hovered = line == pointerHover;
+                        if (!pointer && !hovered && !forkLines.Contains(line)) continue;
+                        p.normal.textColor = pointer ? (hovered ? Color.white : CodeStyles.PointerTint)
+                            : hovered ? Dimmed(CodeStyles.PointerTint) : CodeStyles.PointerTint;
+                        p.Draw(g, new GUIContent(pointer || hovered ? "▶" : "▷"), false, false, false, false);
                     }
                 }
 
@@ -654,13 +686,11 @@ namespace Tiny.Editor
                 DrawBreakpoints(new Rect(0, 0, BreakWidth, contentHeight), new Rect(0, state.Scroll.y, BreakWidth, area.height),
                     property, state, m, first, last);
 
-                // While paused, or with no run, the main pointer can be dragged (or clicked) to another
-                // statement (spec 5.3); with no run this sets a pointer, and Play goes on from it.
-                // The id is taken even when it can't, so the code area's id (and focus) doesn't shift.
+                // The pointer drag. The id is taken even when it can't move, so the code area's id (and
+                // focus) doesn't shift.
                 int dragId = GUIUtility.GetControlID(FocusType.Passive);
-                if (m.Script != null && (m.Paused || !m.Active) && m.Broken == null)
+                if (movable)
                 {
-                    var gutterRect = new Rect(BreakWidth, 0, GutterWidth, contentHeight);
                     EditorGUIUtility.AddCursorRect(gutterRect, MouseCursor.MoveArrow);
                     Event ev = Event.current;
                     switch (ev.GetTypeForControl(dragId))
@@ -823,11 +853,10 @@ namespace Tiny.Editor
 
         static readonly Color BreakColor = new Color(0.85f, 0.2f, 0.2f);
 
-        /// <summary>The control id is always taken, so the code area's id never shifts.</summary>
         /// <summary>
         /// A set breakpoint is a red ●; the mouse over an empty line shows a dimmed one (a click sets it),
-        /// over a set one a white one (a click clears it). The hover is followed on every mouse event, and
-        /// the view repaints whenever the hovered line changes, also when the mouse leaves the column.
+        /// over a set one a white one (a click clears it). The control id is always taken, so the code
+        /// area's id never shifts.
         /// </summary>
         void DrawBreakpoints(Rect column, Rect visible, SerializedProperty property, State state, Model m, int first, int last)
         {
@@ -835,7 +864,52 @@ namespace Tiny.Editor
             float lineH = CodeLine;
             Event e = Event.current;
             IReadOnlyList<int> lines = m.Field.Breakpoints;
+            int hover = TrackHoverLine(column, visible, state, m.CodeLineCount, ref state.BreakHover);
 
+            switch (e.GetTypeForControl(id))
+            {
+                case EventType.MouseDown when e.button == 0 && hover > 0:
+                    ToggleBreakpoint(property, hover);
+                    e.Use();
+                    break;
+                case EventType.Repaint:
+                {
+                    // A ● (U+25CF) in the code font, like the ▶ pointers, so it scales with the font size.
+                    // (⬤ U+2B24 is not in JetBrains Mono: it would come from a fallback font.)
+                    GUIStyle style = GutterMark();
+                    var content = new GUIContent("●");
+                    for (int i = first; i < last; i++)
+                    {
+                        int line = i + 1;
+                        bool on = lines != null && lines.Contains(line);
+                        bool hovered = line == hover;
+                        if (!on && !hovered) continue;
+                        style.normal.textColor = on ? (hovered ? Color.white : BreakColor) : Dimmed(BreakColor);
+                        style.Draw(new Rect(column.x, i * lineH + RowNudge, column.width, lineH), content, false, false, false, false);
+                    }
+                    break;
+                }
+            }
+            EditorGUIUtility.AddCursorRect(column, MouseCursor.Link);
+        }
+
+        static Color Dimmed(Color c) => new Color(c.r, c.g, c.b, 0.35f);
+
+        /// <summary>
+        /// A gutter mark (●, ▶) in the code font, centred. It is drawn with its normal state only:
+        /// GUI.Label would switch to the hover state (another text colour) whenever the mouse is over it.
+        /// </summary>
+        static GUIStyle GutterMark() => new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 0) };
+
+        /// <summary>
+        /// The line (1-based) under the mouse in <paramref name="column"/>, 0 when none. Only the part
+        /// inside <paramref name="visible"/> counts (the mouse can be outside the box and still be over the
+        /// scrolled-away content). On every mouse event the view repaints when the line changed from
+        /// <paramref name="last"/>, also when the mouse leaves the column or the window.
+        /// </summary>
+        static int TrackHoverLine(Rect column, Rect visible, State state, int lineCount, ref int last)
+        {
+            Event e = Event.current;
             // Hover needs mouse-move events; the Inspector doesn't always get them.
             EditorWindow over = EditorWindow.mouseOverWindow;
             if (over != null && visible.Contains(e.mousePosition))
@@ -851,50 +925,27 @@ namespace Tiny.Editor
             int hover = 0;
             if (!state.MouseOut && column.Contains(e.mousePosition) && visible.Contains(e.mousePosition))
             {
-                hover = Mathf.FloorToInt(e.mousePosition.y / lineH) + 1;
-                if (hover > m.CodeLineCount) hover = 0;
+                hover = Mathf.FloorToInt(e.mousePosition.y / CodeLine) + 1;
+                if (hover > lineCount) hover = 0;
             }
 
-            switch (e.GetTypeForControl(id))
+            switch (e.type)
             {
-                case EventType.MouseDown when e.button == 0 && hover > 0:
-                    ToggleBreakpoint(property, hover);
-                    e.Use();
-                    break;
                 case EventType.MouseMove:
                 case EventType.MouseDrag:
                 case EventType.MouseEnterWindow:
                 case EventType.MouseLeaveWindow:
-                    if (hover != state.BreakHover)
+                    if (hover != last)
                     {
-                        state.BreakHover = hover;
+                        last = hover;
                         HandleUtility.Repaint();
                     }
                     break;
                 case EventType.Repaint:
-                {
-                    state.BreakHover = hover;
-                    // A ● (U+25CF) in the code font, like the ▶ pointers, so it scales with the font size.
-                    // (⬤ U+2B24 is not in JetBrains Mono: it would come from a fallback font.)
-                    // Drawn with the style's normal state only: GUI.Label would switch to the hover state
-                    // (another text colour) whenever the mouse is over it.
-                    var style = new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 0) };
-                    var content = new GUIContent("●");
-                    for (int i = first; i < last; i++)
-                    {
-                        int line = i + 1;
-                        bool on = lines != null && lines.Contains(line);
-                        bool hovered = line == hover;
-                        if (!on && !hovered) continue;
-                        style.normal.textColor = on
-                            ? (hovered ? Color.white : BreakColor)
-                            : new Color(BreakColor.r, BreakColor.g, BreakColor.b, 0.35f);
-                        style.Draw(new Rect(column.x, i * lineH + RowNudge, column.width, lineH), content, false, false, false, false);
-                    }
+                    last = hover;
                     break;
-                }
             }
-            EditorGUIUtility.AddCursorRect(column, MouseCursor.Link);
+            return hover;
         }
 
         static void ToggleBreakpoint(SerializedProperty property, int line)

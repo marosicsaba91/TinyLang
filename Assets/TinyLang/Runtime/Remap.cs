@@ -505,6 +505,20 @@ namespace Tiny.Runtime
         }
 
         /// <summary>
+        /// The first main-flow statement on a source line: where a pointer set before any run (or after
+        /// one) can go. Null when the line has none. Needs no Execution.
+        /// </summary>
+        public static Statement MainStatementAtLine(CompiledScript program, int line)
+        {
+            if (program?.Script == null) return null;
+            var ix = new ScriptIndex(program.Script);
+            if (!ix.ByLine.TryGetValue(line, out List<Statement> list)) return null;
+            foreach (Statement s in list)
+                if (ix.RootOf(s) == null) return s;
+            return null;
+        }
+
+        /// <summary>
         /// The first statement on a source line that a pointer can move to: one of the main flow, or one
         /// inside the block of a fork whose task is running. Null otherwise.
         /// </summary>
