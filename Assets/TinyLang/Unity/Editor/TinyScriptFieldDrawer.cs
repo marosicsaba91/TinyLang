@@ -73,6 +73,10 @@ namespace Tiny.Editor
             public int PointerHover;
             // The mouse left the window (until it moves in it again).
             public bool MouseOut;
+            // Horizontal scroll of the code: shown when the longest line is wider than the code column.
+            public bool HScrollShown;
+            public float HScroll, HScrollView, HScrollContent;
+            public int HScrollCaret = -1;
         }
 
         static readonly Dictionary<string, State> States = new Dictionary<string, State>();
@@ -241,12 +245,15 @@ namespace Tiny.Editor
             if (m == null) return Line;
             // The errors (not the warnings) stay visible when the field is folded.
             if (!property.isExpanded) return Line + (MessageBoxHeight(m, true) > 0 ? Spacing + MessageBoxHeight(m, true) + Spacing : 0);
-            return Line + Spacing + ButtonHeight + Spacing + BoxHeight(m) + PanelHeight(m) + Spacing;
+            return Line + Spacing + ButtonHeight + Spacing + BoxHeight(m, StateOf(property)) + PanelHeight(m) + Spacing;
         }
 
         static int VisibleLines(Model m) => Mathf.Clamp(m.Field.VisibleLines, MinLines, MaxLines);
 
-        static float BoxHeight(Model m) => Pad + VisibleLines(m) * CodeLine + Pad + GripHeight;
+        static float BoxHeight(Model m, State s) => Pad + VisibleLines(m) * CodeLine + (s.HScrollShown ? HScrollHeight : 0) + Pad + GripHeight;
+
+        /// <summary>The horizontal scrollbar under the code, shown when a line is longer than the code column.</summary>
+        const float HScrollHeight = 12;
 
         /// <summary>Whether the messages box shows the item: errors always, warnings only when not errorsOnly.</summary>
         static bool Shown(PanelItem i, bool errorsOnly) => errorsOnly ? i.Kind == ItemKind.Error : i.Kind != ItemKind.Orphan;
@@ -311,7 +318,7 @@ namespace Tiny.Editor
                     float y = body.y;
                     DrawControls(new Rect(body.x, y, body.width, ButtonHeight), property, m);
                     y += ButtonHeight + Spacing;
-                    float boxHeight = BoxHeight(m);
+                    float boxHeight = BoxHeight(m, StateOf(property));
                     DrawBox(new Rect(body.x, y, body.width, boxHeight), property, m);
                     y += boxHeight + Spacing;
                     DrawPanel(new Rect(body.x, y, body.width, PanelHeight(m)), property, m);
@@ -581,7 +588,18 @@ namespace Tiny.Editor
             // ...and at the last code line: the grip below is outside it too.
             EditorGUI.DrawRect(new Rect(box.x, box.y, Mathf.Max(0, codeWidth), Pad + codeHeight), CodeStyles.BoxBackground);
             DrawCode(new Rect(box.x, y, box.width, codeHeight), valueWidth, property, m);
-            y += codeHeight + Pad;
+            y += codeHeight;
+            State state = StateOf(property);
+            if (state.HScrollShown)
+            {
+                // Under the code column only: from the code's left edge to the value splitter.
+                float left = LeftWidth(m.CodeLineCount);
+                var bar = new Rect(box.x + left, y + 2, Mathf.Max(0, codeWidth - left), HScrollHeight - 2);
+                EditorGUI.DrawRect(new Rect(box.x, y, Mathf.Max(0, codeWidth), HScrollHeight), CodeStyles.BoxBackground);
+                state.HScroll = GUI.HorizontalScrollbar(bar, state.HScroll, state.HScrollView, 0, state.HScrollContent);
+                y += HScrollHeight;
+            }
+            y += Pad;
             DrawGrip(new Rect(box.x, y, box.width, GripHeight), property, m);
         }
 
@@ -662,6 +680,14 @@ namespace Tiny.Editor
                 }
                 wheel.Use();
             }
+            // Shift + wheel (or a sideways wheel / touchpad) scrolls the code sideways.
+            else if (wheel.type == EventType.ScrollWheel && state.HScrollShown && area.Contains(wheel.mousePosition) &&
+                     (wheel.shift || Mathf.Abs(wheel.delta.x) > Mathf.Abs(wheel.delta.y)))
+            {
+                float d = wheel.shift && wheel.delta.x == 0 ? wheel.delta.y : wheel.delta.x;
+                state.HScroll = Mathf.Clamp(state.HScroll + d * 12, 0, Mathf.Max(0, state.HScrollContent - state.HScrollView));
+                wheel.Use();
+            }
 
             float lineH = CodeLine;
             int visible = VisibleLines(m);
@@ -675,6 +701,20 @@ namespace Tiny.Editor
                 float numberWidth = NumberWidth(m.CodeLineCount);
                 float leftWidth = BreakWidth + PointerWidth + numberWidth;
                 var textRect = new Rect(leftWidth, 0, Mathf.Max(40, innerWidth - leftWidth - valueWidth - 10), contentHeight);
+
+                // Lines longer than the code column: a horizontal scrollbar under the box (see DrawBox).
+                float textWidth = LongestLineWidth(m.Display) + 8;
+                bool wide = textWidth > textRect.width;
+                if (wide != state.HScrollShown)
+                {
+                    state.HScrollShown = wide; // the box's height changes with it
+                    HandleUtility.Repaint();
+                }
+                state.HScrollView = textRect.width;
+                state.HScrollContent = Mathf.Max(textWidth, textRect.width);
+                state.HScroll = wide ? Mathf.Clamp(state.HScroll, 0, state.HScrollContent - state.HScrollView) : 0;
+                // The code inside its clip group: shifted left by the horizontal scroll.
+                var codeRect = new Rect(-state.HScroll, 0, state.HScrollContent, contentHeight);
                 DrawValueSplitter(new Rect(innerWidth - valueWidth - 9, 0, 5, contentHeight), innerWidth, leftWidth);
                 HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
 
@@ -753,8 +793,8 @@ namespace Tiny.Editor
                 }
 
                 // The code is clipped where the value column starts: a long line never runs into the fields.
-                // The clip starts at the scroll view's origin, so the coordinates inside are unchanged.
-                GUI.BeginGroup(new Rect(0, 0, textRect.xMax, contentHeight));
+                // Inside, the code is drawn at codeRect: shifted left by the horizontal scroll.
+                GUI.BeginGroup(new Rect(textRect.x, 0, textRect.width, contentHeight));
                 try
                 {
                     // Highlighted text behind, the real (invisible-text) TextArea on top.
@@ -762,7 +802,7 @@ namespace Tiny.Editor
                     try { schema = m.Field.Language.Schema; }
                     catch (Exception) { }
                     if (Event.current.type == EventType.Repaint)
-                        CodeStyles.Code.Draw(textRect, new GUIContent(ToDisplay(CodeStyles.Highlight(m.Code, schema))), false, false, false, false);
+                        CodeStyles.Code.Draw(codeRect, new GUIContent(ToDisplay(CodeStyles.Highlight(m.Code, schema))), false, false, false, false);
 
                     // The TextArea edits the display text, where a tab is a pair of no-break spaces (so it is
                     // drawn two characters wide); FromDisplay turns each pair back into a real tab.
@@ -804,7 +844,7 @@ namespace Tiny.Editor
 
                     // A double-click on indentation is handled here, before the TextArea's own word selection sees it.
                     if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 2 && focusedHere &&
-                        textRect.Contains(e.mousePosition) && SelectTabRun(textRect, code, e.mousePosition))
+                        codeRect.Contains(e.mousePosition) && SelectTabRun(codeRect, code, e.mousePosition))
                         e.Use();
 
                     // Ctrl+Z / Ctrl+Y (Cmd on macOS) are taken here, so the TextArea can't swallow them. The
@@ -823,7 +863,7 @@ namespace Tiny.Editor
 
                     GUI.SetNextControlName(controlName);
                     EditorGUI.BeginChangeCheck();
-                    string edited = GUI.TextArea(textRect, code, CodeStyles.CodeInput);
+                    string edited = GUI.TextArea(codeRect, code, CodeStyles.CodeInput);
                     if (EditorGUI.EndChangeCheck() || changed)
                     {
                         string now = changed ? code : edited;
@@ -839,7 +879,24 @@ namespace Tiny.Editor
                     if (focusedHere) KeepCaretOutOfTabs(state);
                     TrackCaret(state, controlName);
 
-                    if (e.type == EventType.Repaint) DrawCodeSquiggles(textRect, m);
+                    // Keep the caret in view sideways when it moves (typing at the end of a long line).
+                    if (focusedHere && state.HScrollShown && e.type == EventType.Repaint && FocusedTextEditor() is TextEditor caretEditor &&
+                        caretEditor.cursorIndex != state.HScrollCaret)
+                    {
+                        state.HScrollCaret = caretEditor.cursorIndex;
+                        float cx = CodeStyles.CodeInput.GetCursorPixelPosition(codeRect, new GUIContent(code), caretEditor.cursorIndex).x;
+                        float target = state.HScroll;
+                        if (cx < 4) target += cx - 24;
+                        else if (cx > textRect.width - 8) target += cx - textRect.width + 24;
+                        target = Mathf.Clamp(target, 0, state.HScrollContent - state.HScrollView);
+                        if (!Mathf.Approximately(target, state.HScroll))
+                        {
+                            state.HScroll = target;
+                            HandleUtility.Repaint();
+                        }
+                    }
+
+                    if (e.type == EventType.Repaint) DrawCodeSquiggles(codeRect, m);
                 }
                 finally
                 {
@@ -1331,6 +1388,29 @@ namespace Tiny.Editor
                     pointers.Add(t.Flow.CurrentStatement.Span.Line);
             }
             return pointers;
+        }
+
+        static string _widthText;
+        static int _widthFontSize;
+        static float _width;
+
+        /// <summary>The width of the longest display line in the code font (cached for the last text).</summary>
+        static float LongestLineWidth(string display)
+        {
+            if (display == _widthText && _widthFontSize == CodeStyles.FontSize) return _width;
+            // A monospaced font: the line with the most characters is the widest.
+            string longest = "";
+            int start = 0;
+            while (start <= display.Length)
+            {
+                int end = display.IndexOf('\n', start);
+                if (end < 0) end = display.Length;
+                if (end - start > longest.Length) longest = display.Substring(start, end - start);
+                start = end + 1;
+            }
+            _widthText = display;
+            _widthFontSize = CodeStyles.FontSize;
+            return _width = longest.Length == 0 ? 0 : CodeStyles.CodeInput.CalcSize(new GUIContent(longest)).x;
         }
 
         static string _numbers = "";
