@@ -179,12 +179,12 @@ MonoBehaviour:
     visibleLines: 9
     breakpoints: 
   isEven:
-    code: "[In] int in1 = 0\nint a = 10 + 1;\nint b = 10 + a;\nint c = 10 + 3;\nint d = 10 + 4;\nint e = a + b;\nint g;\nint k;\nfor(int i; i < 10; i++)\n\tint h\n\tg++\n\th+=g\n[Out] bool out1 = in1 % 2 == 0\nk = g+1;\nint l;\nint i = 10 + 6;\nint j = 10 + 6;\nint m = 10 + l;\nint n; \nVector3 v = (12,24,4)"
+    code: "[In] int in1 = 0\nint a = 10 + 1;\nint b = 10 + a;\nint c = 10 + 3;\nint d = 10 + 4;\nint e = a + b;\nint g;\nint k;\nfor(int i; i < 10; i++)\n\tint h\n\tg++\n\th =g\n[Out] bool out1 = in1 % 2 == 0"
     inputs: []
     outputs: []
     refs: []
-    visibleLines: 20
-    breakpoints: 04000000i
+    visibleLines: 16
+    breakpoints: 
   sumUp:
     code: "[Out] string label = \"\"\n[Out] int total = 0\nfor (int i = 1; i <= 10; i += 1)\n\ttotal += i\nlabel = \"Sum at \" + Round(time, 1) + \" s\""
     inputs: []
@@ -201,7 +201,7 @@ MonoBehaviour:
     inputs: []
     outputs: []
     refs: []
-    visibleLines: 8
+    visibleLines: 7
     breakpoints: 
   taunt:
     code: "[In] int input = 10\nfor (int i = input; i > 0; i -= 1)\n\tLog(\"Attack in \" + i)\n\tWaitSeconds(1)\nLog(\"ATTACK!\")"
@@ -211,11 +211,11 @@ MonoBehaviour:
     visibleLines: 8
     breakpoints: 
   forkDemo:
-    code: "Log(\"START\")\nint i = 0\ntask timer = fork\n\tWaitSeconds(5)\ntask pulse = fork\n\twhile (true)\n\t\ti++\n\t\tLog(\"pulse \" + i)\n\t\tWaitSeconds(1)\nWaitAll(timer)\nStop(pulse)\nLog(\"DONE\")"
+    code: "Log(\"START\")\ntask timer = fork\n\tprog = WaitSeconds(5.35)\nWaitSeconds(3.35)\ntask pulse = fork\n\tint n = 7\n\tfor(int i = 0; i < n; i++)\n\t\tLog(\"pulse \" + i)\n\t\tprog = (i + WaitSeconds(1))/n\n\tLog(\"x\")\t\nWaitAny(timer, pulse)\n// Stop(pulse, timer)e\nLog(\"DONE\")"
     inputs: []
     outputs: []
     refs: []
-    visibleLines: 13
+    visibleLines: 14
     breakpoints: 
 --- !u!1 &1618790700
 GameObject:
