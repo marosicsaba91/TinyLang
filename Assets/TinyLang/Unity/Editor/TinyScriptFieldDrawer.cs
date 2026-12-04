@@ -360,8 +360,12 @@ namespace Tiny.Editor
             x += CommandWidth + 8;
 
             // The method signature, at the end of the row.
-            string signature = Signature(m);
-            GUI.Label(new Rect(x, y, Mathf.Max(0, r.xMax - x), h), new GUIContent(signature, signature), CodeStyles.Summary);
+            bool noIn = m.InTypes != null && m.InTypes.Length == 0, noOut = m.OutTypes != null && m.OutTypes.Length == 0;
+            string tip = "Method Signature: " + (noIn && noOut ? "No input and no output params"
+                : noIn ? "No input params"
+                : noOut ? "No output params"
+                : "Input & output params");
+            GUI.Label(new Rect(x, y, Mathf.Max(0, r.xMax - x), h), new GUIContent(Signature(m), tip), CodeStyles.Summary);
         }
 
         enum CommandStyle { Left, Mid, Right }
