@@ -61,6 +61,10 @@ namespace Tiny.Editor
             public int BurstEnd;
             public int SeenUndo;
             public bool BurstSingle;
+            // The breakpoint-column line under the mouse in the last pass (0: none).
+            public int BreakHover;
+            // The mouse left the window (until it moves in it again).
+            public bool MouseOut;
         }
 
         static readonly Dictionary<string, State> States = new Dictionary<string, State>();
@@ -645,7 +649,10 @@ namespace Tiny.Editor
                     }
                 }
 
-                DrawBreakpoints(new Rect(0, 0, BreakWidth, contentHeight), property, m, first, last);
+                // Only the part of the column inside the box counts for hover: the mouse can be below or
+                // above the box and still be over the scrolled-away content.
+                DrawBreakpoints(new Rect(0, 0, BreakWidth, contentHeight), new Rect(0, state.Scroll.y, BreakWidth, area.height),
+                    property, state, m, first, last);
 
                 // While paused, or with no run, the main pointer can be dragged (or clicked) to another
                 // statement (spec 5.3); with no run this sets a pointer, and Play goes on from it.
@@ -817,33 +824,72 @@ namespace Tiny.Editor
         static readonly Color BreakColor = new Color(0.85f, 0.2f, 0.2f);
 
         /// <summary>The control id is always taken, so the code area's id never shifts.</summary>
-        void DrawBreakpoints(Rect column, SerializedProperty property, Model m, int first, int last)
+        /// <summary>
+        /// A set breakpoint is a red ●; the mouse over an empty line shows a dimmed one (a click sets it),
+        /// over a set one a white one (a click clears it). The hover is followed on every mouse event, and
+        /// the view repaints whenever the hovered line changes, also when the mouse leaves the column.
+        /// </summary>
+        void DrawBreakpoints(Rect column, Rect visible, SerializedProperty property, State state, Model m, int first, int last)
         {
             int id = GUIUtility.GetControlID(FocusType.Passive);
             float lineH = CodeLine;
             Event e = Event.current;
             IReadOnlyList<int> lines = m.Field.Breakpoints;
+
+            // Hover needs mouse-move events; the Inspector doesn't always get them.
+            EditorWindow over = EditorWindow.mouseOverWindow;
+            if (over != null && visible.Contains(e.mousePosition))
+            {
+                over.wantsMouseMove = true;
+                over.wantsMouseEnterLeaveWindow = true;
+            }
+
+            // After the mouse leaves the window, a repaint still sees its last position there.
+            if (e.type == EventType.MouseLeaveWindow) state.MouseOut = true;
+            else if (e.type == EventType.MouseMove || e.type == EventType.MouseEnterWindow || e.type == EventType.MouseDown) state.MouseOut = false;
+
+            int hover = 0;
+            if (!state.MouseOut && column.Contains(e.mousePosition) && visible.Contains(e.mousePosition))
+            {
+                hover = Mathf.FloorToInt(e.mousePosition.y / lineH) + 1;
+                if (hover > m.CodeLineCount) hover = 0;
+            }
+
             switch (e.GetTypeForControl(id))
             {
-                case EventType.MouseDown when e.button == 0 && column.Contains(e.mousePosition):
-                {
-                    int line = Mathf.FloorToInt(e.mousePosition.y / lineH) + 1;
-                    if (line >= 1 && line <= m.CodeLineCount) ToggleBreakpoint(property, line);
+                case EventType.MouseDown when e.button == 0 && hover > 0:
+                    ToggleBreakpoint(property, hover);
                     e.Use();
                     break;
-                }
+                case EventType.MouseMove:
+                case EventType.MouseDrag:
+                case EventType.MouseEnterWindow:
+                case EventType.MouseLeaveWindow:
+                    if (hover != state.BreakHover)
+                    {
+                        state.BreakHover = hover;
+                        HandleUtility.Repaint();
+                    }
+                    break;
                 case EventType.Repaint:
                 {
-                    int hover = column.Contains(e.mousePosition) ? Mathf.FloorToInt(e.mousePosition.y / lineH) + 1 : 0;
+                    state.BreakHover = hover;
+                    // A ● (U+25CF) in the code font, like the ▶ pointers, so it scales with the font size.
+                    // (⬤ U+2B24 is not in JetBrains Mono: it would come from a fallback font.)
+                    // Drawn with the style's normal state only: GUI.Label would switch to the hover state
+                    // (another text colour) whenever the mouse is over it.
+                    var style = new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 0) };
+                    var content = new GUIContent("●");
                     for (int i = first; i < last; i++)
                     {
                         int line = i + 1;
                         bool on = lines != null && lines.Contains(line);
-                        if (!on && line != hover) continue;
-                        float d = Mathf.Min(9, lineH - 4);
-                        var dot = new Rect(column.x + (column.width - d) / 2 + 1, i * lineH + RowNudge + (lineH - d) / 2, d, d);
-                        Color c = on ? BreakColor : new Color(BreakColor.r, BreakColor.g, BreakColor.b, 0.35f);
-                        GUI.DrawTexture(dot, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0, c, 0, d / 2);
+                        bool hovered = line == hover;
+                        if (!on && !hovered) continue;
+                        style.normal.textColor = on
+                            ? (hovered ? Color.white : BreakColor)
+                            : new Color(BreakColor.r, BreakColor.g, BreakColor.b, 0.35f);
+                        style.Draw(new Rect(column.x, i * lineH + RowNudge, column.width, lineH), content, false, false, false, false);
                     }
                     break;
                 }
