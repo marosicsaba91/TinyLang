@@ -44,7 +44,8 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
   - `TinyLibrary_Unity.AddUnityTime(b)`: the globals `time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime` (Unity's `Time.*`).
   - `TinyLibrary_Unity.AddLogging(b)`: `Log`, `Warning`, `Error`, each `(string)` and `(string, float)`, to the Unity console (`Debug.Log` / `LogWarning` / `LogError`).
   - `TinyLibrary_Unity.AddTransform(b)` (2026-12-05, Csaba): `Transform` as an object type, `Position LocalPosition EulerAngles Scale` (local scale) with `Set…` setters, `Forward Right Up`, `Translate` / `Rotate` (self space, like Unity's), `LookAt` (a `Vector3` or a `Transform`). Needs `AddVectors`; not in `UniLang`.
-  - `TinyLibrary_Unity.AddCamera(b)` (2026-12-05, Csaba): `Camera` as an object type, the global `mainCamera` (`Camera.main`), `FieldOfView` / `OrthographicSize` with setters, `ScreenToWorldPoint WorldToScreenPoint ViewportToWorldPoint WorldToViewportPoint`. Needs `AddVectors`; not in `UniLang`.
+  - `TinyLibrary_Unity.AddCamera(b)` (2026-12-05, Csaba): `Camera` as an object type, the global `mainCamera` (`Camera.main`), `FieldOfView` / `OrthographicSize` with setters, `BackgroundColor` with its setter, `ScreenToWorldPoint WorldToScreenPoint ViewportToWorldPoint WorldToViewportPoint`. Needs `AddVectors` and `AddColor`; not in `UniLang`.
+  - `TinyLibrary_Unity.AddColor(b)` (2026-12-05, Csaba): `Color` as a value type with `(r, g, b)` / `(r, g, b, a)` literals, `R G B A`, `Color + Color`, `Color * float`, `Lerp(Color, Color, float)` (unclamped). Not in `UniLang`.
   - `UniLang` is the ready-made Unity language: it calls all four. `Select(bool, T, T)` is gone: `c ? a : b` does the same. No generics.
 - **Intrinsics** (always present): `WaitSeconds(float)`, `WaitFrame()`, `WaitUntil(bool)`, `WaitAll(task…)`, `WaitAny(task…)`, `Stop(task…)`, `IsRunning(task)`, `Progress(task)`. Variadic ones take at least one argument.
 

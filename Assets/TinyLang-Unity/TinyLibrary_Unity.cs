@@ -43,6 +43,26 @@ namespace Tiny
         }
 
         /// <summary>
+        /// Color as a value type with its literals ((r, g, b), (r, g, b, a)), R, G, B, A, + (color),
+        /// * float and Lerp(a, b, t). Scripts' colors are Unity's own Color.
+        /// </summary>
+        public static TinyLangBuilder AddColor(TinyLangBuilder b)
+        {
+            b.AddValueType<Color>()
+                .Constructor((float r, float g, float blue) => new(r, g, blue))
+                .Constructor((float r, float g, float blue, float a) => new(r, g, blue, a))
+                .Text(c => "(" + ValueText.Float(c.r) + ", " + ValueText.Float(c.g) + ", " + ValueText.Float(c.b) + ", " + ValueText.Float(c.a) + ")");
+            b.AddFunction("R", (Color c) => c.r);
+            b.AddFunction("G", (Color c) => c.g);
+            b.AddFunction("B", (Color c) => c.b);
+            b.AddFunction("A", (Color c) => c.a);
+            b.AddFunction("Lerp", (Color x, Color y, float t) => Color.LerpUnclamped(x, y, t));
+            b.AddOperator(BinaryOperator.Add, (Color x, Color y) => x + y);
+            b.AddOperator(BinaryOperator.Multiply, (Color c, float f) => c * f);
+            return b;
+        }
+
+        /// <summary>
         /// Transform as an object type (usable with @Ref), with Position, LocalPosition, EulerAngles, Scale
         /// (local) and their setters (SetPosition...), Forward, Right, Up, Translate and Rotate (in the
         /// transform's own space, like Unity's) and LookAt (a point or a Transform). Call AddVectors first.
@@ -70,8 +90,8 @@ namespace Tiny
 
         /// <summary>
         /// Camera as an object type (usable with @Ref), the global mainCamera (Camera.main), FieldOfView,
-        /// OrthographicSize and their setters, and the point conversions ScreenToWorldPoint,
-        /// WorldToScreenPoint, ViewportToWorldPoint and WorldToViewportPoint. Call AddVectors first.
+        /// OrthographicSize, BackgroundColor and their setters, and the point conversions ScreenToWorldPoint,
+        /// WorldToScreenPoint, ViewportToWorldPoint and WorldToViewportPoint. Call AddVectors and AddColor first.
         /// </summary>
         public static TinyLangBuilder AddCamera(TinyLangBuilder b)
         {
@@ -81,6 +101,8 @@ namespace Tiny
             b.AddFunction("SetFieldOfView", (Camera c, float degrees) => { c.fieldOfView = degrees; });
             b.AddFunction("OrthographicSize", (Camera c) => c.orthographicSize);
             b.AddFunction("SetOrthographicSize", (Camera c, float size) => { c.orthographicSize = size; });
+            b.AddFunction("BackgroundColor", (Camera c) => c.backgroundColor);
+            b.AddFunction("SetBackgroundColor", (Camera c, Color color) => { c.backgroundColor = color; });
             b.AddFunction("ScreenToWorldPoint", (Camera c, Vector3 p) => c.ScreenToWorldPoint(p));
             b.AddFunction("WorldToScreenPoint", (Camera c, Vector3 p) => c.WorldToScreenPoint(p));
             b.AddFunction("ViewportToWorldPoint", (Camera c, Vector3 p) => c.ViewportToWorldPoint(p));
