@@ -7,13 +7,13 @@ Open `FunctionPlotter.unity` and press Play.
 The **method** runtime: a `UniMethod` runs to completion in one call. Each plotter calls its method
 1000 times per frame, once per sample, with `t` going from 0 to 1, and draws the returned points with
 a LineRenderer. Because the curve is rebuilt every frame, an edit to the code in the Inspector shows up
-on the next frame. The panel in the top left shows how many calls each plotter made in the last frame
-and how many milliseconds they took.
+on the next frame. The panel in the top left shows, for each plotter, how many samples it computed in
+the last frame, how many milliseconds that took, and whether it succeeded.
 
 - **Plotter A** draws a Lissajous curve. Its child **Follower** moves along it at a steady speed and
   turns to face the curve's direction.
 - **Plotter B** draws a 3D helix.
-- The buttons in the panel (or the **Preset** dropdown in the Inspector) switch a plotter to another
+- The **Preset** dropdown in the Inspector switches a plotter to another
   script: Circle, Lissajous, Helix, Rose, or Wobble, which reads `time` and so moves on its own.
   Switching replaces the code, so your edits to it are lost.
 
@@ -41,7 +41,7 @@ The signature is `UniMethod<PlotLang, float, Vector3>`; the code names its rows 
 | `CurvePresets.cs` | The five starting scripts |
 | `CurvePlotter.cs` | Calls the method once per sample (default 1000) every frame and feeds the LineRenderer |
 | `CurveFollower.cs` | Moves along a plotter's curve at an adjustable speed, optionally facing the tangent |
-| `PlotterHud.cs` | Calls and milliseconds per frame, and the preset buttons |
+| `PlotterHud.cs` | Samples, milliseconds and success per plotter, per frame |
 
 ## Live edits to try
 
