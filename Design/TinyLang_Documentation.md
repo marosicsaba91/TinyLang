@@ -51,7 +51,8 @@ public class CombatLang : TinyLang
   - `for (int i = 1; i <= n; i++)`, C-style, with the loop variable scoped to the loop.
   - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. A block can't be empty; a line holding only `;` is an empty body. The Inspector draws a tab 2 characters wide, and the Tab key inserts a tab.
   - `x++` / `x--` are statements of their own (like `x += 1`), postfix only; they have no value, so `y = x++` is an error.
-  - **[OPEN]** `break` / `continue` / `return`: not in v1 unless a real script needs them.
+  - `return` ends the whole run at once, also from inside a loop or a `fork` block; running forks stop and every variable, `[Out]` rows included, keeps its current value. Nothing can follow it on its line.
+  - **[OPEN]** `break` / `continue`: not in v1 unless a real script needs them.
 
   ```
   for (int i = 1; i <= n; i++)
@@ -212,7 +213,7 @@ Every code line that declares a variable, and every `[In]`/`[Out]` row, has a fi
 - "Not declared yet" means: nothing is running, or the declaration line is below the pointer. It is a **display** state only. Internally the variable still holds `default(T)`, so the "no unset value" rule still holds.
 - **Runtime values use a different color** from default and setting values, so you can see at a glance which lines have executed: green while running, yellow while paused (the values are editable then). Rows that have not run yet keep the neutral color.
 - Value fields are **never disabled**: before, during and after a run, declared or not, a field shows what the variable holds and can be edited.
-- A script instance **keeps its values from run to run**: only an explicit `= value` in the code or `↺` Reset resets them. `[In]` variables are always overwritten by the caller, and an `[Out]` row without a value must be assigned on every path (compile error). A shared instance shares its state.
+- A script instance **keeps its values from run to run**: only an explicit `= value` in the code or `↺` Reset resets them. `[In]` variables are always overwritten by the caller, and an `[Out]` row without a value keeps its value like any other variable. A shared instance shares its state.
 - Pointers and values are not saved: they are lost on recompile, domain reload or restart. The code, the `@Ref` objects, the shown line count and the breakpoints are saved.
 
 ## 5. Running over time: waits, pausing, live editing

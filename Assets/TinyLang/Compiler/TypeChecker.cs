@@ -104,48 +104,6 @@ namespace Tiny.Compiler
             CheckSignature(script);
             PopScope();
             CheckForkJoins(script.Statements);
-            CheckOutputsAssigned(script.Statements);
-        }
-
-        // ---- [Out] rows get a value on every path ------------------------------------------------
-
-        /// <summary>
-        /// An [Out] row without a value ("[Out] int n") must be assigned ("n = ...", or "n += ...") on
-        /// every path after its line: the method's result is always something the code meant to give.
-        /// </summary>
-        void CheckOutputsAssigned(List<Statement> statements)
-        {
-            for (int i = 0; i < statements.Count; i++)
-            {
-                if (!(statements[i] is RowStatement r)) continue;
-                HeaderRow row = r.Row;
-                if (!row.IsOutput || row.Default != null || row.Computed != null || row.Symbol == null || row.Symbol.Type.IsError) continue;
-                if (!AssignsAll(statements, i + 1, row.Symbol))
-                    Error(row.Name.Span, $"The [Out] row '{row.Name.Text}' must get a value on every path: give the row one ('= ...') or assign it below");
-            }
-        }
-
-        /// <summary>
-        /// Whether running <paramref name="statements"/> from <paramref name="from"/> always assigns
-        /// <paramref name="v"/> ("=", or a compound "+=" / "++" ..., which works on the value it keeps).
-        /// </summary>
-        static bool AssignsAll(List<Statement> statements, int from, VariableSymbol v)
-        {
-            for (int i = from; i < statements.Count; i++)
-            {
-                switch (statements[i])
-                {
-                    case Assignment a when a.Symbol == v:
-                        return true;
-                    case IfStatement f when f.Else != null:
-                        bool all = AssignsAll(f.Else.Statements, 0, v);
-                        foreach (IfBranch b in f.Branches)
-                            all &= b.Body != null && AssignsAll(b.Body.Statements, 0, v);
-                        if (all) return true;
-                        break;
-                }
-            }
-            return false;
         }
 
         // ---- One instance per fork ---------------------------------------------------------------
@@ -511,6 +469,7 @@ namespace Tiny.Compiler
                     case WhileStatement w: CheckWhile(w); break;
                     case ForStatement f: CheckFor(f); break;
                     case RowStatement r: CheckRow(r.Row); break;
+                    case ReturnStatement _:
                     case ErrorStatement _: break;
                 }
                 if (statement.WaitCall != null) CheckWaitStatement(statement);

@@ -21,6 +21,7 @@ namespace Tiny.Compiler
         While,
         For,
         Fork,
+        Return,
         True,
         False,
 
@@ -109,6 +110,7 @@ namespace Tiny.Compiler
             { "while", TokenKind.While },
             { "for", TokenKind.For },
             { "fork", TokenKind.Fork },
+            { "return", TokenKind.Return },
             { "true", TokenKind.True },
             { "false", TokenKind.False },
         };

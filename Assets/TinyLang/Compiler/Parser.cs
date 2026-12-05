@@ -252,7 +252,7 @@ namespace Tiny.Compiler
 
         static bool IsKeywordToken(TokenKind k) =>
             k == TokenKind.If || k == TokenKind.Else || k == TokenKind.While || k == TokenKind.For ||
-            k == TokenKind.Fork || k == TokenKind.True || k == TokenKind.False;
+            k == TokenKind.Fork || k == TokenKind.Return || k == TokenKind.True || k == TokenKind.False;
 
         // ---- Statements ---------------------------------------------------------------------
 
@@ -269,6 +269,7 @@ namespace Tiny.Compiler
                     case TokenKind.If: return ParseIf();
                     case TokenKind.While: return ParseWhile();
                     case TokenKind.For: return ParseFor();
+                    case TokenKind.Return: return new ReturnStatement { Span = Next().Span };
                     case TokenKind.OpenBracket:
                         Error(first.Span, "[In] and [Out] rows can't be inside a block: write them with no indentation");
                         ParseHeaderRow();

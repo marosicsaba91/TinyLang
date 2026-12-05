@@ -166,6 +166,9 @@ namespace Tiny.Compiler
         public Block Body;
     }
 
+    /// <summary>`return`: ends the whole run at once (its tasks too); the values stay.</summary>
+    public sealed class ReturnStatement : Statement { }
+
     /// <summary>Placeholder for a statement that could not be parsed.</summary>
     public sealed class ErrorStatement : Statement { }
 

@@ -25,6 +25,14 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void ReturnEndsTheRunAndKeepsTheOutputs()
+        {
+            const string src = "[In] int n = 0\n[Out] int o = 1\nfor (int i = 0; i < 10; i++)\n\tif (i == n)\n\t\treturn\n\to += 1\no = -1";
+            Assert.That(Outputs(src, 3)[0], Is.EqualTo(4));
+            Assert.That(Outputs(src, 20)[0], Is.EqualTo(-1));
+        }
+
+        [Test]
         public void IfWithoutElseDoesNothingWhenFalse()
         {
             Assert.That(Outputs("[Out] int o = 1\nif (false)\n\to = 2")[0], Is.EqualTo(1));

@@ -706,10 +706,10 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void AnOutRowWithoutAValueMustBeAssignedOnEveryPath()
+        public void AnOutRowWithoutAValueKeepsItsDefault()
         {
-            AssertSingleError(Method("[Out] int n\nint k = 1"), "The [Out] row 'n' must get a value on every path");
-            AssertSingleError(Method("[In] bool b = false\n[Out] int n\nif (b)\n\tn = 1"), "The [Out] row 'n' must get a value on every path");
+            AssertClean(Method("[Out] int n"));
+            AssertClean(Method("[In] bool b = false\n[Out] int n\nif (b)\n\tn = 1"));
             AssertClean(Method("[Out] int n\nn += 1"));
             AssertClean(Method("[Out] int n\nn++"));
             AssertClean(Method("[Out] int n\nn = 2"));

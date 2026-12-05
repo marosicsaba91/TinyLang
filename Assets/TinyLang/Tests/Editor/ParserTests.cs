@@ -363,6 +363,13 @@ namespace Tiny.Compiler.Tests
         public void KeywordAsName()
         {
             Assert.That(SingleError("int for = 3").Message, Does.Contain("'for' is a keyword"));
+            Assert.That(SingleError("int return = 3").Message, Does.Contain("'return' is a keyword"));
+        }
+
+        [Test]
+        public void NothingFollowsReturnOnItsLine()
+        {
+            Assert.That(SingleError("return 1").Span.Line, Is.EqualTo(1));
         }
 
         [Test]

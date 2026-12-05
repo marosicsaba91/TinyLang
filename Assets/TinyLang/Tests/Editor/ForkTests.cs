@@ -90,6 +90,29 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void ReturnStopsTheTasks()
+        {
+            Level lv = new();
+            Execution run = lv.Start("ILight alarm = @Ref\nfork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\tWaitSeconds(1)\nWaitSeconds(1.5)\nreturn\nLog(\"after\")");
+            lv.RunAll(run, 0.5f);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+            Assert.That(run.Tasks[0].IsStopped, Is.True);
+            Assert.That(lv.log.Count(l => l.StartsWith("flash")), Is.EqualTo(2));
+            Assert.That(lv.log, Does.Not.Contain("after"));
+        }
+
+        [Test]
+        public void ReturnInAForkEndsTheWholeRun()
+        {
+            Level lv = new();
+            Execution run = lv.Start("fork\n\tWaitSeconds(1)\n\treturn\nWaitSeconds(5)\nLog(\"main end\")");
+            int ticks = lv.RunAll(run, 0.5f);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+            Assert.That(ticks, Is.LessThan(5));
+            Assert.That(lv.log, Is.Empty);
+        }
+
+        [Test]
         public void TheRunWaitsForItsTasks()
         {
             Level lv = new Level();

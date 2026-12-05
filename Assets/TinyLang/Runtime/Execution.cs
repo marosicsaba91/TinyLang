@@ -816,6 +816,11 @@ namespace Tiny.Runtime
                 case RowStatement r:
                     ExecuteRow(r.Row);
                     break;
+                case ReturnStatement _:
+                    ParkValues();
+                    Main.Clear();
+                    StopTasks();
+                    break;
                 case ErrorStatement _:
                     break;
                 default:
