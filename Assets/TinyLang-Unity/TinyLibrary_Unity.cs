@@ -160,6 +160,16 @@ namespace Tiny
         }
 
         /// <summary>
+        /// Random(min, max) from UnityEngine.Random.Range: for floats max is inclusive, for ints exclusive.
+        /// </summary>
+        public static TinyLangBuilder AddRandom(TinyLangBuilder b)
+        {
+            b.AddFunction("Random", (float min, float max) => Random.Range(min, max));
+            b.AddFunction("Random", (int min, int max) => Random.Range(min, max));
+            return b;
+        }
+
+        /// <summary>
         /// The read-only globals time, deltaTime, fixedDeltaTime and unscaledDeltaTime (Unity's Time.time,
         /// Time.deltaTime...), read again on every use.
         /// </summary>

@@ -47,6 +47,7 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
   - `TinyLibrary_Unity.AddQuaternion(b)` (2026-12-05, Csaba): `Quaternion` as a value type whose default is identity (not Unity's all-zero `default`), `(x, y, z, w)` literals, `Euler(Vector3)`, `AngleAxis(degrees, axis)`, `LookRotation(forward[, up])`, `Slerp` (unclamped), `Inverse`, `Angle`, `EulerAngles(q)`, `q * q`, `q * Vector3`. Needs `AddVectors`; not in `UniLang`.
   - `TinyLibrary_Unity.AddCamera(b)` (2026-12-05, Csaba): `Camera` as an object type, the global `mainCamera` (`Camera.main`), `FieldOfView` / `OrthographicSize` with setters, `BackgroundColor` with its setter, `ScreenToWorldPoint WorldToScreenPoint ViewportToWorldPoint WorldToViewportPoint`. Needs `AddVectors` and `AddColor`; not in `UniLang`.
   - `TinyLibrary_Unity.AddColor(b)` (2026-12-05, Csaba): `Color` as a value type with `(r, g, b)` / `(r, g, b, a)` literals, `R G B A`, `Color + Color`, `Color * float`, `Lerp(Color, Color, float)` (unclamped). Not in `UniLang`.
+  - `TinyLibrary_Unity.AddRandom(b)` (2026-12-05, Csaba): `Random(min, max)` for `float` (max inclusive) and `int` (max exclusive), from `UnityEngine.Random.Range`. Not in `UniLang`.
   - `UniLang` is the ready-made Unity language: it calls all four. `Select(bool, T, T)` is gone: `c ? a : b` does the same. No generics.
 - **Intrinsics** (always present): `WaitSeconds(float)`, `WaitFrame()`, `WaitUntil(bool)`, `WaitAll(task…)`, `WaitAny(task…)`, `Stop(task…)`, `IsRunning(task)`, `Progress(task)`. Variadic ones take at least one argument.
 
