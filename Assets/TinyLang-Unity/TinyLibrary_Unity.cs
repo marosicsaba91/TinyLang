@@ -63,9 +63,34 @@ namespace Tiny
         }
 
         /// <summary>
-        /// Transform as an object type (usable with @Ref), with Position, LocalPosition, EulerAngles, Scale
-        /// (local) and their setters (SetPosition...), Forward, Right, Up, Translate and Rotate (in the
-        /// transform's own space, like Unity's) and LookAt (a point or a Transform). Call AddVectors first.
+        /// Quaternion as a value type (identity by default, (x, y, z, w) literals), Euler, AngleAxis,
+        /// LookRotation, Slerp, Inverse, Angle, EulerAngles, Quaternion * Quaternion and
+        /// Quaternion * Vector3. Call AddVectors first.
+        /// </summary>
+        public static TinyLangBuilder AddQuaternion(TinyLangBuilder b)
+        {
+            b.AddValueType<Quaternion>()
+                .Constructor((float x, float y, float z, float w) => new(x, y, z, w))
+                .Text(q => "(" + ValueText.Float(q.x) + ", " + ValueText.Float(q.y) + ", " + ValueText.Float(q.z) + ", " + ValueText.Float(q.w) + ")")
+                .Type.DefaultValue = Quaternion.identity;
+            b.AddFunction("Euler", (Vector3 euler) => Quaternion.Euler(euler));
+            b.AddFunction("AngleAxis", (float degrees, Vector3 axis) => Quaternion.AngleAxis(degrees, axis));
+            b.AddFunction("LookRotation", (Vector3 forward) => Quaternion.LookRotation(forward));
+            b.AddFunction("LookRotation", (Vector3 forward, Vector3 up) => Quaternion.LookRotation(forward, up));
+            b.AddFunction("Slerp", (Quaternion x, Quaternion y, float t) => Quaternion.SlerpUnclamped(x, y, t));
+            b.AddFunction("Inverse", (Quaternion q) => Quaternion.Inverse(q));
+            b.AddFunction("Angle", (Quaternion x, Quaternion y) => Quaternion.Angle(x, y));
+            b.AddFunction("EulerAngles", (Quaternion q) => q.eulerAngles);
+            b.AddOperator(BinaryOperator.Multiply, (Quaternion x, Quaternion y) => x * y);
+            b.AddOperator(BinaryOperator.Multiply, (Quaternion q, Vector3 v) => q * v);
+            return b;
+        }
+
+        /// <summary>
+        /// Transform as an object type (usable with @Ref), with Position, LocalPosition, Rotation,
+        /// LocalRotation, EulerAngles, Scale (local) and their setters (SetPosition...), Forward, Right, Up,
+        /// Translate and Rotate (in the transform's own space, like Unity's) and LookAt (a point or a
+        /// Transform). Call AddVectors and AddQuaternion first.
         /// </summary>
         public static TinyLangBuilder AddTransform(TinyLangBuilder b)
         {
@@ -74,6 +99,10 @@ namespace Tiny
             b.AddFunction("SetPosition", (Transform t, Vector3 v) => { t.position = v; });
             b.AddFunction("LocalPosition", (Transform t) => t.localPosition);
             b.AddFunction("SetLocalPosition", (Transform t, Vector3 v) => { t.localPosition = v; });
+            b.AddFunction("Rotation", (Transform t) => t.rotation);
+            b.AddFunction("SetRotation", (Transform t, Quaternion q) => { t.rotation = q; });
+            b.AddFunction("LocalRotation", (Transform t) => t.localRotation);
+            b.AddFunction("SetLocalRotation", (Transform t, Quaternion q) => { t.localRotation = q; });
             b.AddFunction("EulerAngles", (Transform t) => t.eulerAngles);
             b.AddFunction("SetEulerAngles", (Transform t, Vector3 v) => { t.eulerAngles = v; });
             b.AddFunction("Scale", (Transform t) => t.localScale);
