@@ -28,9 +28,28 @@ namespace Tiny.Compiler.Tests
         {
             Dictionary<string, object> vars = new Dictionary<string, object> { ["n"] = 4 };
             TinyLang.Run<TinyLang>("[In] int n = 0\n[Out] string s = \"\"\n[Out] float f = 0\n" +
-                                   "s = \"n=\" + n\nf = Clamp(Abs(-n * 1.5), 0, 5) + Round(0.6, 0)", vars);
+                                   "s = \"n=\" + n\nf = n > 3 ? n * 1.5 : 0", vars);
             Assert.That(vars["s"], Is.EqualTo("n=4"));
             Assert.That(vars["f"], Is.EqualTo(6f));
+        }
+
+        [Test]
+        public void PlainTinyLangHasNoFunctions()
+        {
+            LanguageSchema schema = TinyLang.Get<TinyLang>().Schema;
+            foreach (string name in new[] { "Abs", "Clamp", "Min", "Max", "Round", "Select", "Sin", "Log" })
+                Assert.That(schema.FindFunctions(name), Is.Empty, name);
+            Assert.That(schema.FindGlobal("PI"), Is.Null);
+            Assert.That(schema.FindGlobal("time"), Is.Null);
+        }
+
+        [Test]
+        public void MathBasicsRun()
+        {
+            Dictionary<string, object> vars = new Dictionary<string, object> { ["n"] = 4 };
+            TinyLang.Run<TestLang_Extended>("[In] int n = 0\n[Out] float f = 0\n" +
+                                            "f = Clamp(Abs(-n * 1.5), 0, 5) + Round(0.6, 0) + Remap(n, 0, 8, 0, 1) + Sign(-n)", vars);
+            Assert.That(vars["f"], Is.EqualTo(5.5f));
         }
 
         [Test]
@@ -98,7 +117,7 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void OverriddenLogIsWhereLogGoes()
+        public void OwnLogIsWhereLogGoes()
         {
             TinyLang.Run<TestLang_Extended>("Log(\"hello\")\nLog(\"hp\", 2.5)", new Dictionary<string, object>());
             Assert.That(Lang.logged, Is.EqualTo(new[] { "hello", "hp 2.5" }));

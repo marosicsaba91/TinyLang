@@ -16,7 +16,7 @@ namespace Tiny.Unity.Tests
     {
         protected override void Define(TinyLangBuilder b)
         {
-            base.Define(b); // UniLang: the standard TinyLang, vector math, Debug.Log, time
+            base.Define(b); // UniLang: the math basics, vector math, Log, time
 
             b.AddInterface<IStats>();
             b.AddFunction("Attack", (IStats s) => s.Attack);

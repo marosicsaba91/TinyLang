@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using Tiny.Compiler;
 using Tiny.Runtime;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -8,38 +7,22 @@ using Object = UnityEngine.Object;
 namespace Tiny
 {
     /// <summary>
-    /// The standard TinyLang for Unity: <see cref="TinyLang"/> plus Vector2 / Vector3 (X, Y, Z,
-    /// + - * float and unary minus), Log to the Unity console, the global time, UnityEngine.Object
-    /// references and Unity yield instructions in coroutines. Derive from it to add your own types and
-    /// functions (register UnityEngine.Object types with AddClass or AddObjectType).
+    /// The ready-made TinyLang for Unity: every library set (TinyLibrary.AddMathBasics,
+    /// TinyLibrary_Unity.AddVectors, AddUnityTime and AddLogging), plus the conversions a Unity language
+    /// needs: Unity vectors, UnityEngine.Object references (a destroyed one is none) and Unity yield
+    /// instructions in coroutines. Derive from it to add your own types and functions (register
+    /// UnityEngine.Object types with AddClass or AddObjectType); a derived language that doesn't call
+    /// base.Define starts empty and picks its own sets.
     /// </summary>
     public class UniLang : TinyLang
     {
         protected override void Define(TinyLangBuilder b)
         {
-            base.Define(b);
-            b.UseVectors<Vector2, Vector3>();
-
-            b.AddFunction("X", (Vector2 v) => v.x);
-            b.AddFunction("Y", (Vector2 v) => v.y);
-            b.AddOperator(BinaryOperator.Add, (Vector2 x, Vector2 y) => x + y);
-            b.AddOperator(BinaryOperator.Subtract, (Vector2 x, Vector2 y) => x - y);
-            b.AddOperator(BinaryOperator.Multiply, (Vector2 v, float f) => v * f);
-            b.AddOperator(UnaryOperator.Negate, (Vector2 v) => -v);
-
-            b.AddFunction("X", (Vector3 v) => v.x);
-            b.AddFunction("Y", (Vector3 v) => v.y);
-            b.AddFunction("Z", (Vector3 v) => v.z);
-            b.AddOperator(BinaryOperator.Add, (Vector3 x, Vector3 y) => x + y);
-            b.AddOperator(BinaryOperator.Subtract, (Vector3 x, Vector3 y) => x - y);
-            b.AddOperator(BinaryOperator.Multiply, (Vector3 v, float f) => v * f);
-            b.AddOperator(UnaryOperator.Negate, (Vector3 v) => -v);
-
-            b.AddGlobal("time", () => Time.time);
+            TinyLibrary.AddMathBasics(b);
+            TinyLibrary_Unity.AddVectors(b);
+            TinyLibrary_Unity.AddUnityTime(b);
+            TinyLibrary_Unity.AddLogging(b);
         }
-
-        /// <summary>The scripts' Log goes to the Unity console.</summary>
-        protected override void Log(string text) => Debug.Log(text);
 
         /// <summary>Unity vectors become TinyVector2 / 3; a destroyed UnityEngine.Object becomes null (none).</summary>
         public override object ToRuntime(object host)

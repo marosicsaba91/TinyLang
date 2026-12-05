@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Tiny.Runtime;
 
 namespace Tiny.Compiler.Tests
 {
@@ -24,9 +25,9 @@ namespace Tiny.Compiler.Tests
     }
 
     /// <summary>
-    /// The core test language. It proves the extension API without an engine: the standard TinyLang
-    /// (base.Define) plus a custom reference type, a custom value type with a constructor and an
-    /// operator, custom functions, a global, a blocking C# coroutine and an overridden Log that is
+    /// The core test language. It proves the extension API without an engine: the math basics
+    /// (TinyLibrary.AddMathBasics) plus a custom reference type, a custom value type with a constructor
+    /// and an operator, custom functions, a global, a blocking C# coroutine and its own Log that is
     /// captured instead of written to the console.
     /// </summary>
     public class TestLang_Extended : TinyLang
@@ -41,7 +42,9 @@ namespace Tiny.Compiler.Tests
 
         protected override void Define(TinyLangBuilder b)
         {
-            base.Define(b);
+            TinyLibrary.AddMathBasics(b);
+            b.AddFunction("Log", (string text) => Log(text));
+            b.AddFunction("Log", (string text, float value) => Log(text + " " + ValueText.Float(value)));
 
             b.AddClass<Inventory>();
             b.AddFunction("Gold", (Inventory inv) => inv.gold);
@@ -63,7 +66,7 @@ namespace Tiny.Compiler.Tests
             b.AddCoroutine("Countdown", (int from) => Countdown(from));
         }
 
-        protected override void Log(string text) => logged.Add(text);
+        void Log(string text) => logged.Add(text);
 
         /// <summary>Logs every step and waits one second after each.</summary>
         IEnumerator Countdown(int from)

@@ -32,7 +32,8 @@ grid as a whole: a creature senses its own cell and the four next to it.
   (no animal there)
 - `Random()` (0 to 1) and `RandomDir()`, from the simulation's seeded random
 - Directions `Here`, `North`, `East`, `South`, `West`, and actions `Stay`, `Move`, `Eat`, `Reproduce`
-- `Min`, `Max`, `Clamp`, `Abs`, `Round`, `Select`
+- The math basics (`TinyLibrary.AddMathBasics`): `Abs`, `Sign`, `Min`, `Max`, `Clamp`, `Clamp01`, `Round`,
+  `Sin`, `Cos`, `Tan`, `Pow`, `Sqrt`, `Lerp`, `Remap` and `PI`
 
 The signature is
 `UniMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)>`:

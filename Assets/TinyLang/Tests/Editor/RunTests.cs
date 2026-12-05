@@ -134,12 +134,11 @@ else
 
         [TestCase(true, 2.5f)]
         [TestCase(false, 1f)]
-        public void TernaryAndSelect(bool crit, float expected)
+        public void Ternary(bool crit, float expected)
         {
             Dictionary<string, object> vars = new Dictionary<string, object> { ["crit"] = crit };
-            Run("[In] bool crit = false\n[Out] float a = 0\n[Out] float b = 0\na = crit ? 2.5 : 1\nb = Select(crit, 2.5, 1)", vars);
+            Run("[In] bool crit = false\n[Out] float a = 0\na = crit ? 2.5 : 1", vars);
             Assert.That(vars["a"], Is.EqualTo(expected));
-            Assert.That(vars["b"], Is.EqualTo(expected));
         }
 
         // ---- Inputs and outputs -------------------------------------------------------------

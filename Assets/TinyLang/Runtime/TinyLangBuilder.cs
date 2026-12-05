@@ -8,7 +8,8 @@ namespace Tiny
     /// <summary>
     /// Registers what a <see cref="TinyLang"/>'s scripts may touch, with typed lambdas: no runtime
     /// reflection or code generation, so it is IL2CPP safe. Register a type before any function that
-    /// uses it. bool, int, float and string are always available; vectors come with <see cref="UseVectors{TVector2, TVector3}"/>.
+    /// uses it. bool, int, float and string are always available; vectors come with <see cref="UseVectors{TVector2, TVector3}"/>,
+    /// and ready-made function sets with TinyLibrary.AddMathBasics (and TinyLibrary_Unity in Unity).
     /// </summary>
     public sealed class TinyLangBuilder
     {
@@ -22,13 +23,6 @@ namespace Tiny
         }
 
         // ---- Types --------------------------------------------------------------------------
-
-        /// <summary>Min, Max, Clamp, Abs, Round(x, digits) and Select.</summary>
-        public TinyLangBuilder UseStandardLibrary()
-        {
-            Schema.UseStandardLibrary();
-            return this;
-        }
 
         /// <summary>
         /// The built-in Vector2 / Vector3 types and their vector literals, stored as TinyVector2 /

@@ -23,12 +23,14 @@ so the paused run isn't restarted.
 
 ## The language
 
-`PlotLang : UniLang` (`Scripts/PlotLang.cs`) registers only curve math. It doesn't call `base.Define`,
-so nothing else from UniLang is visible:
+`PlotLang : UniLang` (`Scripts/PlotLang.cs`) doesn't call `base.Define`: it picks the library sets it
+needs.
 
-- `Sin`, `Cos`, `Tan`, `Abs`, `Pow`, `Sqrt`, `Lerp`, `Clamp` (all on `float`)
-- `PI` and `time` (read-only globals)
-- `Vector3` literals: `point = (x, y, z)`
+- `TinyLibrary.AddMathBasics`: `Sin`, `Cos`, `Tan`, `Pow`, `Sqrt`, `Lerp`, `Remap`, `Abs`, `Sign`, `Min`,
+  `Max`, `Clamp`, `Clamp01`, `Round` and the global `PI`
+- `TinyLibrary_Unity.AddVectors`: `Vector3` literals (`point = (x, y, z)`), `X`, `Y`, `Z` and vector math
+- `TinyLibrary_Unity.AddUnityTime`: the globals `time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime`
+- `TinyLibrary_Unity.AddLogging`: `Log`, `Warning`, `Error`
 
 The signature is `UniMethod<PlotLang, float, Vector3>`; the code names its rows `[In] float t` and
 `[Out] Vector3 point`.

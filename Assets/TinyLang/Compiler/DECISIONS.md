@@ -37,7 +37,12 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
 - `+` with a string on either side concatenates; `1 + 2 + "x"` is `"3x"` (left to right, like C#). `s += x` concatenates for a string `s`.
 - `==` / `!=` work on any two values of the same type (after the conversions above). `< <= > >=` are numeric only. Other types get operators only through `LanguageSchema.AddOperator` (for example `Vector2 + Vector2`).
 - **Overloads:** the candidate with the fewest implicit conversions wins; a tie is an "ambiguous" error.
-- **Standard library** (`UseStandardLibrary()`): `Min Max Clamp Abs` for `int` and `float`, `Round(float, int)`, and `Select(bool, T, T)` for `int float bool string`, plus `Vector2 Vector3` when the language uses vectors. No generics.
+- **No functions by default** (Csaba, 2026-12-05): a bare `TinyLang` has only its operators and the intrinsics below. Function sets are opt-in, called from `Define`:
+  - `TinyLibrary.AddMathBasics(b)` (core, engine-free; also takes a bare `LanguageSchema`): `Abs Sign Min Max Clamp` for `int` and `float`, `Clamp01`, `Round(float, int)`, `Sin Cos Tan Pow Sqrt`, `Lerp(a, b, t)` and `Remap(x, fromMin, fromMax, toMin, toMax)` (both unclamped; an empty source range gives `toMin`), and the global `PI`.
+  - `TinyLibrary_Unity.AddVectors(b)`: `Vector2 Vector3` with their literals, `X Y Z`, `+ -` between vectors, `* float` and unary minus.
+  - `TinyLibrary_Unity.AddUnityTime(b)`: the globals `time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime` (Unity's `Time.*`).
+  - `TinyLibrary_Unity.AddLogging(b)`: `Log`, `Warning`, `Error`, each `(string)` and `(string, float)`, to the Unity console (`Debug.Log` / `LogWarning` / `LogError`).
+  - `UniLang` is the ready-made Unity language: it calls all four. `Select(bool, T, T)` is gone: `c ? a : b` does the same. No generics.
 - **Intrinsics** (always present): `WaitSeconds(float)`, `WaitFrame()`, `WaitUntil(bool)`, `WaitAll(task…)`, `WaitAny(task…)`, `Stop(task…)`, `IsRunning(task)`, `Progress(task)`. Variadic ones take at least one argument.
 
 ## Rules

@@ -25,21 +25,20 @@ public class CombatLang : TinyLang
 {
     protected override void Define(TinyLangBuilder b)
     {
-        b.UseStandardLibrary();                       // + - * / Min Max Clamp Select ...
-        b.AddType<Vector2>().Constructor((float x, float y) => new Vector2(x, y));
-        b.AddFunction("X", (Vector2 v) => v.x);
-        b.AddFunction("Y", (Vector2 v) => v.y);
+        TinyLibrary.AddMathBasics(b);                 // Abs Min Max Clamp Sin Lerp Remap PI ...
+        TinyLibrary_Unity.AddVectors(b);              // Vector2 / Vector3, X Y Z, vector math
+        TinyLibrary_Unity.AddUnityTime(b);            // time, deltaTime, fixedDeltaTime, unscaledDeltaTime
+        TinyLibrary_Unity.AddLogging(b);              // Log, Warning, Error
         b.AddInterface<IStats>();                     // an opaque handle
         b.AddFunction("Attack", (IStats s) => s.Attack);
         b.AddFunction("Armor",  (IStats s) => s.Armor);
         b.AddFunction("Push",   (IStats s, Vector2 force) => s.Push(force));
-        b.AddFunction("Log", (string a, float b) => Debug.Log($"{a} {b}"));
-        b.AddGlobal("time", () => Time.time);         // read-only global
     }
 }
 ```
 
 - Registration uses typed lambdas, so there is no runtime reflection or codegen and it is IL2CPP safe.
+- A bare `TinyLang` has no functions, only operators. Function sets are opt-in: `TinyLibrary.AddMathBasics` (`Abs Sign Min Max Clamp Clamp01 Round Sin Cos Tan Pow Sqrt Lerp Remap` and `PI`), `TinyLibrary_Unity.AddVectors`, `TinyLibrary_Unity.AddUnityTime` (`time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime`) and `TinyLibrary_Unity.AddLogging` (`Log`, `Warning`, `Error`). `UniLang` is the ready-made Unity language with all four.
 - **Free functions only.** A script calls only functions the language registered: `Flash(alarm, 3)`, `Spawn(left, grunt, 20, 0.5)`. There is no `object.Method()` and no member or property access, so `door.isOpen` is written `IsOpen(door)`. Reasons:
   - Whitelisting comes naturally, with no reflection over C# members.
   - Interfaces are opaque handles that scripts only pass to registered functions, so a C# refactor can't silently break a script. Only the registration has to change.
@@ -61,7 +60,7 @@ public class CombatLang : TinyLang
   	else
   		odds++
   ```
-- **Expressions:** arithmetic `+ - * / %`, comparison `== != < <= > >=`, logic `&` `|` `!` (always evaluated on `bool`), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`"Wave " + wave`). Standard library functions include `Min`, `Max`, `Clamp`, `Abs`, `Round(x, digits)` and `Select`. **[OPEN]** `&` / `|` vs C#'s `&&` / `||`: the doc uses `&` so far. Short-circuiting doesn't matter much without side effects, but `&&` is what C# users will type.
+- **Expressions:** arithmetic `+ - * / %`, comparison `== != < <= > >=`, logic `&` `|` `!` (always evaluated on `bool`), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`"Wave " + wave`). Library functions (opt-in, see section 2) include `Min`, `Max`, `Clamp`, `Abs`, `Round(x, digits)`, `Sin`, `Lerp` and `Remap`. **[OPEN]** `&` / `|` vs C#'s `&&` / `||`: the doc uses `&` so far. Short-circuiting doesn't matter much without side effects, but `&&` is what C# users will type.
 - **Scoping:** using a variable before its declaration is a compile error, and so is declaring a variable with the same name as a global (e.g. `ITimeSetting time = @UniRef` when the language defines `time`). Variables declared inside an `if`, loop or `fork` body are **block-scoped**: they are not visible after the block, and they keep their value when the block is entered again (each loop iteration, and the next run): only an explicit `= value` (or Reset) resets a variable. Shadowing an outer variable inside a block is also a compile error, so a name always means one variable.
 - **[OPEN]** Can globals be writable (shared game state), or read-only only? Read-only is the safer start.
 - **[OPEN]** How the language is instantiated: one shared static instance per `TinyLang` type is the simplest choice.
@@ -406,7 +405,7 @@ The core is rewritten from scratch in this project (`TinyLang TestProject`). The
 
 - **The lexer's approach**, a single hand-written pass over the text. Fix its keyword-prefix bug: a keyword must match a whole word, so an identifier that starts with a keyword (for example `format` or `iffy`) is not split.
 - **Live recompile and the drawing of the code field**: recompile as you type, the code box with line numbers, and the error line logic. The new drawer serves the shared base of `TinyMethod` and `TinyCoroutine` (4.1).
-- **The function set**: the standard library (`+ - * / Min Max Clamp Select …`) and the `Vector2` functions, registered again through `UseStandardLibrary()` on the new `TinyLang` class (section 2).
+- **The function set**: the math functions (`Min Max Clamp …`) and the `Vector2` functions, registered again as opt-in sets (`TinyLibrary.AddMathBasics`, `TinyLibrary_Unity.AddVectors`, section 2).
 
 What is not kept: the global enum IDs of `TinyLibrary` / `LibraryManager` (replaced by per-`TinyLang` registration), untyped instructions, `permanentVariables` and the old `.asset` test format. The old tests can be ported later as `TinyMethod` tests.
 

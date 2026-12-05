@@ -8,8 +8,8 @@ namespace Tiny
 {
     /// <summary>
     /// A TinyLang language. Used as it is (<c>TinyMethod&lt;TinyLang, int, bool&gt;</c>, or
-    /// <c>TinyLang.Run&lt;TinyLang&gt;(code, vars)</c>), it has bool, int, float, string, the standard
-    /// library and Log. A subclass extends it in <see cref="Define"/>: it whitelists every further
+    /// <c>TinyLang.Run&lt;TinyLang&gt;(code, vars)</c>), it has bool, int, float, string and the
+    /// operators, but no functions. A subclass extends it in <see cref="Define"/>: it whitelists every further
     /// type, function, operator, global and coroutine its scripts may use. Nothing is reflected.
     ///
     /// <code>
@@ -17,7 +17,7 @@ namespace Tiny
     /// {
     ///     protected override void Define(TinyLangBuilder b)
     ///     {
-    ///         base.Define(b); // the standard TinyLang (leave it out for a bare language)
+    ///         TinyLibrary.AddMathBasics(b); // Abs, Min, Max, Clamp, Sin, Lerp, Remap, PI...
     ///         b.AddInterface&lt;IStats&gt;();
     ///         b.AddFunction("Attack", (IStats s) => s.Attack);
     ///     }
@@ -25,7 +25,7 @@ namespace Tiny
     /// </code>
     ///
     /// The engine-free core: a host layer (UniLang for Unity) adds its value types and conversions by
-    /// overriding <see cref="ToRuntime"/>, <see cref="ToHost"/>, <see cref="Log"/> and
+    /// overriding <see cref="ToRuntime"/>, <see cref="ToHost"/> and
     /// <see cref="AdaptCoroutine"/>. There is one shared instance per language type
     /// (<see cref="Get{TLang}"/>), built on first use.
     /// </summary>
@@ -37,18 +37,10 @@ namespace Tiny
         Exception _defineError;
 
         /// <summary>
-        /// Registers what scripts may use. The base version is the standard TinyLang: Min, Max, Clamp,
-        /// Abs, Round and Select, and Log(text) / Log(text, value), which write through <see cref="Log"/>.
+        /// Registers what scripts may use. The base adds nothing: a language has only its operators
+        /// until it adds function sets (TinyLibrary.AddMathBasics...) or its own functions.
         /// </summary>
-        protected virtual void Define(TinyLangBuilder b)
-        {
-            b.UseStandardLibrary();
-            b.AddFunction("Log", (string text) => Log(text));
-            b.AddFunction("Log", (string text, float value) => Log(text + " " + ValueText.Float(value)));
-        }
-
-        /// <summary>Where the scripts' Log goes. The base writes to the console.</summary>
-        protected virtual void Log(string text) => Console.WriteLine(text);
+        protected virtual void Define(TinyLangBuilder b) { }
 
         /// <summary>The language's name as shown in the Inspector header.</summary>
         public virtual string DisplayName => GetType().Name;

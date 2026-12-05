@@ -185,7 +185,7 @@ namespace Tiny.Unity.Tests
         public void UniMethodRunsEndToEnd()
         {
             UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = Make<UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float>>("named",
-                "IStats stats = @Ref\nfloat m = Select(isCrit, 2.5, 1)\nfloat damage = Max(0, Attack(stats) * m - Armor(stats))\nresult = damage + X(hitDir)");
+                "IStats stats = @Ref\nfloat m = isCrit ? 2.5 : 1\nfloat damage = Max(0, Attack(stats) * m - Armor(stats))\nresult = damage + X(hitDir)");
             TestStats goblin = Stats(40, 8);
             f.refs.Add(new()
                 { name = "stats", value = goblin, typeName = "IStats" });

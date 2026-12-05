@@ -5,7 +5,7 @@ namespace Tiny.Samples
 {
     /// <summary>
     /// Try TinyLang in the Inspector: add this component to a GameObject, then press ▶ or ⏭ on a
-    /// field. Every field uses UniLang: the standard TinyLang plus Vector2 / Vector3, Debug.Log and time. Use the component's ⋮ menu to call
+    /// field. Every field uses UniLang: the math basics, Vector2 / Vector3, Log and time. Use the component's ⋮ menu to call
     /// the methods from C# ("Hit (attack 40, armor 8)"). The [In] / [Out] rows are lines of the code: they
     /// may stand anywhere, the [In] rows in the order of the C# inputs and the [Out] rows in the order of the outputs.
     /// </summary>
@@ -18,7 +18,7 @@ namespace Tiny.Samples
                    "[In] float armor = 0\n" +
                    "[In] bool isCrit = false\n" +
                    "[Out] float result = 0\n" +
-                   "float m = Select(isCrit, 2.5, 1)\n" +
+                   "float m = isCrit ? 2.5 : 1\n" +
                    "result = Max(0, attack * 1.5 * m - armor)",
         };
 

@@ -7,7 +7,7 @@ namespace Tiny.Samples.RabbitsAndFoxes
     /// <item>Grass(dir), Rabbit(dir), Fox(dir), Empty(dir): the creature's own cell (Here) and the four next to it</item>
     /// <item>Random() (0..1) and RandomDir(), seeded by the simulation</item>
     /// <item>The directions Here, North, East, South, West and the actions Stay, Move, Eat, Reproduce</item>
-    /// <item>Min, Max, Clamp, Abs, Round, Select</item>
+    /// <item>The math basics: Abs, Sign, Min, Max, Clamp, Clamp01, Round, Sin, Cos, Tan, Pow, Sqrt, Lerp, Remap, PI</item>
     /// </list>
     /// Its own energy and age come in as [In] rows; the decision goes out as [Out] rows.
     /// </summary>
@@ -15,7 +15,7 @@ namespace Tiny.Samples.RabbitsAndFoxes
     {
         protected override void Define(TinyLangBuilder b)
         {
-            b.UseStandardLibrary();
+            TinyLibrary.AddMathBasics(b);
 
             b.AddGlobal("Here", () => Dir.Here);
             b.AddGlobal("North", () => Dir.North);

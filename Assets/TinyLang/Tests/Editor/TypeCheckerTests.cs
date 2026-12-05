@@ -383,10 +383,11 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void Select()
+        public void MathBasics()
         {
-            AssertClean(Method("[In] bool c = true\n[Out] string o = \"\"\no = Select(c, \"a\", \"b\")"));
-            AssertClean(Method("[In] bool c = true\n[Out] float o = 0\no = Select(c, 1, 2.5)"));
+            AssertClean(Method("[Out] int o = 0\no = Sign(-3) + Abs(o)"));
+            AssertClean(Method("[Out] float o = 0\no = Lerp(0, 1, Clamp01(o)) + Remap(o, 0, 1, 2, 3) + Pow(Sin(PI), 2) + Sqrt(Tan(Cos(o)))"));
+            AssertSingleError(Method("[In] bool c = true\n[Out] float o = 0\no = Select(c, 1, 2.5)"), "Unknown function 'Select'");
         }
 
         [Test]

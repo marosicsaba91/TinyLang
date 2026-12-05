@@ -42,7 +42,6 @@ namespace Tiny.Compiler
         readonly Dictionary<BinaryOperator, List<FunctionSymbol>> _binaryOperators = new Dictionary<BinaryOperator, List<FunctionSymbol>>();
         readonly Dictionary<UnaryOperator, List<FunctionSymbol>> _unaryOperators = new Dictionary<UnaryOperator, List<FunctionSymbol>>();
 
-        public bool HasStandardLibrary { get; private set; }
         /// <summary>Whether Vector2 / Vector3 (and their vector literals) are available, see <see cref="UseVectors"/>.</summary>
         public bool HasVectors { get; private set; }
 
@@ -179,30 +178,10 @@ namespace Tiny.Compiler
             return g;
         }
 
-        /// <summary>Min, Max, Clamp, Abs, Round(x, digits) and Select. Calling it twice does nothing.</summary>
-        public LanguageSchema UseStandardLibrary()
-        {
-            if (HasStandardLibrary) return this;
-            HasStandardLibrary = true;
-            TinyType i = TinyType.Int, f = TinyType.Float;
-            foreach (TinyType t in new[] { i, f })
-            {
-                AddFunction("Min", t, t, t);
-                AddFunction("Max", t, t, t);
-                AddFunction("Clamp", t, t, t, t);
-                AddFunction("Abs", t, t);
-            }
-            AddFunction("Round", f, f, i);
-            foreach (TinyType t in new[] { i, f, TinyType.Bool, TinyType.String })
-                AddFunction("Select", t, TinyType.Bool, t, t);
-            if (HasVectors) AddVectorSelects();
-            return this;
-        }
-
         /// <summary>
-        /// Adds the built-in Vector2 and Vector3 types: their names, their vector literals (1, 2) and,
-        /// with the standard library, Select on them. Their functions and operators are registered by the
-        /// language that wants them. Calling it twice does nothing.
+        /// Adds the built-in Vector2 and Vector3 types: their names and their vector literals (1, 2).
+        /// Their functions and operators are registered by the language that wants them. Calling it
+        /// twice does nothing.
         /// </summary>
         public LanguageSchema UseVectors()
         {
@@ -210,14 +189,7 @@ namespace Tiny.Compiler
             HasVectors = true;
             _types.Add(TinyType.Vector2.Name, TinyType.Vector2);
             _types.Add(TinyType.Vector3.Name, TinyType.Vector3);
-            if (HasStandardLibrary) AddVectorSelects();
             return this;
-        }
-
-        void AddVectorSelects()
-        {
-            foreach (TinyType t in new[] { TinyType.Vector2, TinyType.Vector3 })
-                AddFunction("Select", t, TinyType.Bool, t, t);
         }
 
         void AddIntrinsics()
