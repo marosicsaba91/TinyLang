@@ -1036,19 +1036,17 @@ namespace Tiny.Compiler
                         RequireTyped(l);
                         return;
                     }
-                    result = ResolveBuiltInBinary(b, lt, rt);
-                    if (result == null)
+                    // A registered operator wins over the built-in rule (e.g. a language's own == for its vectors).
+                    IReadOnlyList<FunctionSymbol> ops = _schema.FindOperators(b.Operator);
+                    FunctionSymbol fn = ops.Count > 0 ? PickSilently(ops, new List<Expression> { l, r }) : null;
+                    if (fn != null)
                     {
-                        IReadOnlyList<FunctionSymbol> ops = _schema.FindOperators(b.Operator);
-                        FunctionSymbol fn = ops.Count > 0 ? PickSilently(ops, new List<Expression> { l, r }) : null;
-                        if (fn != null)
-                        {
-                            b.OperatorFunction = fn;
-                            ApplyConversion(l, fn.Parameters[0]);
-                            ApplyConversion(r, fn.Parameters[1]);
-                            result = fn.ReturnType;
-                        }
+                        b.OperatorFunction = fn;
+                        ApplyConversion(l, fn.Parameters[0]);
+                        ApplyConversion(r, fn.Parameters[1]);
+                        result = fn.ReturnType;
                     }
+                    else result = ResolveBuiltInBinary(b, lt, rt);
                     if (result == null)
                     {
                         if (lt == TinyType.UntypedVector) { RequireTyped(l); return; }

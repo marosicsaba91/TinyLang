@@ -234,6 +234,19 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void RegisteredEqualityWinsOverTheBuiltIn()
+        {
+            LanguageSchema lang = new CombatRuntime().lang;
+            TinyType v2 = lang.FindType("Vector2");
+            lang.AddOperator(BinaryOperator.Equal, v2, v2, TinyType.Bool).Implement(a =>
+                System.MathF.Abs(((TinyVector2)a[0]).x - ((TinyVector2)a[1]).x) < 0.01f);
+
+            MethodResult r = RunOk("[In] Vector2 a = (1, 2)\n[Out] bool same = a == (1.001, 5)\n[Out] bool differs = a != (1.001, 5)", lang);
+            Assert.That(r.outputs[0], Is.True);
+            Assert.That(r.outputs[1], Is.True);
+        }
+
+        [Test]
         public void ReferenceValues()
         {
             CombatRuntime rt = new CombatRuntime();
