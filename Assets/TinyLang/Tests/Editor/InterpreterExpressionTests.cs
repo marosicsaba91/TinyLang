@@ -110,7 +110,7 @@ namespace Tiny.Compiler.Tests
         static LanguageSchema VectorLang()
         {
             LanguageSchema lang = new CombatRuntime().lang;
-            lang.AddFunction("Vector2Of", TinyType.Vector2, TinyType.Float, TinyType.Float)
+            lang.AddFunction("Vector2Of", lang.FindType("Vector2"), TinyType.Float, TinyType.Float)
                 .Implement(a => new TinyVector2((float)a[0], (float)a[1]));
             return lang;
         }
@@ -206,7 +206,7 @@ namespace Tiny.Compiler.Tests
         public void RegisteredOperatorsAndConstructors()
         {
             LanguageSchema lang = new CombatRuntime().lang;
-            TinyType v2 = TinyType.Vector2;
+            TinyType v2 = lang.FindType("Vector2");
             lang.AddOperator(BinaryOperator.Add, v2, v2, v2).Implement(a =>
             {
                 TinyVector2 x = (TinyVector2)a[0];

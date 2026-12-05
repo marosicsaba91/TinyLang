@@ -156,7 +156,7 @@ namespace Tiny.Unity.Tests
             Assert.That(s.FindFunctions("Attack").Single().ToString(), Is.EqualTo("Attack(IStats) → float"));
             Assert.That(s.FindFunctions("Log").Count, Is.EqualTo(2));
             Assert.That(s.FindGlobal("time").Type, Is.EqualTo(TinyType.Float));
-            Assert.That(lang.FindType(typeof(Vector2)), Is.EqualTo(TinyType.Vector2));
+            Assert.That(lang.FindType(typeof(Vector2)).Name, Is.EqualTo("Vector2"));
             Assert.That(lang.FindType(typeof(IStats)).Name, Is.EqualTo("IStats"));
             Assert.That(lang.FindType(typeof(double)), Is.Null);
         }

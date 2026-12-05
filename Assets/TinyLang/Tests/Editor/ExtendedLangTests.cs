@@ -117,6 +117,14 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void ValueTypeTextShowsInStrings()
+        {
+            Dictionary<string, object> vars = new Dictionary<string, object>();
+            TinyLang.Run<TestLang_Extended>("[Out] string o = \"\"\nSpan s = (1, 2.5)\no = \"span \" + s", vars);
+            Assert.That(vars["o"], Is.EqualTo("span 1..2.5"));
+        }
+
+        [Test]
         public void OwnLogIsWhereLogGoes()
         {
             TinyLang.Run<TestLang_Extended>("Log(\"hello\")\nLog(\"hp\", 2.5)", new Dictionary<string, object>());

@@ -89,8 +89,6 @@ namespace Tiny.Runtime
             var args = new object[v.Elements.Count];
             for (int i = 0; i < args.Length; i++) args[i] = Evaluate(v.Elements[i]);
             if (ctor == null) throw new TinyRuntimeException(v.Span, "This vector literal has no type");
-            if (ctor.Type == TinyType.Vector2) return new TinyVector2((float)args[0], (float)args[1]);
-            if (ctor.Type == TinyType.Vector3) return new TinyVector3((float)args[0], (float)args[1], (float)args[2]);
             if (!(ctor.HostData is HostFunction f))
                 throw new TinyRuntimeException(v.Span, $"The constructor {ctor} has no implementation");
             object result;

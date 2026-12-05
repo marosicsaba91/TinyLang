@@ -6,50 +6,14 @@ namespace Tiny.Runtime
 {
     // Runtime value representation (boxed, speed is not a goal):
     //   int → int, float → float, bool → bool, string → string (never null),
-    //   Vector2 → TinyVector2, Vector3 → TinyVector3, task → TaskHandle (null = a finished task),
-    //   Reference → the host object (null = none), Value → whatever the host constructor returns.
+    //   task → TaskHandle (null = a finished task), Reference → the host object (null = none),
+    //   Value (Vector2, Color...) → whatever the host constructor returns.
 
     /// <summary>A registered function, operator or constructor. Arguments arrive already converted to the parameter types. Returns null for void.</summary>
     public delegate object HostFunction(object[] args);
 
     /// <summary>Reads a global's current value.</summary>
     public delegate object HostGetter();
-
-    public readonly struct TinyVector2 : IEquatable<TinyVector2>
-    {
-        public readonly float X;
-        public readonly float Y;
-
-        public TinyVector2(float x, float y)
-        {
-            X = x;
-            Y = y;
-        }
-
-        public bool Equals(TinyVector2 o) => X == o.X && Y == o.Y;
-        public override bool Equals(object obj) => obj is TinyVector2 o && Equals(o);
-        public override int GetHashCode() => X.GetHashCode() * 397 ^ Y.GetHashCode();
-        public override string ToString() => "(" + ValueText.Float(X) + ", " + ValueText.Float(Y) + ")";
-    }
-
-    public readonly struct TinyVector3 : IEquatable<TinyVector3>
-    {
-        public readonly float X;
-        public readonly float Y;
-        public readonly float Z;
-
-        public TinyVector3(float x, float y, float z)
-        {
-            X = x;
-            Y = y;
-            Z = z;
-        }
-
-        public bool Equals(TinyVector3 o) => X == o.X && Y == o.Y && Z == o.Z;
-        public override bool Equals(object obj) => obj is TinyVector3 o && Equals(o);
-        public override int GetHashCode() => (X.GetHashCode() * 397 ^ Y.GetHashCode()) * 397 ^ Z.GetHashCode();
-        public override string ToString() => "(" + ValueText.Float(X) + ", " + ValueText.Float(Y) + ", " + ValueText.Float(Z) + ")";
-    }
 
     /// <summary>
     /// A forked task. Placeholder for the fork step: in a TinyMethod no task can be started, so every
@@ -74,8 +38,6 @@ namespace Tiny.Runtime
                 case TypeKind.Int: return 0;
                 case TypeKind.Float: return 0f;
                 case TypeKind.String: return "";
-                case TypeKind.Vector2: return default(TinyVector2);
-                case TypeKind.Vector3: return default(TinyVector3);
                 case TypeKind.Value: return t.DefaultValue;
                 default: return null; // task (finished), reference (none), void
             }
@@ -96,8 +58,6 @@ namespace Tiny.Runtime
                 case TypeKind.String:
                     if (value == null) { converted = ""; return true; }
                     return value is string;
-                case TypeKind.Vector2: return value is TinyVector2;
-                case TypeKind.Vector3: return value is TinyVector3;
                 case TypeKind.Task: return value == null || value is TaskHandle;
                 case TypeKind.Reference:
                     if (value == null) return true;
@@ -147,7 +107,9 @@ namespace Tiny.Runtime
                 case TypeKind.Bool: return (bool)value ? "true" : "false";
                 case TypeKind.String: return (string)value ?? "";
                 case TypeKind.Task: return value is TaskHandle t ? t.StatusText : "finished";
-                default: return value == null ? "none" : value.ToString();
+                default:
+                    if (value == null) return "none";
+                    return type.Format != null ? type.Format(value) : value.ToString();
             }
         }
     }

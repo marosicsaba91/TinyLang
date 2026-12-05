@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using Tiny.Compiler;
@@ -127,11 +128,24 @@ namespace Tiny
                 case TypeKind.Int:
                 case TypeKind.Float: return "0";
                 case TypeKind.String: return "\"\"";
-                case TypeKind.Vector2: return "(0, 0)";
-                case TypeKind.Vector3: return "(0, 0, 0)";
                 case TypeKind.Reference: return "@Ref";
+                case TypeKind.Value:
+                    ConstructorSymbol ctor = NumericConstructor(t, -1);
+                    return ctor == null ? "" : "(" + string.Join(", ", Enumerable.Repeat("0", ctor.Parameters.Length)) + ")";
                 default: return "";
             }
+        }
+
+        /// <summary>
+        /// A constructor of a value type that takes only int / float (the one with <paramref name="count"/>
+        /// parameters, or the first when count is -1), or null. Such a type is written and edited as numbers.
+        /// </summary>
+        public static ConstructorSymbol NumericConstructor(TinyType t, int count)
+        {
+            if (t == null || t.Kind != TypeKind.Value) return null;
+            foreach (ConstructorSymbol c in t.Constructors)
+                if ((count < 0 || c.Parameters.Length == count) && c.Parameters.All(p => p.IsNumeric)) return c;
+            return null;
         }
 
         // ---- Older saves ---------------------------------------------------------------------

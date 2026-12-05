@@ -56,7 +56,9 @@ namespace Tiny.Compiler.Tests
                 return true;
             });
 
-            b.AddValueType<Span>().Constructor((float min, float max) => new Span(min, max));
+            b.AddValueType<Span>()
+                .Constructor((float min, float max) => new Span(min, max))
+                .Text(s => ValueText.Float(s.min) + ".." + ValueText.Float(s.max));
             b.AddFunction("Contains", (Span s, float x) => x >= s.min && x <= s.max);
             b.AddFunction("Width", (Span s) => s.max - s.min);
             b.AddOperator(BinaryOperator.Add, (Span s, float d) => new Span(s.min + d, s.max + d));

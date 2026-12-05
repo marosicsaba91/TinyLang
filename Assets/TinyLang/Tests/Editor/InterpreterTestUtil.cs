@@ -27,7 +27,7 @@ namespace Tiny.Compiler.Tests
         public CombatRuntime()
         {
             lang = TestUtil.TestTinyLang_Combat();
-            TinyType v2 = TinyType.Vector2;
+            TinyType v2 = lang.FindType("Vector2");
             Fn("X", v2).Implement(a => ((TinyVector2)a[0]).X);
             Fn("Y", v2).Implement(a => ((TinyVector2)a[0]).Y);
             TinyType stats = lang.FindType("IStats");

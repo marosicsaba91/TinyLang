@@ -16,12 +16,10 @@ namespace Tiny.Compiler
         Int,
         Float,
         String,
-        Vector2,
-        Vector3,
         Task,
         /// <summary>A whitelisted reference type (an interface, a class, a UnityEngine.Object type...): an opaque handle, can be @Ref.</summary>
         Reference,
-        /// <summary>Any other registered value type (for example a Color). Built from a vector literal if it has a constructor.</summary>
+        /// <summary>Any other registered value type (for example a Vector2 or a Color). Built from a vector literal if it has a constructor.</summary>
         Value,
     }
 
@@ -36,6 +34,11 @@ namespace Tiny.Compiler
         /// set by the engine layer. Built-in and reference types have fixed defaults.
         /// </summary>
         public object DefaultValue;
+        /// <summary>
+        /// Optional text of a runtime value of this type, for string '+' and the Inspector (for example
+        /// "(1, 2)" for a Vector2), set by the engine layer. Without it a value's ToString() is used.
+        /// </summary>
+        public Func<object, string> Format;
 
         readonly List<ConstructorSymbol> _constructors = new List<ConstructorSymbol>();
         public IReadOnlyList<ConstructorSymbol> Constructors => _constructors;
@@ -81,20 +84,12 @@ namespace Tiny.Compiler
         public static readonly TinyType Int = new TinyType("int", TypeKind.Int);
         public static readonly TinyType Float = new TinyType("float", TypeKind.Float);
         public static readonly TinyType String = new TinyType("string", TypeKind.String);
-        public static readonly TinyType Vector2 = new TinyType("Vector2", TypeKind.Vector2);
-        public static readonly TinyType Vector3 = new TinyType("Vector3", TypeKind.Vector3);
         public static readonly TinyType Task = new TinyType("task", TypeKind.Task);
 
-        static TinyType()
-        {
-            Vector2.AddConstructor(new[] { Float, Float });
-            Vector3.AddConstructor(new[] { Float, Float, Float });
-        }
-
-        internal static readonly TinyType[] BuiltIns = { Bool, Int, Float, String, Vector2, Vector3, Task };
+        internal static readonly TinyType[] BuiltIns = { Bool, Int, Float, String, Task };
     }
 
-    /// <summary>Builds a value of a type from a vector literal: Vector2 v = (1, 2).</summary>
+    /// <summary>Builds a value of a registered value type from a vector literal: Vector2 v = (1, 2).</summary>
     public sealed class ConstructorSymbol
     {
         public readonly TinyType Type;

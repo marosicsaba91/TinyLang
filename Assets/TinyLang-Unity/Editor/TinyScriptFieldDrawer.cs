@@ -1691,7 +1691,7 @@ namespace Tiny.Editor
         {
             edited = value;
             bool typed = value != null && type != null && (type.Kind == TypeKind.Int || type.Kind == TypeKind.Float ||
-                type.Kind == TypeKind.Bool || type.Kind == TypeKind.String || type.Kind == TypeKind.Vector2 || type.Kind == TypeKind.Vector3);
+                type.Kind == TypeKind.Bool || type.Kind == TypeKind.String || TinyScriptField.NumericConstructor(type, -1) != null);
             if (!editable && !grayed)
             {
                 // Read-only during a run: looks like the field, but can't be changed (only grayed when no run is active).
@@ -1724,12 +1724,11 @@ namespace Tiny.Editor
                     break;
                 }
                 case TypeKind.String: edited = EditorGUI.DelayedTextField(cell, (string)value ?? ""); break;
-                case TypeKind.Vector2:
-                case TypeKind.Vector3:
+                case TypeKind.Value:
                 {
-                    string text = EditorGUI.DelayedTextField(cell, value.ToString());
+                    string text = EditorGUI.DelayedTextField(cell, ValueText.Of(value, type));
                     if (!EditorGUI.EndChangeCheck()) return false;
-                    return TryParseVector(text, type, out edited);
+                    return TryParseLiteral(text, type, out edited);
                 }
                 default:
                     EditorGUI.EndChangeCheck();
@@ -1738,17 +1737,27 @@ namespace Tiny.Editor
             return EditorGUI.EndChangeCheck();
         }
 
-        static bool TryParseVector(string text, TinyType type, out object value)
+        /// <summary>Parses "(1, 2.5)" into a value of a type with a numeric constructor of that many parameters.</summary>
+        static bool TryParseLiteral(string text, TinyType type, out object value)
         {
             value = null;
             string[] parts = text.Trim().TrimStart('(').TrimEnd(')').Split(',');
-            int n = type.Kind == TypeKind.Vector2 ? 2 : 3;
-            if (parts.Length != n) return false;
-            var f = new float[n];
-            for (int i = 0; i < n; i++)
-                if (!float.TryParse(parts[i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out f[i])) return false;
-            value = n == 2 ? (object)new TinyVector2(f[0], f[1]) : new TinyVector3(f[0], f[1], f[2]);
-            return true;
+            ConstructorSymbol ctor = TinyScriptField.NumericConstructor(type, parts.Length);
+            if (ctor == null || !(ctor.HostData is HostFunction make)) return false;
+            object[] args = new object[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!float.TryParse(parts[i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float f)) return false;
+                if (ctor.Parameters[i] == TinyType.Int)
+                {
+                    if (f != (int)f) return false;
+                    args[i] = (int)f;
+                }
+                else args[i] = f;
+            }
+            try { value = make(args); }
+            catch (Exception) { return false; }
+            return value != null;
         }
 
         // ---- @Ref --------------------------------------------------------------------------

@@ -26,7 +26,7 @@ public class CombatLang : TinyLang
     protected override void Define(TinyLangBuilder b)
     {
         TinyLibrary.AddMathBasics(b);                 // Abs Min Max Clamp Sin Lerp Remap PI ...
-        TinyLibrary_Unity.AddVectors(b);              // Vector2 / Vector3, X Y Z, vector math
+        TinyLibrary_Unity.AddVectors(b);              // Vector2 / Vector3 value types, X Y Z, vector math
         TinyLibrary_Unity.AddUnityTime(b);            // time, deltaTime, fixedDeltaTime, unscaledDeltaTime
         TinyLibrary_Unity.AddLogging(b);              // Log, Warning, Error
         b.AddInterface<IStats>();                     // an opaque handle
@@ -44,7 +44,7 @@ public class CombatLang : TinyLang
   - Interfaces are opaque handles that scripts only pass to registered functions, so a C# refactor can't silently break a script. Only the registration has to change.
   - The parser and type checker are simpler: a call is just an overload lookup by name and argument types.
   - The cost is less discoverability, which is accepted because a language won't register hundreds of functions.
-- Vector literals need no `new`: a bracketed, comma-separated list is typed from its target. `Vector2 v = (5, 5.25)` and `Vector3 p = (1, 2, 3)`. `(5)` stays an ordinary bracketed number.
+- Vector literals need no `new`: a bracketed, comma-separated list is typed from its target. `Vector2 v = (5, 5.25)` and `Vector3 p = (1, 2, 3)`. `(5)` stays an ordinary bracketed number. Vectors are not built in: any value type registered with a constructor (`b.AddValueType<Color>().Constructor((float r, float g, float b) => new Color(r, g, b))`) gets literals the same way; `TinyLibrary_Unity.AddVectors` registers Vector2 / Vector3 like that.
 - **Statements:** declarations (`int count = 10`, or `int total += gain`: a compound operator in a declaration works on the value the variable keeps from its last time in scope, or the last run, `default(T)` at first; `int n = n + 1` reads it the same way), assignments (`=`, `+=`, `-=`, `*=`, `/=`), increment and decrement (`count++`, `count--`, on `int` and `float` variables only), function calls, waits (5.1), `fork` (5.4), and control flow:
   - `if (…)` / `else if (…)` / `else`
   - `while (…)`

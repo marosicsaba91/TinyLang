@@ -42,14 +42,13 @@ namespace Tiny.Compiler
         readonly Dictionary<BinaryOperator, List<FunctionSymbol>> _binaryOperators = new Dictionary<BinaryOperator, List<FunctionSymbol>>();
         readonly Dictionary<UnaryOperator, List<FunctionSymbol>> _unaryOperators = new Dictionary<UnaryOperator, List<FunctionSymbol>>();
 
-        /// <summary>Whether Vector2 / Vector3 (and their vector literals) are available, see <see cref="UseVectors"/>.</summary>
-        public bool HasVectors { get; private set; }
-
-        /// <summary>A language with bool, int, float, string and task. Vectors are opt-in (<see cref="UseVectors"/>).</summary>
+        /// <summary>
+        /// A language with bool, int, float, string and task. Every other type (Vector2, Color, an
+        /// interface...) is registered with <see cref="AddValueType"/> or <see cref="AddReferenceType"/>.
+        /// </summary>
         public LanguageSchema()
         {
-            foreach (TinyType t in TinyType.BuiltIns)
-                if (t != TinyType.Vector2 && t != TinyType.Vector3) _types.Add(t.Name, t);
+            foreach (TinyType t in TinyType.BuiltIns) _types.Add(t.Name, t);
             AddIntrinsics();
         }
 
@@ -176,20 +175,6 @@ namespace Tiny.Compiler
             var g = new GlobalSymbol(name, type) { HostData = hostData };
             _globals.Add(name, g);
             return g;
-        }
-
-        /// <summary>
-        /// Adds the built-in Vector2 and Vector3 types: their names and their vector literals (1, 2).
-        /// Their functions and operators are registered by the language that wants them. Calling it
-        /// twice does nothing.
-        /// </summary>
-        public LanguageSchema UseVectors()
-        {
-            if (HasVectors) return this;
-            HasVectors = true;
-            _types.Add(TinyType.Vector2.Name, TinyType.Vector2);
-            _types.Add(TinyType.Vector3.Name, TinyType.Vector3);
-            return this;
         }
 
         void AddIntrinsics()

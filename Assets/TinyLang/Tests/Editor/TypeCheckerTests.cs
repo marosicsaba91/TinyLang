@@ -301,8 +301,8 @@ namespace Tiny.Compiler.Tests
             CompileResult r = Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\no = X(v) + X((1, 2))\nif (p == (1, 2, 3))\n\to = 1");
             AssertClean(r);
             VectorExpression v = (VectorExpression)((VariableDeclaration)FirstCode(r)).Initializer;
-            Assert.That(v.Type, Is.EqualTo(TinyType.Vector2));
-            Assert.That(v.Constructor.Type, Is.EqualTo(TinyType.Vector2));
+            Assert.That(v.Type.Name, Is.EqualTo("Vector2"));
+            Assert.That(v.Constructor.Type.Name, Is.EqualTo("Vector2"));
             Assert.That(v.Elements[0].ConvertedType, Is.EqualTo(TinyType.Float));
         }
 
@@ -331,7 +331,7 @@ namespace Tiny.Compiler.Tests
             CompileResult r = Method("[In] bool h = false\n[Out] Vector2 o = (0, 0)\no = h ? (1, 2) : (3, 4)");
             AssertClean(r);
             ConditionalExpression c = (ConditionalExpression)((Assignment)FirstCode(r)).Value;
-            Assert.That(c.Type, Is.EqualTo(TinyType.Vector2));
+            Assert.That(c.Type.Name, Is.EqualTo("Vector2"));
             Assert.That(((VectorExpression)c.WhenTrue).Constructor, Is.Not.Null);
         }
 
@@ -348,9 +348,9 @@ namespace Tiny.Compiler.Tests
             TinyType color = lang.AddValueType("Color");
             lang.AddConstructor(color, TinyType.Float, TinyType.Float, TinyType.Float);
             lang.AddConstructor(color, TinyType.Float, TinyType.Float, TinyType.Float, TinyType.Float);
-            lang.AddOperator(BinaryOperator.Add, TinyType.Vector2, TinyType.Vector2, TinyType.Vector2);
-            lang.AddOperator(BinaryOperator.Multiply, TinyType.Vector2, TinyType.Float, TinyType.Vector2);
-            lang.AddOperator(UnaryOperator.Negate, TinyType.Vector2, TinyType.Vector2);
+            lang.AddOperator(BinaryOperator.Add, lang.FindType("Vector2"), lang.FindType("Vector2"), lang.FindType("Vector2"));
+            lang.AddOperator(BinaryOperator.Multiply, lang.FindType("Vector2"), TinyType.Float, lang.FindType("Vector2"));
+            lang.AddOperator(UnaryOperator.Negate, lang.FindType("Vector2"), lang.FindType("Vector2"));
             lang.AddFunction("Tint", TinyType.Void, color);
 
             CompileResult r = Method("Color c = (1, 0.5, 0, 1)\nTint(c)\nTint((1, 1, 1))", lang);
@@ -360,7 +360,7 @@ namespace Tiny.Compiler.Tests
             AssertClean(r);
             BinaryExpression bin = (BinaryExpression)((Assignment)FirstCode(r)).Value;
             Assert.That(bin.OperatorFunction, Is.Not.Null);
-            Assert.That(bin.Type, Is.EqualTo(TinyType.Vector2));
+            Assert.That(bin.Type.Name, Is.EqualTo("Vector2"));
 
             AssertSingleError(Method("[In] Vector2 a = (1, 0)\n[Out] Vector2 o = (0, 0)\no = a - a", lang), "Operator '-' can't be applied to Vector2 and Vector2");
         }
@@ -499,7 +499,7 @@ namespace Tiny.Compiler.Tests
             LanguageSchema lang = TestTinyLang_Combat();
             CompileOptions options = new CompileOptions
             {
-                ExpectedInputs = new[] { TinyType.Vector2, TinyType.Bool },
+                ExpectedInputs = new[] { lang.FindType("Vector2"), TinyType.Bool },
                 ExpectedOutputs = new[] { TinyType.Float },
             };
             AssertClean(TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[In] bool crit = false\n[Out] float dmg = 0", lang, options));

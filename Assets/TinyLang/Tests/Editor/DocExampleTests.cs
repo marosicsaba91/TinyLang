@@ -125,7 +125,7 @@ if (damage > 40)
             CompileOptions options = new CompileOptions
             {
                 Kind = ScriptKind.Method,
-                ExpectedInputs = new[] { TinyType.Vector2, lang.FindType("IStats") },
+                ExpectedInputs = new[] { lang.FindType("Vector2"), lang.FindType("IStats") },
                 ExpectedOutputs = new[] { TinyType.Float },
             };
             AssertClean(TinyCompiler.Compile(script, lang, options));

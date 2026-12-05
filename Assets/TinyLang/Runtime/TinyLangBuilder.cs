@@ -8,8 +8,8 @@ namespace Tiny
     /// <summary>
     /// Registers what a <see cref="TinyLang"/>'s scripts may touch, with typed lambdas: no runtime
     /// reflection or code generation, so it is IL2CPP safe. Register a type before any function that
-    /// uses it. bool, int, float and string are always available; vectors come with <see cref="UseVectors{TVector2, TVector3}"/>,
-    /// and ready-made function sets with TinyLibrary.AddMathBasics (and TinyLibrary_Unity in Unity).
+    /// uses it. bool, int, float and string are always available; every other type (vectors too) is
+    /// registered, and ready-made sets come with TinyLibrary.AddMathBasics (and TinyLibrary_Unity in Unity).
     /// </summary>
     public sealed class TinyLangBuilder
     {
@@ -23,20 +23,6 @@ namespace Tiny
         }
 
         // ---- Types --------------------------------------------------------------------------
-
-        /// <summary>
-        /// The built-in Vector2 / Vector3 types and their vector literals, stored as TinyVector2 /
-        /// TinyVector3 and shown to C# as <typeparamref name="TVector2"/> / <typeparamref name="TVector3"/>
-        /// (the language converts them in ToRuntime / ToHost). Their functions and operators are
-        /// registered separately.
-        /// </summary>
-        public TinyLangBuilder UseVectors<TVector2, TVector3>()
-        {
-            Schema.UseVectors();
-            _lang.Map(typeof(TVector2), TinyType.Vector2);
-            _lang.Map(typeof(TVector3), TinyType.Vector3);
-            return this;
-        }
 
         /// <summary>An interface as an opaque handle: scripts only pass it to registered functions, and can @Ref it.</summary>
         public TinyLangBuilder AddInterface<T>() where T : class
@@ -53,18 +39,18 @@ namespace Tiny
             return this;
         }
 
-        /// <summary>Another value type, such as Color. Give it a constructor to write it as a vector literal.</summary>
+        /// <summary>
+        /// A value type, such as Vector2 or Color. Give it a constructor to write it as a vector literal,
+        /// and a Text to show it in strings: b.AddValueType&lt;Vector2&gt;().Constructor((float x, float y) => new Vector2(x, y)).
+        /// </summary>
         public TypeBuilder<T> AddValueType<T>() where T : struct
         {
             TinyType t = Register(typeof(T), TypeKind.Value);
-            t.DefaultValue = default(T);
+            t.DefaultValue = Ret(default(T));
             return new(this, t);
         }
 
-        /// <summary>
-        /// Any type: a vector type mapped with UseVectors (its constructor is built in), an interface,
-        /// a class or a struct.
-        /// </summary>
+        /// <summary>Any type: an interface, a class or a struct (the same type again returns its builder).</summary>
         public TypeBuilder<T> AddType<T>()
         {
             Type clr = typeof(T);
@@ -75,7 +61,7 @@ namespace Tiny
             else if (clr.IsValueType)
             {
                 t = Register(clr, TypeKind.Value);
-                t.DefaultValue = default(T);
+                t.DefaultValue = Ret(default(T));
             }
             else throw new ArgumentException($"{clr.Name} must be an interface, a class or a struct");
             return new(this, t);
@@ -223,12 +209,8 @@ namespace Tiny
             Type = type;
         }
 
-        bool IsBuiltIn => Type == TinyType.Vector2 || Type == TinyType.Vector3;
-
         TypeBuilder<T> Ctor(Type[] ps, HostFunction impl)
         {
-            // Vector2 / Vector3 literals are built in: accept the doc's AddType<Vector2>().Constructor(...) as a no-op.
-            if (IsBuiltIn) return this;
             if (Type.Kind != TypeKind.Value) throw new ArgumentException($"{Type.Name} is a reference type: it can't be built from a vector literal");
             _builder.Schema.AddConstructor(Type, _builder.Ts(ps)).Implement(impl);
             return this;
@@ -244,5 +226,12 @@ namespace Tiny
         public TypeBuilder<T> Constructor<A, B, C, D>(Func<A, B, C, D, T> f) =>
             Ctor(new[] { typeof(A), typeof(B), typeof(C), typeof(D) },
                 a => _builder.Ret(f(_builder.Arg<A>(a, 0), _builder.Arg<B>(a, 1), _builder.Arg<C>(a, 2), _builder.Arg<D>(a, 3))));
+
+        /// <summary>How a value shows in strings and the Inspector, for example v => $"({v.x}, {v.y})". Without it, ToString().</summary>
+        public TypeBuilder<T> Text(Func<T, string> format)
+        {
+            Type.Format = value => format(_builder.Arg<T>(new[] { value }, 0));
+            return this;
+        }
     }
 }

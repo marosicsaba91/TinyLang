@@ -12,10 +12,18 @@ namespace Tiny
     /// </summary>
     public static class TinyLibrary_Unity
     {
-        /// <summary>Vector2 / Vector3 with their literals, X, Y, Z, + - (vector), * float and unary minus.</summary>
+        /// <summary>
+        /// Vector2 / Vector3 as value types with their literals ((1, 2), (1, 2, 3)), X, Y, Z, + - (vector),
+        /// * float and unary minus. Scripts' vectors are Unity's own Vector2 / Vector3.
+        /// </summary>
         public static TinyLangBuilder AddVectors(TinyLangBuilder b)
         {
-            b.UseVectors<Vector2, Vector3>();
+            b.AddValueType<Vector2>()
+                .Constructor((float x, float y) => new Vector2(x, y))
+                .Text(v => "(" + ValueText.Float(v.x) + ", " + ValueText.Float(v.y) + ")");
+            b.AddValueType<Vector3>()
+                .Constructor((float x, float y, float z) => new Vector3(x, y, z))
+                .Text(v => "(" + ValueText.Float(v.x) + ", " + ValueText.Float(v.y) + ", " + ValueText.Float(v.z) + ")");
 
             b.AddFunction("X", (Vector2 v) => v.x);
             b.AddFunction("Y", (Vector2 v) => v.y);
