@@ -1000,7 +1000,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.RefSample
   swing:
-    code: "// The objects are picked in the value column\nTransform mover = @Ref\nTransform target = @Ref\nVector3 home = Position(mover)\nVector3 away = Position(target)\nwhile (true)\n\tfloat t = (Sin(time * 2) + 1) / 2\n\tMoveTo(mover, home + (away - home) * t)\n\tWaitFrame()"
+    code: "// The objects are picked in the value column\nTransform mover = @Ref\nTransform target = @Ref\nVector3 home = Position(mover)\nVector3 away = Position(target)\nwhile (true)\n\tfloat t = (Sin(time * 2) + 1) / 2\n\tSetPosition(mover, home + (away - home) * t)\n\tWaitFrame()"
     inputs: []
     outputs: []
     refs:

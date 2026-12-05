@@ -19,10 +19,10 @@ namespace Tiny
         public static TinyLangBuilder AddVectors(TinyLangBuilder b)
         {
             b.AddValueType<Vector2>()
-                .Constructor((float x, float y) => new Vector2(x, y))
+                .Constructor((float x, float y) => new(x, y))
                 .Text(v => "(" + ValueText.Float(v.x) + ", " + ValueText.Float(v.y) + ")");
             b.AddValueType<Vector3>()
-                .Constructor((float x, float y, float z) => new Vector3(x, y, z))
+                .Constructor((float x, float y, float z) => new(x, y, z))
                 .Text(v => "(" + ValueText.Float(v.x) + ", " + ValueText.Float(v.y) + ", " + ValueText.Float(v.z) + ")");
 
             b.AddFunction("X", (Vector2 v) => v.x);
@@ -39,6 +39,52 @@ namespace Tiny
             b.AddOperator(BinaryOperator.Subtract, (Vector3 x, Vector3 y) => x - y);
             b.AddOperator(BinaryOperator.Multiply, (Vector3 v, float f) => v * f);
             b.AddOperator(UnaryOperator.Negate, (Vector3 v) => -v);
+            return b;
+        }
+
+        /// <summary>
+        /// Transform as an object type (usable with @Ref), with Position, LocalPosition, EulerAngles, Scale
+        /// (local) and their setters (SetPosition...), Forward, Right, Up, Translate and Rotate (in the
+        /// transform's own space, like Unity's) and LookAt (a point or a Transform). Call AddVectors first.
+        /// </summary>
+        public static TinyLangBuilder AddTransform(TinyLangBuilder b)
+        {
+            b.AddClass<Transform>();
+            b.AddFunction("Position", (Transform t) => t.position);
+            b.AddFunction("SetPosition", (Transform t, Vector3 v) => { t.position = v; });
+            b.AddFunction("LocalPosition", (Transform t) => t.localPosition);
+            b.AddFunction("SetLocalPosition", (Transform t, Vector3 v) => { t.localPosition = v; });
+            b.AddFunction("EulerAngles", (Transform t) => t.eulerAngles);
+            b.AddFunction("SetEulerAngles", (Transform t, Vector3 v) => { t.eulerAngles = v; });
+            b.AddFunction("Scale", (Transform t) => t.localScale);
+            b.AddFunction("SetScale", (Transform t, Vector3 v) => { t.localScale = v; });
+            b.AddFunction("Forward", (Transform t) => t.forward);
+            b.AddFunction("Right", (Transform t) => t.right);
+            b.AddFunction("Up", (Transform t) => t.up);
+            b.AddFunction("Translate", (Transform t, Vector3 v) => t.Translate(v));
+            b.AddFunction("Rotate", (Transform t, Vector3 euler) => t.Rotate(euler));
+            b.AddFunction("LookAt", (Transform t, Vector3 point) => t.LookAt(point));
+            b.AddFunction("LookAt", (Transform t, Transform target) => t.LookAt(target));
+            return b;
+        }
+
+        /// <summary>
+        /// Camera as an object type (usable with @Ref), the global mainCamera (Camera.main), FieldOfView,
+        /// OrthographicSize and their setters, and the point conversions ScreenToWorldPoint,
+        /// WorldToScreenPoint, ViewportToWorldPoint and WorldToViewportPoint. Call AddVectors first.
+        /// </summary>
+        public static TinyLangBuilder AddCamera(TinyLangBuilder b)
+        {
+            b.AddClass<Camera>();
+            b.AddGlobal("mainCamera", () => Camera.main);
+            b.AddFunction("FieldOfView", (Camera c) => c.fieldOfView);
+            b.AddFunction("SetFieldOfView", (Camera c, float degrees) => { c.fieldOfView = degrees; });
+            b.AddFunction("OrthographicSize", (Camera c) => c.orthographicSize);
+            b.AddFunction("SetOrthographicSize", (Camera c, float size) => { c.orthographicSize = size; });
+            b.AddFunction("ScreenToWorldPoint", (Camera c, Vector3 p) => c.ScreenToWorldPoint(p));
+            b.AddFunction("WorldToScreenPoint", (Camera c, Vector3 p) => c.WorldToScreenPoint(p));
+            b.AddFunction("ViewportToWorldPoint", (Camera c, Vector3 p) => c.ViewportToWorldPoint(p));
+            b.AddFunction("WorldToViewportPoint", (Camera c, Vector3 p) => c.WorldToViewportPoint(p));
             return b;
         }
 
