@@ -16,21 +16,21 @@ namespace Tiny.Runtime
 
         public sealed class Location
         {
-            public List<Statement> List;
+            public List<Statement> list;
             /// <summary>The block, or null for the script's top level.</summary>
-            public Block Block;
-            public int Index;
-            public Role Role;
+            public Block block;
+            public int index;
+            public Role role;
             /// <summary>For ForInit / ForStep: the loop.</summary>
-            public ForStatement Loop;
+            public ForStatement loop;
         }
 
-        public readonly Dictionary<Statement, Location> Loc = new Dictionary<Statement, Location>();
+        public readonly Dictionary<Statement, Location> loc = new();
         /// <summary>The if / while / for that owns a block, or the statement holding the fork of a fork block.</summary>
-        public readonly Dictionary<Block, Statement> BlockOwner = new Dictionary<Block, Statement>();
-        public readonly HashSet<Block> ForkBodies = new HashSet<Block>();
-        public readonly Dictionary<int, List<Statement>> ByLine = new Dictionary<int, List<Statement>>();
-        public readonly Dictionary<VariableSymbol, VariableDeclaration> DeclarationOf = new Dictionary<VariableSymbol, VariableDeclaration>();
+        public readonly Dictionary<Block, Statement> blockOwner = new();
+        public readonly HashSet<Block> forkBodies = [];
+        public readonly Dictionary<int, List<Statement>> byLine = new();
+        public readonly Dictionary<VariableSymbol, VariableDeclaration> declarationOf = new();
 
         public ScriptIndex(Script script)
         {
@@ -39,10 +39,10 @@ namespace Tiny.Runtime
 
         void Add(Statement s, Location l)
         {
-            Loc[s] = l;
-            if (!ByLine.TryGetValue(s.Span.Line, out List<Statement> list)) ByLine[s.Span.Line] = list = new List<Statement>();
+            loc[s] = l;
+            if (!byLine.TryGetValue(s.Span.Line, out List<Statement> list)) byLine[s.Span.Line] = list = [];
             list.Add(s);
-            if (s is VariableDeclaration d && d.Symbol != null) DeclarationOf[d.Symbol] = d;
+            if (s is VariableDeclaration d && d.Symbol != null) declarationOf[d.Symbol] = d;
         }
 
         void Visit(List<Statement> list, Block block)
@@ -50,7 +50,8 @@ namespace Tiny.Runtime
             for (int i = 0; i < list.Count; i++)
             {
                 Statement s = list[i];
-                Add(s, new Location { List = list, Block = block, Index = i });
+                Add(s, new()
+                    { list = list, block = block, index = i });
                 switch (s)
                 {
                     case IfStatement f:
@@ -61,15 +62,17 @@ namespace Tiny.Runtime
                         Child(s, w.Body);
                         break;
                     case ForStatement loop:
-                        if (loop.Initializer != null) Add(loop.Initializer, new Location { List = list, Block = block, Index = i, Role = Role.ForInit, Loop = loop });
-                        if (loop.Step != null) Add(loop.Step, new Location { List = list, Block = block, Index = i, Role = Role.ForStep, Loop = loop });
+                        if (loop.Initializer != null) Add(loop.Initializer, new()
+                            { list = list, block = block, index = i, role = Role.ForInit, loop = loop });
+                        if (loop.Step != null) Add(loop.Step, new()
+                            { list = list, block = block, index = i, role = Role.ForStep, loop = loop });
                         Child(s, loop.Body);
                         break;
                     default:
                         ForkExpression fork = ForkOf(s);
                         if (fork?.Body != null)
                         {
-                            ForkBodies.Add(fork.Body);
+                            forkBodies.Add(fork.Body);
                             Child(s, fork.Body);
                         }
                         break;
@@ -80,7 +83,7 @@ namespace Tiny.Runtime
         void Child(Statement owner, Block body)
         {
             if (body == null) return;
-            BlockOwner[body] = owner;
+            blockOwner[body] = owner;
             Visit(body.Statements, body);
         }
 
@@ -98,17 +101,17 @@ namespace Tiny.Runtime
         /// <summary>The flow root a statement belongs to: null for the main flow, or the fork body.</summary>
         public Block RootOf(Statement s)
         {
-            for (int guard = 0; guard < 10_000 && Loc.TryGetValue(s, out Location l); guard++)
+            for (int guard = 0; guard < 10_000 && loc.TryGetValue(s, out Location l); guard++)
             {
-                Statement owner = l.Role == Role.InList ? null : l.Loop;
+                Statement owner = l.role == Role.InList ? null : l.loop;
                 if (owner != null)
                 {
                     s = owner;
                     continue;
                 }
-                if (l.Block == null) return null;
-                if (ForkBodies.Contains(l.Block)) return l.Block;
-                s = BlockOwner[l.Block];
+                if (l.block == null) return null;
+                if (forkBodies.Contains(l.block)) return l.block;
+                s = blockOwner[l.block];
             }
             return null;
         }
@@ -198,12 +201,12 @@ namespace Tiny.Runtime
         {
             if (newProgram == null) return false;
             if (newProgram == Program) return true;
-            if (Program.Source == null || newProgram.Source == null) return false;
+            if (Program.source == null || newProgram.source == null) return false;
             // Not running: no pointer to move, only the values (an instance keeps them across edits too).
             if (Status != ExecutionStatus.Running)
             {
                 ParkValues();
-                Main.Clear();
+                main.Clear();
                 _tasks.Clear();
             }
 
@@ -213,7 +216,7 @@ namespace Tiny.Runtime
             }
             catch (Exception e)
             {
-                Fail(new TinyRuntimeException(new TextSpan(0, 0, 1, 1), "The run could not follow the edit: " + e.Message), new TextSpan(0, 0, 1, 1));
+                Fail(new TinyRuntimeException(new(0, 0, 1, 1), "The run could not follow the edit: " + e.Message), new(0, 0, 1, 1));
             }
             return true;
         }
@@ -221,9 +224,9 @@ namespace Tiny.Runtime
         void RemapInto(CompiledScript next)
         {
             CompiledScript old = Program;
-            var oldIx = new ScriptIndex(old.Script);
-            var newIx = new ScriptIndex(next.Script);
-            string[] oldLines = LineMap.Lines(old.Source), newLines = LineMap.Lines(next.Source);
+            var oldIx = new ScriptIndex(old.script);
+            var newIx = new ScriptIndex(next.script);
+            string[] oldLines = LineMap.Lines(old.source), newLines = LineMap.Lines(next.source);
             int[] lineMap = LineMap.Map(oldLines, newLines, out bool[] identical);
             Dictionary<VariableSymbol, VariableSymbol> symbols = MapSymbols(old, next);
 
@@ -231,8 +234,8 @@ namespace Tiny.Runtime
             {
                 int line = s.Span.Line;
                 if (line <= 0 || line >= lineMap.Length || lineMap[line] == 0) return null;
-                if (!oldIx.ByLine.TryGetValue(line, out List<Statement> before)) return null;
-                if (!newIx.ByLine.TryGetValue(lineMap[line], out List<Statement> after)) return null;
+                if (!oldIx.byLine.TryGetValue(line, out List<Statement> before)) return null;
+                if (!newIx.byLine.TryGetValue(lineMap[line], out List<Statement> after)) return null;
                 int k = before.IndexOf(s);
                 return k >= 0 && k < after.Count ? after[k] : after[0];
             }
@@ -246,10 +249,10 @@ namespace Tiny.Runtime
             // Header rows (by position) and the shared top-level values.
             foreach (KeyValuePair<VariableSymbol, object> kv in oldValues)
                 if (symbols.TryGetValue(kv.Key, out VariableSymbol to)) _values[to] = kv.Value;
-            for (int i = 0; i < next.InputRows.Count; i++)
-                if (!_values.ContainsKey(next.Inputs[i])) _values[next.Inputs[i]] = RowDefaultSafe(next.InputRows[i]);
-            for (int i = 0; i < next.OutputRows.Count; i++)
-                if (!_values.ContainsKey(next.Outputs[i])) _values[next.Outputs[i]] = RowDefaultSafe(next.OutputRows[i]);
+            for (int i = 0; i < next.inputRows.Count; i++)
+                if (!_values.ContainsKey(next.inputs[i])) _values[next.inputs[i]] = RowDefaultSafe(next.inputRows[i]);
+            for (int i = 0; i < next.outputRows.Count; i++)
+                if (!_values.ContainsKey(next.outputs[i])) _values[next.outputs[i]] = RowDefaultSafe(next.outputRows[i]);
 
             var shown = new Dictionary<VariableSymbol, object>();
             foreach (KeyValuePair<VariableSymbol, object> kv in _shown)
@@ -264,7 +267,7 @@ namespace Tiny.Runtime
             foreach (KeyValuePair<VariableSymbol, object> kv in kept) _kept[kv.Key] = kv.Value;
 
             // The main flow.
-            RemapFlow(Main, null, oldIx, newIx, MapStatement, Identical, symbols);
+            RemapFlow(main, null, oldIx, newIx, MapStatement, Identical, symbols);
 
             // Tasks.
             foreach (ForkTask task in _tasks)
@@ -280,19 +283,19 @@ namespace Tiny.Runtime
                 task.ForkStatement = forkStatement;
                 task.Fork = fork;
 
-                Flow flow = task.Flow;
-                flow.Vars = Translate(flow.Vars, symbols);
-                flow.Captured = Translate(flow.Captured, symbols);
+                Flow flow = task.flow;
+                flow.vars = Translate(flow.vars, symbols);
+                flow.captured = Translate(flow.captured, symbols);
                 RemapFlow(flow, fork.Body, oldIx, newIx, MapStatement, Identical, symbols);
             }
 
             foreach (Flow flow in Flows())
             {
-                _current = flow;
+                Current = flow;
                 try { Settle(flow); }
-                finally { _current = Main; }
+                finally { Current = main; }
                 // The breakpoint a flow stopped at (or the line it last ran) moves with its line.
-                flow.HeldLine = flow.HeldLine > 0 && flow.HeldLine < lineMap.Length ? lineMap[flow.HeldLine] : 0;
+                flow.heldLine = flow.heldLine > 0 && flow.heldLine < lineMap.Length ? lineMap[flow.heldLine] : 0;
             }
             if (BreakpointLine > 0) BreakpointLine = BreakpointLine < lineMap.Length ? lineMap[BreakpointLine] : 0;
             UpdateStatus();
@@ -317,19 +320,19 @@ namespace Tiny.Runtime
         static Dictionary<VariableSymbol, VariableSymbol> MapSymbols(CompiledScript old, CompiledScript next)
         {
             var map = new Dictionary<VariableSymbol, VariableSymbol>();
-            for (int i = 0; i < old.Inputs.Count && i < next.Inputs.Count; i++)
-                if (old.Inputs[i].Type == next.Inputs[i].Type) map[old.Inputs[i]] = next.Inputs[i];
-            for (int i = 0; i < old.Outputs.Count && i < next.Outputs.Count; i++)
-                if (old.Outputs[i].Type == next.Outputs[i].Type) map[old.Outputs[i]] = next.Outputs[i];
+            for (int i = 0; i < old.inputs.Count && i < next.inputs.Count; i++)
+                if (old.inputs[i].Type == next.inputs[i].Type) map[old.inputs[i]] = next.inputs[i];
+            for (int i = 0; i < old.outputs.Count && i < next.outputs.Count; i++)
+                if (old.outputs[i].Type == next.outputs[i].Type) map[old.outputs[i]] = next.outputs[i];
 
             var byName = new Dictionary<string, List<VariableSymbol>>();
-            foreach (VariableSymbol v in next.Variables)
+            foreach (VariableSymbol v in next.variables)
             {
                 if (v.Kind != VariableKind.Local) continue;
-                if (!byName.TryGetValue(v.Name, out List<VariableSymbol> list)) byName[v.Name] = list = new List<VariableSymbol>();
+                if (!byName.TryGetValue(v.Name, out List<VariableSymbol> list)) byName[v.Name] = list = [];
                 list.Add(v);
             }
-            foreach (VariableSymbol v in old.Variables)
+            foreach (VariableSymbol v in old.variables)
             {
                 if (v.Kind != VariableKind.Local || !byName.TryGetValue(v.Name, out List<VariableSymbol> candidates)) continue;
                 VariableSymbol match = null;
@@ -362,7 +365,7 @@ namespace Tiny.Runtime
             if (oldTarget != null)
             {
                 Statement mapped = mapStatement(oldTarget);
-                if (mapped != null && newIx.Loc.ContainsKey(mapped) && newIx.RootOf(mapped) == root)
+                if (mapped != null && newIx.loc.ContainsKey(mapped) && newIx.RootOf(mapped) == root)
                 {
                     target = mapped;
                     if (wait != null && identical(oldTarget) && mapped.WaitCall is CallExpression call &&
@@ -384,7 +387,7 @@ namespace Tiny.Runtime
                     foreach (Statement candidate in NextInOrder(oldIx, oldTarget))
                     {
                         Statement m = mapStatement(candidate);
-                        if (m != null && newIx.Loc.ContainsKey(m) && newIx.RootOf(m) == root)
+                        if (m != null && newIx.loc.ContainsKey(m) && newIx.RootOf(m) == root)
                         {
                             target = m;
                             break;
@@ -394,11 +397,11 @@ namespace Tiny.Runtime
             }
 
             List<Frame> frames = target != null ? BuildFrames(newIx, target, after, root) : null;
-            flow.ReplaceFrames(frames ?? new List<Frame>());
+            flow.ReplaceFrames(frames ?? []);
             if (frames == null)
             {
                 flow.Wait = null;
-                if (flow.Vars != null) flow.Vars.Clear();
+                if (flow.vars != null) flow.vars.Clear();
                 return;
             }
 
@@ -411,16 +414,16 @@ namespace Tiny.Runtime
         /// </summary>
         void FillFrameVariables(Flow flow, List<Frame> frames, ScriptIndex newIx)
         {
-            Dictionary<VariableSymbol, object> store = flow.Vars ?? _values;
+            Dictionary<VariableSymbol, object> store = flow.vars ?? _values;
             var keep = new HashSet<VariableSymbol>();
             // Variables of the frames on the new path: keep, initialize (declared above the pointer) or default.
-            _current = flow;
+            Current = flow;
             try
             {
                 foreach (Frame f in frames)
                 {
-                    int executedBelow = f is BlockFrame bf ? bf.Index : -1;
-                    foreach (VariableSymbol v in f.Locals)
+                    int executedBelow = f is BlockFrame bf ? bf.index : -1;
+                    foreach (VariableSymbol v in f.locals)
                     {
                         keep.Add(v);
                         if (store.ContainsKey(v)) continue;
@@ -431,9 +434,9 @@ namespace Tiny.Runtime
                             continue;
                         }
                         bool declaredAbove;
-                        if (f is ForFrame ff) declaredAbove = ff.Phase != LoopPhase.Initializer;
-                        else declaredAbove = newIx.DeclarationOf.TryGetValue(v, out VariableDeclaration d) &&
-                                             newIx.Loc.TryGetValue(d, out ScriptIndex.Location dl) && dl.Index < executedBelow;
+                        if (f is ForFrame ff) declaredAbove = ff.phase != LoopPhase.Initializer;
+                        else declaredAbove = newIx.declarationOf.TryGetValue(v, out VariableDeclaration d) &&
+                                             newIx.loc.TryGetValue(d, out ScriptIndex.Location dl) && dl.index < executedBelow;
                         store[v] = declaredAbove ? InitialValue(newIx, v) : RuntimeValues.Default(v.Type);
                         _shown[v] = store[v];
                     }
@@ -441,7 +444,7 @@ namespace Tiny.Runtime
             }
             finally
             {
-                _current = Main;
+                Current = main;
             }
 
             // Drop what is no longer in scope (the main flow keeps the header rows).
@@ -468,8 +471,8 @@ namespace Tiny.Runtime
         public bool MovePointer(Statement target)
         {
             if (target == null) return false;
-            var ix = new ScriptIndex(Program.Script);
-            if (!ix.Loc.ContainsKey(target)) return false;
+            var ix = new ScriptIndex(Program.script);
+            if (!ix.loc.ContainsKey(target)) return false;
             Block root = ix.RootOf(target);
             if (Status != ExecutionStatus.Running)
             {
@@ -479,7 +482,7 @@ namespace Tiny.Runtime
                 StartDebug();
                 if (Status != ExecutionStatus.Running) return false;
                 IsPaused = true;
-                if (Main.CurrentStatement == target) return true;
+                if (main.CurrentStatement == target) return true;
             }
             Flow flow = FlowOf(root);
             if (flow == null || (flow.Wait == null && flow.CurrentStatement == target)) return false;
@@ -488,7 +491,7 @@ namespace Tiny.Runtime
             flow.Wait = null;
             flow.ReplaceFrames(frames);
             // Continuing from here doesn't stop at a breakpoint on this very line.
-            flow.HeldLine = target.Span.Line;
+            flow.heldLine = target.Span.Line;
             BreakpointLine = 0;
             FillFrameVariables(flow, frames, ix);
             UpdateStatus();
@@ -498,9 +501,9 @@ namespace Tiny.Runtime
         /// <summary>The main flow (root null), or the flow of the running task of the fork block <paramref name="root"/>, or null.</summary>
         Flow FlowOf(Block root)
         {
-            if (root == null) return Main;
+            if (root == null) return main;
             foreach (ForkTask t in _tasks)
-                if (t.Fork.Body == root && t.IsRunning) return t.Flow;
+                if (t.Fork.Body == root && t.IsRunning) return t.flow;
             return null;
         }
 
@@ -510,9 +513,9 @@ namespace Tiny.Runtime
         /// </summary>
         public static Statement MainStatementAtLine(CompiledScript program, int line)
         {
-            if (program?.Script == null) return null;
-            var ix = new ScriptIndex(program.Script);
-            if (!ix.ByLine.TryGetValue(line, out List<Statement> list)) return null;
+            if (program?.script == null) return null;
+            var ix = new ScriptIndex(program.script);
+            if (!ix.byLine.TryGetValue(line, out List<Statement> list)) return null;
             foreach (Statement s in list)
                 if (ix.RootOf(s) == null) return s;
             return null;
@@ -524,8 +527,8 @@ namespace Tiny.Runtime
         /// </summary>
         public Statement StatementAtLine(int line)
         {
-            var ix = new ScriptIndex(Program.Script);
-            if (!ix.ByLine.TryGetValue(line, out List<Statement> list)) return null;
+            var ix = new ScriptIndex(Program.script);
+            if (!ix.byLine.TryGetValue(line, out List<Statement> list)) return null;
             bool running = Status == ExecutionStatus.Running;
             foreach (Statement s in list)
             {
@@ -538,14 +541,17 @@ namespace Tiny.Runtime
         /// <summary>A new variable above the pointer gets its initializer's value now (the spec's proposal), or default(T) if that fails.</summary>
         object InitialValue(ScriptIndex ix, VariableSymbol v)
         {
-            if (!ix.DeclarationOf.TryGetValue(v, out VariableDeclaration d) || d.Initializer == null) return RuntimeValues.Default(v.Type);
+            if (!ix.declarationOf.TryGetValue(v, out VariableDeclaration d)) return RuntimeValues.Default(v.Type);
+            if (d.IsRef)
+            {
+                refs.TryGetValue(v.Name, out object obj);
+                return RuntimeValues.Fits(obj, v.Type, out object fitted) ? fitted : null;
+            }
+            if (d.Initializer == null) return RuntimeValues.Default(v.Type);
             try
             {
                 switch (d.Initializer)
                 {
-                    case RefExpression _:
-                        Refs.TryGetValue(v.Name, out object obj);
-                        return RuntimeValues.Fits(obj, v.Type, out object fitted) ? fitted : null;
                     case ForkExpression _:
                         return null; // no task is started by an edit
                     default:
@@ -561,20 +567,20 @@ namespace Tiny.Runtime
         /// <summary>Old statements after <paramref name="s"/> in execution order: later siblings (and their insides), then the loop to come back to, then after the enclosing block.</summary>
         static IEnumerable<Statement> NextInOrder(ScriptIndex ix, Statement s)
         {
-            for (int guard = 0; guard < 10_000 && ix.Loc.TryGetValue(s, out ScriptIndex.Location l); guard++)
+            for (int guard = 0; guard < 10_000 && ix.loc.TryGetValue(s, out ScriptIndex.Location l); guard++)
             {
-                if (l.Role != ScriptIndex.Role.InList)
+                if (l.role != ScriptIndex.Role.InList)
                 {
                     // A for loop's initializer or step: the loop's condition comes next, then what follows the loop.
-                    yield return l.Loop;
-                    s = l.Loop;
+                    yield return l.loop;
+                    s = l.loop;
                     continue;
                 }
-                for (int i = l.Index + 1; i < l.List.Count; i++)
-                    foreach (Statement t in WithInsides(ix, l.List[i]))
+                for (int i = l.index + 1; i < l.list.Count; i++)
+                    foreach (Statement t in WithInsides(ix, l.list[i]))
                         yield return t;
-                if (l.Block == null || ix.ForkBodies.Contains(l.Block)) yield break;
-                Statement owner = ix.BlockOwner[l.Block];
+                if (l.block == null || ix.forkBodies.Contains(l.block)) yield break;
+                Statement owner = ix.blockOwner[l.block];
                 if (owner is ForStatement loop)
                 {
                     if (loop.Step != null) yield return loop.Step;
@@ -623,46 +629,46 @@ namespace Tiny.Runtime
         List<Frame> BuildFrames(ScriptIndex ix, Statement target, bool after, Block root)
         {
             var inner = new List<Frame>();
-            ScriptIndex.Location loc = ix.Loc[target];
+            ScriptIndex.Location loc = ix.loc[target];
             int index;
-            if (loc.Role != ScriptIndex.Role.InList)
+            if (loc.role != ScriptIndex.Role.InList)
             {
-                ForStatement loop = loc.Loop;
+                ForStatement loop = loc.loop;
                 var ff = new ForFrame(loop, Program.LocalsOf(loop))
                 {
-                    Phase = after ? LoopPhase.Condition : loc.Role == ScriptIndex.Role.ForInit ? LoopPhase.Initializer : LoopPhase.Step,
+                    phase = after ? LoopPhase.Condition : loc.role == ScriptIndex.Role.ForInit ? LoopPhase.Initializer : LoopPhase.Step,
                 };
                 inner.Add(ff);
-                index = loc.Index + 1;
+                index = loc.index + 1;
             }
             else if (target is WhileStatement w && !after)
             {
-                inner.Add(new WhileFrame(w) { Phase = LoopPhase.Condition });
-                index = loc.Index + 1;
+                inner.Add(new WhileFrame(w) { phase = LoopPhase.Condition });
+                index = loc.index + 1;
             }
             else if (target is ForStatement f && !after)
             {
-                inner.Add(new ForFrame(f, Program.LocalsOf(f)) { Phase = LoopPhase.Condition });
-                index = loc.Index + 1;
+                inner.Add(new ForFrame(f, Program.LocalsOf(f)) { phase = LoopPhase.Condition });
+                index = loc.index + 1;
             }
             else
             {
-                index = loc.Index + (after ? 1 : 0);
+                index = loc.index + (after ? 1 : 0);
             }
 
             for (int guard = 0; guard < 10_000; guard++)
             {
-                Block block = loc.Block;
+                Block block = loc.block;
                 inner.Add(block == null
-                    ? new BlockFrame(null, Program.Script.Statements, Program.RootLocals) { Index = index }
-                    : new BlockFrame(block, block.Statements, Program.LocalsOf(block)) { Index = index });
+                    ? new BlockFrame(null, Program.script.Statements, Program.rootLocals) { index = index }
+                    : new BlockFrame(block, block.Statements, Program.LocalsOf(block)) { index = index });
                 if (block == root) break;
-                if (block == null || ix.ForkBodies.Contains(block)) return null;
-                Statement owner = ix.BlockOwner[block];
-                if (owner is WhileStatement ow) inner.Add(new WhileFrame(ow) { Phase = LoopPhase.Body });
-                else if (owner is ForStatement of) inner.Add(new ForFrame(of, Program.LocalsOf(of)) { Phase = LoopPhase.Body });
-                loc = ix.Loc[owner];
-                index = loc.Index + 1;
+                if (block == null || ix.forkBodies.Contains(block)) return null;
+                Statement owner = ix.blockOwner[block];
+                if (owner is WhileStatement ow) inner.Add(new WhileFrame(ow) { phase = LoopPhase.Body });
+                else if (owner is ForStatement of) inner.Add(new ForFrame(of, Program.LocalsOf(of)) { phase = LoopPhase.Body });
+                loc = ix.loc[owner];
+                index = loc.index + 1;
             }
             inner.Reverse();
             return inner;

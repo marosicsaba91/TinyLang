@@ -20,11 +20,10 @@ namespace Tiny
     {
         public string name;
         public string value;
-        public Object reference;
         public string typeName;
     }
 
-    /// <summary>A "T name = @Ref" object, matched by variable name.</summary>
+    /// <summary>A "[Ref] T name" object, matched by variable name.</summary>
     [Serializable]
     public sealed class TinyRef
     {
@@ -37,7 +36,7 @@ namespace Tiny
     /// <summary>
     /// The non-generic, serialized part shared by <see cref="UniMethod{TLang,TIn,TOut}"/> and
     /// <see cref="UniCoroutine{TLang,TIn,TOut}"/>: the code (its [In] / [Out] rows are lines of it, like
-    /// any other) and the @Ref objects. Compiling, the cached script and the last run come from the
+    /// any other) and the [Ref] objects. Compiling, the cached script and the last run come from the
     /// core <see cref="TinyScript"/>.
     /// </summary>
     [Serializable]
@@ -47,7 +46,7 @@ namespace Tiny
         /// <summary>Rows saved apart from the code by older versions; moved into the code on load, then empty.</summary>
         [SerializeField, HideInInspector] internal List<TinyRow> inputs = new();
         [SerializeField, HideInInspector] internal List<TinyRow> outputs = new();
-        /// <summary>The @Ref objects, by name: of the code's "T name = @Ref" lines, and the test objects of its "[In] T name = @Ref" rows.</summary>
+        /// <summary>The objects of the code's "[Ref] T name" rows, by name.</summary>
         [SerializeField, FormerlySerializedAs("uniRefs")] internal List<TinyRef> refs = new();
         /// <summary>How many code lines the Inspector's code box shows.</summary>
         [SerializeField] internal int visibleLines = 8;
@@ -94,9 +93,9 @@ namespace Tiny
             TupleShape.ReadNames(field, InputShape, OutputShape, out string[] inNames, out string[] outNames);
             var sb = new StringBuilder();
             for (int i = 0; i < ins.Length; i++)
-                AppendRow(sb, "[In]", ins[i].Name, inNames[i] ?? (InputShape.IsTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
+                AppendRow(sb, "[In]", ins[i].Name, inNames[i] ?? (InputShape.isTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
             for (int i = 0; i < outs.Length; i++)
-                AppendRow(sb, "[Out]", outs[i].Name, outNames[i] ?? (OutputShape.IsTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
+                AppendRow(sb, "[Out]", outs[i].Name, outNames[i] ?? (OutputShape.isTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
             return sb.ToString();
         }
 
@@ -128,8 +127,8 @@ namespace Tiny
                 case TypeKind.Int:
                 case TypeKind.Float: return "0";
                 case TypeKind.String: return "\"\"";
-                case TypeKind.Reference: return "@Ref";
-                case TypeKind.Value:
+                case TypeKind.Enum: return t.Name + "." + t.EnumNames[0];
+                                case TypeKind.Value:
                     ConstructorSymbol ctor = NumericConstructor(t, -1);
                     return ctor == null ? "" : "(" + string.Join(", ", Enumerable.Repeat("0", ctor.Parameters.Length)) + ")";
                 default: return "";
@@ -161,21 +160,14 @@ namespace Tiny
 
         /// <summary>
         /// Older versions saved the rows apart from the code. Their rows become lines at the start of the
-        /// code ([In] rows first, then [Out]), and the test object of an [In] @Ref row moves to the refs.
+        /// code ([In] rows first, then [Out]); an [In] row's old "@Ref" value is dropped (such inputs come from C# only).
         /// </summary>
         internal void MoveSavedRowsIntoCode()
         {
             if ((inputs == null || inputs.Count == 0) && (outputs == null || outputs.Count == 0)) return;
             var sb = new StringBuilder();
-            refs ??= new();
             if (inputs != null)
-                foreach (TinyRow r in inputs)
-                {
-                    AppendRow(sb, "[In]", r.typeName, r.name, r.value);
-                    // ReferenceEquals: this may run off the main thread, where Unity's == can't be used.
-                    if (r.value == "@Ref" && !ReferenceEquals(r.reference, null) && !string.IsNullOrEmpty(r.name) && refs.TrueForAll(x => x.name != r.name))
-                        refs.Add(new TinyRef { name = r.name, value = r.reference, typeName = r.typeName });
-                }
+                foreach (TinyRow r in inputs) AppendRow(sb, "[In]", r.typeName, r.name, r.value == "@Ref" ? "" : r.value);
             if (outputs != null)
                 foreach (TinyRow r in outputs) AppendRow(sb, "[Out]", r.typeName, r.name, r.value);
             code = sb + (code ?? "");
@@ -214,25 +206,7 @@ namespace Tiny
         {
             if (refs == null) return;
             foreach (TinyRef r in refs)
-                if (!string.IsNullOrEmpty(r.name) && r.value != null) run.Refs[r.name] = r.value;
-        }
-
-        /// <summary>The [In] values for an Inspector run: the test objects (from the refs, by name) for @Ref rows, the row defaults otherwise.</summary>
-        public object[] EditorInputs(CompiledScript script)
-        {
-            var values = new object[script.Inputs.Count];
-            for (int i = 0; i < values.Length; i++)
-            {
-                VariableSymbol input = script.Inputs[i];
-                if (input.Type.Kind != TypeKind.Reference)
-                {
-                    values[i] = Execution.UseDefault;
-                    continue;
-                }
-                TinyRef r = refs?.Find(x => x.name == input.Name);
-                values[i] = r == null || r.value == null ? null : (object)r.value;
-            }
-            return values;
+                if (!string.IsNullOrEmpty(r.name) && r.value != null) run.refs[r.name] = r.value;
         }
 
         internal void LogCompileProblem(Object context)

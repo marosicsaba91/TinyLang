@@ -19,28 +19,28 @@ namespace Tiny.Runtime
 
     public sealed class RuntimeError
     {
-        public readonly string Message;
+        public readonly string message;
         /// <summary>The code that failed: an expression, or the statement the pointer was on.</summary>
-        public readonly TextSpan Span;
+        public readonly TextSpan span;
 
         public RuntimeError(string message, TextSpan span)
         {
-            Message = message;
-            Span = span;
+            this.message = message;
+            this.span = span;
         }
 
-        public int Line => Span.Line;
-        public override string ToString() => $"runtime error {Span.Line}:{Span.Column}: {Message}";
+        public int Line => span.Line;
+        public override string ToString() => $"runtime error {span.Line}:{span.Column}: {message}";
     }
 
     /// <summary>Thrown inside the interpreter only; <see cref="Execution"/> turns it into a <see cref="RuntimeError"/>.</summary>
     sealed class TinyRuntimeException : Exception
     {
-        public readonly TextSpan Span;
+        public readonly TextSpan span;
 
         public TinyRuntimeException(TextSpan span, string message) : base(message)
         {
-            Span = span;
+            this.span = span;
         }
     }
 
@@ -50,13 +50,13 @@ namespace Tiny.Runtime
         /// <see cref="Execution.RunToEnd"/> fails with a runtime error after this many statements, so an
         /// endless loop can't freeze the game. Loop and if headers count as statements.
         /// </summary>
-        public int MaxSteps = 100_000;
+        public int maxSteps = 100_000;
 
         /// <summary>
         /// <see cref="Execution.Tick"/> runs at most this many statements per frame without a wait, then
         /// yields to the next frame, so a coroutine loop that never waits can't freeze the game.
         /// </summary>
-        public int MaxStepsPerTick = 10_000;
+        public int maxStepsPerTick = 10_000;
     }
 
     /// <summary>
@@ -70,25 +70,25 @@ namespace Tiny.Runtime
     public sealed partial class Execution
     {
         public CompiledScript Program { get; private set; }
-        public readonly ExecutionOptions Options;
-        public readonly Flow Main = new Flow();
+        public readonly ExecutionOptions options;
+        public readonly Flow main = new();
 
-        readonly Dictionary<VariableSymbol, object> _values = new Dictionary<VariableSymbol, object>();
+        readonly Dictionary<VariableSymbol, object> _values = new();
         readonly object[] _inputs;
         // Values written in this run, kept after their scope ends: what the Inspector shows.
-        readonly Dictionary<VariableSymbol, object> _shown = new Dictionary<VariableSymbol, object>();
+        readonly Dictionary<VariableSymbol, object> _shown = new();
         // The values of block variables whose block has ended: entering the block again (a loop's next
         // iteration too) gives them back. A variable is only reset by its own "= value" (or by Start).
-        readonly Dictionary<VariableSymbol, object> _kept = new Dictionary<VariableSymbol, object>();
+        readonly Dictionary<VariableSymbol, object> _kept = new();
 
         /// <summary>Pass this as an input to use the [In] row's default value instead.</summary>
-        public static readonly object UseDefault = new object();
+        public static readonly object useDefault = new();
 
         /// <summary>
-        /// The objects of the code's "T name = @Ref" lines, by variable name. Filled by the engine
+        /// The objects of the code's "[Ref] T name" lines, by variable name. Filled by the engine
         /// layer; a missing entry is null (none).
         /// </summary>
-        public readonly Dictionary<string, object> Refs = new Dictionary<string, object>();
+        public readonly Dictionary<string, object> refs = new();
 
         public ExecutionStatus Status { get; private set; }
         public RuntimeError Error { get; private set; }
@@ -100,8 +100,8 @@ namespace Tiny.Runtime
         public Execution(CompiledScript program, ExecutionOptions options = null)
         {
             Program = program ?? throw new ArgumentNullException(nameof(program));
-            Options = options ?? new ExecutionOptions();
-            _inputs = new object[program.Inputs.Count];
+            this.options = options ?? new ExecutionOptions();
+            _inputs = new object[program.inputs.Count];
         }
 
         // ---- Lifecycle ----------------------------------------------------------------------
@@ -120,17 +120,17 @@ namespace Tiny.Runtime
             Status = ExecutionStatus.Running;
             try
             {
-                foreach (HeaderRow row in Program.Script.Header)
+                foreach (HeaderRow row in Program.script.Header)
                     if (row.Symbol != null && !_values.ContainsKey(row.Symbol)) _values[row.Symbol] = KeptOrDefault(row.Symbol);
                 TakeInputs(inputs);
 
-                Main.Push(Enter(Main, new BlockFrame(null, Program.Script.Statements, Program.RootLocals)));
-                Settle(Main);
+                main.Push(Enter(main, new BlockFrame(null, Program.script.Statements, Program.rootLocals)));
+                Settle(main);
                 UpdateStatus();
             }
             catch (Exception e)
             {
-                Fail(e, new TextSpan(0, 0, 1, 1));
+                Fail(e, new(0, 0, 1, 1));
             }
         }
 
@@ -153,7 +153,7 @@ namespace Tiny.Runtime
             }
             catch (Exception e)
             {
-                Fail(e, new TextSpan(0, 0, 1, 1));
+                Fail(e, new(0, 0, 1, 1));
                 return true;
             }
             IsDebug = debug;
@@ -164,11 +164,11 @@ namespace Tiny.Runtime
         /// <summary>Checks the inputs and gives each [In] variable its value now (and to its row's line, when it runs).</summary>
         void TakeInputs(IReadOnlyList<object> inputs)
         {
-            for (int i = 0; i < Program.InputRows.Count; i++)
+            for (int i = 0; i < Program.inputRows.Count; i++)
             {
-                HeaderRow row = Program.InputRows[i];
+                HeaderRow row = Program.inputRows[i];
                 object value;
-                if (inputs != null && i < inputs.Count && !ReferenceEquals(inputs[i], UseDefault))
+                if (inputs != null && i < inputs.Count && !ReferenceEquals(inputs[i], useDefault))
                 {
                     if (!RuntimeValues.Fits(inputs[i], row.Symbol.Type, out value))
                         throw new TinyRuntimeException(row.Span,
@@ -182,9 +182,9 @@ namespace Tiny.Runtime
                 _values[row.Symbol] = value;
                 if (_shown.ContainsKey(row.Symbol)) _shown[row.Symbol] = value;
             }
-            if (inputs != null && inputs.Count > Program.InputRows.Count)
-                throw new TinyRuntimeException(new TextSpan(0, 0, 1, 1),
-                    $"The script takes {Program.InputRows.Count} input(s), but {inputs.Count} were given");
+            if (inputs != null && inputs.Count > Program.inputRows.Count)
+                throw new TinyRuntimeException(new(0, 0, 1, 1),
+                    $"The script takes {Program.inputRows.Count} input(s), but {inputs.Count} were given");
         }
 
         /// <summary>
@@ -194,10 +194,10 @@ namespace Tiny.Runtime
         void ClearPointer()
         {
             ParkValues();
-            Main.Clear();
+            main.Clear();
             StopTasks();
             _tasks.Clear();
-            _current = Main;
+            Current = main;
             _shown.Clear();
             Error = null;
             StepCount = 0;
@@ -218,9 +218,9 @@ namespace Tiny.Runtime
             }
             foreach (ForkTask t in _tasks)
             {
-                if (t.Flow.Vars == null) continue;
-                foreach (KeyValuePair<VariableSymbol, object> kv in t.Flow.Vars) _kept[kv.Key] = kv.Value;
-                t.Flow.Vars.Clear();
+                if (t.flow.vars == null) continue;
+                foreach (KeyValuePair<VariableSymbol, object> kv in t.flow.vars) _kept[kv.Key] = kv.Value;
+                t.flow.vars.Clear();
             }
         }
         /// <summary>
@@ -256,8 +256,8 @@ namespace Tiny.Runtime
             Statement next = flow.CurrentStatement;
             if (next == null) return false;
             int line = next.Span.Line;
-            if (line == flow.HeldLine || !Breakpoints.Contains(line)) return false;
-            flow.HeldLine = line;
+            if (line == flow.heldLine || !Breakpoints.Contains(line)) return false;
+            flow.heldLine = line;
             BreakpointLine = line;
             IsPaused = true;
             return true;
@@ -266,10 +266,10 @@ namespace Tiny.Runtime
         /// <summary>Back to <see cref="ExecutionStatus.NotStarted"/>: no pointer, and every variable back to default(T).</summary>
         public void Reset()
         {
-            Main.Clear();
+            main.Clear();
             StopTasks();
             _tasks.Clear();
-            _current = Main;
+            Current = main;
             _values.Clear();
             _shown.Clear();
             _kept.Clear();
@@ -286,7 +286,7 @@ namespace Tiny.Runtime
 
         object RowDefault(HeaderRow row)
         {
-            if (row.Default == null || row.Default is RefExpression) return RuntimeValues.Default(row.Symbol.Type);
+            if (row.Default == null) return RuntimeValues.Default(row.Symbol.Type);
             return Evaluate(row.Default);
         }
 
@@ -307,7 +307,7 @@ namespace Tiny.Runtime
                 if (flow.Wait != null)
                 {
                     Statement at = flow.Wait.Statement;
-                    _current = flow;
+                    Current = flow;
                     try
                     {
                         AfterWait(flow, StepWait(flow.Wait));
@@ -319,7 +319,7 @@ namespace Tiny.Runtime
                     }
                     finally
                     {
-                        _current = Main;
+                        Current = main;
                     }
                 }
                 else if (CanRun(flow))
@@ -335,20 +335,20 @@ namespace Tiny.Runtime
         bool StepUnit()
         {
             if (Status != ExecutionStatus.Running) return false;
-            if (CanRun(Main)) StepFlow(Main);
+            if (CanRun(main)) StepFlow(main);
             UpdateStatus();
             return Status == ExecutionStatus.Running;
         }
 
-        static bool CanRun(Flow flow) => !flow.IsFinished && flow.Wait == null && !flow.Stopped;
+        static bool CanRun(Flow flow) => !flow.IsFinished && flow.Wait == null && !flow.stopped;
 
         /// <summary>One unit of one flow.</summary>
         void StepFlow(Flow flow)
         {
             Statement at = flow.CurrentStatement;
-            _current = flow;
+            Current = flow;
             BreakpointLine = 0;
-            if (at != null) flow.HeldLine = at.Span.Line;
+            if (at != null) flow.heldLine = at.Span.Line;
             try
             {
                 ExecuteUnit(flow);
@@ -357,11 +357,11 @@ namespace Tiny.Runtime
             }
             catch (Exception e)
             {
-                Fail(e, at != null ? at.Span : new TextSpan(0, 0, 1, 1));
+                Fail(e, at != null ? at.Span : new(0, 0, 1, 1));
             }
             finally
             {
-                _current = Main;
+                Current = main;
             }
         }
 
@@ -369,7 +369,7 @@ namespace Tiny.Runtime
         void UpdateStatus()
         {
             if (Status != ExecutionStatus.Running) return;
-            if (!Main.IsFinished || Main.Wait != null) return;
+            if (!main.IsFinished || main.Wait != null) return;
             foreach (ForkTask t in _tasks)
                 if (t.IsRunning) return;
             Status = ExecutionStatus.Finished;
@@ -389,18 +389,18 @@ namespace Tiny.Runtime
             BreakpointLine = 0;
         }
 
-        /// <summary>0..1: what the main code set its 'prog' to (clamped). See <see cref="CompiledScript.Script"/>'s UsesProgress.</summary>
-        public float Progress => Clamp01(Main.Progress);
+        /// <summary>0..1: what the main code set its 'prog' to (clamped). See <see cref="CompiledScript.script"/>'s UsesProgress.</summary>
+        public float Progress => Clamp01(main.Progress);
 
         internal static float Clamp01(float f) => float.IsNaN(f) ? 0 : f < 0 ? 0 : f > 1 ? 1 : f;
 
         /// <summary>The wait the run is in, or null.</summary>
-        public ActiveWait CurrentWait => Status == ExecutionStatus.Running ? Main.Wait : null;
+        public ActiveWait CurrentWait => Status == ExecutionStatus.Running ? main.Wait : null;
 
         /// <summary>
         /// Advances a coroutine run by one frame: first the current wait gets <paramref name="deltaTime"/>
         /// (scaled seconds), then statements run until the next wait starts, the run ends, or
-        /// <see cref="ExecutionOptions.MaxStepsPerTick"/> statements ran without waiting, in which case the
+        /// <see cref="ExecutionOptions.maxStepsPerTick"/> statements ran without waiting, in which case the
         /// run yields to the next frame instead of freezing the game. Does nothing while paused.
         /// </summary>
         public ExecutionStatus Tick(float deltaTime)
@@ -411,9 +411,9 @@ namespace Tiny.Runtime
             //    (WaitAll / WaitAny) are checked last, so a task that ends in this frame releases them at once.
             foreach (Flow flow in StableJoinOrder(Flows()))
             {
-                if (flow.Wait == null || flow.Stopped) continue;
+                if (flow.Wait == null || flow.stopped) continue;
                 Statement at = flow.Wait.Statement;
-                _current = flow;
+                Current = flow;
                 try
                 {
                     AfterWait(flow, AdvanceWait(flow.Wait, deltaTime));
@@ -425,13 +425,13 @@ namespace Tiny.Runtime
                 }
                 finally
                 {
-                    _current = Main;
+                    Current = main;
                 }
             }
 
             // 2. Green threads: the flows take turns, one statement each (main first, then tasks in
             //    start order; a task forked in this round joins the next), until every flow waits or ends.
-            int budget = Options.MaxStepsPerTick;
+            int budget = options.maxStepsPerTick;
             bool progressed = true;
             while (progressed && budget > 0 && Status == ExecutionStatus.Running && !IsPaused)
             {
@@ -451,7 +451,7 @@ namespace Tiny.Runtime
         }
 
         /// <summary>
-        /// Steps until the run finishes or fails, at most <see cref="ExecutionOptions.MaxSteps"/>
+        /// Steps until the run finishes or fails, at most <see cref="ExecutionOptions.maxSteps"/>
         /// statements per call; past that the run fails with a runtime error instead of freezing.
         /// A debug run (<see cref="StartDebug"/>) also stops, paused and still running, at a breakpoint;
         /// calling this again continues it.
@@ -459,29 +459,29 @@ namespace Tiny.Runtime
         public ExecutionStatus RunToEnd()
         {
             Continue();
-            int budget = Options.MaxSteps;
+            int budget = options.maxSteps;
             while (Status == ExecutionStatus.Running)
             {
-                if (CanRun(Main) && HitsBreakpoint(Main)) break;
+                if (CanRun(main) && HitsBreakpoint(main)) break;
                 if (budget-- <= 0)
                 {
-                    Statement at = Main.CurrentStatement;
-                    Error = new RuntimeError(
-                        $"Stopped after {Options.MaxSteps} statements without finishing. Is there an endless loop?",
-                        at != null ? at.Span : new TextSpan(0, 0, 1, 1));
+                    Statement at = main.CurrentStatement;
+                    Error = new(
+                        $"Stopped after {options.maxSteps} statements without finishing. Is there an endless loop?",
+                        at != null ? at.Span : new(0, 0, 1, 1));
                     Status = ExecutionStatus.Failed;
                     break;
                 }
                 StepUnit();
                 if (Status != ExecutionStatus.Running) break;
-                if (Main.Wait != null)
+                if (main.Wait != null)
                 {
-                    Error = new RuntimeError("This script waits: only a TinyCoroutine can run it", Main.Wait.Statement.Span);
+                    Error = new("This script waits: only a TinyCoroutine can run it", main.Wait.Statement.Span);
                     Status = ExecutionStatus.Failed;
                 }
                 else if (_tasks.Count > 0)
                 {
-                    Error = new RuntimeError("This script forks: only a TinyCoroutine can run it", _tasks[0].ForkStatement.Span);
+                    Error = new("This script forks: only a TinyCoroutine can run it", _tasks[0].ForkStatement.Span);
                     Status = ExecutionStatus.Failed;
                 }
             }
@@ -491,16 +491,16 @@ namespace Tiny.Runtime
         void Fail(Exception e, TextSpan fallback)
         {
             if (e is TinyRuntimeException tre)
-                Error = new RuntimeError(tre.Message, tre.Span);
+                Error = new(tre.Message, tre.span);
             else
-                Error = new RuntimeError("Internal runtime error: " + e.GetType().Name + ": " + e.Message, fallback);
+                Error = new("Internal runtime error: " + e.GetType().Name + ": " + e.Message, fallback);
             Status = ExecutionStatus.Failed;
         }
 
         // ---- State access -------------------------------------------------------------------
 
         /// <summary>The statement the pointer is on, or null when nothing is running.</summary>
-        public Statement CurrentStatement => Status == ExecutionStatus.Running ? Main.CurrentStatement : null;
+        public Statement CurrentStatement => Status == ExecutionStatus.Running ? main.CurrentStatement : null;
 
         /// <summary>True while the variable is in scope (it exists from its scope's entry until the scope ends).</summary>
         public bool TryGetValue(VariableSymbol variable, out object value) => _values.TryGetValue(variable, out value);
@@ -514,8 +514,8 @@ namespace Tiny.Runtime
             if (_values.TryGetValue(variable, out value)) return true;
             foreach (ForkTask t in _tasks)
             {
-                Flow f = t.Flow;
-                if (f.Vars != null && f.Vars.TryGetValue(variable, out value)) return true;
+                Flow f = t.flow;
+                if (f.vars != null && f.vars.TryGetValue(variable, out value)) return true;
             }
             return _kept.TryGetValue(variable, out value);
         }
@@ -538,9 +538,9 @@ namespace Tiny.Runtime
             if (_kept.ContainsKey(variable)) { _kept[variable] = converted; found = true; }
             foreach (ForkTask t in _tasks)
             {
-                Flow f = t.Flow;
-                if (f.Vars != null && f.Vars.ContainsKey(variable)) { f.Vars[variable] = converted; found = true; }
-                if (f.Captured != null && f.Captured.ContainsKey(variable)) { f.Captured[variable] = converted; found = true; }
+                Flow f = t.flow;
+                if (f.vars != null && f.vars.ContainsKey(variable)) { f.vars[variable] = converted; found = true; }
+                if (f.captured != null && f.captured.ContainsKey(variable)) { f.captured[variable] = converted; found = true; }
             }
             // Not entered yet: a row lives with the shared values, a block variable waits for its block.
             if (!found)
@@ -553,22 +553,22 @@ namespace Tiny.Runtime
         }
 
         /// <summary>
-        /// Sets the object of a @Ref variable (the Inspector's object field, also during a run): what its
-        /// "T name = @Ref" line, or its [In] row, gives from now on, and its value if it is declared already.
+        /// Sets the object of a [Ref] variable (the Inspector's object field, also during a run): what its
+        /// "[Ref] T name" line, or its [In] row, gives from now on, and its value if it is declared already.
         /// </summary>
         public void SetRef(VariableSymbol variable, object obj)
         {
-            if (variable == null || !variable.IsRef) throw new ArgumentException("Not a @Ref variable");
+            if (variable == null || !variable.IsRef) throw new ArgumentException("Not a [Ref] variable");
             if (!RuntimeValues.Fits(obj, variable.Type, out object fitted))
                 throw new ArgumentException($"'{variable.Name}' is {variable.Type.Name}, not {Describe(obj)}");
             if (variable.Kind == VariableKind.Input)
             {
-                for (int i = 0; i < Program.Inputs.Count && i < _inputs.Length; i++)
-                    if (Program.Inputs[i] == variable) _inputs[i] = fitted;
+                for (int i = 0; i < Program.inputs.Count && i < _inputs.Length; i++)
+                    if (Program.inputs[i] == variable) _inputs[i] = fitted;
             }
             else
             {
-                Refs[variable.Name] = fitted;
+                refs[variable.Name] = fitted;
             }
             if (_values.ContainsKey(variable)) _values[variable] = fitted;
             if (_shown.ContainsKey(variable)) _shown[variable] = fitted;
@@ -583,28 +583,28 @@ namespace Tiny.Runtime
         /// </summary>
         void Write(VariableSymbol v, object value)
         {
-            Flow f = _current;
+            Flow f = Current;
             if (v.Kind == VariableKind.Progress)
             {
                 f.Progress = ToFloat(value);
                 return;
             }
-            if (f.Vars != null && f.Vars.ContainsKey(v)) f.Vars[v] = value;
-            else if (f.Captured != null && f.Captured.ContainsKey(v)) f.Captured[v] = value;
+            if (f.vars != null && f.vars.ContainsKey(v)) f.vars[v] = value;
+            else if (f.captured != null && f.captured.ContainsKey(v)) f.captured[v] = value;
             else _values[v] = value;
             _shown[v] = value;
         }
 
         bool TryRead(VariableSymbol v, out object value)
         {
-            Flow f = _current;
+            Flow f = Current;
             if (v.Kind == VariableKind.Progress)
             {
                 value = f.Progress;
                 return true;
             }
-            if (f.Vars != null && f.Vars.TryGetValue(v, out value)) return true;
-            if (f.Captured != null && f.Captured.TryGetValue(v, out value)) return true;
+            if (f.vars != null && f.vars.TryGetValue(v, out value)) return true;
+            if (f.captured != null && f.captured.TryGetValue(v, out value)) return true;
             return _values.TryGetValue(v, out value);
         }
 
@@ -628,7 +628,7 @@ namespace Tiny.Runtime
         {
             if (Status != ExecutionStatus.Running) return;
             ParkValues();
-            Main.Clear();
+            main.Clear();
             StopTasks();
             Status = ExecutionStatus.Stopped;
         }
@@ -636,9 +636,9 @@ namespace Tiny.Runtime
         /// <summary>The [Out] values by position (their current values: final once the run has finished).</summary>
         public object[] GetOutputs()
         {
-            var result = new object[Program.Outputs.Count];
+            var result = new object[Program.outputs.Count];
             for (int i = 0; i < result.Length; i++)
-                result[i] = _values.TryGetValue(Program.Outputs[i], out object v) ? v : RuntimeValues.Default(Program.Outputs[i].Type);
+                result[i] = _values.TryGetValue(Program.outputs[i], out object v) ? v : RuntimeValues.Default(Program.outputs[i].Type);
             return result;
         }
 
@@ -647,12 +647,12 @@ namespace Tiny.Runtime
 
         // ---- Frames -------------------------------------------------------------------------
 
-        Dictionary<VariableSymbol, object> StoreOf(Flow flow) => flow.Vars ?? _values;
+        Dictionary<VariableSymbol, object> StoreOf(Flow flow) => flow.vars ?? _values;
 
         Frame Enter(Flow flow, Frame f)
         {
             Dictionary<VariableSymbol, object> store = StoreOf(flow);
-            foreach (VariableSymbol v in f.Locals) store[v] = KeptOrDefault(v);
+            foreach (VariableSymbol v in f.locals) store[v] = KeptOrDefault(v);
             return f;
         }
 
@@ -663,7 +663,7 @@ namespace Tiny.Runtime
         {
             Frame f = flow.Pop();
             Dictionary<VariableSymbol, object> store = StoreOf(flow);
-            foreach (VariableSymbol v in f.Locals)
+            foreach (VariableSymbol v in f.locals)
             {
                 if (store.TryGetValue(v, out object value)) _kept[v] = value;
                 store.Remove(v);
@@ -687,27 +687,27 @@ namespace Tiny.Runtime
                         if (b.IsDone) { Leave(flow); continue; }
                         if (b.Current is WhileStatement w)
                         {
-                            b.Index++;
+                            b.index++;
                             flow.Push(new WhileFrame(w));
                             continue;
                         }
                         if (b.Current is ForStatement f)
                         {
-                            b.Index++;
+                            b.index++;
                             flow.Push(Enter(flow, new ForFrame(f, Program.LocalsOf(f))));
                             continue;
                         }
-                        if (b.Current is ErrorStatement) { b.Index++; continue; }
+                        if (b.Current is ErrorStatement) { b.index++; continue; }
                         return;
 
                     case WhileFrame wf:
-                        if (wf.Phase == LoopPhase.Body) { wf.Phase = LoopPhase.Condition; continue; }
+                        if (wf.phase == LoopPhase.Body) { wf.phase = LoopPhase.Condition; continue; }
                         return;
 
                     case ForFrame ff:
-                        if (ff.Phase == LoopPhase.Body)
+                        if (ff.phase == LoopPhase.Body)
                         {
-                            ff.Phase = ff.Loop.Step != null ? LoopPhase.Step : LoopPhase.Condition;
+                            ff.phase = ff.loop.Step != null ? LoopPhase.Step : LoopPhase.Condition;
                             continue;
                         }
                         return;
@@ -725,18 +725,18 @@ namespace Tiny.Runtime
             {
                 case BlockFrame b:
                 {
-                    Statement s = b.Statements[b.Index];
-                    b.Index++;
+                    Statement s = b.statements[b.index];
+                    b.index++;
                     if (s is IfStatement i) ExecuteIf(flow, i);
                     else ExecuteSimple(flow, s);
                     break;
                 }
 
                 case WhileFrame w:
-                    if (EvaluateBool(w.Loop.Condition))
+                    if (EvaluateBool(w.loop.Condition))
                     {
-                        w.Phase = LoopPhase.Body;
-                        PushBlock(flow, w.Loop.Body);
+                        w.phase = LoopPhase.Body;
+                        PushBlock(flow, w.loop.Body);
                     }
                     else
                     {
@@ -744,22 +744,26 @@ namespace Tiny.Runtime
                     }
                     break;
 
+                case ForFrame f when f.loop.Collection != null:
+                    ExecuteForIn(flow, f);
+                    break;
+
                 case ForFrame f:
-                    switch (f.Phase)
+                    switch (f.phase)
                     {
                         case LoopPhase.Initializer:
-                            ExecuteSimple(flow, f.Loop.Initializer);
-                            f.Phase = LoopPhase.Condition;
+                            ExecuteSimple(flow, f.loop.Initializer);
+                            f.phase = LoopPhase.Condition;
                             break;
                         case LoopPhase.Step:
-                            ExecuteSimple(flow, f.Loop.Step);
-                            f.Phase = LoopPhase.Condition;
+                            ExecuteSimple(flow, f.loop.Step);
+                            f.phase = LoopPhase.Condition;
                             break;
                         default:
-                            if (f.Loop.Condition == null || EvaluateBool(f.Loop.Condition))
+                            if (f.loop.Condition == null || EvaluateBool(f.loop.Condition))
                             {
-                                f.Phase = LoopPhase.Body;
-                                PushBlock(flow, f.Loop.Body);
+                                f.phase = LoopPhase.Body;
+                                PushBlock(flow, f.loop.Body);
                             }
                             else
                             {
@@ -769,6 +773,36 @@ namespace Tiny.Runtime
                     }
                     break;
             }
+        }
+
+        /// <summary>
+        /// for (x in list): the first step takes a copy of the items; then each header step gives the loop
+        /// variables the next item and runs the body, until none is left. A frame rebuilt by an edit or a
+        /// pointer move takes the items again and goes on after the item the loop variable holds.
+        /// </summary>
+        void ExecuteForIn(Flow flow, ForFrame f)
+        {
+            VariableSymbol item = ((VariableDeclaration)f.loop.Initializer).Symbol;
+            if (f.phase == LoopPhase.Initializer || f.items == null)
+            {
+                Collections.Snapshot(Evaluate(f.loop.Collection), out f.items, out f.values);
+                f.position = 0;
+                if (f.phase != LoopPhase.Initializer && TryRead(item, out object at))
+                    for (int i = 0; i < f.items.Length; i++)
+                        if (ValuesEqual(f.items[i], at)) { f.position = i + 1; break; }
+                f.phase = LoopPhase.Condition;
+                return;
+            }
+            if (f.position >= f.items.Length)
+            {
+                Leave(flow);
+                return;
+            }
+            Write(item, f.items[f.position]);
+            if (f.values != null) Write(f.loop.Value.Symbol, f.values[f.position]);
+            f.position++;
+            f.phase = LoopPhase.Body;
+            PushBlock(flow, f.loop.Body);
         }
 
         /// <summary>The whole if / else if / else decision is one step; then the chosen block runs.</summary>
@@ -818,7 +852,7 @@ namespace Tiny.Runtime
                     break;
                 case ReturnStatement _:
                     ParkValues();
-                    Main.Clear();
+                    main.Clear();
                     StopTasks();
                     break;
                 case ErrorStatement _:
@@ -866,8 +900,7 @@ namespace Tiny.Runtime
             Write(row.Symbol, value);
         }
 
-        static TinyRuntimeException NotYet(TextSpan span, string what) =>
-            new TinyRuntimeException(span, $"{what} needs the coroutine runner, which this interpreter doesn't have yet");
+        static TinyRuntimeException NotYet(TextSpan span, string what) => new(span, $"{what} needs the coroutine runner, which this interpreter doesn't have yet");
 
         void ExecuteDeclaration(VariableDeclaration d)
         {
@@ -882,15 +915,15 @@ namespace Tiny.Runtime
             }
             switch (d.Initializer)
             {
+                case null when d.IsRef:
+                    refs.TryGetValue(v.Name, out value);
+                    if (!RuntimeValues.Fits(value, v.Type, out value))
+                        throw new TinyRuntimeException(d.Span, $"The [Ref] object of '{v.Name}' is not {v.Type.Name}");
+                    break;
                 case null:
                     // "int x" declares without touching the value: the slot already holds default(T) from its
                     // block's entry, or whatever was set in it since (by hand, or before a pointer moved back).
                     if (!TryRead(v, out value)) value = RuntimeValues.Default(v.Type);
-                    break;
-                case RefExpression _:
-                    Refs.TryGetValue(v.Name, out value);
-                    if (!RuntimeValues.Fits(value, v.Type, out value))
-                        throw new TinyRuntimeException(d.Span, $"The @Ref object of '{v.Name}' is not {v.Type.Name}");
                     break;
                 case ForkExpression fork:
                     value = StartFork(fork, d, v.Name);
@@ -910,14 +943,33 @@ namespace Tiny.Runtime
                 Write(v, StartFork(fork, a, v.Name));
                 return;
             }
+            PropertySymbol p = a.Property;
+            object obj = a.Object != null ? Evaluate(a.Object) : null;
+            object index = a.Index != null ? Evaluate(a.Index) : null;
             object right = Evaluate(a.Value);
             if (a.Operator == AssignmentOperator.Assign)
             {
-                Write(v, right);
+                Store(a, obj, index, right);
                 return;
             }
 
-            TryRead(v, out object current);
+            object current;
+            TinyType type;
+            if (a.Index != null)
+            {
+                current = Collections.Get(obj, index, a.Object.Type, a.Index.Span);
+                type = a.Object.Type.ElementType;
+            }
+            else if (p != null)
+            {
+                current = Get(p, obj, a.Target.Span);
+                type = p.Type;
+            }
+            else
+            {
+                TryRead(v, out current);
+                type = v.Type;
+            }
             TinyType rightType = a.Value.ConvertedType;
             object result;
             if (a.IsStringConcat)
@@ -926,8 +978,8 @@ namespace Tiny.Runtime
             }
             else if (a.OperatorFunction != null)
             {
-                result = CallHost(a.OperatorFunction, new[] { current, right }, a.OperatorSpan);
-                result = Convert(result, a.OperatorFunction.ReturnType, v.Type);
+                result = CallHost(a.OperatorFunction, [current, right], a.OperatorSpan);
+                result = Convert(result, a.OperatorFunction.ReturnType, type);
             }
             else
             {
@@ -941,13 +993,30 @@ namespace Tiny.Runtime
                     case AssignmentOperator.Multiply: op = BinaryOperator.Multiply; break;
                     default: op = BinaryOperator.Divide; break;
                 }
-                bool asInt = v.Type == TinyType.Int && rightType == TinyType.Int;
+                bool asInt = type == TinyType.Int && rightType == TinyType.Int;
                 result = asInt
                     ? (object)IntArithmetic(op, (int)current, (int)right, a.OperatorSpan)
                     : FloatArithmetic(op, ToFloat(current), ToFloat(right));
-                result = Convert(result, asInt ? TinyType.Int : TinyType.Float, v.Type);
+                result = Convert(result, asInt ? TinyType.Int : TinyType.Float, type);
             }
-            Write(v, result);
+            Store(a, obj, index, result);
+        }
+
+        /// <summary>Into the variable, list[i] / map[key], or obj's property (a value type's changed copy goes back into the variable).</summary>
+        void Store(Assignment a, object obj, object index, object value)
+        {
+            if (a.Index != null)
+            {
+                Collections.Set(obj, index, value, a.Index.Span);
+                return;
+            }
+            if (a.Property == null)
+            {
+                Write(a.Symbol, value);
+                return;
+            }
+            object changed = CallHost(a.Property.Setter, [obj, value], a.Target.Span);
+            if (a.Symbol != null) Write(a.Symbol, changed);
         }
     }
 }

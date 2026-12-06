@@ -12,15 +12,25 @@ namespace Tiny.Compiler
         Void,
         /// <summary>A vector literal such as (1, 2) before it gets its type from its target.</summary>
         UntypedVector,
+        /// <summary>A collection literal such as [1, 2] or ["a": 1] before it gets its type from its target.</summary>
+        UntypedCollection,
         Bool,
         Int,
         Float,
         String,
         Task,
-        /// <summary>A whitelisted reference type (an interface, a class, a UnityEngine.Object type...): an opaque handle, can be @Ref.</summary>
+        /// <summary>A whitelisted reference type (an interface, a class, a UnityEngine.Object type...): an opaque handle, can be a [Ref] row.</summary>
         Reference,
         /// <summary>Any other registered value type (for example a Vector2 or a Color). Built from a vector literal if it has a constructor.</summary>
         Value,
+        /// <summary>A registered C# enum: Element.Fire, e.Value, Element(2), Element.All(). Compared with == and != only.</summary>
+        Enum,
+        /// <summary>List&lt;T&gt;: a reference, like C#'s List.</summary>
+        List,
+        /// <summary>Set&lt;T&gt;: a reference, like C#'s HashSet.</summary>
+        Set,
+        /// <summary>Map&lt;K, V&gt;: a reference, like C#'s Dictionary.</summary>
+        Map,
     }
 
     public sealed class TinyType
@@ -39,8 +49,16 @@ namespace Tiny.Compiler
         /// "(1, 2)" for a Vector2), set by the engine layer. Without it a value's ToString() is used.
         /// </summary>
         public Func<object, string> Format;
+        /// <summary>The value names of an Enum type, in the order of <see cref="EnumValues"/>.</summary>
+        public string[] EnumNames { get; internal set; }
+        /// <summary>The runtime values of an Enum type (set by the engine layer); the first is its default.</summary>
+        public object[] EnumValues;
+        /// <summary>The item type of a List or Set, the value type of a Map.</summary>
+        public TinyType ElementType { get; private set; }
+        /// <summary>The key type of a Map.</summary>
+        public TinyType KeyType { get; private set; }
 
-        readonly List<ConstructorSymbol> _constructors = new List<ConstructorSymbol>();
+        readonly List<ConstructorSymbol> _constructors = new();
         public IReadOnlyList<ConstructorSymbol> Constructors => _constructors;
 
         TinyType(string name, TypeKind kind)
@@ -49,7 +67,13 @@ namespace Tiny.Compiler
             Kind = kind;
         }
 
-        internal static TinyType Create(string name, TypeKind kind) => new TinyType(name, kind);
+        internal static TinyType Create(string name, TypeKind kind) => new(name, kind);
+
+        internal static TinyType CreateCollection(TypeKind kind, TinyType key, TinyType element)
+        {
+            string name = kind == TypeKind.Map ? $"Map<{key.Name}, {element.Name}>" : $"{kind}<{element.Name}>";
+            return new(name, kind) { KeyType = key, ElementType = element };
+        }
 
         internal ConstructorSymbol AddConstructor(TinyType[] parameters)
         {
@@ -59,6 +83,58 @@ namespace Tiny.Compiler
             var ctor = new ConstructorSymbol(this, parameters);
             _constructors.Add(ctor);
             return ctor;
+        }
+
+        readonly Dictionary<string, PropertySymbol> _properties = new();
+        readonly Dictionary<string, List<FunctionSymbol>> _methods = new();
+        // Members of the type itself (Element.Fire, Element.All()): they may share a name with an instance member.
+        readonly Dictionary<string, PropertySymbol> _staticProperties = new();
+        readonly Dictionary<string, List<FunctionSymbol>> _staticMethods = new();
+
+        public PropertySymbol FindProperty(string name) => _properties.TryGetValue(name, out PropertySymbol p) ? p : null;
+
+        public IReadOnlyList<FunctionSymbol> FindMethods(string name) =>
+            _methods.TryGetValue(name, out List<FunctionSymbol> list) ? list : (IReadOnlyList<FunctionSymbol>)Array.Empty<FunctionSymbol>();
+
+        /// <summary>A property of the type itself, such as an enum value: Element.Fire.</summary>
+        public PropertySymbol FindStaticProperty(string name) => _staticProperties.TryGetValue(name, out PropertySymbol p) ? p : null;
+
+        /// <summary>A method of the type itself: Element.All().</summary>
+        public IReadOnlyList<FunctionSymbol> FindStaticMethods(string name) =>
+            _staticMethods.TryGetValue(name, out List<FunctionSymbol> list) ? list : (IReadOnlyList<FunctionSymbol>)Array.Empty<FunctionSymbol>();
+
+        /// <summary>
+        /// A static member's getter or method gets the type as its first parameter, and null as its object at runtime.
+        /// A static property and a static method may share a name (Element.All and Element.All()): the ( ) tells them apart.
+        /// </summary>
+        internal PropertySymbol AddProperty(string name, TinyType type, bool settable, bool intrinsic = false, bool isStatic = false)
+        {
+            Dictionary<string, PropertySymbol> properties = isStatic ? _staticProperties : _properties;
+            if (properties.ContainsKey(name) || (!isStatic && _methods.ContainsKey(name)))
+                throw new ArgumentException($"Type '{Name}' already has a member '{name}'");
+            var p = new PropertySymbol(name, type,
+                new FunctionSymbol(name, type, new[] { this }, FunctionKind.Normal, false, intrinsic),
+                settable ? new FunctionSymbol(name, Kind == TypeKind.Value ? this : Void, new[] { this, type }, FunctionKind.Normal, false, false) : null);
+            properties.Add(name, p);
+            return p;
+        }
+
+        /// <summary>A method is a function whose first parameter is the object.</summary>
+        internal FunctionSymbol AddMethod(string name, TinyType returnType, TinyType[] parameters, bool intrinsic = false, bool isStatic = false)
+        {
+            Dictionary<string, List<FunctionSymbol>> methods = isStatic ? _staticMethods : _methods;
+            if (!isStatic && _properties.ContainsKey(name)) throw new ArgumentException($"Type '{Name}' already has a property '{name}'");
+            if (!methods.TryGetValue(name, out List<FunctionSymbol> list))
+                methods.Add(name, list = new());
+            var all = new TinyType[parameters.Length + 1];
+            all[0] = this;
+            parameters.CopyTo(all, 1);
+            foreach (FunctionSymbol f in list)
+                if (SameTypes(f.Parameters, all))
+                    throw new ArgumentException($"Method {Name}.{f} is already registered");
+            var fn = new FunctionSymbol(name, returnType, all, FunctionKind.Normal, false, intrinsic);
+            list.Add(fn);
+            return fn;
         }
 
         internal static bool SameTypes(IReadOnlyList<TinyType> a, IReadOnlyList<TinyType> b)
@@ -72,19 +148,23 @@ namespace Tiny.Compiler
         public bool IsNumeric => Kind == TypeKind.Int || Kind == TypeKind.Float;
         public bool IsError => Kind == TypeKind.Error;
         /// <summary>A type a variable can have.</summary>
-        public bool IsStorable => Kind != TypeKind.Error && Kind != TypeKind.Void && Kind != TypeKind.UntypedVector;
+        public bool IsStorable => Kind != TypeKind.Error && Kind != TypeKind.Void && Kind != TypeKind.UntypedVector && Kind != TypeKind.UntypedCollection;
+        public bool IsCollection => Kind == TypeKind.List || Kind == TypeKind.Set || Kind == TypeKind.Map;
+        /// <summary>A literal waiting for its type from its target: a vector or a collection literal.</summary>
+        public bool IsUntyped => Kind == TypeKind.UntypedVector || Kind == TypeKind.UntypedCollection;
 
         public override string ToString() => Name;
 
         // Built-in types. They are shared by every language.
-        public static readonly TinyType Error = new TinyType("?", TypeKind.Error);
-        public static readonly TinyType Void = new TinyType("void", TypeKind.Void);
-        public static readonly TinyType UntypedVector = new TinyType("vector literal", TypeKind.UntypedVector);
-        public static readonly TinyType Bool = new TinyType("bool", TypeKind.Bool);
-        public static readonly TinyType Int = new TinyType("int", TypeKind.Int);
-        public static readonly TinyType Float = new TinyType("float", TypeKind.Float);
-        public static readonly TinyType String = new TinyType("string", TypeKind.String);
-        public static readonly TinyType Task = new TinyType("task", TypeKind.Task);
+        public static readonly TinyType Error = new("?", TypeKind.Error);
+        public static readonly TinyType Void = new("void", TypeKind.Void);
+        public static readonly TinyType UntypedVector = new("vector literal", TypeKind.UntypedVector);
+        public static readonly TinyType UntypedCollection = new("collection literal", TypeKind.UntypedCollection);
+        public static readonly TinyType Bool = new("bool", TypeKind.Bool);
+        public static readonly TinyType Int = new("int", TypeKind.Int);
+        public static readonly TinyType Float = new("float", TypeKind.Float);
+        public static readonly TinyType String = new("string", TypeKind.String);
+        public static readonly TinyType Task = new("task", TypeKind.Task);
 
         internal static readonly TinyType[] BuiltIns = { Bool, Int, Float, String, Task };
     }
@@ -180,6 +260,28 @@ namespace Tiny.Compiler
         public override string ToString() => $"{Type.Name} {Name}";
     }
 
+    /// <summary>
+    /// v.x: read with <see cref="Getter"/> (object) → value. <see cref="Setter"/> (object, value) is null
+    /// when read-only; on a value type it returns the changed copy, which is stored back into the variable.
+    /// </summary>
+    public sealed class PropertySymbol
+    {
+        public readonly string Name;
+        public readonly TinyType Type;
+        public readonly FunctionSymbol Getter;
+        public readonly FunctionSymbol Setter;
+
+        internal PropertySymbol(string name, TinyType type, FunctionSymbol getter, FunctionSymbol setter)
+        {
+            Name = name;
+            Type = type;
+            Getter = getter;
+            Setter = setter;
+        }
+
+        public override string ToString() => $"{Type.Name} {Name}";
+    }
+
     public enum VariableKind
     {
         Input,
@@ -195,7 +297,7 @@ namespace Tiny.Compiler
         public readonly TinyType Type;
         public readonly VariableKind Kind;
         public readonly TextSpan DeclarationSpan;
-        /// <summary>Declared as "T name = @Ref".</summary>
+        /// <summary>A "[Ref] T name" row, or an [In] row of a reference type: its object comes from the refs.</summary>
         public readonly bool IsRef;
         /// <summary>0 for header rows and top-level code variables, deeper for block variables.</summary>
         public readonly int ScopeDepth;

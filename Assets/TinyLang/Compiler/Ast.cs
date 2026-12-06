@@ -16,11 +16,14 @@ namespace Tiny.Compiler
     {
         public readonly string Text;
         public readonly TextSpan Span;
+        /// <summary>A type name's type arguments: List&lt;int&gt;, Map&lt;string, float&gt;. Null for a plain name.</summary>
+        public readonly NameToken[] Arguments;
 
-        public NameToken(string text, TextSpan span)
+        public NameToken(string text, TextSpan span, NameToken[] arguments = null)
         {
             Text = text;
             Span = span;
+            Arguments = arguments;
         }
 
         public override string ToString() => Text;
@@ -28,8 +31,8 @@ namespace Tiny.Compiler
 
     public sealed class Script : Node
     {
-        public readonly List<HeaderRow> Header = new List<HeaderRow>();
-        public readonly List<Statement> Statements = new List<Statement>();
+        public readonly List<HeaderRow> Header = new();
+        public readonly List<Statement> Statements = new();
 
         // Bound
         /// <summary>The built-in 'prog' variable (one value per flow at run time).</summary>
@@ -83,21 +86,23 @@ namespace Tiny.Compiler
 
     public sealed class Block : Node
     {
-        public readonly List<Statement> Statements = new List<Statement>();
+        public readonly List<Statement> Statements = new();
     }
 
-    /// <summary>int count = 10 / ILight lamp = @Ref / task t = fork (block under it) / float f</summary>
+    /// <summary>int count = 10 / [Ref] ILight lamp / task t = fork (block under it) / float f</summary>
     public sealed class VariableDeclaration : Statement
     {
         public NameToken TypeName;
         public NameToken Name;
-        /// <summary>Null when there is no initializer. May be a <see cref="RefExpression"/> or <see cref="ForkExpression"/>.</summary>
+        /// <summary>Null when there is no initializer. May be a <see cref="ForkExpression"/>.</summary>
         public Expression Initializer;
         /// <summary>
         /// "int o += g" (also -=, *=, /=): declares, then works on the value the variable already holds
         /// (kept from its last time in scope, or default(T)). Then <see cref="Initializer"/> is null.
         /// </summary>
         public Assignment Compound;
+        /// <summary>"[Ref] Type name": its object is set in the Inspector (no initializer).</summary>
+        public bool IsRef;
 
         // Bound
         public VariableSymbol Symbol;
@@ -116,6 +121,10 @@ namespace Tiny.Compiler
 
     public sealed class Assignment : Statement
     {
+        /// <summary>"v.x = 1": the object v (Target is then the property x); "list[i] = 1": the collection; null for a variable.</summary>
+        public Expression Object;
+        /// <summary>"list[i] = 1" / "map[k] = 1": the index or key (Target is then the brackets).</summary>
+        public Expression Index;
         public NameToken Target;
         public AssignmentOperator Operator;
         public TextSpan OperatorSpan;
@@ -123,7 +132,9 @@ namespace Tiny.Compiler
         public Expression Value;
 
         // Bound
+        /// <summary>The assigned variable; for a property of a value type, the variable its changed copy is stored back into.</summary>
         public VariableSymbol Symbol;
+        public PropertySymbol Property;
         /// <summary>For compound assignments: the operator function when it is a registered operator, otherwise null.</summary>
         public FunctionSymbol OperatorFunction;
         /// <summary>For compound assignments: true when "+=" is string concatenation.</summary>
@@ -146,7 +157,7 @@ namespace Tiny.Compiler
     /// <summary>if (…) / else if (…) / else, each with an indented block. The else-if chain is flat, not nested.</summary>
     public sealed class IfStatement : Statement
     {
-        public readonly List<IfBranch> Branches = new List<IfBranch>();
+        public readonly List<IfBranch> Branches = new();
         /// <summary>Null when there is no final else.</summary>
         public Block Else;
     }
@@ -157,13 +168,21 @@ namespace Tiny.Compiler
         public Block Body;
     }
 
-    /// <summary>for (int i = 1; i &lt;= n; i++) and an indented block. Each of the three parts may be empty.</summary>
+    /// <summary>
+    /// for (int i = 1; i &lt;= n; i++) and an indented block. Each of the three parts may be empty.
+    /// Or for (int x in list) / for (string k, float v in map): then <see cref="Collection"/> is set, the
+    /// initializer declares the item (the key), <see cref="Value"/> the map's value, and there is no condition or step.
+    /// </summary>
     public sealed class ForStatement : Statement
     {
         public Statement Initializer;
         public Expression Condition;
         public Statement Step;
         public Block Body;
+        /// <summary>The collection after 'in', or null for a counting loop.</summary>
+        public Expression Collection;
+        /// <summary>for (K k, V v in map): the value's declaration.</summary>
+        public VariableDeclaration Value;
     }
 
     /// <summary>`return`: ends the whole run at once (its tasks too); the values stay.</summary>
@@ -207,15 +226,29 @@ namespace Tiny.Compiler
         // Bound: exactly one of these is set when checking succeeds.
         public VariableSymbol Variable;
         public GlobalSymbol Global;
+        /// <summary>Instead, the type in Element.Fire or Element.All(); it evaluates to null.</summary>
+        public TinyType TypeName;
     }
 
     public sealed class CallExpression : Expression
     {
         public NameToken Name;
-        public readonly List<Expression> Arguments = new List<Expression>();
+        public readonly List<Expression> Arguments = new();
+        /// <summary>"v.Name(…)": the object v is the first argument.</summary>
+        public bool IsMethod;
 
         // Bound
         public FunctionSymbol Function;
+    }
+
+    /// <summary>v.x: a property of an object.</summary>
+    public sealed class MemberExpression : Expression
+    {
+        public Expression Object;
+        public NameToken Name;
+
+        // Bound
+        public PropertySymbol Property;
     }
 
     public sealed class UnaryExpression : Expression
@@ -252,14 +285,30 @@ namespace Tiny.Compiler
     /// <summary>A vector literal (1, 2) or (1, 2, 3), typed from its target.</summary>
     public sealed class VectorExpression : Expression
     {
-        public readonly List<Expression> Elements = new List<Expression>();
+        public readonly List<Expression> Elements = new();
 
         // Bound
         public ConstructorSymbol Constructor;
     }
 
-    /// <summary>@Ref as the whole initializer of a declaration or an [In] default.</summary>
-    public sealed class RefExpression : Expression { }
+    /// <summary>
+    /// A collection literal [1, 2, 3] (a list or a set) or ["a": 1, "b": 2] (a map), typed from its target
+    /// like a vector literal. [] is an empty one of any collection type.
+    /// </summary>
+    public sealed class CollectionExpression : Expression
+    {
+        /// <summary>The items, or a map's values.</summary>
+        public readonly List<Expression> Elements = new();
+        /// <summary>A map's keys, one per element; null for a list or set literal.</summary>
+        public List<Expression> Keys;
+    }
+
+    /// <summary>list[i] or map[key].</summary>
+    public sealed class IndexExpression : Expression
+    {
+        public Expression Object;
+        public Expression Index;
+    }
 
     /// <summary>'fork' with the indented block under it (nothing may follow 'fork' on its line). Its type is task.</summary>
     public sealed class ForkExpression : Expression

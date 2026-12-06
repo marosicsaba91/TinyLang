@@ -33,13 +33,23 @@ namespace Tiny.Compiler
                     sb.Append(n.Name.Text);
                     break;
                 case CallExpression c:
-                    sb.Append(c.Name.Text).Append('(');
-                    for (int i = 0; i < c.Arguments.Count; i++)
+                    int first = c.IsMethod ? 1 : 0;
+                    if (c.IsMethod)
                     {
-                        if (i > 0) sb.Append(", ");
+                        Print(c.Arguments[0], sb);
+                        sb.Append('.');
+                    }
+                    sb.Append(c.Name.Text).Append('(');
+                    for (int i = first; i < c.Arguments.Count; i++)
+                    {
+                        if (i > first) sb.Append(", ");
                         Print(c.Arguments[i], sb);
                     }
                     sb.Append(')');
+                    break;
+                case MemberExpression m:
+                    Print(m.Object, sb);
+                    sb.Append('.').Append(m.Name.Text);
                     break;
                 case UnaryExpression u:
                     sb.Append('(').Append(LanguageSchema.OperatorText(u.Operator));
@@ -71,8 +81,25 @@ namespace Tiny.Compiler
                     }
                     sb.Append(']');
                     break;
-                case RefExpression _:
-                    sb.Append("@Ref");
+                case CollectionExpression c:
+                    sb.Append('[');
+                    for (int i = 0; i < c.Elements.Count; i++)
+                    {
+                        if (i > 0) sb.Append(", ");
+                        if (c.Keys != null)
+                        {
+                            Print(c.Keys[i], sb);
+                            sb.Append(": ");
+                        }
+                        Print(c.Elements[i], sb);
+                    }
+                    sb.Append(']');
+                    break;
+                case IndexExpression ix:
+                    Print(ix.Object, sb);
+                    sb.Append('[');
+                    Print(ix.Index, sb);
+                    sb.Append(']');
                     break;
                 case ForkExpression f:
                     sb.Append("fork {…}");

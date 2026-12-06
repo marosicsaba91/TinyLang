@@ -35,8 +35,8 @@ namespace Tiny
             set => _source = value ?? "";
         }
 
-        /// <summary>The values of the code's "T name = @Ref" lines, by name, as C# values. A missing one is null (none).</summary>
-        public Dictionary<string, object> Refs { get; } = new Dictionary<string, object>();
+        /// <summary>The values of the code's "[Ref] T name" lines, by name, as C# values. A missing one is null (none).</summary>
+        public Dictionary<string, object> Refs { get; } = new();
 
         public override Type LanguageType => typeof(TLang);
         public override Type InputType => typeof(TIn);
@@ -48,7 +48,7 @@ namespace Tiny
         protected override void FillRefs(Execution run)
         {
             TinyLang lang = Language;
-            foreach (KeyValuePair<string, object> pair in Refs) run.Refs[pair.Key] = lang.ToRuntime(pair.Value);
+            foreach (KeyValuePair<string, object> pair in Refs) run.refs[pair.Key] = lang.ToRuntime(pair.Value);
         }
 
         /// <summary>
@@ -99,8 +99,8 @@ namespace Tiny
             set => _source = value ?? "";
         }
 
-        /// <summary>The values of the code's "T name = @Ref" lines, by name, as C# values. A missing one is null (none).</summary>
-        public Dictionary<string, object> Refs { get; } = new Dictionary<string, object>();
+        /// <summary>The values of the code's "[Ref] T name" lines, by name, as C# values. A missing one is null (none).</summary>
+        public Dictionary<string, object> Refs { get; } = new();
 
         public override Type LanguageType => typeof(TLang);
         public override Type InputType => typeof(TIn);
@@ -112,7 +112,7 @@ namespace Tiny
         protected override void FillRefs(Execution run)
         {
             TinyLang lang = Language;
-            foreach (KeyValuePair<string, object> pair in Refs) run.Refs[pair.Key] = lang.ToRuntime(pair.Value);
+            foreach (KeyValuePair<string, object> pair in Refs) run.refs[pair.Key] = lang.ToRuntime(pair.Value);
         }
 
         /// <summary>

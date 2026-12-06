@@ -191,7 +191,7 @@ namespace Tiny
         public void Continue()
         {
             if (!IsCurrentRun) return;
-            if (_run.Program.Kind == Tiny.Compiler.ScriptKind.Method) _run.RunToEnd();
+            if (_run.Program.kind == Tiny.Compiler.ScriptKind.Method) _run.RunToEnd();
             else _run.Continue();
         }
 

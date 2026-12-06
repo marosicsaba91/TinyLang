@@ -6,39 +6,39 @@ namespace Tiny.Compiler.Tests
     /// <summary>The tests' engine-free Vector2: an ordinary registered value type (see <see cref="TestVectors"/>).</summary>
     public readonly struct TinyVector2 : IEquatable<TinyVector2>
     {
-        public readonly float X;
-        public readonly float Y;
+        public readonly float x;
+        public readonly float y;
 
         public TinyVector2(float x, float y)
         {
-            X = x;
-            Y = y;
+            this.x = x;
+            this.y = y;
         }
 
-        public bool Equals(TinyVector2 o) => X == o.X && Y == o.Y;
+        public bool Equals(TinyVector2 o) => x == o.x && y == o.y;
         public override bool Equals(object obj) => obj is TinyVector2 o && Equals(o);
-        public override int GetHashCode() => X.GetHashCode() * 397 ^ Y.GetHashCode();
-        public override string ToString() => "(" + ValueText.Float(X) + ", " + ValueText.Float(Y) + ")";
+        public override int GetHashCode() => x.GetHashCode() * 397 ^ y.GetHashCode();
+        public override string ToString() => "(" + ValueText.Float(x) + ", " + ValueText.Float(y) + ")";
     }
 
     /// <summary>The tests' engine-free Vector3.</summary>
     public readonly struct TinyVector3 : IEquatable<TinyVector3>
     {
-        public readonly float X;
-        public readonly float Y;
-        public readonly float Z;
+        public readonly float x;
+        public readonly float y;
+        public readonly float z;
 
         public TinyVector3(float x, float y, float z)
         {
-            X = x;
-            Y = y;
-            Z = z;
+            this.x = x;
+            this.y = y;
+            this.z = z;
         }
 
-        public bool Equals(TinyVector3 o) => X == o.X && Y == o.Y && Z == o.Z;
+        public bool Equals(TinyVector3 o) => x == o.x && y == o.y && z == o.z;
         public override bool Equals(object obj) => obj is TinyVector3 o && Equals(o);
-        public override int GetHashCode() => (X.GetHashCode() * 397 ^ Y.GetHashCode()) * 397 ^ Z.GetHashCode();
-        public override string ToString() => "(" + ValueText.Float(X) + ", " + ValueText.Float(Y) + ", " + ValueText.Float(Z) + ")";
+        public override int GetHashCode() => (x.GetHashCode() * 397 ^ y.GetHashCode()) * 397 ^ z.GetHashCode();
+        public override string ToString() => "(" + ValueText.Float(x) + ", " + ValueText.Float(y) + ", " + ValueText.Float(z) + ")";
     }
 
     /// <summary>Registers Vector2 / Vector3 on a bare schema, the way a language registers any value type.</summary>

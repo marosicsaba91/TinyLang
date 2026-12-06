@@ -27,8 +27,8 @@ namespace Tiny.Compiler
     }
 
     /// <summary>
-    /// Everything a script may touch: types, functions, operators on registered types and read-only
-    /// globals. Nothing is reflected. This is the engine-agnostic core of a TinyLang definition; the
+    /// Everything a script may touch: types with their properties and methods, functions, operators on
+    /// registered types and read-only globals. Nothing is reflected. This is the engine-agnostic core of a TinyLang definition; the
     /// Unity-side TinyLangBuilder registers typed lambdas and fills the HostData fields.
     ///
     /// Registration mistakes are C# programmer errors and throw <see cref="ArgumentException"/>.
@@ -36,11 +36,11 @@ namespace Tiny.Compiler
     /// </summary>
     public sealed class LanguageSchema
     {
-        readonly Dictionary<string, TinyType> _types = new Dictionary<string, TinyType>();
-        readonly Dictionary<string, List<FunctionSymbol>> _functions = new Dictionary<string, List<FunctionSymbol>>();
-        readonly Dictionary<string, GlobalSymbol> _globals = new Dictionary<string, GlobalSymbol>();
-        readonly Dictionary<BinaryOperator, List<FunctionSymbol>> _binaryOperators = new Dictionary<BinaryOperator, List<FunctionSymbol>>();
-        readonly Dictionary<UnaryOperator, List<FunctionSymbol>> _unaryOperators = new Dictionary<UnaryOperator, List<FunctionSymbol>>();
+        readonly Dictionary<string, TinyType> _types = new();
+        readonly Dictionary<string, List<FunctionSymbol>> _functions = new();
+        readonly Dictionary<string, GlobalSymbol> _globals = new();
+        readonly Dictionary<BinaryOperator, List<FunctionSymbol>> _binaryOperators = new();
+        readonly Dictionary<UnaryOperator, List<FunctionSymbol>> _unaryOperators = new();
 
         /// <summary>
         /// A language with bool, int, float, string and task. Every other type (Vector2, Color, an
@@ -59,6 +59,48 @@ namespace Tiny.Compiler
         public IEnumerable<string> FunctionNames => _functions.Keys;
 
         public TinyType FindType(string name) => name != null && _types.TryGetValue(name, out TinyType t) ? t : null;
+
+        // ---- Collections --------------------------------------------------------------------
+
+        /// <summary>The generic collection types: List&lt;T&gt;, Set&lt;T&gt; and Map&lt;K, V&gt;.</summary>
+        public static bool IsCollectionName(string name) => name == "List" || name == "Set" || name == "Map";
+
+        public TinyType ListOf(TinyType item) => CollectionOf(TypeKind.List, null, item);
+        public TinyType SetOf(TinyType item) => CollectionOf(TypeKind.Set, null, item);
+        public TinyType MapOf(TinyType key, TinyType value) => CollectionOf(TypeKind.Map, key, value);
+
+        /// <summary>One type per element types, made on first use with its members; afterwards found by name like any type.</summary>
+        TinyType CollectionOf(TypeKind kind, TinyType key, TinyType element)
+        {
+            if (key != null) CheckValueType(key);
+            CheckValueType(element);
+            TinyType made = TinyType.CreateCollection(kind, key, element);
+            if (_types.TryGetValue(made.Name, out TinyType t)) return t;
+            _types.Add(made.Name, made);
+            made.AddProperty("Count", TinyType.Int, false, true);
+            made.AddMethod("Clear", TinyType.Void, Array.Empty<TinyType>(), true);
+            switch (kind)
+            {
+                case TypeKind.List:
+                    made.AddMethod("Add", TinyType.Void, new[] { element }, true);
+                    made.AddMethod("Insert", TinyType.Void, new[] { TinyType.Int, element }, true);
+                    made.AddMethod("RemoveAt", TinyType.Void, new[] { TinyType.Int }, true);
+                    made.AddMethod("Remove", TinyType.Void, new[] { element }, true);
+                    made.AddMethod("Contains", TinyType.Bool, new[] { element }, true);
+                    made.AddMethod("IndexOf", TinyType.Int, new[] { element }, true);
+                    break;
+                case TypeKind.Set:
+                    made.AddMethod("Add", TinyType.Void, new[] { element }, true);
+                    made.AddMethod("Remove", TinyType.Void, new[] { element }, true);
+                    made.AddMethod("Contains", TinyType.Bool, new[] { element }, true);
+                    break;
+                default:
+                    made.AddMethod("ContainsKey", TinyType.Bool, new[] { key }, true);
+                    made.AddMethod("Remove", TinyType.Void, new[] { key }, true);
+                    break;
+            }
+            return made;
+        }
         public GlobalSymbol FindGlobal(string name) => name != null && _globals.TryGetValue(name, out GlobalSymbol g) ? g : null;
 
         public IReadOnlyList<FunctionSymbol> FindFunctions(string name) =>
@@ -72,16 +114,37 @@ namespace Tiny.Compiler
 
         // ---- Registration -------------------------------------------------------------------
 
-        /// <summary>Registers a whitelisted reference type (an opaque handle; scripts get values of it through @Ref).</summary>
+        /// <summary>Registers a whitelisted reference type (an opaque handle; scripts get values of it through [Ref] rows).</summary>
         public TinyType AddReferenceType(string name, object hostType = null) => AddType(name, TypeKind.Reference, hostType);
 
         /// <summary>Registers another value type. Give it a constructor to build it from a vector literal.</summary>
         public TinyType AddValueType(string name, object hostType = null) => AddType(name, TypeKind.Value, hostType);
 
+        /// <summary>
+        /// Registers an enum with its value names. It gets the static properties name.Value1..., the
+        /// static method name.All() → List&lt;name&gt;, the property e.Value (int) and the function name(int).
+        /// The engine layer implements them and sets <see cref="TinyType.EnumValues"/>.
+        /// </summary>
+        public TinyType AddEnumType(string name, string[] names, object hostType = null)
+        {
+            if (names == null || names.Length == 0) throw new ArgumentException($"Enum '{name}' has no values");
+            TinyType t = AddType(name, TypeKind.Enum, hostType);
+            t.EnumNames = (string[])names.Clone();
+            foreach (string n in names)
+            {
+                CheckName(n);
+                t.AddProperty(n, t, false, isStatic: true);
+            }
+            t.AddMethod("All", ListOf(t), Array.Empty<TinyType>(), isStatic: true);
+            t.AddProperty("Value", TinyType.Int, false);
+            AddFunction(name, t, TinyType.Int);
+            return t;
+        }
+
         TinyType AddType(string name, TypeKind kind, object hostType)
         {
             CheckName(name);
-            if (_types.ContainsKey(name)) throw new ArgumentException($"Type '{name}' is already registered");
+            if (_types.ContainsKey(name) || IsCollectionName(name)) throw new ArgumentException($"Type '{name}' is already registered");
             if (_globals.ContainsKey(name)) throw new ArgumentException($"'{name}' is already a global");
             TinyType t = TinyType.Create(name, kind);
             t.HostType = hostType;
@@ -103,6 +166,25 @@ namespace Tiny.Compiler
         public FunctionSymbol AddFunction(string name, TinyType returnType, params TinyType[] parameters) =>
             AddFunction(name, FunctionKind.Normal, false, returnType, parameters);
 
+        /// <summary>owner.name, readable and, when settable, assignable: v.x = 10.</summary>
+        public PropertySymbol AddProperty(TinyType owner, string name, TinyType type, bool settable)
+        {
+            CheckName(name);
+            CheckValueType(owner);
+            CheckValueType(type);
+            return owner.AddProperty(name, type, settable);
+        }
+
+        /// <summary>owner.name(parameters): a function whose first argument is the object.</summary>
+        public FunctionSymbol AddMethod(TinyType owner, string name, TinyType returnType, params TinyType[] parameters)
+        {
+            CheckName(name);
+            CheckValueType(owner);
+            if (returnType != TinyType.Void) CheckValueType(returnType);
+            foreach (TinyType p in parameters) CheckValueType(p);
+            return owner.AddMethod(name, returnType, parameters);
+        }
+
         /// <summary>Registers a blocking C# coroutine (for example Spawn). Coroutine scripts only.</summary>
         public FunctionSymbol AddCoroutine(string name, params TinyType[] parameters) =>
             AddFunction(name, FunctionKind.Coroutine, false, TinyType.Float, parameters);
@@ -122,7 +204,7 @@ namespace Tiny.Compiler
                 throw new ArgumentException("A blocking coroutine gives its progress: a float");
 
             if (!_functions.TryGetValue(name, out List<FunctionSymbol> list))
-                _functions.Add(name, list = new List<FunctionSymbol>());
+                _functions.Add(name, list = new());
             foreach (FunctionSymbol f in list)
                 if (TinyType.SameTypes(f.Parameters, parameters) && f.IsVariadic == variadic)
                     throw new ArgumentException($"Function {f} is already registered");
@@ -140,7 +222,7 @@ namespace Tiny.Compiler
             CheckValueType(right);
             CheckValueType(result);
             if (!_binaryOperators.TryGetValue(op, out List<FunctionSymbol> list))
-                _binaryOperators.Add(op, list = new List<FunctionSymbol>());
+                _binaryOperators.Add(op, list = new());
             var parameters = new[] { left, right };
             foreach (FunctionSymbol f in list)
                 if (TinyType.SameTypes(f.Parameters, parameters))
@@ -156,7 +238,7 @@ namespace Tiny.Compiler
             CheckValueType(operand);
             CheckValueType(result);
             if (!_unaryOperators.TryGetValue(op, out List<FunctionSymbol> list))
-                _unaryOperators.Add(op, list = new List<FunctionSymbol>());
+                _unaryOperators.Add(op, list = new());
             foreach (FunctionSymbol f in list)
                 if (f.Parameters[0] == operand)
                     throw new ArgumentException($"Operator {op} ({operand}) is already registered");

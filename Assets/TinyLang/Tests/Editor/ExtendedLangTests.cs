@@ -7,7 +7,7 @@ namespace Tiny.Compiler.Tests
 {
     /// <summary>
     /// The language layer without an engine: the plain <see cref="TinyLang"/> as it comes, the
-    /// extension API through <see cref="TestLang_Extended"/>, @Ref injection, and the core
+    /// extension API through <see cref="TestLang_Extended"/>, [Ref] injection, and the core
     /// <see cref="TinyMethod{TLang,TIn,TOut}"/> / <see cref="TinyCoroutine{TLang,TIn,TOut}"/>.
     /// </summary>
     public class ExtendedLangTests
@@ -26,7 +26,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void PlainTinyLangIsUsable()
         {
-            Dictionary<string, object> vars = new Dictionary<string, object> { ["n"] = 4 };
+            Dictionary<string, object> vars = new()
+	            { ["n"] = 4 };
             TinyLang.Run<TinyLang>("[In] int n = 0\n[Out] string s = \"\"\n[Out] float f = 0\n" +
                                    "s = \"n=\" + n\nf = n > 3 ? n * 1.5 : 0", vars);
             Assert.That(vars["s"], Is.EqualTo("n=4"));
@@ -46,7 +47,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MathBasicsRun()
         {
-            Dictionary<string, object> vars = new Dictionary<string, object> { ["n"] = 4 };
+            Dictionary<string, object> vars = new()
+	            { ["n"] = 4 };
             TinyLang.Run<TestLang_Extended>("[In] int n = 0\n[Out] float f = 0\n" +
                                             "f = Clamp(Abs(-n * 1.5), 0, 5) + Round(0.6, 0) + Remap(n, 0, 8, 0, 1) + Sign(-n)", vars);
             Assert.That(vars["f"], Is.EqualTo(5.5f));
@@ -58,9 +60,8 @@ namespace Tiny.Compiler.Tests
             TinyLang lang = TinyLang.Get<TinyLang>();
             Assert.That(lang.Schema.FindType("Vector2"), Is.Null);
             Assert.That(lang.Schema.FindType("Vector3"), Is.Null);
-            Assert.That(lang.Schema.FindFunctions("X"), Is.Empty);
-            Assert.Throws<InvalidOperationException>(() =>
-                TinyLang.Run<TinyLang>("[Out] float o = 0\nVector2 v = (1, 2)", new Dictionary<string, object>()));
+                        Assert.Throws<InvalidOperationException>(() =>
+                TinyLang.Run<TinyLang>("[Out] float o = 0\nVector2 v = (1, 2)", new()));
         }
 
         [Test]
@@ -81,33 +82,49 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void CustomReferenceTypeAndFunctions()
         {
-            Inventory inv = new Inventory { gold = 50 };
-            Dictionary<string, object> vars = new Dictionary<string, object> { ["inv"] = inv };
-            TinyLang.Run<TestLang_Extended>("[In] Inventory inv = @Ref\n[Out] bool first = false\n[Out] bool second = false\n" +
-                                            "first = Pay(inv, 30)\nsecond = Pay(inv, 30)\nif (first)\n\tGive(inv, \"sword\")", vars);
+            Inventory inv = new()
+	            { gold = 50 };
+            Dictionary<string, object> vars = new()
+	            { ["inv"] = inv };
+            TinyLang.Run<TestLang_Extended>("[In] Inventory inv\n[Out] bool first = false\n[Out] bool second = false\n" +
+                                            "first = inv.Pay(30)\nsecond = inv.Pay(30)\nif (first)\n\tinv.Give(\"sword\")\ninv.gold += 1", vars);
             Assert.That(vars["first"], Is.True);
             Assert.That(vars["second"], Is.False);
-            Assert.That(inv.gold, Is.EqualTo(20));
+            Assert.That(inv.gold, Is.EqualTo(21));
             Assert.That(inv.items, Is.EqualTo(new[] { "sword" }));
             Assert.That(vars["inv"], Is.SameAs(inv));
         }
 
         [Test]
+        public void HostListsAreTheScriptsLists()
+        {
+            Inventory inv = new();
+            inv.items.Add("axe");
+            Dictionary<string, object> vars = new()
+	            { ["inv"] = inv };
+            TinyLang.Run<TestLang_Extended>("[In] Inventory inv\n[Out] int n = 0\ninv.Items.Add(\"bow\")\nList<string> all = inv.Items\nn = all.Count", vars);
+            Assert.That(inv.items, Is.EqualTo(new[] { "axe", "bow" }));
+            Assert.That(vars["n"], Is.EqualTo(2));
+            Assert.That(Lang.FindType(typeof(Dictionary<string, List<int>>)).Name, Is.EqualTo("Map<string, List<int>>"));
+        }
+
+        [Test]
         public void CustomValueTypeWithConstructorAndOperator()
         {
-            Dictionary<string, object> vars = new Dictionary<string, object> { ["s"] = new Span(1, 5), ["x"] = 6f };
+            Dictionary<string, object> vars = new()
+	            { ["s"] = new Span(1, 5), ["x"] = 6f };
             TinyLang.Run<TestLang_Extended>("[In] Span s = (0, 0)\n[In] float x = 0\n[Out] Span moved = (0, 0)\n[Out] bool inside = false\n[Out] float w = 0\n" +
-                                            "Span local = (10, 20)\nmoved = s + 2\ninside = Contains(moved, x)\nw = Width(local)", vars);
-            Assert.That(vars["moved"], Is.EqualTo(new Span(3, 7)));
+                                            "Span local = (10, 20)\nmoved = s + 2\ninside = moved.Contains(x)\nlocal.min = 15\nmoved.min++\nw = local.width", vars);
+            Assert.That(vars["moved"], Is.EqualTo(new Span(4, 7)));
             Assert.That(vars["inside"], Is.True);
-            Assert.That(vars["w"], Is.EqualTo(10f));
+            Assert.That(vars["w"], Is.EqualTo(5f));
         }
 
         [Test]
         public void GlobalIsReadOnEveryUse()
         {
             const string code = "[Out] float o = 0\no = clock * 2";
-            Dictionary<string, object> vars = new Dictionary<string, object>();
+            Dictionary<string, object> vars = new();
             Lang.clock = 1.5f;
             TinyLang.Run<TestLang_Extended>(code, vars);
             Assert.That(vars["o"], Is.EqualTo(3f));
@@ -119,7 +136,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ValueTypeTextShowsInStrings()
         {
-            Dictionary<string, object> vars = new Dictionary<string, object>();
+            Dictionary<string, object> vars = new();
             TinyLang.Run<TestLang_Extended>("[Out] string o = \"\"\nSpan s = (1, 2.5)\no = \"span \" + s", vars);
             Assert.That(vars["o"], Is.EqualTo("span 1..2.5"));
         }
@@ -127,18 +144,42 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void OwnLogIsWhereLogGoes()
         {
-            TinyLang.Run<TestLang_Extended>("Log(\"hello\")\nLog(\"hp\", 2.5)", new Dictionary<string, object>());
+            TinyLang.Run<TestLang_Extended>("Log(\"hello\")\nLog(\"hp\", 2.5)", new());
             Assert.That(Lang.logged, Is.EqualTo(new[] { "hello", "hp 2.5" }));
         }
 
-        // ---- @Ref ---------------------------------------------------------------------------
+        // ---- Members -------------------------------------------------------------------------
 
-        const string RefCode = "[In] int bonus = 0\n[Out] int total = 0\nInventory bag = @Ref\ntotal = Gold(bag) + bonus";
+        [TestCase("Span s = (1, 2)\nfloat f = s.max", "Span has no property 'max'")]
+        [TestCase("Span s = (1, 2)\nbool b = s.Contains", "'Contains' is a method of Span: call it with ( )")]
+        [TestCase("Span s = (1, 2)\nfloat f = s.width()", "'width' is a property of Span, not a method")]
+        [TestCase("Span s = (1, 2)\nbool b = s.Has(1)", "Span has no method 'Has'")]
+        [TestCase("Span s = (1, 2)\ns.width = 1", "'Span.width' is read-only")]
+        [TestCase("Span s = (1, 2)\n(s + 1).min = 1", "'min' can only be set on a variable")]
+        [TestCase("Span s = (1, 2)\nbool b = s.Contains(1, 2)", "'Span.Contains' takes 1 argument, but 2 were given")]
+        [TestCase("float f = (1, 2).width", "The type of this vector literal is unknown")]
+        public void MemberErrors(string code, string error)
+        {
+            TestUtil.AssertSingleError(TestUtil.Method(code, Lang.Schema), error);
+        }
+
+        [Test]
+        public void MembersChainAndPrint()
+        {
+            CompileResult r = TestUtil.Method("Span s = (1, 2)\nfloat f = (s + 1).width\nbool b = (s + f).Contains(s.min)", Lang.Schema);
+            TestUtil.AssertOk(r);
+            Assert.That(AstPrinter.Print(((VariableDeclaration)r.Script.Statements[2]).Initializer), Is.EqualTo("(s + f).Contains(s.min)"));
+        }
+
+        // ---- [Ref] ---------------------------------------------------------------------------
+
+        const string RefCode = "[In] int bonus = 0\n[Out] int total = 0\n[Ref] Inventory bag\ntotal = bag.gold + bonus";
 
         [Test]
         public void RefIsFilledFromTheRunVariables()
         {
-            Dictionary<string, object> vars = new Dictionary<string, object> { ["bonus"] = 5, ["bag"] = new Inventory { gold = 10 } };
+            Dictionary<string, object> vars = new()
+	            { ["bonus"] = 5, ["bag"] = new Inventory { gold = 10 } };
             TinyLang.Run<TestLang_Extended>(RefCode, vars);
             Assert.That(vars["total"], Is.EqualTo(15));
         }
@@ -147,18 +188,20 @@ namespace Tiny.Compiler.Tests
         public void RefMustBeGivenWithItsType()
         {
             ArgumentException missing = Assert.Throws<ArgumentException>(() =>
-                TinyLang.Run<TestLang_Extended>(RefCode, new Dictionary<string, object> { ["bonus"] = 5 }));
+                TinyLang.Run<TestLang_Extended>(RefCode, new()
+	                { ["bonus"] = 5 }));
             Assert.That(missing.Message, Does.Contain("'bag'"));
 
             ArgumentException wrong = Assert.Throws<ArgumentException>(() =>
-                TinyLang.Run<TestLang_Extended>(RefCode, new Dictionary<string, object> { ["bonus"] = 5, ["bag"] = "not a bag" }));
+                TinyLang.Run<TestLang_Extended>(RefCode, new()
+	                { ["bonus"] = 5, ["bag"] = "not a bag" }));
             Assert.That(wrong.Message, Is.EqualTo("'bag' expects Inventory, got String"));
         }
 
         [Test]
         public void RefIsFilledFromTheTinyMethodRefs()
         {
-            TinyMethod<TestLang_Extended, int, int> m = new TinyMethod<TestLang_Extended, int, int>(RefCode);
+            TinyMethod<TestLang_Extended, int, int> m = new(RefCode);
             m.Refs["bag"] = new Inventory { gold = 10 };
             Assert.That(m.Run(1), Is.EqualTo(11));
             m.Refs["bag"] = new Inventory { gold = 100 };
@@ -170,7 +213,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TinyMethodRunsWithTuples()
         {
-            TinyMethod<TestLang_Extended, (int a, int b), (int sum, string text)> m = new TinyMethod<TestLang_Extended, (int a, int b), (int sum, string text)>(
+            TinyMethod<TestLang_Extended, (int a, int b), (int sum, string text)> m = new(
                 "[In] int a = 0\n[In] int b = 0\n[Out] int sum = 0\n[Out] string text = \"\"\nsum = a + b\ntext = a + \"+\" + b");
             Assert.That(m.Run((2, 3)), Is.EqualTo((5, "2+3")));
             Assert.That(m.Run((10, -4)), Is.EqualTo((6, "10+-4")));
@@ -180,7 +223,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TinyMethodThrowsOnErrors()
         {
-            TinyMethod<TestLang_Extended, int, int> m = new TinyMethod<TestLang_Extended, int, int>("[In] int n = 0\n[Out] int result = 0\nresult = nope");
+            TinyMethod<TestLang_Extended, int, int> m = new("[In] int n = 0\n[Out] int result = 0\nresult = nope");
             InvalidOperationException compile = Assert.Throws<InvalidOperationException>(() => m.Run(1));
             Assert.That(compile.Message, Does.Contain("Line 3: Unknown name 'nope'"));
 
@@ -197,7 +240,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TinyMethodReportsABadSignature()
         {
-            TinyMethod<TestLang_Extended, double, int> m = new TinyMethod<TestLang_Extended, double, int>("[In] float x = 0\n[Out] int result = 0");
+            TinyMethod<TestLang_Extended, double, int> m = new("[In] float x = 0\n[Out] int result = 0");
             InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => m.Run(1.0));
             Assert.That(e.Message, Does.Contain("Double is not registered"));
         }
@@ -207,7 +250,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TinyCoroutineIsTickedByTheHost()
         {
-            TinyCoroutine<TestLang_Extended, int, int> c = new TinyCoroutine<TestLang_Extended, int, int>(
+            TinyCoroutine<TestLang_Extended, int, int> c = new(
                 "[In] int from = 0\n[Out] int result = 0\nCountdown(from)\nWaitSeconds(0.5)\nresult = from * 10");
             c.Start(3);
             Assert.That(c.IsRunning, Is.True);
@@ -229,7 +272,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TinyCoroutineCanBeStoppedAndRestarted()
         {
-            TinyCoroutine<TestLang_Extended, int, int> c = new TinyCoroutine<TestLang_Extended, int, int>(
+            TinyCoroutine<TestLang_Extended, int, int> c = new(
                 "[In] int n = 0\n[Out] int result = 0\nWaitSeconds(1)\nresult = n");
             c.Start(1);
             c.Stop();

@@ -8,16 +8,16 @@ namespace Tiny.Compiler.Tests
     public class DocExampleTests
     {
         // Section 5.4, verbatim.
-        public const string WaveScript = @"[In]  ISpawnPoint left = @Ref
-[In]  ISpawnPoint right = @Ref
+        public const string WaveScript = @"[In]  ISpawnPoint left
+[In]  ISpawnPoint right
 [In]  int waveCount = 3
 [In]  bool hardMode = false
 [Out] float waveTime = 0
 [Out] int spawned = 0
 
-IEnemy grunt = @Ref
-IEnemy brute = @Ref
-ILight alarm = @Ref
+[Ref] IEnemy grunt
+[Ref] IEnemy brute
+[Ref] ILight alarm
 float startTime = time
 
 // Alarm pulses in the background until stopped
@@ -105,7 +105,7 @@ waveTime = time - startTime
         [Test]
         public void Waits()
         {
-            AssertClean(Coroutine("[In] IDoor door = @Ref\nWaitSeconds(2)\nWaitFrame()\nWaitUntil(IsOpen(door))"));
+            AssertClean(Coroutine("[In] IDoor door\nWaitSeconds(2)\nWaitFrame()\nWaitUntil(IsOpen(door))"));
         }
 
         // Sections 4.2 and 2: the damage formula of a TinyMethod<TestTinyLang_Combat, (Vector2 hitDir, IStats target), float>
@@ -113,16 +113,16 @@ waveTime = time - startTime
         public void DamageFormula()
         {
             const string script = @"[In]  Vector2 hitDir = (1, 0)
-[In]  IStats  target = @Ref
+[In]  IStats  target
 [Out] float   damage = 0
 
-float bonus = X(hitDir) > 0 ? 1.5 : 1
+float bonus = hitDir.x > 0 ? 1.5 : 1
 damage = Max(0, Attack(target) * bonus - Armor(target))
 if (damage > 40)
 	Log(""big hit"", damage)
 ";
             LanguageSchema lang = TestTinyLang_Combat();
-            CompileOptions options = new CompileOptions
+            CompileOptions options = new()
             {
                 Kind = ScriptKind.Method,
                 ExpectedInputs = new[] { lang.FindType("Vector2"), lang.FindType("IStats") },
@@ -143,7 +143,7 @@ if (damage > 40)
         [Test]
         public void InlineValueColumnExamples()
         {
-            CompileResult r = Coroutine("int i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nILight lamp = @Ref\nfloat t = time * 10\nLog(s + i + v + f + t)\nFlash(lamp, 1)");
+            CompileResult r = Coroutine("int i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\n[Ref] ILight lamp\nfloat t = time * 10\nLog(s + i + v + f + t)\nFlash(lamp, 1)");
             AssertClean(r);
         }
 
@@ -151,16 +151,16 @@ if (damage > 40)
         [Test]
         public void ShadowingTimeIsAnError()
         {
-            AssertSingleError(Coroutine("ITimeSetting time = @Ref"), "'time' is already a global of this language");
+            AssertSingleError(Coroutine("[Ref] ITimeSetting time"), "'time' is already a global of this language");
         }
 
-        // Section 4.4: Restore inserts "IWeapon oldWeapon = @Ref" as the first code line.
+        // Section 4.4: Restore inserts "[Ref] IWeapon oldWeapon" as the first code line.
         [Test]
         public void RestoredOrphanLineCompiles()
         {
             LanguageSchema lang = LevelLang();
             lang.AddReferenceType("IWeapon");
-            CompileResult r = Coroutine("IWeapon oldWeapon = @Ref\nWaitFrame()", lang);
+            CompileResult r = Coroutine("[Ref] IWeapon oldWeapon\nWaitFrame()", lang);
             AssertOk(r);
             Assert.That(r.Refs.Single().Name, Is.EqualTo("oldWeapon"));
         }
@@ -169,14 +169,14 @@ if (damage > 40)
         [Test]
         public void FreeFunctionCalls()
         {
-            AssertClean(Coroutine("[In] ILight alarm = @Ref\n[In] ISpawnPoint left = @Ref\n[In] IEnemy grunt = @Ref\nFlash(alarm, 3)\nSpawn(left, grunt, 20, 0.5)"));
+            AssertClean(Coroutine("[In] ILight alarm\n[In] ISpawnPoint left\n[In] IEnemy grunt\nFlash(alarm, 3)\nSpawn(left, grunt, 20, 0.5)"));
         }
 
         // Section 2: Vector2 v = (5, 5.25), Vector3 p = (1, 2, 3), (5) stays a number
         [Test]
         public void VectorLiterals()
         {
-            AssertClean(Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\nint five = (5)\no = X(v) + five\nif (p == (1, 2, 3))\n\to += 1"));
+            AssertClean(Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\nint five = (5)\no = v.x + five\nif (p == (1, 2, 3))\n\to += 1"));
         }
 
         // Section 5.4: WaitUntil(fx) and WaitUntil(a & b) read naturally

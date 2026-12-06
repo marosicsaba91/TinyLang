@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Tiny.Compiler;
 
 namespace Tiny.Runtime
@@ -40,10 +41,14 @@ namespace Tiny.Runtime
                         throw new TinyRuntimeException(n.Span, $"'{n.Variable.Name}' is not in scope");
                     }
                     if (n.Global != null) return ReadGlobal(n.Global, n.Span);
+                    if (n.TypeName != null) return null;
                     throw new TinyRuntimeException(n.Span, $"'{n.Name.Text}' is not bound");
 
                 case CallExpression call:
                     return EvaluateCall(call);
+
+                case MemberExpression m:
+                    return Get(m.Property, Evaluate(m.Object), m.Name.Span);
 
                 case UnaryExpression u:
                     return EvaluateUnary(u);
@@ -56,6 +61,12 @@ namespace Tiny.Runtime
 
                 case VectorExpression vec:
                     return Construct(vec);
+
+                case CollectionExpression col:
+                    return Build(col);
+
+                case IndexExpression ix:
+                    return Collections.Get(Evaluate(ix.Object), Evaluate(ix.Index), ix.Object.Type, ix.Index.Span);
 
                 case ForkExpression fork:
                     throw NotYet(fork.Span, "'fork'");
@@ -103,6 +114,20 @@ namespace Tiny.Runtime
             return result;
         }
 
+        /// <summary>A new collection of the literal's (target) type, with its items in order; a repeated map key keeps the last value.</summary>
+        object Build(CollectionExpression c)
+        {
+            object made = Collections.Create(c.Type);
+            for (int i = 0; i < c.Elements.Count; i++)
+            {
+                object item = Evaluate(c.Elements[i]);
+                if (made is IDictionary map) map[Evaluate(c.Keys[i])] = item;
+                else if (made is IList list) list.Add(item);
+                else Collections.AddToSet(made, item);
+            }
+            return made;
+        }
+
         object EvaluateCall(CallExpression call)
         {
             FunctionSymbol fn = call.Function;
@@ -110,18 +135,28 @@ namespace Tiny.Runtime
             if (fn.Kind != FunctionKind.Normal)
             {
                 // A wait gives its progress: the flow's wait while it goes on, 1 once it is over.
-                ActiveWait w = _current.Wait;
+                ActiveWait w = Current.Wait;
                 return w != null && w.Call == call ? w.Progress : 1f;
             }
 
             var args = new object[call.Arguments.Count];
             for (int i = 0; i < args.Length; i++) args[i] = Evaluate(call.Arguments[i]);
 
+            if (fn.HostData == null && call.IsMethod && fn.IsIntrinsic) return Collections.Call(fn, args, call.Name.Span);
             if (fn.HostData == null && BuiltIns.TryInvoke(fn, args, out object builtIn)) return builtIn;
             object result = CallHost(fn, args, call.Name.Span);
             if (fn.ReturnType == TinyType.Void) return null;
             if (!RuntimeValues.Fits(result, fn.ReturnType, out object converted))
                 throw new TinyRuntimeException(call.Name.Span, $"'{fn.Name}' returned {Describe(result)} instead of {fn.ReturnType.Name}");
+            return converted;
+        }
+
+        static object Get(PropertySymbol p, object obj, TextSpan span)
+        {
+            if (p.Getter.IsIntrinsic) return Collections.Count(obj);
+            object result = CallHost(p.Getter, [obj], span);
+            if (!RuntimeValues.Fits(result, p.Type, out object converted))
+                throw new TinyRuntimeException(span, $"'{p.Name}' gave {Describe(result)} instead of {p.Type.Name}");
             return converted;
         }
 
@@ -146,7 +181,7 @@ namespace Tiny.Runtime
         object EvaluateUnary(UnaryExpression u)
         {
             object v = Evaluate(u.Operand);
-            if (u.OperatorFunction != null) return CallHost(u.OperatorFunction, new[] { v }, u.OperatorSpan);
+            if (u.OperatorFunction != null) return CallHost(u.OperatorFunction, [v], u.OperatorSpan);
             if (u.Operator == UnaryOperator.Not) return !(bool)v;
             if (v is int i) return unchecked(-i);
             return -(float)v;
@@ -161,7 +196,7 @@ namespace Tiny.Runtime
             object l = Evaluate(b.Left);
             object r = Evaluate(b.Right);
 
-            if (b.OperatorFunction != null) return CallHost(b.OperatorFunction, new[] { l, r }, b.OperatorSpan);
+            if (b.OperatorFunction != null) return CallHost(b.OperatorFunction, [l, r], b.OperatorSpan);
             if (b.IsStringConcat) return ValueText.Of(l, b.Left.ConvertedType) + ValueText.Of(r, b.Right.ConvertedType);
 
             switch (b.Operator)

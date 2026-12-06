@@ -13,7 +13,7 @@ namespace Tiny.Compiler.Tests
         sealed class Level
         {
             public readonly LanguageSchema lang = TestUtil.LevelLang();
-            public readonly List<string> log = new List<string>();
+            public readonly List<string> log = new();
             public float time;
             public int spawned;
 
@@ -39,7 +39,7 @@ namespace Tiny.Compiler.Tests
             public Execution Start(string source, params object[] inputs)
             {
                 CompiledScript script = CompileOk(source, lang, ScriptKind.Coroutine);
-                Execution run = new Execution(script);
+                Execution run = new(script);
                 run.Start(inputs.Length == 0 ? null : inputs);
                 return run;
             }
@@ -58,12 +58,12 @@ namespace Tiny.Compiler.Tests
             }
         }
 
-        const string spawners = "[In] ISpawnPoint p = @Ref\n[In] IEnemy e = @Ref\n";
+        const string spawners = "[In] ISpawnPoint p\n[In] IEnemy e\n";
 
         [Test]
         public void ForkedCallsRunInParallel()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start(spawners + "task a = fork\n\tSpawn(p, e, 3, 1)\ntask b = fork\n\tSpawn(p, e, 3, 1)\nWaitAll(a, b)\nLog(\"done\")");
             run.Tick(0);
             Assert.That(lv.spawned, Is.EqualTo(2)); // both started at once
@@ -80,8 +80,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForkBlockRunsUntilStopped()
         {
-            Level lv = new Level();
-            Execution run = lv.Start("ILight alarm = @Ref\ntask fx = fork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\tWaitSeconds(1.5)\nWaitSeconds(4)\nStop(fx)\nLog(\"stopped\")");
+            Level lv = new();
+            Execution run = lv.Start("[Ref] ILight alarm\ntask fx = fork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\tWaitSeconds(1.5)\nWaitSeconds(4)\nStop(fx)\nLog(\"stopped\")");
             lv.RunAll(run, 0.5f);
             Assert.That(lv.log.Count(l => l.StartsWith("flash")), Is.EqualTo(3));
             Assert.That(lv.log.Last(), Is.EqualTo("stopped"));
@@ -93,7 +93,7 @@ namespace Tiny.Compiler.Tests
         public void ReturnStopsTheTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("ILight alarm = @Ref\nfork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\tWaitSeconds(1)\nWaitSeconds(1.5)\nreturn\nLog(\"after\")");
+            Execution run = lv.Start("[Ref] ILight alarm\nfork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\tWaitSeconds(1)\nWaitSeconds(1.5)\nreturn\nLog(\"after\")");
             lv.RunAll(run, 0.5f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(run.Tasks[0].IsStopped, Is.True);
@@ -115,11 +115,11 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TheRunWaitsForItsTasks()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("fork\n\tWaitSeconds(2)\nLog(\"main end\")");
             run.Tick(0.1f);
             Assert.That(lv.log, Is.EqualTo(new[] { "main end" }));
-            Assert.That(run.Main.IsFinished, Is.True);
+            Assert.That(run.main.IsFinished, Is.True);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Running));
             run.Tick(1f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Running));
@@ -130,7 +130,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void FlowsTakeTurnsOneStatementAtATime()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("fork\n\tLog(\"t1\")\n\tLog(\"t2\")\nLog(\"m1\")\nLog(\"m2\")");
             run.Tick(0);
             Assert.That(lv.log, Is.EqualTo(new[] { "m1", "t1", "m2", "t2" }));
@@ -139,7 +139,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void EachIterationsTaskKeepsItsOwnBlockVariables()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("for (int i = 0; i < 3; i += 1)\n\tint c = i * 10\n\ttask t = fork\n\t\tWaitFrame()\n\t\tLog(\"\" + c + \"/\" + i)\n\tWaitAll(t)");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EquivalentTo(new[] { "0/0", "10/1", "20/2" }));
@@ -149,7 +149,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TasksShareTopLevelVariables()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int n = 0\nint step = 5\ntask t = fork\n\tWaitFrame()\n\tn += step\ntask u = fork\n\tn += 1\nWaitAll(t, u)\nn *= 10");
             lv.RunAll(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo(60));
@@ -158,7 +158,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ATasksOwnVariablesAreSeparateFromOtherTasks()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("for (int i = 1; i <= 2; i += 1)\n\ttask t = fork\n\t\tint mine = i * 100\n\t\tWaitFrame()\n\t\tmine += 1\n\t\tLog(\"\" + mine)\n\tWaitAll(t)");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EquivalentTo(new[] { "101", "201" }));
@@ -167,7 +167,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void StatusTextAndProgress()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task t = fork\n\tLog(\"a\")\n\tprog = WaitSeconds(2)\n\tLog(\"b\")\nWaitAll(t)");
             run.Tick(0); // forks, then t logs "a" and starts its wait
             ForkTask t = run.Tasks[0];
@@ -175,7 +175,7 @@ namespace Tiny.Compiler.Tests
             run.Tick(1f);
             Assert.That(t.StatusText, Is.EqualTo("t: 2/3 · WaitSeconds 1.0/2 s"));
             Assert.That(t.Progress, Is.EqualTo(0.5f).Within(1e-4f)); // what the block set its progress to
-            Assert.That(run.CurrentWait.Kind, Is.EqualTo(WaitKind.All));
+            Assert.That(run.CurrentWait.kind, Is.EqualTo(WaitKind.All));
             Assert.That(run.CurrentWait.Progress, Is.EqualTo(t.Progress).Within(1e-4f));
             run.Tick(1f);
             Assert.That(t.StatusText, Is.EqualTo("t: done"));
@@ -186,7 +186,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForkedCallStatusText()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task timer = fork\n\tprog = WaitSeconds(4)\nWaitAll(timer)");
             run.Tick(0);
             run.Tick(1f);
@@ -197,7 +197,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AcSharpCoroutineCanReportItsProgress()
         {
-            Level lv = new Level();
+            Level lv = new();
             lv.lang.FindFunctions("Spawn")[0].Implement(a => Reporting((int)a[2]));
             Execution run = lv.Start(spawners + "task t = fork\n\tprog = Spawn(p, e, 4, 0)\nWaitAll(t)");
             run.Tick(0); // forks: the coroutine reports 0 and waits a frame
@@ -212,7 +212,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void WaitsGiveTheirProgressAndTheStatementRunsAgainEachFrame()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task pulse = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprog = (WaitSeconds(1) + i) / 4\nWaitAll(pulse)\nLog(\"done\")");
             run.Tick(0);
             ForkTask pulse = run.Tasks[0];
@@ -232,9 +232,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MainProgressAndAWaitWithNothingToWaitFor()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("float a = WaitSeconds(0)\nLog(\"a \" + a)\nprog = WaitSeconds(2) / 2\nLog(\"p \" + prog)");
-            Assert.That(run.Program.Script.UsesProgress, Is.True);
+            Assert.That(run.Program.script.UsesProgress, Is.True);
             run.Tick(0);
             Assert.That(lv.log, Is.EqualTo(new[] { "a 1" }));
             run.Tick(1f);
@@ -246,7 +246,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ATaskWithoutProgressIsZeroUntilItEnds()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task t = fork\n\tWaitSeconds(2)\nWaitAll(t)");
             run.Tick(0);
             run.Tick(1f);
@@ -268,7 +268,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void IsRunningTaskAsBoolAndStringConcat()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task t = fork\n\tWaitSeconds(1)\nLog(\"running \" + IsRunning(t) + \" done \" + (t & true))\nWaitUntil(t)\nLog(\"running \" + IsRunning(t) + \" \" + t)");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EqualTo(new[] { "running true done false", "running false t: done" }));
@@ -277,7 +277,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void WaitAnyAndARace()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task slow = fork\n\tWaitSeconds(3)\ntask quick = fork\n\tWaitSeconds(1)\nWaitAny(slow, quick)\nLog(IsRunning(slow) ? \"quick won\" : \"slow won\")\nStop(slow, quick)");
             int ticks = lv.RunAll(run, 0.5f);
             Assert.That(lv.log, Is.EqualTo(new[] { "quick won" }));
@@ -288,7 +288,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void StoppingTheRunStopsItsTasks()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task t = fork\n\tWaitSeconds(10)\nWaitSeconds(10)");
             run.Tick(0);
             run.Stop();
@@ -299,7 +299,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RestartForgetsTheOldTasks()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task t = fork\n\tWaitSeconds(10)");
             run.Tick(0);
             ForkTask old = run.Tasks[0];
@@ -313,7 +313,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ErrorInATaskFailsTheRunAtTheTasksLine()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("int zero = 0\nfork\n\tWaitFrame()\n\tint x = 1 / zero\nWaitSeconds(5)");
             lv.RunAll(run);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Failed));
@@ -323,7 +323,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void StepMovesEveryFlowByOneStatement()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("fork\n\tLog(\"t1\")\n\tLog(\"t2\")\nLog(\"m1\")\nLog(\"m2\")");
             run.Pause();
             run.Step(); // main: the fork
@@ -339,7 +339,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForkedTasksArePausedWithTheRun()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task t = fork\n\tWaitSeconds(1)\nWaitAll(t)");
             run.Tick(0);
             run.Pause();
@@ -354,7 +354,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TheDocsWaveScriptRunsToTheEnd()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start(DocExampleTests.WaveScript);
             int ticks = lv.RunAll(run, 0.1f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());
@@ -373,7 +373,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TheWaveScriptInHardMode()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start(DocExampleTests.WaveScript, null, null, 4, true);
             lv.RunAll(run, 0.1f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());

@@ -1,7 +1,5 @@
 using System;
 using System.Collections;
-using Tiny.Runtime;
-using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace Tiny
@@ -33,11 +31,5 @@ namespace Tiny
 
         /// <summary>Unity yield instructions (WaitForSeconds, AsyncOperation...) in registered coroutines.</summary>
         protected override IEnumerator AdaptCoroutine(IEnumerator routine) => TinyRunner.Adapt(routine);
-    }
-
-    public static class UniLangBuilderExtensions
-    {
-        /// <summary>A UnityEngine.Object type (a component, a ScriptableObject...) as an opaque handle, usable with @Ref.</summary>
-        public static TinyLangBuilder AddObjectType<T>(this TinyLangBuilder b) where T : Object => b.AddClass<T>();
     }
 }

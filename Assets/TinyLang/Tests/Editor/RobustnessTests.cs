@@ -35,7 +35,8 @@ namespace Tiny.Compiler.Tests
         [TestCase("[In]")]
         [TestCase("[In] int")]
         [TestCase("[In] int a =")]
-        [TestCase("[Out] int a = @Ref")]
+        [TestCase("[Ref] int a = 1")]
+        [TestCase("[Ref]")]
         [TestCase("int")]
         [TestCase("int a =")]
         [TestCase("a +=")]
@@ -102,7 +103,7 @@ namespace Tiny.Compiler.Tests
         {
             int n = 100000;
             Survives("x = " + new string('(', n) + "1" + new string(')', n));
-            StringBuilder ifs = new StringBuilder();
+            StringBuilder ifs = new();
             for (int i = 0; i < 1000; i++) ifs.Append('\t', i).Append("if (true)\n");
             Survives(ifs.ToString());
             Survives(Repeat("if (true)\n", n));
@@ -126,7 +127,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ReasonablyDeepCodeStillCompiles()
         {
-            StringBuilder sb = new StringBuilder();
+            StringBuilder sb = new();
             for (int i = 0; i < 40; i++) sb.Append('\t', i).Append("if (true)\n");
             string ifs = sb.Append('\t', 40).Append("WaitFrame()\n").ToString();
             AssertClean(Coroutine(ifs));
@@ -137,12 +138,12 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RandomMutationsOfTheDocExampleNeverThrow()
         {
-            Random rng = new Random(12345);
+            Random rng = new(12345);
             string baseText = DocExampleTests.WaveScript;
             const string alphabet = "(){}[];,.?:+-*/%!&|=<>\"@ \n\tabcxyz019_";
             for (int iteration = 0; iteration < 1500; iteration++)
             {
-                StringBuilder sb = new StringBuilder(baseText);
+                StringBuilder sb = new(baseText);
                 int edits = 1 + rng.Next(8);
                 for (int e = 0; e < edits; e++)
                 {
@@ -175,12 +176,12 @@ namespace Tiny.Compiler.Tests
             const string baseText = "[In] int n = 5\n[In] float f = 2.5\n[In] bool b = true\n[Out] int o = 0\n[Out] string s = \"\"\n" +
                                     "for (int i = 0; i < n; i++)\n\tif (i % 2 == 0 & b)\n\t\to += i * 2\n\telse if (f > i)\n\t\to -= 1\n" +
                                     "int k = 3\nwhile (k > 0)\n\tk--\n\ts += \"\" + k + f / k\no = Max(o, 0) + (b ? 1 : 2)\n";
-            Random rng = new Random(4242);
+            Random rng = new(4242);
             LanguageSchema lang = new CombatRuntime().lang;
             int ran = 0;
             for (int iteration = 0; iteration < 3000; iteration++)
             {
-                StringBuilder sb = new StringBuilder(baseText);
+                StringBuilder sb = new(baseText);
                 int edits = 1 + rng.Next(3);
                 for (int e = 0; e < edits; e++)
                 {
@@ -192,9 +193,10 @@ namespace Tiny.Compiler.Tests
                 if (script == null) continue;
                 ran++;
                 Runtime.MethodResult r = null;
-                Assert.DoesNotThrow(() => r = Runtime.MethodRunner.Run(script, null, new Runtime.ExecutionOptions { MaxSteps = 2000 }), sb.ToString());
-                if (r.Error != null)
-                    Assert.That(r.Error.Message, Does.Not.StartWith("Internal runtime error"), sb + "\n" + r.Error);
+                Assert.DoesNotThrow(() => r = Runtime.MethodRunner.Run(script, null, new()
+	                { maxSteps = 2000 }), sb.ToString());
+                if (r.error != null)
+                    Assert.That(r.error.message, Does.Not.StartWith("Internal runtime error"), sb + "\n" + r.error);
             }
             Assert.That(ran, Is.GreaterThan(100));
         }
@@ -202,10 +204,10 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RandomTokenSoupNeverThrows()
         {
-            Random rng = new Random(777);
+            Random rng = new(777);
             string[] words =
             {
-                "if", "else", "while", "for", "fork", "true", "false", "@Ref", "[In]", "[Out]", "int", "float",
+                "if", "else", "while", "for", "fork", "true", "false", "[Ref]", "[In]", "[Out]", "int", "float",
                 "bool", "string", "Vector2", "Vector3", "task", "ILight", "x", "y", "time", "Max", "WaitSeconds",
                 "WaitAll", "Stop", "Spawn", "Log", "(", ")", "{", "}", "[", "]", "++", "--", "\t", "\n\t", "\n\t\t", ",", ";", "?", ":", "+", "-", "*",
                 "/", "%", "!", "&", "&&", "|", "||", "=", "+=", "-=", "*=", "/=", "==", "!=", "<", "<=", ">", ">=",
@@ -213,7 +215,7 @@ namespace Tiny.Compiler.Tests
             };
             for (int iteration = 0; iteration < 1500; iteration++)
             {
-                StringBuilder sb = new StringBuilder();
+                StringBuilder sb = new();
                 int n = rng.Next(60);
                 for (int k = 0; k < n; k++) sb.Append(words[rng.Next(words.Length)]).Append(' ');
                 Survives(sb.ToString());
@@ -222,7 +224,7 @@ namespace Tiny.Compiler.Tests
 
         static string Repeat(string s, int n)
         {
-            StringBuilder sb = new StringBuilder(s.Length * n);
+            StringBuilder sb = new(s.Length * n);
             for (int i = 0; i < n; i++) sb.Append(s);
             return sb.ToString();
         }

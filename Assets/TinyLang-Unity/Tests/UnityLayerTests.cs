@@ -58,8 +58,8 @@ namespace Tiny.Unity.Tests
         public void TupleShapes()
         {
             TupleShape two = TupleShape.Of(typeof((int a, string b)));
-            Assert.That(two.IsTuple, Is.True);
-            Assert.That(two.ElementTypes, Is.EqualTo(new[] { typeof(int), typeof(string) }));
+            Assert.That(two.isTuple, Is.True);
+            Assert.That(two.elementTypes, Is.EqualTo(new[] { typeof(int), typeof(string) }));
             Assert.That(two.Unpack((3, "x")), Is.EqualTo(new object[] { 3, "x" }));
             Assert.That(two.Pack(new object[] { 4, "y" }), Is.EqualTo((4, "y")));
 
@@ -68,11 +68,11 @@ namespace Tiny.Unity.Tests
             Assert.That(none.Pack(Array.Empty<object>()), Is.EqualTo(default(None)));
 
             TupleShape single = TupleShape.Of(typeof(float));
-            Assert.That(single.IsTuple, Is.False);
+            Assert.That(single.isTuple, Is.False);
             Assert.That(single.Unpack(2.5f), Is.EqualTo(new object[] { 2.5f }));
             Assert.That(single.Pack(new object[] { 2.5f }), Is.EqualTo(2.5f));
 
-            Assert.That(TupleShape.Of(typeof((int, int, int, int, int, int, int, int))).Error, Does.Contain("More than 7"));
+            Assert.That(TupleShape.Of(typeof((int, int, int, int, int, int, int, int))).error, Does.Contain("More than 7"));
         }
 
         [Test]
@@ -95,7 +95,7 @@ namespace Tiny.Unity.Tests
         [Test]
         public void CodeWithRowsIsNeverChanged()
         {
-            const string code = "[In] Vector2 dir = (1, 2)\n[Out] float result = 0\nresult = X(dir)\n[In] int wrong";
+            const string code = "[In] Vector2 dir = (1, 2)\n[Out] float result = 0\nresult = dir.x\n[In] int wrong";
             UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
                 { Code = code };
             Assert.That(f.RowsNeedSync(Field("named")), Is.False);
@@ -118,30 +118,18 @@ namespace Tiny.Unity.Tests
         public void RowsSavedApartFromTheCodeMoveIntoIt()
         {
             UniMethod<TinyLangTestCombat, (Vector2 dir, IStats target), float> f = new()
-                { Code = "result = X(dir) + Attack(target)" };
-            TestStats goblin = Stats(40, 8);
-            try
-            {
-                f.inputs.Add(new TinyRow { name = "dir", typeName = "Vector2", value = "(2, 0)" });
-                f.inputs.Add(new TinyRow { name = "target", typeName = "IStats", value = "@Ref", reference = goblin });
-                f.outputs.Add(new TinyRow { name = "result", typeName = "float", value = "0" });
-                f.MoveSavedRowsIntoCode();
-                Assert.That(f.Code, Is.EqualTo("[In] Vector2 dir = (2, 0)\n[In] IStats target = @Ref\n[Out] float result = 0\nresult = X(dir) + Attack(target)"));
-                Assert.That(f.inputs, Is.Empty);
-                Assert.That(f.outputs, Is.Empty);
-                Assert.That(f.Refs.Single().name, Is.EqualTo("target"));
-
-                // The Inspector run takes the [In] @Ref row's test object from the refs.
-                CompiledScript script = f.GetCompiled();
-                Execution run = f.GetExecution(script);
-                run.Start(f.EditorInputs(script));
-                run.RunToEnd();
-                Assert.That(run.GetOutputs()[0], Is.EqualTo(42f));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(goblin);
-            }
+                { Code = "result = dir.x + Attack(target)" };
+            f.inputs.Add(new()
+	            { name = "dir", typeName = "Vector2", value = "(2, 0)" });
+            f.inputs.Add(new()
+	            { name = "target", typeName = "IStats", value = "@Ref" });
+            f.outputs.Add(new()
+	            { name = "result", typeName = "float", value = "0" });
+            f.MoveSavedRowsIntoCode();
+            Assert.That(f.Code, Is.EqualTo("[In] Vector2 dir = (2, 0)\n[In] IStats target\n[Out] float result = 0\nresult = dir.x + Attack(target)"));
+            Assert.That(f.inputs, Is.Empty);
+            Assert.That(f.outputs, Is.Empty);
+            Assert.That(f.GetCompiled(), Is.Not.Null);
         }
 
         // ---- Language -----------------------------------------------------------------------
@@ -166,9 +154,10 @@ namespace Tiny.Unity.Tests
         {
             Assert.That(TinyLang.Get<TinyLang>().Schema.FindType("Vector2"), Is.Null);
             Assert.That(TinyLang.Get<TinyLang>().FindType(typeof(Vector3)), Is.Null);
-            Assert.That(TinyLang.Get<UniLang>().Schema.FindFunctions("Z").Count, Is.EqualTo(1));
-            Dictionary<string, object> vars = new Dictionary<string, object> { ["v"] = new Vector3(1, 2, 3) };
-            TinyLang.Run<UniLang>("[In] Vector3 v = (0, 0, 0)\n[Out] float o = 0\no = Z(-(v * 2) + (0, 0, 10)) + Clamp(X(v), 0, 0.5)", vars);
+            Assert.That(TinyLang.Get<UniLang>().Schema.FindType("Vector3").FindProperty("z"), Is.Not.Null);
+            Dictionary<string, object> vars = new()
+	            { ["v"] = new Vector3(1, 2, 3) };
+            TinyLang.Run<UniLang>("[In] Vector3 v = (0, 0, 0)\n[Out] float o = 0\no = (-(v * 2) + (0, 0, 10)).z + Clamp(v.x, 0, 0.5)", vars);
             Assert.That(vars["o"], Is.EqualTo(4.5f));
         }
 
@@ -185,7 +174,7 @@ namespace Tiny.Unity.Tests
         public void UniMethodRunsEndToEnd()
         {
             UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = Make<UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float>>("named",
-                "IStats stats = @Ref\nfloat m = isCrit ? 2.5 : 1\nfloat damage = Max(0, Attack(stats) * m - Armor(stats))\nresult = damage + X(hitDir)");
+                "[Ref] IStats stats\nfloat m = isCrit ? 2.5 : 1\nfloat damage = Max(0, Attack(stats) * m - Armor(stats))\nresult = damage + hitDir.x");
             TestStats goblin = Stats(40, 8);
             f.refs.Add(new()
                 { name = "stats", value = goblin, typeName = "IStats" });
@@ -205,19 +194,21 @@ namespace Tiny.Unity.Tests
         public void RunTakesUnityValuesByName()
         {
             const string code = "[In] Vector2 dir = (0, 0)\n[Out] Vector2 push = (0, 0)\n[Out] float damage = 0\n" +
-                                "IStats stats = @Ref\npush = dir * 2\ndamage = Attack(stats) - Armor(stats)";
+                                "[Ref] IStats stats\npush = dir * 2\ndamage = Attack(stats) - Armor(stats)";
             TestStats goblin = Stats(40, 8);
             GameObject go = new("not stats");
             try
             {
-                Dictionary<string, object> vars = new Dictionary<string, object> { ["dir"] = Vector2.right, ["stats"] = goblin };
+                Dictionary<string, object> vars = new()
+	                { ["dir"] = Vector2.right, ["stats"] = goblin };
                 TinyLang.Run<TinyLangTestCombat>(code, vars);
                 Assert.That(vars["push"], Is.EqualTo(new Vector2(2, 0)));
                 Assert.That(vars["damage"], Is.EqualTo(32f));
                 Assert.That(vars["dir"], Is.EqualTo(Vector2.right));
                 Assert.That(vars["stats"], Is.SameAs(goblin));
 
-                Dictionary<string, object> wrong = new Dictionary<string, object> { ["dir"] = Vector2.right, ["stats"] = go.transform };
+                Dictionary<string, object> wrong = new()
+	                { ["dir"] = Vector2.right, ["stats"] = go.transform };
                 ArgumentException e = Assert.Throws<ArgumentException>(() => TinyLang.Run<TinyLangTestCombat>(code, wrong));
                 Assert.That(e.Message, Is.EqualTo("'stats' expects IStats, got Transform"));
             }
@@ -258,10 +249,10 @@ namespace Tiny.Unity.Tests
         public void EditorRunUsesTheRowDefaults()
         {
             UniMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
-                { Code = "[Out] float result = 0\n[In] Vector2 hitDir = (5, 0)\n[In] bool isCrit = true\nresult = X(hitDir) + (isCrit ? 100 : 0)" };
+                { Code = "[Out] float result = 0\n[In] Vector2 hitDir = (5, 0)\n[In] bool isCrit = true\nresult = hitDir.x + (isCrit ? 100 : 0)" };
             CompiledScript script = f.GetCompiled();
             Execution run = f.GetExecution(script);
-            run.Start(f.EditorInputs(script));
+            run.Start();
             run.RunToEnd();
             Assert.That(run.GetOutputs()[0], Is.EqualTo(105f));
         }

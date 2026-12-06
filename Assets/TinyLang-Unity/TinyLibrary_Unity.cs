@@ -13,8 +13,8 @@ namespace Tiny
     public static class TinyLibrary_Unity
     {
         /// <summary>
-        /// Vector2 / Vector3 as value types with their literals ((1, 2), (1, 2, 3)), X, Y, Z, + - (vector),
-        /// * float, unary minus, Normalized, Magnitude, Distance, MoveTowards and SmoothDamp. SmoothDamp(current, target, velocity,
+        /// Vector2 / Vector3 as value types with their literals ((1, 2), (1, 2, 3)), the properties x, y, z
+        /// (settable), Normalized and Magnitude, + - (vector), * float, unary minus, Distance, MoveTowards and SmoothDamp. SmoothDamp(current, target, velocity,
         /// smoothTime) gives the next value and SmoothDampVelocity (same arguments) the next velocity, since
         /// scripts have no ref parameters. Scripts' vectors are Unity's own Vector2 / Vector3.
         /// </summary>
@@ -27,14 +27,14 @@ namespace Tiny
                 .Constructor((float x, float y, float z) => new(x, y, z))
                 .Text(v => "(" + ValueText.Float(v.x) + ", " + ValueText.Float(v.y) + ", " + ValueText.Float(v.z) + ")");
 
-            b.AddFunction("X", (Vector2 v) => v.x);
-            b.AddFunction("Y", (Vector2 v) => v.y);
+            b.AddProperty("x", (Vector2 v) => v.x, (Vector2 v, float x) => { v.x = x; return v; });
+            b.AddProperty("y", (Vector2 v) => v.y, (Vector2 v, float y) => { v.y = y; return v; });
             b.AddOperator(BinaryOperator.Add, (Vector2 x, Vector2 y) => x + y);
             b.AddOperator(BinaryOperator.Subtract, (Vector2 x, Vector2 y) => x - y);
             b.AddOperator(BinaryOperator.Multiply, (Vector2 v, float f) => v * f);
             b.AddOperator(UnaryOperator.Negate, (Vector2 v) => -v);
-            b.AddFunction("Normalized", (Vector2 v) => v.normalized);
-            b.AddFunction("Magnitude", (Vector2 v) => v.magnitude);
+            b.AddProperty("Normalized", (Vector2 v) => v.normalized);
+            b.AddProperty("Magnitude", (Vector2 v) => v.magnitude);
             b.AddFunction("Distance", (Vector2 x, Vector2 y) => Vector2.Distance(x, y));
             b.AddFunction("MoveTowards", (Vector2 current, Vector2 target, float maxDelta) => Vector2.MoveTowards(current, target, maxDelta));
             b.AddFunction("SmoothDamp", (Vector2 current, Vector2 target, Vector2 velocity, float smoothTime) =>
@@ -45,15 +45,15 @@ namespace Tiny
                 return velocity;
             });
 
-            b.AddFunction("X", (Vector3 v) => v.x);
-            b.AddFunction("Y", (Vector3 v) => v.y);
-            b.AddFunction("Z", (Vector3 v) => v.z);
+            b.AddProperty("x", (Vector3 v) => v.x, (Vector3 v, float x) => { v.x = x; return v; });
+            b.AddProperty("y", (Vector3 v) => v.y, (Vector3 v, float y) => { v.y = y; return v; });
+            b.AddProperty("z", (Vector3 v) => v.z, (Vector3 v, float z) => { v.z = z; return v; });
             b.AddOperator(BinaryOperator.Add, (Vector3 x, Vector3 y) => x + y);
             b.AddOperator(BinaryOperator.Subtract, (Vector3 x, Vector3 y) => x - y);
             b.AddOperator(BinaryOperator.Multiply, (Vector3 v, float f) => v * f);
             b.AddOperator(UnaryOperator.Negate, (Vector3 v) => -v);
-            b.AddFunction("Normalized", (Vector3 v) => v.normalized);
-            b.AddFunction("Magnitude", (Vector3 v) => v.magnitude);
+            b.AddProperty("Normalized", (Vector3 v) => v.normalized);
+            b.AddProperty("Magnitude", (Vector3 v) => v.magnitude);
             b.AddFunction("Distance", (Vector3 x, Vector3 y) => Vector3.Distance(x, y));
             b.AddFunction("MoveTowards", (Vector3 current, Vector3 target, float maxDelta) => Vector3.MoveTowards(current, target, maxDelta));
             b.AddFunction("SmoothDamp", (Vector3 current, Vector3 target, Vector3 velocity, float smoothTime) =>
@@ -67,7 +67,7 @@ namespace Tiny
         }
 
         /// <summary>
-        /// Color as a value type with its literals ((r, g, b), (r, g, b, a)), R, G, B, A, + (color),
+        /// Color as a value type with its literals ((r, g, b), (r, g, b, a)), the settable r, g, b, a, + (color),
         /// * float and Lerp(a, b, t). Scripts' colors are Unity's own Color.
         /// </summary>
         public static TinyLangBuilder AddColor(TinyLangBuilder b)
@@ -76,10 +76,10 @@ namespace Tiny
                 .Constructor((float r, float g, float blue) => new(r, g, blue))
                 .Constructor((float r, float g, float blue, float a) => new(r, g, blue, a))
                 .Text(c => "(" + ValueText.Float(c.r) + ", " + ValueText.Float(c.g) + ", " + ValueText.Float(c.b) + ", " + ValueText.Float(c.a) + ")");
-            b.AddFunction("R", (Color c) => c.r);
-            b.AddFunction("G", (Color c) => c.g);
-            b.AddFunction("B", (Color c) => c.b);
-            b.AddFunction("A", (Color c) => c.a);
+            b.AddProperty("r", (Color c) => c.r, (Color c, float r) => { c.r = r; return c; });
+            b.AddProperty("g", (Color c) => c.g, (Color c, float g) => { c.g = g; return c; });
+            b.AddProperty("b", (Color c) => c.b, (Color c, float blue) => { c.b = blue; return c; });
+            b.AddProperty("a", (Color c) => c.a, (Color c, float a) => { c.a = a; return c; });
             b.AddFunction("Lerp", (Color x, Color y, float t) => Color.LerpUnclamped(x, y, t));
             b.AddOperator(BinaryOperator.Add, (Color x, Color y) => x + y);
             b.AddOperator(BinaryOperator.Multiply, (Color c, float f) => c * f);
@@ -88,7 +88,7 @@ namespace Tiny
 
         /// <summary>
         /// Quaternion as a value type (identity by default, (x, y, z, w) literals), Euler, AngleAxis,
-        /// LookRotation, Slerp, Inverse, Angle, EulerAngles, Quaternion * Quaternion and
+        /// LookRotation, Slerp, Inverse, Angle, the settable q.EulerAngles, Quaternion * Quaternion and
         /// Quaternion * Vector3. Call AddVectors first.
         /// </summary>
         public static TinyLangBuilder AddQuaternion(TinyLangBuilder b)
@@ -104,62 +104,52 @@ namespace Tiny
             b.AddFunction("Slerp", (Quaternion x, Quaternion y, float t) => Quaternion.SlerpUnclamped(x, y, t));
             b.AddFunction("Inverse", (Quaternion q) => Quaternion.Inverse(q));
             b.AddFunction("Angle", (Quaternion x, Quaternion y) => Quaternion.Angle(x, y));
-            b.AddFunction("EulerAngles", (Quaternion q) => q.eulerAngles);
+            b.AddProperty("EulerAngles", (Quaternion q) => q.eulerAngles, (Quaternion q, Vector3 euler) => { q.eulerAngles = euler; return q; });
             b.AddOperator(BinaryOperator.Multiply, (Quaternion x, Quaternion y) => x * y);
             b.AddOperator(BinaryOperator.Multiply, (Quaternion q, Vector3 v) => q * v);
             return b;
         }
 
         /// <summary>
-        /// Transform as an object type (usable with @Ref), with Position, LocalPosition, Rotation,
-        /// LocalRotation, EulerAngles, Scale (local) and their setters (SetPosition...), Forward, Right, Up,
-        /// Translate and Rotate (in the transform's own space, like Unity's) and LookAt (a point or a
-        /// Transform). Call AddVectors and AddQuaternion first.
+        /// Transform as an object type (usable in [Ref] rows), with the settable Position, LocalPosition, Rotation,
+        /// LocalRotation, EulerAngles and Scale (local), the read-only Forward, Right and Up, and the methods
+        /// Translate and Rotate (in the transform's own space, like Unity's) and LookAt (a point or a Transform). Call AddVectors and AddQuaternion first.
         /// </summary>
         public static TinyLangBuilder AddTransform(TinyLangBuilder b)
         {
             b.AddClass<Transform>();
-            b.AddFunction("Position", (Transform t) => t.position);
-            b.AddFunction("SetPosition", (Transform t, Vector3 v) => { t.position = v; });
-            b.AddFunction("LocalPosition", (Transform t) => t.localPosition);
-            b.AddFunction("SetLocalPosition", (Transform t, Vector3 v) => { t.localPosition = v; });
-            b.AddFunction("Rotation", (Transform t) => t.rotation);
-            b.AddFunction("SetRotation", (Transform t, Quaternion q) => { t.rotation = q; });
-            b.AddFunction("LocalRotation", (Transform t) => t.localRotation);
-            b.AddFunction("SetLocalRotation", (Transform t, Quaternion q) => { t.localRotation = q; });
-            b.AddFunction("EulerAngles", (Transform t) => t.eulerAngles);
-            b.AddFunction("SetEulerAngles", (Transform t, Vector3 v) => { t.eulerAngles = v; });
-            b.AddFunction("Scale", (Transform t) => t.localScale);
-            b.AddFunction("SetScale", (Transform t, Vector3 v) => { t.localScale = v; });
-            b.AddFunction("Forward", (Transform t) => t.forward);
-            b.AddFunction("Right", (Transform t) => t.right);
-            b.AddFunction("Up", (Transform t) => t.up);
-            b.AddFunction("Translate", (Transform t, Vector3 v) => t.Translate(v));
-            b.AddFunction("Rotate", (Transform t, Vector3 euler) => t.Rotate(euler));
-            b.AddFunction("LookAt", (Transform t, Vector3 point) => t.LookAt(point));
-            b.AddFunction("LookAt", (Transform t, Transform target) => t.LookAt(target));
+            b.AddProperty("Position", (Transform t) => t.position, (Transform t, Vector3 v) => t.position = v);
+            b.AddProperty("LocalPosition", (Transform t) => t.localPosition, (Transform t, Vector3 v) => t.localPosition = v);
+            b.AddProperty("Rotation", (Transform t) => t.rotation, (Transform t, Quaternion q) => t.rotation = q);
+            b.AddProperty("LocalRotation", (Transform t) => t.localRotation, (Transform t, Quaternion q) => t.localRotation = q);
+            b.AddProperty("EulerAngles", (Transform t) => t.eulerAngles, (Transform t, Vector3 v) => t.eulerAngles = v);
+            b.AddProperty("Scale", (Transform t) => t.localScale, (Transform t, Vector3 v) => t.localScale = v);
+            b.AddProperty("Forward", (Transform t) => t.forward);
+            b.AddProperty("Right", (Transform t) => t.right);
+            b.AddProperty("Up", (Transform t) => t.up);
+            b.AddMethod("Translate", (Transform t, Vector3 v) => t.Translate(v));
+            b.AddMethod("Rotate", (Transform t, Vector3 euler) => t.Rotate(euler));
+            b.AddMethod("LookAt", (Transform t, Vector3 point) => t.LookAt(point));
+            b.AddMethod("LookAt", (Transform t, Transform target) => t.LookAt(target));
             return b;
         }
 
         /// <summary>
-        /// Camera as an object type (usable with @Ref), the global mainCamera (Camera.main), FieldOfView,
-        /// OrthographicSize, BackgroundColor and their setters, and the point conversions ScreenToWorldPoint,
+        /// Camera as an object type (usable in [Ref] rows), the global mainCamera (Camera.main), the settable
+        /// FieldOfView, OrthographicSize and BackgroundColor, and the point conversion methods ScreenToWorldPoint,
         /// WorldToScreenPoint, ViewportToWorldPoint and WorldToViewportPoint. Call AddVectors and AddColor first.
         /// </summary>
         public static TinyLangBuilder AddCamera(TinyLangBuilder b)
         {
             b.AddClass<Camera>();
             b.AddGlobal("mainCamera", () => Camera.main);
-            b.AddFunction("FieldOfView", (Camera c) => c.fieldOfView);
-            b.AddFunction("SetFieldOfView", (Camera c, float degrees) => { c.fieldOfView = degrees; });
-            b.AddFunction("OrthographicSize", (Camera c) => c.orthographicSize);
-            b.AddFunction("SetOrthographicSize", (Camera c, float size) => { c.orthographicSize = size; });
-            b.AddFunction("BackgroundColor", (Camera c) => c.backgroundColor);
-            b.AddFunction("SetBackgroundColor", (Camera c, Color color) => { c.backgroundColor = color; });
-            b.AddFunction("ScreenToWorldPoint", (Camera c, Vector3 p) => c.ScreenToWorldPoint(p));
-            b.AddFunction("WorldToScreenPoint", (Camera c, Vector3 p) => c.WorldToScreenPoint(p));
-            b.AddFunction("ViewportToWorldPoint", (Camera c, Vector3 p) => c.ViewportToWorldPoint(p));
-            b.AddFunction("WorldToViewportPoint", (Camera c, Vector3 p) => c.WorldToViewportPoint(p));
+            b.AddProperty("FieldOfView", (Camera c) => c.fieldOfView, (Camera c, float degrees) => c.fieldOfView = degrees);
+            b.AddProperty("OrthographicSize", (Camera c) => c.orthographicSize, (Camera c, float size) => c.orthographicSize = size);
+            b.AddProperty("BackgroundColor", (Camera c) => c.backgroundColor, (Camera c, Color color) => c.backgroundColor = color);
+            b.AddMethod("ScreenToWorldPoint", (Camera c, Vector3 p) => c.ScreenToWorldPoint(p));
+            b.AddMethod("WorldToScreenPoint", (Camera c, Vector3 p) => c.WorldToScreenPoint(p));
+            b.AddMethod("ViewportToWorldPoint", (Camera c, Vector3 p) => c.ViewportToWorldPoint(p));
+            b.AddMethod("WorldToViewportPoint", (Camera c, Vector3 p) => c.WorldToViewportPoint(p));
             return b;
         }
 

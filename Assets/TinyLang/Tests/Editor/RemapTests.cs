@@ -13,7 +13,7 @@ namespace Tiny.Compiler.Tests
         sealed class Level
         {
             public readonly LanguageSchema lang = TestUtil.LevelLang();
-            public readonly List<string> log = new List<string>();
+            public readonly List<string> log = new();
 
             public Level()
             {
@@ -26,7 +26,7 @@ namespace Tiny.Compiler.Tests
 
             public Execution Start(string source)
             {
-                Execution run = new Execution(Compile(source));
+                Execution run = new(Compile(source));
                 run.Start();
                 return run;
             }
@@ -45,14 +45,14 @@ namespace Tiny.Compiler.Tests
 
         static object Value(Execution run, string name)
         {
-            VariableSymbol v = run.Program.Variables.First(x => x.Name == name);
+            VariableSymbol v = run.Program.variables.First(x => x.Name == name);
             return run.TryGetValue(v, out object value) ? value : "<not in scope>";
         }
 
         [Test]
         public void EditingALaterLineKeepsThePointerAndTheValues()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int o = 0\nint a = 1\nWaitFrame()\no = a + 1");
             run.Tick(0);
             run.Pause();
@@ -68,11 +68,11 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void EditedValuesSurviveTheRecompile()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int o = 0\nint a = 1\nWaitFrame()\no = a");
             run.Tick(0);
             run.Pause();
-            run.SetValue(run.Program.Variables.First(v => v.Name == "a"), 42);
+            run.SetValue(run.Program.variables.First(v => v.Name == "a"), 42);
             lv.Edit(run, "[Out] int o = 0\nint a = 1\nWaitFrame()\no = a * 2");
             lv.Finish(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo(84));
@@ -81,7 +81,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ANewVariableAboveThePointerIsInitializedNow()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int o = 0\nint a = 3\nWaitFrame()\no = a");
             run.Tick(0);
             run.Pause();
@@ -95,7 +95,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ANewVariableBelowThePointerStartsAtItsDefaultAndRunsLater()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int o = 0\nWaitFrame()\no = 1");
             run.Tick(0);
             run.Pause();
@@ -108,7 +108,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AChangedTypeResetsTheVariable()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] string o = \"\"\nint x = 5\nWaitFrame()\no = \"\" + x");
             run.Tick(0);
             run.Pause();
@@ -121,7 +121,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void EditingTheWaitLineRunsItAgain()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("WaitSeconds(100)\nLog(\"after\")");
             run.Tick(0);
             run.Tick(1);
@@ -138,7 +138,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void DeletingThePointersStatementMovesToTheNextOne()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("Log(\"a\")\nLog(\"b\")\nLog(\"c\")");
             run.Pause();
             run.Step(); // a
@@ -152,7 +152,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void InsideALoopThePointerStaysInTheSameIteration()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("for (int i = 0; i < 4; i += 1)\n\tWaitFrame()\n\tLog(\"i\" + i)");
             run.Tick(0); // i = 0, waiting
             run.Tick(0); // logs i0, i = 1, waiting
@@ -169,7 +169,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RemovingTheLoopAroundThePointerKeepsItsStatement()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("while (true)\n\tWaitFrame()\n\tLog(\"loop\")\nLog(\"end\")");
             run.Tick(0);
             run.Pause();
@@ -183,7 +183,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void DeletingTheLastStatementOfALoopBodyGoesBackToTheLoop()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int n = 0\nfor (int i = 0; i < 3; i += 1)\n\tn += 1\n\tLog(\"x\")");
             run.Pause();
             run.Step(); // the [Out] row
@@ -201,9 +201,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RenamingARowKeepsItsValue()
         {
-            Level lv = new Level();
+            Level lv = new();
             CompiledScript first = lv.Compile("[In] int a = 0\n[Out] int o = 0\nWaitFrame()\no = a");
-            Execution run = new Execution(first);
+            Execution run = new(first);
             run.Start(new object[] { 9 });
             run.Tick(0);
             run.Pause();
@@ -215,11 +215,11 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TasksFollowTheEdit()
         {
-            Level lv = new Level();
-            Execution run = lv.Start("ILight lamp = @Ref\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 1)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nStop(fx)");
+            Level lv = new();
+            Execution run = lv.Start("[Ref] ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 1)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nStop(fx)");
             run.Tick(0.1f);
             run.Pause();
-            lv.Edit(run, "ILight lamp = @Ref\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 2)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nStop(fx)");
+            lv.Edit(run, "[Ref] ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 2)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nStop(fx)");
             Assert.That(run.Tasks[0].IsRunning, Is.True);
             lv.Finish(run);
             Assert.That(lv.log.First(), Is.EqualTo("flash 1"));
@@ -230,7 +230,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RemovingAForkStopsItsTask()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task t = fork\n\tWaitSeconds(100)\nWaitFrame()\nLog(\"end\")");
             run.Tick(0);
             run.Pause();
@@ -242,7 +242,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ARunThatIsNotRunningCarriesItsValuesOverAnEdit()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int o = 0\nint n\nn += 1\no = n");
             lv.Finish(run);
             Assert.That(run.Recompile(lv.Compile("[Out] int o = 0\nint n\nn += 2\no = n")), Is.True);
@@ -254,14 +254,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RandomEditsWhilePausedNeverBreakTheRun()
         {
-            Level lv = new Level();
+            Level lv = new();
             lv.lang.FindFunctions("Spawn")[0].Implement(a => Spawn((float)a[3]));
-            Random rng = new System.Random(99);
+            Random rng = new(99);
             string baseText = DocExampleTests.WaveScript;
             int remapped = 0;
             for (int iteration = 0; iteration < 300; iteration++)
             {
-                Execution run = new Execution(lv.Compile(baseText));
+                Execution run = new(lv.Compile(baseText));
                 run.Start();
                 for (int t = rng.Next(40); t > 0 && run.Status == ExecutionStatus.Running; t--) run.Tick(0.3f);
                 if (run.Status != ExecutionStatus.Running) continue;
@@ -277,14 +277,15 @@ namespace Tiny.Compiler.Tests
                     case 1: list.Insert(k, list[rng.Next(list.Count)]); break;
                     default: list[k] = list[k].Replace("1", "2"); break;
                 }
-                CompiledScript edited = CompiledScript.Compile(string.Join("\n", list), lv.lang, new CompileOptions { Kind = ScriptKind.Coroutine });
+                CompiledScript edited = CompiledScript.Compile(string.Join("\n", list), lv.lang, new()
+	                { Kind = ScriptKind.Coroutine });
                 if (edited == null) continue;
                 Assert.DoesNotThrow(() => run.Recompile(edited));
                 remapped++;
                 run.Continue();
                 for (int t = 0; t < 30 && run.Status == ExecutionStatus.Running; t++) run.Tick(0.3f);
                 if (run.Error != null)
-                    Assert.That(run.Error.Message, Does.Not.Contain("Internal").And.Not.Contain("could not follow"), run.Error.ToString());
+                    Assert.That(run.Error.message, Does.Not.Contain("Internal").And.Not.Contain("could not follow"), run.Error.ToString());
             }
             Assert.That(remapped, Is.GreaterThan(30));
         }
@@ -297,7 +298,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MovingThePointerBackRepeatsStatements()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("Log(\"a\")\nLog(\"b\")\nLog(\"c\")");
             run.Pause();
             run.Step();
@@ -310,7 +311,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MovingThePointerForwardSkipsStatementsAndAbandonsTheWait()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("WaitSeconds(100)\nLog(\"skipped\")\nLog(\"c\")");
             run.Tick(0);
             run.Pause();
@@ -323,7 +324,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MovingThePointerIntoALoopBodyInitializesItsVariables()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int o = 0\nint start = 2\nLog(\"top\")\nfor (int i = start; i < 4; i += 1)\n\tint twice = i * 2\n\to += twice");
             run.Pause();
             run.Step(); // the [Out] row
@@ -340,7 +341,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ThePointerCantMoveIntoTheBlockOfAForkThatIsntRunning()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("Log(\"top\")\ntask t = fork\n\tLog(\"in\")\nWaitAll(t)");
             run.Pause();
             Assert.That(run.StatementAtLine(3), Is.Null);
@@ -350,7 +351,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ARunningForksPointerMovesInsideItsBlock()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task t = fork\n\tLog(\"a\")\n\tWaitSeconds(100)\n\tLog(\"b\")\nWaitAll(t)\nLog(\"end\")");
             run.Tick(0); // t logs "a" and starts its wait
             run.Pause();
@@ -358,7 +359,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(b, Is.Not.Null);
             Assert.That(run.MovePointer(b), Is.True);
             Assert.That(run.MovePointer(b), Is.False); // already there
-            Assert.That(run.Tasks[0].Flow.Wait, Is.Null);
+            Assert.That(run.Tasks[0].flow.Wait, Is.Null);
             lv.Finish(run);
             Assert.That(lv.log, Is.EqualTo(new[] { "a", "b", "end" }));
         }
@@ -366,7 +367,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AForkCantStartAgainWhileItRuns()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("task t = fork\n\tWaitSeconds(100)\nLog(\"x\")\nWaitAll(t)");
             run.Tick(0);
             run.Pause();
@@ -374,14 +375,14 @@ namespace Tiny.Compiler.Tests
             run.Continue();
             run.Tick(0);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Failed));
-            Assert.That(run.Error.Message, Does.Contain("This fork is still running ('t')"));
+            Assert.That(run.Error.message, Does.Contain("This fork is still running ('t')"));
             Assert.That(run.Error.Line, Is.EqualTo(1));
         }
 
         [Test]
         public void MovingIntoAForLoopWithoutItsVariableStartsTheFirstIteration()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("Log(\"top\")\nfor (int i = 0; i < 2; i++)\n\tLog(\"i\" + i)");
             run.Pause();
             Assert.That(run.MovePointer(run.StatementAtLine(3)), Is.True);
@@ -393,11 +394,11 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ValuesCanBeSetAfterTheRunAndAfterReset()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int o = 1\nint k = 5\no = k");
             lv.Finish(run);
-            VariableSymbol k = run.Program.Variables.First(x => x.Name == "k");
-            VariableSymbol o = run.Program.Variables.First(x => x.Name == "o");
+            VariableSymbol k = run.Program.variables.First(x => x.Name == "k");
+            VariableSymbol o = run.Program.variables.First(x => x.Name == "o");
             run.SetValue(k, 7);
             run.SetValue(o, 9);
             Assert.That(run.TryGetShownValue(k, out object kv) ? kv : null, Is.EqualTo(7));
@@ -411,10 +412,10 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ADeclarationWithoutAValueKeepsWhatTheVariableHolds()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] int o = 0\nWaitSeconds(100)\nint x\no = x");
             run.Tick(0); // waiting on line 2: x exists (default 0), its line hasn't run
-            VariableSymbol x = run.Program.Variables.First(v => v.Name == "x");
+            VariableSymbol x = run.Program.variables.First(v => v.Name == "x");
             run.SetValue(x, 42);
             Assert.That(run.TryGetShownValue(x, out _), Is.False); // still undeclared
             run.Pause();
@@ -425,7 +426,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void BlockVariablesKeepTheirValueAcrossIterations()
         {
-            Level lv = new Level();
+            Level lv = new();
             Execution run = lv.Start("[Out] string s = \"\"\nfor (int i = 0; i < 3; i++)\n\tint n\n\tint z = 0\n\tn += 1\n\tz += 1\n\ts += \"\" + n + z + \" \"");
             lv.Finish(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo("11 21 31 ")); // n keeps counting, z = 0 resets
@@ -433,14 +434,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void SettingARefDuringARunChangesItsValueAndWhatTheLineGives()
         {
-            Level lv = new Level();
-            Execution run = lv.Start("ILight a = @Ref\nWaitSeconds(100)\nFlash(a, 1)");
+            Level lv = new();
+            Execution run = lv.Start("[Ref] ILight a\nWaitSeconds(100)\nFlash(a, 1)");
             run.Tick(0);
-            VariableSymbol a = run.Program.Variables.First(x => x.Name == "a");
+            VariableSymbol a = run.Program.variables.First(x => x.Name == "a");
             Assert.That(run.TryGetShownValue(a, out object before) ? before : "none", Is.Null);
             var lamp = new object();
             run.SetRef(a, lamp);
-            Assert.That(run.Refs["a"], Is.SameAs(lamp));
+            Assert.That(run.refs["a"], Is.SameAs(lamp));
             Assert.That(run.TryGetShownValue(a, out object after) ? after : null, Is.SameAs(lamp));
         }
 

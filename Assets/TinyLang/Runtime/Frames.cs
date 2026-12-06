@@ -11,11 +11,11 @@ namespace Tiny.Runtime
     public abstract class Frame
     {
         /// <summary>The variables this frame owns: reset to default when it is entered, dropped when it is left.</summary>
-        public readonly VariableSymbol[] Locals;
+        public readonly VariableSymbol[] locals;
 
         protected Frame(VariableSymbol[] locals)
         {
-            Locals = locals;
+            this.locals = locals;
         }
 
         /// <summary>The statement this level points at (a whole statement, or a loop / if header).</summary>
@@ -26,19 +26,19 @@ namespace Tiny.Runtime
     public sealed class BlockFrame : Frame
     {
         /// <summary>The block, or null for the script's top level.</summary>
-        public readonly Block Block;
-        public readonly List<Statement> Statements;
+        public readonly Block block;
+        public readonly List<Statement> statements;
         /// <summary>Index of the next statement to run.</summary>
-        public int Index;
+        public int index;
 
         public BlockFrame(Block block, List<Statement> statements, VariableSymbol[] locals) : base(locals)
         {
-            Block = block;
-            Statements = statements;
+            this.block = block;
+            this.statements = statements;
         }
 
-        public bool IsDone => Index >= Statements.Count;
-        public override Statement Current => Index < Statements.Count ? Statements[Index] : null;
+        public bool IsDone => index >= statements.Count;
+        public override Statement Current => index < statements.Count ? statements[index] : null;
     }
 
     public enum LoopPhase
@@ -55,38 +55,44 @@ namespace Tiny.Runtime
 
     public sealed class WhileFrame : Frame
     {
-        public readonly WhileStatement Loop;
-        public LoopPhase Phase = LoopPhase.Condition;
+        public readonly WhileStatement loop;
+        public LoopPhase phase = LoopPhase.Condition;
 
-        public WhileFrame(WhileStatement loop) : base(new VariableSymbol[0])
+        public WhileFrame(WhileStatement loop) : base([])
         {
-            Loop = loop;
+            this.loop = loop;
         }
 
-        public override Statement Current => Loop;
+        public override Statement Current => loop;
     }
 
     /// <summary>A for loop. Its loop variable is one of this frame's locals: an ordinary variable.</summary>
     public sealed class ForFrame : Frame
     {
-        public readonly ForStatement Loop;
-        public LoopPhase Phase;
+        public readonly ForStatement loop;
+        public LoopPhase phase;
+        /// <summary>
+        /// A 'for … in' loop: the items (a map's keys) taken when it started, its values, and the next
+        /// position. Null in a frame rebuilt after an edit or a pointer move: it takes them again then.
+        /// </summary>
+        internal object[] items, values;
+        internal int position;
 
         public ForFrame(ForStatement loop, VariableSymbol[] locals) : base(locals)
         {
-            Loop = loop;
-            Phase = loop.Initializer != null ? LoopPhase.Initializer : LoopPhase.Condition;
+            this.loop = loop;
+            phase = loop.Initializer != null ? LoopPhase.Initializer : LoopPhase.Condition;
         }
 
         public override Statement Current
         {
             get
             {
-                switch (Phase)
+                switch (phase)
                 {
-                    case LoopPhase.Initializer: return Loop.Initializer;
-                    case LoopPhase.Step: return Loop.Step;
-                    default: return Loop;
+                    case LoopPhase.Initializer: return loop.Initializer;
+                    case LoopPhase.Step: return loop.Step;
+                    default: return loop;
                 }
             }
         }
@@ -98,7 +104,7 @@ namespace Tiny.Runtime
     /// </summary>
     public sealed class Flow
     {
-        readonly List<Frame> _frames = new List<Frame>();
+        readonly List<Frame> _frames = [];
 
         /// <summary>Outermost first.</summary>
         public IReadOnlyList<Frame> Frames => _frames;
@@ -125,7 +131,7 @@ namespace Tiny.Runtime
         {
             _frames.Clear();
             Wait = null;
-            HeldLine = 0;
+            heldLine = 0;
             Progress = 0;
         }
 
@@ -140,7 +146,7 @@ namespace Tiny.Runtime
         /// stops the flow only when it arrives on another line, so Continue moves on and a for header's
         /// condition doesn't stop again right after its step.
         /// </summary>
-        internal int HeldLine;
+        internal int heldLine;
 
         /// <summary>The wait this flow is in (its pointer stays on the wait statement), or null.</summary>
         public ActiveWait Wait { get; internal set; }
@@ -150,9 +156,9 @@ namespace Tiny.Runtime
 
         // A task flow keeps its own block variables (null for the main flow, which uses the run's) and
         // copies of the enclosing block variables taken when it was forked.
-        internal Dictionary<Tiny.Compiler.VariableSymbol, object> Vars;
-        internal Dictionary<Tiny.Compiler.VariableSymbol, object> Captured;
-        internal bool Stopped;
+        internal Dictionary<Tiny.Compiler.VariableSymbol, object> vars;
+        internal Dictionary<Tiny.Compiler.VariableSymbol, object> captured;
+        internal bool stopped;
 
         /// <summary>The statement the innermost level points at, or null when the flow has finished.</summary>
         public Statement CurrentStatement => Wait != null ? Wait.Statement : _frames.Count == 0 ? null : Top.Current;

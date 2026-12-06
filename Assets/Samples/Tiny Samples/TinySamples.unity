@@ -567,7 +567,7 @@ MonoBehaviour:
 
       Vector2 wave = (Sin(angle), Sin(angle * 2) / 2)
 
-      Vector3 offset = (X(wave), Y(wave), 0)
+      Vector3 offset = (wave.x, wave.y, 0)
 
       [Out] Vector3 position = center + offset * radius'
     inputs: []
@@ -690,7 +690,7 @@ GameObject:
   - component: {fileID: 100330}
   - component: {fileID: 100320}
   m_Layer: 0
-  m_Name: Mover
+  m_Name: Follower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -781,7 +781,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.RefSample
   behaviour:
-    code: "Transform follower = @Ref\nTransform target = @Ref\nfloat speed = 1;\nwhile (true)\n\tVector3 currentP= Position(follower)\n\tVector3 targetP = Position(target)\n\tVector3 nextP = MoveTowards(currentP, targetP, speed * deltaTime)\n\tSetPosition(follower, nextP)\n\tWaitFrame()"
+    code: "[Ref] Transform follower\n[Ref] Transform target\nfloat speed = 1;\nwhile (true)\n\tVector3 currentP= follower.Position\n\tVector3 targetP = target.Position\n\tVector3 nextP = MoveTowards(currentP, targetP, speed * deltaTime)\n\tfollower.Position = nextP\n\tWaitFrame()"
     inputs: []
     outputs: []
     refs:
@@ -805,9 +805,8 @@ GameObject:
   - component: {fileID: 100371}
   - component: {fileID: 100370}
   - component: {fileID: 100360}
-  - component: {fileID: 100420}
   m_Layer: 0
-  m_Name: Target
+  m_Name: Wonderer
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -821,13 +820,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 100340}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0.35355338, y: 0.35355338, z: -0.1464466, w: 0.8535535}
   m_LocalPosition: {x: 3.5, y: 1.5, z: 0}
   m_LocalScale: {x: 0.3, y: 0.3, z: 0.3}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 45, y: 45, z: 0}
 --- !u!23 &100360
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -898,17 +897,65 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.RefSample
   behaviour:
-    code: "Transform follower = @Ref\nTransform target = @Ref\nfloat speed = 1;\nwhile (true)\n\tVector3 currentP= Position(follower)\n\tVector3 targetP = Position(target)\n\tVector3 nextP = MoveTowards(currentP, targetP, speed * deltaTime)\n\tSetPosition(follower, nextP)\n\tWaitFrame()"
+    code: "[Ref] Transform self\nfloat smoothTime = 0.1\nfloat boundX = 5\nfloat boundY = 3\n\nVector3 velocity\nVector3 current = self.Position\n\nwhile (true)\n\tVector3 goal = (Random(-boundX, boundX), Random(-boundY, boundY), 0)\n\twhile (Distance(current, goal) > 0.01) \n\t\tcurrent = self.Position\n\t\tself.Position = SmoothDamp(current, goal, velocity, smoothTime)\n\t\tWaitFrame()\n\tfloat waitTime = Random(0.5, 2)\n\tWaitSeconds(waitTime);"
     inputs: []
     outputs: []
     refs:
-    - name: follower
-      value: {fileID: 100310}
-      typeName: Transform
-    - name: target
+    - name: self
       value: {fileID: 100350}
       typeName: Transform
-    visibleLines: 10
+    visibleLines: 18
+    breakpoints: 
+--- !u!1 &100380
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 100390}
+  - component: {fileID: 100400}
+  m_Layer: 0
+  m_Name: Collections
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &100390
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100380}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &100400
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100380}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f51f56ee9f0403d8642f3606f649e8c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.CollectionsSample
+  rate:
+    code: "[In] List<int> scores = [1,10,10,10]\n[Out] int best = 0\n[Out] List<int> passed = [1,2,3,3,3,3]\n[Out] Map<string, int> grades  = [\"a\":1, \"b\":2, \"c\":3]\nSet<int> seen = [1,2,3,4,4,4]\nfor (int s in scores)\n\tif (seen.Contains(s))\n\t\tLog(\"again\", s)\n\tseen.Add(s)\n\tif (s > best)\n\t\tbest = s\n\tif (s >= 50)\n\t\tpassed.Add(s)\n\tstring g = s >= 90 ? \"A\" : s >= 70 ? \"B\" : s >= 50 ? \"C\" : \"F\"\n\tif (grades.ContainsKey(g))\n\t\tgrades[g] += 1\n\telse\n\t\tgrades[g] = 1\nLog(\"END\")"
+    inputs: []
+    outputs: []
+    refs: []
+    visibleLines: 19
     breakpoints: 
 --- !u!114 &100410
 MonoBehaviour:
@@ -933,6 +980,242 @@ MonoBehaviour:
     refs: []
     visibleLines: 4
     breakpoints: 
+--- !u!1 &100420
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 100430}
+  - component: {fileID: 100440}
+  m_Layer: 0
+  m_Name: Enum
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &100430
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100420}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &100440
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100420}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a38577f87bc84a62b762542d12990cd0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.EnumSample
+  today: 1
+  forecast:
+    code: "[In] Weather today = Weather.Cloudy\n[Out] Weather tomorrow = Weather.Sunny\n[Out] string report = \"\"\nif (today == Weather.Stormy)\n\ttomorrow = Weather.Sunny\nelse\n\ttomorrow = Weather(today.Value + 1)\nfor (Weather w in Weather.All())\n\tif (w == tomorrow)\n\t\treport += \"[\" + w + \"] \"\n\telse\n\t\treport += w + \" \""
+    inputs: []
+    outputs: []
+    refs: []
+    visibleLines: 12
+    breakpoints: 
+--- !u!1 &1465535131
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1465535134}
+  - component: {fileID: 1465535133}
+  - component: {fileID: 1465535132}
+  m_Layer: 0
+  m_Name: Directional Light
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1465535132
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1465535131}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_SoftShadowAngularDiameter: 0.5
+  m_SoftShadowScale: 1
+  m_SoftShadowPCSSSampleQuality: 1
+  m_SoftShadowBlockerSampleCount: 24
+  m_SoftShadowFilterSampleCount: 16
+  m_SoftShadowMaxPenumbraSize: 0.56
+  m_SoftShadowMaxSamplingDistance: 0.5
+  m_SoftShadowMinFilterSizeTexels: 1.5
+  m_SoftShadowMinFilterMaxAngularDiameter: 10
+  m_SoftShadowBlockerSearchAngularDiameter: 12
+  m_SoftShadowBlockerSamplingClumpExponent: 2
+  m_SoftShadowMinFilterSize: 0.1
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
+--- !u!108 &1465535133
+Light:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1465535131}
+  m_Enabled: 1
+  serializedVersion: 13
+  m_Type: 1
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Intensity: 1
+  m_Range: 10
+  m_SpotAngle: 30
+  m_InnerSpotAngle: 21.80208
+  m_CookieSize2D: {x: 0.5, y: 0.5}
+  m_Shadows:
+    m_Type: 0
+    m_Resolution: -1
+    m_CustomResolution: -1
+    m_Strength: 1
+    m_Bias: 0.05
+    m_NormalBias: 0.4
+    m_NearPlane: 0.2
+    m_CullingMatrixOverride:
+      e00: 1
+      e01: 0
+      e02: 0
+      e03: 0
+      e10: 0
+      e11: 1
+      e12: 0
+      e13: 0
+      e20: 0
+      e21: 0
+      e22: 1
+      e23: 0
+      e30: 0
+      e31: 0
+      e32: 0
+      e33: 1
+    m_UseCullingMatrixOverride: 0
+  m_Cookie: {fileID: 0}
+  m_DrawHalo: 0
+  m_Flare: {fileID: 0}
+  m_RenderMode: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingLayerMask: 1
+  m_Lightmapping: 4
+  m_LightShadowCasterMode: 0
+  m_AreaSize: {x: 1, y: 1}
+  m_BounceIntensity: 1
+  m_ColorTemperature: 6570
+  m_UseColorTemperature: 0
+  m_BoundingSphereOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_UseBoundingSphereOverride: 0
+  m_UseViewFrustumForShadowCasterCull: 1
+  m_ForceVisible: 0
+  m_ShapeRadius: 0.025
+  m_ShadowAngle: 0
+  m_LightUnit: 2
+  m_LuxAtDistance: 1
+  m_EnableSpotReflector: 1
+--- !u!4 &1465535134
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1465535131}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.40821788, y: -0.23456968, z: 0.10938163, w: 0.8754261}
+  m_LocalPosition: {x: 1.28643, y: 2.70594, z: 3.65461}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 50, y: -30, z: 0}
+--- !u!1 &1508888588
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1508888590}
+  - component: {fileID: 1508888589}
+  m_Layer: 0
+  m_Name: GameObject
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1508888589
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1508888588}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f8a685575fe15d4fbc0e8a38bbd515c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SeriaLogic::SeriaLogic.SharedRuntimeState_Bool
+  valueName: 
+--- !u!4 &1508888590
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1508888588}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 1.28643, y: 2.70594, z: 3.65461}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1618790700
 GameObject:
   m_ObjectHideFlags: 0
@@ -993,7 +1276,7 @@ Camera:
     width: 1
     height: 1
   near clip plane: 1
-  far clip plane: 10
+  far clip plane: 100
   field of view: 60
   orthographic: 1
   orthographic size: 5
@@ -1071,30 +1354,12 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
---- !u!114 &100420
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 100340}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5a93ea740ad046f785c39541d7f5b0dd, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.WanderSample
-  wander:
-    code: "[In] Transform self = @Ref\n// Every few seconds a new random goal\nfloat interval = 2\nfloat speed = 3\nfloat range = 3\nwhile (true)\n\tVector3 goal = (Random(-range, range), Random(-range, range), 0)\n\tfloat until = time + interval\n\twhile (time < until)\n\t\tSetPosition(self, MoveTowards(Position(self), goal, speed * deltaTime))\n\t\tWaitFrame()"
-    inputs: []
-    outputs: []
-    refs: []
-    visibleLines: 12
-    breakpoints:
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 1618790703}
+  - {fileID: 1465535134}
   - {fileID: 100020}
   - {fileID: 100050}
   - {fileID: 100080}
@@ -1106,3 +1371,6 @@ SceneRoots:
   - {fileID: 100280}
   - {fileID: 100310}
   - {fileID: 100350}
+  - {fileID: 100390}
+  - {fileID: 100430}
+  - {fileID: 1508888590}

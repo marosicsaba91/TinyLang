@@ -9,7 +9,7 @@ namespace Tiny.Compiler.Tests
     {
         static List<Token> Lex(string text, out DiagnosticBag diagnostics)
         {
-            diagnostics = new DiagnosticBag();
+            diagnostics = new();
             return Lexer.Tokenize(text, diagnostics);
         }
 
@@ -17,19 +17,19 @@ namespace Tiny.Compiler.Tests
         {
             List<Token> tokens = Lex(text, out DiagnosticBag d);
             Assert.That(d.HasErrors, Is.False, string.Join("\n", d.Items));
-            return tokens.Select(t => t.Kind).ToArray();
+            return tokens.Select(t => t.kind).ToArray();
         }
 
         [Test]
         public void KeywordsMatchOnlyWholeWords()
         {
             List<Token> tokens = Lex("forward iffy whileX fork forks true trueish", out _);
-            Assert.That(tokens.Select(t => t.Kind), Is.EqualTo(new[]
+            Assert.That(tokens.Select(t => t.kind), Is.EqualTo(new[]
             {
                 TokenKind.Identifier, TokenKind.Identifier, TokenKind.Identifier, TokenKind.Fork,
                 TokenKind.Identifier, TokenKind.True, TokenKind.Identifier, TokenKind.EndOfFile,
             }));
-            Assert.That(tokens[0].Text, Is.EqualTo("forward"));
+            Assert.That(tokens[0].text, Is.EqualTo("forward"));
         }
 
         [Test]
@@ -37,14 +37,14 @@ namespace Tiny.Compiler.Tests
         {
             List<Token> tokens = Lex("10 2.5 0.25f 3f 007", out DiagnosticBag d);
             Assert.That(d.HasErrors, Is.False);
-            Assert.That(tokens[0].Kind, Is.EqualTo(TokenKind.IntLiteral));
-            Assert.That(tokens[0].Value, Is.EqualTo(10));
-            Assert.That(tokens[1].Kind, Is.EqualTo(TokenKind.FloatLiteral));
-            Assert.That(tokens[1].Value, Is.EqualTo(2.5f));
-            Assert.That(tokens[2].Value, Is.EqualTo(0.25f));
-            Assert.That(tokens[3].Kind, Is.EqualTo(TokenKind.FloatLiteral));
-            Assert.That(tokens[3].Value, Is.EqualTo(3f));
-            Assert.That(tokens[4].Value, Is.EqualTo(7));
+            Assert.That(tokens[0].kind, Is.EqualTo(TokenKind.IntLiteral));
+            Assert.That(tokens[0].value, Is.EqualTo(10));
+            Assert.That(tokens[1].kind, Is.EqualTo(TokenKind.FloatLiteral));
+            Assert.That(tokens[1].value, Is.EqualTo(2.5f));
+            Assert.That(tokens[2].value, Is.EqualTo(0.25f));
+            Assert.That(tokens[3].kind, Is.EqualTo(TokenKind.FloatLiteral));
+            Assert.That(tokens[3].value, Is.EqualTo(3f));
+            Assert.That(tokens[4].value, Is.EqualTo(7));
         }
 
         [Test]
@@ -53,9 +53,9 @@ namespace Tiny.Compiler.Tests
             CultureInfo old = System.Threading.Thread.CurrentThread.CurrentCulture;
             try
             {
-                System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("hu-HU");
+                System.Threading.Thread.CurrentThread.CurrentCulture = new("hu-HU");
                 List<Token> tokens = Lex("1.5", out _);
-                Assert.That(tokens[0].Value, Is.EqualTo(1.5f));
+                Assert.That(tokens[0].value, Is.EqualTo(1.5f));
             }
             finally
             {
@@ -82,8 +82,8 @@ namespace Tiny.Compiler.Tests
         {
             List<Token> tokens = Lex("\"Wave \\\"1\\\"\\n\"", out DiagnosticBag d);
             Assert.That(d.HasErrors, Is.False);
-            Assert.That(tokens[0].Kind, Is.EqualTo(TokenKind.StringLiteral));
-            Assert.That(tokens[0].Value, Is.EqualTo("Wave \"1\"\n"));
+            Assert.That(tokens[0].kind, Is.EqualTo(TokenKind.StringLiteral));
+            Assert.That(tokens[0].value, Is.EqualTo("Wave \"1\"\n"));
         }
 
         [Test]
@@ -91,7 +91,7 @@ namespace Tiny.Compiler.Tests
         {
             List<Token> tokens = Lex("\"abc\nx", out DiagnosticBag d);
             Assert.That(d.Items.Single().Message, Does.Contain("Unterminated string"));
-            Assert.That(tokens.Select(t => t.Kind), Is.EqualTo(new[]
+            Assert.That(tokens.Select(t => t.kind), Is.EqualTo(new[]
             {
                 TokenKind.StringLiteral, TokenKind.NewLine, TokenKind.Identifier, TokenKind.EndOfFile,
             }));
@@ -176,7 +176,7 @@ namespace Tiny.Compiler.Tests
         {
             List<Token> tokens = Lex("a { b }", out DiagnosticBag d);
             Assert.That(d.Items.Count, Is.EqualTo(2));
-            Assert.That(tokens.Count(t => t.Kind == TokenKind.Identifier), Is.EqualTo(2));
+            Assert.That(tokens.Count(t => t.kind == TokenKind.Identifier), Is.EqualTo(2));
         }
 
         [Test]
@@ -191,31 +191,31 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void Ref()
         {
-            Assert.That(Kinds("ILight lamp = @Ref"), Is.EqualTo(new[]
+            Assert.That(Kinds("[Ref] ILight lamp"), Is.EqualTo(new[]
             {
-                TokenKind.Identifier, TokenKind.Identifier, TokenKind.Assign, TokenKind.Ref, TokenKind.EndOfFile,
+                TokenKind.OpenBracket, TokenKind.Identifier, TokenKind.CloseBracket, TokenKind.Identifier, TokenKind.Identifier, TokenKind.EndOfFile,
             }));
-            Lex("@ref", out DiagnosticBag d);
-            Assert.That(d.Items.Single().Message, Does.Contain("Only @Ref"));
+            Lex("@Ref", out DiagnosticBag d);
+            Assert.That(d.Items.Single().Message, Does.Contain("Unexpected character '@'"));
         }
 
         [Test]
         public void LineAndColumn()
         {
             List<Token> tokens = Lex("a\n\t\tbb = 3", out _);
-            Token bb = tokens.First(t => t.Text == "bb");
-            Assert.That(bb.Span.Line, Is.EqualTo(2));
-            Assert.That(bb.Span.Column, Is.EqualTo(3));
-            Assert.That(bb.Span.Length, Is.EqualTo(2));
-            Token three = tokens.First(t => t.Kind == TokenKind.IntLiteral);
-            Assert.That(three.Span.Column, Is.EqualTo(8));
+            Token bb = tokens.First(t => t.text == "bb");
+            Assert.That(bb.span.Line, Is.EqualTo(2));
+            Assert.That(bb.span.Column, Is.EqualTo(3));
+            Assert.That(bb.span.Length, Is.EqualTo(2));
+            Token three = tokens.First(t => t.kind == TokenKind.IntLiteral);
+            Assert.That(three.span.Column, Is.EqualTo(8));
         }
 
         [Test]
         public void CrLfCountsAsOneLine()
         {
             List<Token> tokens = Lex("a\r\nb\r\nc", out _);
-            Assert.That(tokens.Last(t => t.Kind == TokenKind.Identifier).Span.Line, Is.EqualTo(3));
+            Assert.That(tokens.Last(t => t.kind == TokenKind.Identifier).span.Line, Is.EqualTo(3));
         }
 
         [Test]
@@ -224,14 +224,14 @@ namespace Tiny.Compiler.Tests
             List<Token> tokens = Lex("a # b", out DiagnosticBag d);
             Assert.That(d.Items.Single().Message, Does.Contain("Unexpected character '#'"));
             Assert.That(d.Items.Single().Span.Column, Is.EqualTo(3));
-            Assert.That(tokens.Count(t => t.Kind == TokenKind.Identifier), Is.EqualTo(2));
+            Assert.That(tokens.Count(t => t.kind == TokenKind.Identifier), Is.EqualTo(2));
         }
 
         [Test]
         public void NullAndEmptyInput()
         {
-            Assert.That(Lex(null, out _).Single().Kind, Is.EqualTo(TokenKind.EndOfFile));
-            Assert.That(Lex("", out _).Single().Kind, Is.EqualTo(TokenKind.EndOfFile));
+            Assert.That(Lex(null, out _).Single().kind, Is.EqualTo(TokenKind.EndOfFile));
+            Assert.That(Lex("", out _).Single().kind, Is.EqualTo(TokenKind.EndOfFile));
         }
     }
 }

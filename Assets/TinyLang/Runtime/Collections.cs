@@ -1,0 +1,207 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using Tiny.Compiler;
+
+namespace Tiny.Runtime
+{
+    /// <summary>
+    /// A script's List, Set and Map are C#'s own List&lt;T&gt;, HashSet&lt;T&gt; and Dictionary&lt;K, V&gt;
+    /// of the items' C# types (object for a value type with no host type), so they pass to and from C# as they are.
+    /// </summary>
+    public static class Collections
+    {
+        static readonly Dictionary<Type, SetOps> setOps = new();
+
+        /// <summary>The C# type of a TinyLang value.</summary>
+        public static Type ClrType(TinyType t)
+        {
+            switch (t.Kind)
+            {
+                case TypeKind.Bool: return typeof(bool);
+                case TypeKind.Int: return typeof(int);
+                case TypeKind.Float: return typeof(float);
+                case TypeKind.String: return typeof(string);
+                case TypeKind.Task: return typeof(TaskHandle);
+                case TypeKind.List: return typeof(List<>).MakeGenericType(ClrType(t.ElementType));
+                case TypeKind.Set: return typeof(HashSet<>).MakeGenericType(ClrType(t.ElementType));
+                case TypeKind.Map: return typeof(Dictionary<,>).MakeGenericType(ClrType(t.KeyType), ClrType(t.ElementType));
+                default: return t.HostType as Type ?? typeof(object);
+            }
+        }
+
+        /// <summary>A new, empty collection of a List, Set or Map type.</summary>
+        public static object Create(TinyType t) => Activator.CreateInstance(ClrType(t));
+
+        public static int Count(object c)
+        {
+            switch (c)
+            {
+                case ICollection col: return col.Count;
+                default: return Ops(c).Count(c);
+            }
+        }
+
+        /// <summary>list[i] or map[key].</summary>
+        public static object Get(object c, object index, TinyType type, TextSpan span)
+        {
+            if (c is IList list)
+            {
+                int i = (int)index;
+                CheckIndex(list, i, span);
+                return list[i];
+            }
+            var map = (IDictionary)c;
+            if (!map.Contains(index)) throw new TinyRuntimeException(span, $"The map has no key {Item(index, type.KeyType)}");
+            return map[index];
+        }
+
+        /// <summary>list[i] = value (i must exist) or map[key] = value (adds or replaces).</summary>
+        public static void Set(object c, object index, object value, TextSpan span)
+        {
+            if (c is IList list)
+            {
+                int i = (int)index;
+                CheckIndex(list, i, span);
+                list[i] = value;
+                return;
+            }
+            ((IDictionary)c)[index] = value;
+        }
+
+        static void CheckIndex(IList list, int i, TextSpan span)
+        {
+            if (i < 0 || i >= list.Count)
+                throw new TinyRuntimeException(span, $"Index {i} is out of range: the list has {list.Count} item{(list.Count == 1 ? "" : "s")}");
+        }
+
+        public static void AddToSet(object set, object item) => Ops(set).Add(set, item);
+
+        /// <summary>A collection method (Add, Remove, Contains...): args[0] is the collection.</summary>
+        public static object Call(FunctionSymbol fn, object[] args, TextSpan span)
+        {
+            object c = args[0];
+            object a = args.Length > 1 ? args[1] : null;
+            switch (c)
+            {
+                case IList list:
+                    switch (fn.Name)
+                    {
+                        case "Add": list.Add(a); return null;
+                        case "Insert":
+                            int at = (int)a;
+                            if (at < 0 || at > list.Count)
+                                throw new TinyRuntimeException(span, $"Index {at} is out of range: Insert takes 0 to {list.Count}");
+                            list.Insert(at, args[2]);
+                            return null;
+                        case "RemoveAt":
+                            CheckIndex(list, (int)a, span);
+                            list.RemoveAt((int)a);
+                            return null;
+                        case "Remove": list.Remove(a); return null;
+                        case "Contains": return list.Contains(a);
+                        case "IndexOf": return list.IndexOf(a);
+                        case "Clear": list.Clear(); return null;
+                    }
+                    break;
+                case IDictionary map:
+                    switch (fn.Name)
+                    {
+                        case "ContainsKey": return map.Contains(a);
+                        case "Remove": map.Remove(a); return null;
+                        case "Clear": map.Clear(); return null;
+                    }
+                    break;
+                default:
+                    SetOps set = Ops(c);
+                    switch (fn.Name)
+                    {
+                        case "Add": set.Add(c, a); return null;
+                        case "Remove": set.Remove(c, a); return null;
+                        case "Contains": return set.Contains(c, a);
+                        case "Clear": set.Clear(c); return null;
+                    }
+                    break;
+            }
+            throw new TinyRuntimeException(span, $"'{fn.Name}' has no implementation");
+        }
+
+        /// <summary>A copy of the items (a map's keys and values), for a 'for … in' loop: changing the collection doesn't change the loop.</summary>
+        public static void Snapshot(object c, out object[] items, out object[] values)
+        {
+            values = null;
+            if (c is IDictionary map)
+            {
+                items = new object[map.Count];
+                values = new object[map.Count];
+                int i = 0;
+                foreach (DictionaryEntry e in map)
+                {
+                    items[i] = e.Key;
+                    values[i++] = e.Value;
+                }
+                return;
+            }
+            var all = new List<object>();
+            foreach (object item in (IEnumerable)c) all.Add(item);
+            items = all.ToArray();
+        }
+
+        /// <summary>[1, 2, 3] or ["a": 1, "b": 2]: strings in quotes, like the literals.</summary>
+        public static string Text(object c, TinyType type)
+        {
+            var sb = new StringBuilder("[");
+            if (c is IDictionary map)
+            {
+                foreach (DictionaryEntry e in map)
+                {
+                    if (sb.Length > 1) sb.Append(", ");
+                    sb.Append(Item(e.Key, type.KeyType)).Append(": ").Append(Item(e.Value, type.ElementType));
+                }
+            }
+            else
+            {
+                foreach (object item in (IEnumerable)c)
+                {
+                    if (sb.Length > 1) sb.Append(", ");
+                    sb.Append(Item(item, type.ElementType));
+                }
+            }
+            return sb.Append(']').ToString();
+        }
+
+        static string Item(object value, TinyType type) =>
+            type.Kind == TypeKind.String ? "\"" + value + "\"" : ValueText.Of(value, type);
+
+        // HashSet<T> has no non-generic interface: one small typed helper per item type.
+        static SetOps Ops(object set)
+        {
+            Type item = set.GetType().GetGenericArguments()[0];
+            lock (setOps)
+            {
+                if (!setOps.TryGetValue(item, out SetOps ops))
+                    setOps.Add(item, ops = (SetOps)Activator.CreateInstance(typeof(SetOps<>).MakeGenericType(item)));
+                return ops;
+            }
+        }
+
+        abstract class SetOps
+        {
+            public abstract int Count(object set);
+            public abstract void Add(object set, object item);
+            public abstract void Remove(object set, object item);
+            public abstract bool Contains(object set, object item);
+            public abstract void Clear(object set);
+        }
+
+        sealed class SetOps<T> : SetOps
+        {
+            public override int Count(object set) => ((HashSet<T>)set).Count;
+            public override void Add(object set, object item) => ((HashSet<T>)set).Add((T)item);
+            public override void Remove(object set, object item) => ((HashSet<T>)set).Remove((T)item);
+            public override bool Contains(object set, object item) => ((HashSet<T>)set).Contains((T)item);
+            public override void Clear(object set) => ((HashSet<T>)set).Clear();
+        }
+    }
+}

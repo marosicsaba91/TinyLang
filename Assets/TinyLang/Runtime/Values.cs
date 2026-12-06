@@ -7,7 +7,8 @@ namespace Tiny.Runtime
     // Runtime value representation (boxed, speed is not a goal):
     //   int → int, float → float, bool → bool, string → string (never null),
     //   task → TaskHandle (null = a finished task), Reference → the host object (null = none),
-    //   Value (Vector2, Color...) → whatever the host constructor returns.
+    //   List / Set / Map → C#'s List<T> / HashSet<T> / Dictionary<K, V> (see Collections; never null),
+    //   Value (Vector2, Color...) → whatever the host constructor returns, Enum → the boxed C# enum.
 
     /// <summary>A registered function, operator or constructor. Arguments arrive already converted to the parameter types. Returns null for void.</summary>
     public delegate object HostFunction(object[] args);
@@ -38,7 +39,11 @@ namespace Tiny.Runtime
                 case TypeKind.Int: return 0;
                 case TypeKind.Float: return 0f;
                 case TypeKind.String: return "";
-                case TypeKind.Value: return t.DefaultValue;
+                case TypeKind.Value:
+                case TypeKind.Enum: return t.DefaultValue;
+                case TypeKind.List:
+                case TypeKind.Set:
+                case TypeKind.Map: return Collections.Create(t); // a new empty one: never null
                 default: return null; // task (finished), reference (none), void
             }
         }
@@ -63,8 +68,14 @@ namespace Tiny.Runtime
                     if (value == null) return true;
                     return !(t.HostType is Type ht) || ht.IsInstanceOfType(value);
                 case TypeKind.Value:
+                case TypeKind.Enum:
                     if (t.HostType is Type vt) return value != null && vt.IsInstanceOfType(value);
                     return true;
+                case TypeKind.List:
+                case TypeKind.Set:
+                case TypeKind.Map:
+                    if (value == null) { converted = Collections.Create(t); return true; }
+                    return Collections.ClrType(t).IsInstanceOfType(value);
                 default: return false;
             }
         }
@@ -107,6 +118,9 @@ namespace Tiny.Runtime
                 case TypeKind.Bool: return (bool)value ? "true" : "false";
                 case TypeKind.String: return (string)value ?? "";
                 case TypeKind.Task: return value is TaskHandle t ? t.StatusText : "finished";
+                case TypeKind.List:
+                case TypeKind.Set:
+                case TypeKind.Map: return Collections.Text(value, type);
                 default:
                     if (value == null) return "none";
                     return type.Format != null ? type.Format(value) : value.ToString();

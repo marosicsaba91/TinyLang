@@ -25,8 +25,6 @@ namespace Tiny.Compiler
         True,
         False,
 
-        Ref,         // @Ref
-
         OpenParen,
         CloseParen,
         OpenBracket,
@@ -35,6 +33,7 @@ namespace Tiny.Compiler
         Semicolon,
         Question,
         Colon,
+        Dot,
 
         Plus,
         Minus,
@@ -61,25 +60,17 @@ namespace Tiny.Compiler
         GreaterEqual,
     }
 
-    public sealed class Token
+    public sealed class Token(TokenKind kind, string text, TextSpan span, object value = null)
     {
-        public readonly TokenKind Kind;
-        public readonly string Text;
-        public readonly TextSpan Span;
+        public readonly TokenKind kind = kind;
+        public readonly string text = text;
+        public readonly TextSpan span = span;
         /// <summary>int, float or string for literals, otherwise null.</summary>
-        public readonly object Value;
+        public readonly object value = value;
         /// <summary>The token is the first on its line. Inside ( ) no NewLine token is emitted, so the parser uses this to end a statement whose ')' is missing.</summary>
         public bool PrecededByNewLine { get; internal set; }
 
-        public Token(TokenKind kind, string text, TextSpan span, object value = null)
-        {
-            Kind = kind;
-            Text = text;
-            Span = span;
-            Value = value;
-        }
-
-        public override string ToString() => $"{Kind} '{Text}' @{Span}";
+        public override string ToString() => $"{kind} '{text}' @{span}";
     }
 
     /// <summary>
@@ -103,7 +94,7 @@ namespace Tiny.Compiler
     /// </summary>
     public sealed class Lexer
     {
-        static readonly Dictionary<string, TokenKind> Keywords = new Dictionary<string, TokenKind>
+        static readonly Dictionary<string, TokenKind> _keywords = new()
         {
             { "if", TokenKind.If },
             { "else", TokenKind.Else },
@@ -115,11 +106,11 @@ namespace Tiny.Compiler
             { "false", TokenKind.False },
         };
 
-        public static bool IsKeyword(string word) => Keywords.ContainsKey(word);
+        public static bool IsKeyword(string word) => _keywords.ContainsKey(word);
 
         readonly string _text;
         readonly DiagnosticBag _diagnostics;
-        readonly List<Token> _tokens = new List<Token>();
+        readonly List<Token> _tokens = new();
         int _pos;
         int _line = 1;
         int _lineStart;
@@ -133,7 +124,7 @@ namespace Tiny.Compiler
 
         void Add(Token t)
         {
-            if (t.Kind != TokenKind.NewLine && t.Kind != TokenKind.Indent && t.Kind != TokenKind.Dedent)
+            if (t.kind != TokenKind.NewLine && t.kind != TokenKind.Indent && t.kind != TokenKind.Dedent)
             {
                 t.PrecededByNewLine = _sawNewLine;
                 _sawNewLine = false;
@@ -157,9 +148,9 @@ namespace Tiny.Compiler
         char Current => _pos < _text.Length ? _text[_pos] : '\0';
         char Peek(int offset) => _pos + offset < _text.Length ? _text[_pos + offset] : '\0';
 
-        TextSpan SpanFrom(int start, int line, int column) => new TextSpan(start, _pos - start, line, column);
+        TextSpan SpanFrom(int start, int line, int column) => new(start, _pos - start, line, column);
 
-        TokenKind LastKind => _tokens.Count > 0 ? _tokens[_tokens.Count - 1].Kind : TokenKind.NewLine;
+        TokenKind LastKind => _tokens.Count > 0 ? _tokens[^1].kind : TokenKind.NewLine;
 
         void Run()
         {
@@ -183,7 +174,7 @@ namespace Tiny.Compiler
                 {
                     if (!_hasBreak && _tokens.Count > 0 && LastKind != TokenKind.NewLine)
                     {
-                        _breakSpan = new TextSpan(start, 0, line, column);
+                        _breakSpan = new(start, 0, line, column);
                         _hasBreak = true;
                     }
                     ConsumeNewLine();
@@ -196,8 +187,8 @@ namespace Tiny.Compiler
                 {
                     while (IsIdentPart(Current)) _pos++;
                     string word = _text.Substring(start, _pos - start);
-                    TokenKind kind = Keywords.TryGetValue(word, out TokenKind kw) ? kw : TokenKind.Identifier;
-                    Add(new Token(kind, word, SpanFrom(start, line, column)));
+                    TokenKind kind = _keywords.TryGetValue(word, out TokenKind kw) ? kw : TokenKind.Identifier;
+                    Add(new(kind, word, SpanFrom(start, line, column)));
                     continue;
                 }
 
@@ -210,25 +201,6 @@ namespace Tiny.Compiler
                 if (c == '"')
                 {
                     LexString(start, line, column);
-                    continue;
-                }
-
-                if (c == '@')
-                {
-                    _pos++;
-                    while (IsIdentPart(Current)) _pos++;
-                    string word = _text.Substring(start, _pos - start);
-                    TextSpan span = SpanFrom(start, line, column);
-                    if (word == "@Ref")
-                        Add(new Token(TokenKind.Ref, word, span));
-                    else if (word == "@")
-                        _diagnostics.Error(span, "'@' must be followed by Ref (@Ref)");
-                    else
-                    {
-                        // Report it, but keep an @Ref token so the rest of the line parses normally.
-                        _diagnostics.Error(span, $"Unknown directive '{word}'. Only @Ref exists");
-                        Add(new Token(TokenKind.Ref, word, span));
-                    }
                     continue;
                 }
 
@@ -246,7 +218,7 @@ namespace Tiny.Compiler
                     TokenKind k = op.Value;
                     if (k == TokenKind.OpenParen || k == TokenKind.OpenBracket) _groupDepth++;
                     else if ((k == TokenKind.CloseParen || k == TokenKind.CloseBracket) && _groupDepth > 0) _groupDepth--;
-                    Add(new Token(k, _text.Substring(start, _pos - start), SpanFrom(start, line, column)));
+                    Add(new(k, _text.Substring(start, _pos - start), SpanFrom(start, line, column)));
                     continue;
                 }
 
@@ -257,11 +229,11 @@ namespace Tiny.Compiler
             // Close the open blocks: the last line ends, then one Dedent per level.
             if (_indent > 0)
             {
-                TextSpan end = _hasBreak ? _breakSpan : new TextSpan(_pos, 0, _line, _pos - _lineStart + 1);
-                if (LastKind != TokenKind.NewLine) Add(new Token(TokenKind.NewLine, "\\n", end));
-                for (; _indent > 0; _indent--) Add(new Token(TokenKind.Dedent, "", end));
+                TextSpan end = _hasBreak ? _breakSpan : new(_pos, 0, _line, _pos - _lineStart + 1);
+                if (LastKind != TokenKind.NewLine) Add(new(TokenKind.NewLine, "\\n", end));
+                for (; _indent > 0; _indent--) Add(new(TokenKind.Dedent, "", end));
             }
-            Add(new Token(TokenKind.EndOfFile, "", new TextSpan(_pos, 0, _line, _pos - _lineStart + 1)));
+            Add(new(TokenKind.EndOfFile, "", new(_pos, 0, _line, _pos - _lineStart + 1)));
         }
 
         /// <summary>
@@ -287,7 +259,7 @@ namespace Tiny.Compiler
             if (first == '\0' || first == '\n' || first == '\r') return; // blank line
 
             if (space)
-                _diagnostics.Error(new TextSpan(_pos, i - _pos, _line, 1),
+                _diagnostics.Error(new(_pos, i - _pos, _line, 1),
                     "A line can't start with spaces: indent with tabs");
 
             if (first == '/' && i + 1 < _text.Length && _text[i + 1] == '/') return; // comment-only line
@@ -303,14 +275,14 @@ namespace Tiny.Compiler
             }
 
             if (_tokens.Count > 0 && LastKind != TokenKind.NewLine)
-                Add(new Token(TokenKind.NewLine, "\\n", _hasBreak ? _breakSpan : new TextSpan(_pos, 0, _line, 1)));
-            TextSpan dedentSpan = _hasBreak ? _breakSpan : new TextSpan(_pos, 0, _line, 1);
+                Add(new(TokenKind.NewLine, "\\n", _hasBreak ? _breakSpan : new(_pos, 0, _line, 1)));
+            TextSpan dedentSpan = _hasBreak ? _breakSpan : new(_pos, 0, _line, 1);
             _hasBreak = false;
 
             for (; _indent < tabs; _indent++)
-                Add(new Token(TokenKind.Indent, "\t", new TextSpan(_pos + _indent, 1, _line, _indent + 1)));
+                Add(new(TokenKind.Indent, "\t", new(_pos + _indent, 1, _line, _indent + 1)));
             for (; _indent > tabs; _indent--)
-                Add(new Token(TokenKind.Dedent, "", dedentSpan));
+                Add(new(TokenKind.Dedent, "", dedentSpan));
         }
 
         /// <summary>Inside ( ) or [ ]: does the line starting with <paramref name="first"/> continue them?</summary>
@@ -408,7 +380,7 @@ namespace Tiny.Compiler
                 while (IsIdentPart(Current)) _pos++;
                 TextSpan bad = SpanFrom(start, line, column);
                 _diagnostics.Error(bad, $"'{_text.Substring(start, _pos - start)}' is not a valid number");
-                Add(new Token(TokenKind.IntLiteral, _text.Substring(start, _pos - start), bad, 0));
+                Add(new(TokenKind.IntLiteral, _text.Substring(start, _pos - start), bad, 0));
                 return;
             }
 
@@ -423,7 +395,7 @@ namespace Tiny.Compiler
                     _diagnostics.Error(span, $"'{text}' is too large for a float");
                     d = 0;
                 }
-                Add(new Token(TokenKind.FloatLiteral, text, span, (float)d));
+                Add(new(TokenKind.FloatLiteral, text, span, (float)d));
             }
             else
             {
@@ -432,7 +404,7 @@ namespace Tiny.Compiler
                     _diagnostics.Error(span, $"'{text}' is too large for an int");
                     i = 0;
                 }
-                Add(new Token(TokenKind.IntLiteral, text, span, i));
+                Add(new(TokenKind.IntLiteral, text, span, i));
             }
         }
 
@@ -469,7 +441,7 @@ namespace Tiny.Compiler
                         case '0': sb.Append('\0'); _pos++; break;
                         default:
                             if (_pos < _text.Length && e != '\n' && e != '\r') _pos++;
-                            _diagnostics.Error(new TextSpan(escStart, _pos - escStart, _line, escColumn),
+                            _diagnostics.Error(new(escStart, _pos - escStart, _line, escColumn),
                                 $"Unknown escape sequence '\\{(e == '\0' || e == '\n' || e == '\r' ? "" : Printable(e))}'");
                             break;
                     }
@@ -478,7 +450,7 @@ namespace Tiny.Compiler
                 sb.Append(c);
                 _pos++;
             }
-            Add(new Token(TokenKind.StringLiteral, _text.Substring(start, _pos - start),
+            Add(new(TokenKind.StringLiteral, _text.Substring(start, _pos - start),
                 SpanFrom(start, line, column), sb.ToString()));
         }
 
@@ -495,6 +467,7 @@ namespace Tiny.Compiler
                 case ';': _pos++; return TokenKind.Semicolon;
                 case '?': _pos++; return TokenKind.Question;
                 case ':': _pos++; return TokenKind.Colon;
+                case '.': _pos++; return TokenKind.Dot;
                 case '%': _pos++; return TokenKind.Percent;
                 case '+':
                     if (n == '=') { _pos += 2; return TokenKind.PlusAssign; }
