@@ -43,8 +43,9 @@ namespace Tiny.Compiler.Tests
         protected override void Define(TinyLangBuilder b)
         {
             TinyLibrary.AddMathBasics(b);
-            b.AddFunction("Log", (string text) => Log(text));
-            b.AddFunction("Log", (string text, float value) => Log(text + " " + ValueText.Float(value)));
+            b.AddFunction("Log", (object value) => Log(b.Text(value)));
+            b.AddFunction("Log", (object text, object value) => Log(b.Text(text) + " " + b.Text(value)));
+            b.AddFunction("Describe", (object value) => value == null ? "none" : value.ToString());
 
             b.AddClass<Inventory>();
             b.AddProperty("gold", (Inventory inv) => inv.gold, (Inventory inv, int gold) => inv.gold = gold);

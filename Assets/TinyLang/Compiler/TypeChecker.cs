@@ -1542,6 +1542,7 @@ namespace Tiny.Compiler
         {
             if (from.IsError || to.IsError) return 0;
             if (from == to) return 0;
+            if (to == TinyType.Any) return from.IsStorable ? 2 : -1;
             if (from == TinyType.Int && to == TinyType.Float) return 1;
             if (from == TinyType.Task && to == TinyType.Bool) return 1;
             return -1;
@@ -1649,6 +1650,7 @@ namespace Tiny.Compiler
         {
             if (e.Type.IsError || target.IsError) return;
             if (!RequireValue(e)) return;
+            if (target == TinyType.Any && !RequireTyped(e)) return;
             if (ConversionCost(e, target) >= 0)
             {
                 ApplyConversion(e, target);

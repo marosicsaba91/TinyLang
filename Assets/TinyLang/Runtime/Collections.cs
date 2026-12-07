@@ -32,7 +32,13 @@ namespace Tiny.Runtime
         }
 
         /// <summary>A new, empty collection of a List, Set or Map type.</summary>
-        public static object Create(TinyType t) => Activator.CreateInstance(ClrType(t));
+        public static object Create(TinyType t)
+        {
+            Type d = t.Kind == TypeKind.List ? typeof(TinyList<>) : t.Kind == TypeKind.Set ? typeof(TinySet<>) : typeof(TinyMap<,>);
+            var made = (ITinyCollection)Activator.CreateInstance(d.MakeGenericType(ClrType(t).GetGenericArguments()));
+            made.Type = t;
+            return made;
+        }
 
         public static int Count(object c)
         {
@@ -218,5 +224,32 @@ namespace Tiny.Runtime
             public override bool Contains(object set, object item) => ((HashSet<T>)set).Contains((T)item);
             public override void Clear(object set) => ((HashSet<T>)set).Clear();
         }
+    }
+
+    // The collections scripts make: C#'s own, with a ToString that reads like the literals.
+    interface ITinyCollection
+    {
+        TinyType Type { set; }
+    }
+
+    sealed class TinyList<T> : List<T>, ITinyCollection
+    {
+        TinyType _type;
+        TinyType ITinyCollection.Type { set => _type = value; }
+        public override string ToString() => Collections.Text(this, _type);
+    }
+
+    sealed class TinySet<T> : HashSet<T>, ITinyCollection
+    {
+        TinyType _type;
+        TinyType ITinyCollection.Type { set => _type = value; }
+        public override string ToString() => Collections.Text(this, _type);
+    }
+
+    sealed class TinyMap<TKey, TValue> : Dictionary<TKey, TValue>, ITinyCollection
+    {
+        TinyType _type;
+        TinyType ITinyCollection.Type { set => _type = value; }
+        public override string ToString() => Collections.Text(this, _type);
     }
 }

@@ -92,6 +92,15 @@ namespace Tiny
             return second != null ? schema.MapOf(first, second) : null;
         }
 
+        /// <summary>Any value as text, as string '+' writes it (a registered type's Text, collections as [1, 2]).</summary>
+        public string Text(object value)
+        {
+            if (value == null) return "none";
+            TinyType t = FindType(value.GetType());
+            if (t != null) return ValueText.Of(value, t);
+            return value is TaskHandle task ? task.StatusText : value.ToString();
+        }
+
         internal TinyType TypeOfForDefine(Type clr, LanguageSchema schema)
         {
             TinyType t = Lookup(clr, schema);

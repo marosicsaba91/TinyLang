@@ -177,20 +177,18 @@ namespace Tiny
         }
 
         /// <summary>
-        /// Log, Warning and Error, each as (text) and (text, value), to the Unity console
-        /// (Debug.Log, Debug.LogWarning, Debug.LogError).
+        /// Log, Warning and Error, each as (value) and (value, value), to the Unity console
+        /// (Debug.Log, Debug.LogWarning, Debug.LogError). They take any value: Log(enemies), Log("hp", hp).
         /// </summary>
         public static TinyLangBuilder AddLogging(TinyLangBuilder b)
         {
-            b.AddFunction("Log", (string text) => Debug.Log(text));
-            b.AddFunction("Log", (string text, float value) => Debug.Log(WithValue(text, value)));
-            b.AddFunction("Warning", (string text) => Debug.LogWarning(text));
-            b.AddFunction("Warning", (string text, float value) => Debug.LogWarning(WithValue(text, value)));
-            b.AddFunction("Error", (string text) => Debug.LogError(text));
-            b.AddFunction("Error", (string text, float value) => Debug.LogError(WithValue(text, value)));
+            b.AddFunction("Log", (object value) => Debug.Log(b.Text(value)));
+            b.AddFunction("Log", (object text, object value) => Debug.Log(b.Text(text) + " " + b.Text(value)));
+            b.AddFunction("Warning", (object value) => Debug.LogWarning(b.Text(value)));
+            b.AddFunction("Warning", (object text, object value) => Debug.LogWarning(b.Text(text) + " " + b.Text(value)));
+            b.AddFunction("Error", (object value) => Debug.LogError(b.Text(value)));
+            b.AddFunction("Error", (object text, object value) => Debug.LogError(b.Text(text) + " " + b.Text(value)));
             return b;
         }
-
-        static string WithValue(string text, float value) => text + " " + ValueText.Float(value);
     }
 }

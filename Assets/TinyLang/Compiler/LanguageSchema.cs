@@ -181,7 +181,7 @@ namespace Tiny.Compiler
             CheckName(name);
             CheckValueType(owner);
             if (returnType != TinyType.Void) CheckValueType(returnType);
-            foreach (TinyType p in parameters) CheckValueType(p);
+            foreach (TinyType p in parameters) CheckParameterType(p);
             return owner.AddMethod(name, returnType, parameters);
         }
 
@@ -198,7 +198,7 @@ namespace Tiny.Compiler
             if (returnType == null) throw new ArgumentNullException(nameof(returnType));
             if (returnType != TinyType.Void) CheckValueType(returnType);
             parameters = parameters ?? Array.Empty<TinyType>();
-            foreach (TinyType p in parameters) CheckValueType(p);
+            foreach (TinyType p in parameters) CheckParameterType(p);
             if (variadic && parameters.Length == 0) throw new ArgumentException("A variadic function needs a parameter to repeat");
             if (kind == FunctionKind.Coroutine && returnType != TinyType.Float)
                 throw new ArgumentException("A blocking coroutine gives its progress: a float");
@@ -284,6 +284,12 @@ namespace Tiny.Compiler
         {
             CheckOwnType(type);
             if (!type.IsStorable) throw new ArgumentException($"'{type.Name}' can't be used here");
+        }
+
+        /// <summary>A stored type, or any: a function's parameter may take every value.</summary>
+        void CheckParameterType(TinyType type)
+        {
+            if (type != TinyType.Any) CheckValueType(type);
         }
 
         static void CheckName(string name)

@@ -149,6 +149,47 @@ namespace Tiny.Compiler.Tests
             Assert.That(Lang.logged, Is.EqualTo(new[] { "hello", "hp 2.5" }));
         }
 
+        // ---- object parameters ----------------------------------------------------------------
+
+        [Test]
+        public void LogTakesAnyValue()
+        {
+            Dictionary<string, object> vars = new()
+	            { ["inv"] = null };
+            TinyLang.Run<TestLang_Extended>(
+                "[In] Inventory inv\nLog(3)\nLog(0.5)\nLog(true)\nSpan sp = (1, 2)\nLog(sp)\nList<int> l = [1, 2, 3]\nLog(l)\n" +
+                "Set<string> s = [\"a\"]\nLog(\"set\", s)\nMap<string, float> m = [\"a\": 1.5]\nLog(m)\nLog(inv)\nLog(\"n\", 1 + 2)", vars);
+            Assert.That(Lang.logged, Is.EqualTo(new[] { "3", "0.5", "true", "1..2", "[1, 2, 3]", "set [\"a\"]", "[\"a\": 1.5]", "none", "n 3" }));
+        }
+
+        [Test]
+        public void ObjectParameterGetsTheValueAsItIs()
+        {
+            Dictionary<string, object> vars = new();
+            TinyLang.Run<TestLang_Extended>("[Out] string a = \"\"\n[Out] string b = \"\"\nList<int> l = [1, 2]\nMap<string, int> m = [\"x\": 1]\n" +
+                                            "a = Describe(l)\nb = Describe(m)", vars);
+            Assert.That(vars["a"], Is.EqualTo("[1, 2]"));
+            Assert.That(vars["b"], Is.EqualTo("[\"x\": 1]"));
+        }
+
+        [TestCase("Log((1, 2))", "takes (vector literal)")]
+        [TestCase("Log([1, 2])", "takes (collection literal)")]
+        [TestCase("Log(Log(1))", "doesn't return a value")]
+        [TestCase("any x = 1", "any")]
+        public void ObjectParameterErrors(string code, string error)
+        {
+            TestUtil.AssertSingleError(TestUtil.Method(code, Lang.Schema), error);
+        }
+
+        [Test]
+        public void StringPlusAnyValue()
+        {
+            Dictionary<string, object> vars = new()
+	            { ["inv"] = null };
+            TinyLang.Run<TestLang_Extended>("[In] Inventory inv\n[Out] string o = \"\"\nList<float> l = [0.5, 2]\no = \"l=\" + l + \" inv=\" + inv + \" t=\" + true", vars);
+            Assert.That(vars["o"], Is.EqualTo("l=[0.5, 2] inv=none t=true"));
+        }
+
         // ---- Members -------------------------------------------------------------------------
 
         [TestCase("Span s = (1, 2)\nfloat f = s.max", "Span has no property 'max'")]

@@ -31,6 +31,8 @@ namespace Tiny.Compiler
         Set,
         /// <summary>Map&lt;K, V&gt;: a reference, like C#'s Dictionary.</summary>
         Map,
+        /// <summary>Any value, for a C# function's object parameter (Log(object)). Never a variable's or a return type.</summary>
+        Any,
     }
 
     public sealed class TinyType
@@ -148,7 +150,7 @@ namespace Tiny.Compiler
         public bool IsNumeric => Kind == TypeKind.Int || Kind == TypeKind.Float;
         public bool IsError => Kind == TypeKind.Error;
         /// <summary>A type a variable can have.</summary>
-        public bool IsStorable => Kind != TypeKind.Error && Kind != TypeKind.Void && Kind != TypeKind.UntypedVector && Kind != TypeKind.UntypedCollection;
+        public bool IsStorable => Kind != TypeKind.Error && Kind != TypeKind.Void && Kind != TypeKind.UntypedVector && Kind != TypeKind.UntypedCollection && Kind != TypeKind.Any;
         public bool IsCollection => Kind == TypeKind.List || Kind == TypeKind.Set || Kind == TypeKind.Map;
         /// <summary>A literal waiting for its type from its target: a vector or a collection literal.</summary>
         public bool IsUntyped => Kind == TypeKind.UntypedVector || Kind == TypeKind.UntypedCollection;
@@ -165,6 +167,8 @@ namespace Tiny.Compiler
         public static readonly TinyType Float = new("float", TypeKind.Float);
         public static readonly TinyType String = new("string", TypeKind.String);
         public static readonly TinyType Task = new("task", TypeKind.Task);
+        /// <summary>Not a name scripts can write: only C# functions take it, as an object parameter.</summary>
+        public static readonly TinyType Any = new("any", TypeKind.Any);
 
         internal static readonly TinyType[] BuiltIns = { Bool, Int, Float, String, Task };
     }

@@ -10,6 +10,7 @@ namespace Tiny
     /// reflection or code generation, so it is IL2CPP safe. Register a type before any function that
     /// uses it. bool, int, float and string are always available; every other type (vectors too) is
     /// registered, and ready-made sets come with TinyLibrary.AddMathBasics (and TinyLibrary_Unity in Unity).
+    /// A function or coroutine parameter of type object takes any value; object is never a script type.
     /// </summary>
     public sealed class TinyLangBuilder
     {
@@ -126,12 +127,16 @@ namespace Tiny
 
         internal TinyType T(Type clr) => _lang.TypeOfForDefine(clr, Schema);
 
+        /// <summary>Parameter types: an object parameter takes any value (passed as it is stored).</summary>
         internal TinyType[] Ts(params Type[] clr)
         {
             var result = new TinyType[clr.Length];
-            for (int i = 0; i < clr.Length; i++) result[i] = T(clr[i]);
+            for (int i = 0; i < clr.Length; i++) result[i] = clr[i] == typeof(object) ? TinyType.Any : T(clr[i]);
             return result;
         }
+
+        /// <summary>Any value as text, as string '+' writes it: for a function's object parameter, Log(object) for example.</summary>
+        public string Text(object value) => _lang.Text(value);
 
         internal TA Arg<TA>(object[] args, int i) => (TA)_lang.ToHost(args[i], typeof(TA));
         internal object Ret(object value) => _lang.ToRuntime(value);
