@@ -266,6 +266,7 @@ namespace Tiny.Compiler
             AddFunction("WaitFrame", FunctionKind.Wait, false, TinyType.Float, Array.Empty<TinyType>(), true);
             AddFunction("WaitUntil", FunctionKind.Wait, false, TinyType.Float, new[] { TinyType.Bool }, true);
             AddFunction("WaitAll", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
+            AddFunction("WaitAll", FunctionKind.Wait, false, TinyType.Float, new[] { ListOf(task) }, true);
             AddFunction("WaitAny", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
             AddFunction("IsRunning", FunctionKind.Normal, false, TinyType.Bool, new[] { task }, true);
             AddFunction("Progress", FunctionKind.Normal, false, TinyType.Float, new[] { task }, true);

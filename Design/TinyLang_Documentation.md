@@ -366,7 +366,7 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 | a C# coroutine | reported by the coroutine itself, through the `TinyLang` class registration |
 | `WaitUntil(cond)` | 0 until it finishes. The Inspector shows a pulsing bar instead of a fill |
 | a `fork` block | finished statements / total statements, with the current wait filling its own step |
-| `WaitAll(a, b, …)` | average of its tasks (2 done + 1 half done = 5/6) |
+| `WaitAll(a, b, …)`, `WaitAll(list)` | average of its tasks (2 done + 1 half done = 5/6) |
 | `WaitAny(a, b, …)` | maximum of its tasks |
 
 **Lifetime.** A task belongs to the script run that started it. The Inspector's `■` Stop and `↺` Reset end all of its tasks. The main flow does not finish (and its run handle is not done) until all of its tasks have finished.

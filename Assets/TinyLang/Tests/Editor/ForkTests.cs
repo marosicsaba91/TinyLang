@@ -158,6 +158,28 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void WaitAllTakesAListOfTasks()
+        {
+            Level lv = new();
+            Execution run = lv.Start("[Out] int n = 0\ntask a = fork WaitSeconds(0.25)\ntask b = fork WaitSeconds(0.45)\nList<task> all = [a, b]\nfloat p = WaitAll(all)\nn = 1");
+            run.Tick(0);
+            run.Tick(0.1f);
+            Assert.That(run.CurrentWait.Progress, Is.EqualTo((0.4f + 0.1f / 0.45f) / 2).Within(1e-4f));
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WaitAllOfAnEmptyListDoesNotWait()
+        {
+            Level lv = new();
+            Execution run = lv.Start("List<task> none = []\nWaitAll(none)\nLog(\"done\")");
+            run.Tick(0);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
         public void ATasksOwnVariablesAreSeparateFromOtherTasks()
         {
             Level lv = new();
