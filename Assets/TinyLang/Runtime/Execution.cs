@@ -392,6 +392,9 @@ namespace Tiny.Runtime
         /// <summary>0..1: what the main code set its 'prog' to (clamped). See <see cref="CompiledScript.script"/>'s UsesProgress.</summary>
         public float Progress => Clamp01(main.Progress);
 
+        /// <summary>Raised when the main code's 'prog' changes, with the new <see cref="Progress"/>.</summary>
+        public event Action<float> ProgressChanged;
+
         internal static float Clamp01(float f) => float.IsNaN(f) ? 0 : f < 0 ? 0 : f > 1 ? 1 : f;
 
         /// <summary>The wait the run is in, or null.</summary>
@@ -586,7 +589,9 @@ namespace Tiny.Runtime
             Flow f = Current;
             if (v.Kind == VariableKind.Progress)
             {
+                float old = Progress;
                 f.Progress = ToFloat(value);
+                if (f == main && Progress != old) ProgressChanged?.Invoke(Progress);
                 return;
             }
             if (f.vars != null && f.vars.ContainsKey(v)) f.vars[v] = value;
@@ -675,11 +680,12 @@ namespace Tiny.Runtime
 
         /// <summary>
         /// Makes every zero-cost move (leaving finished blocks, entering loops) until the innermost
-        /// frame points at something that takes a step, or the flow has finished.
+        /// frame points at something that takes a step, or the flow has finished. A waiting flow stays
+        /// where it is, so the wait's variables stay in scope; it settles when the wait is over.
         /// </summary>
         void Settle(Flow flow)
         {
-            while (!flow.IsFinished)
+            while (!flow.IsFinished && flow.Wait == null)
             {
                 switch (flow.Top)
                 {
@@ -888,6 +894,7 @@ namespace Tiny.Runtime
             ActiveWait w = flow.Wait;
             if (over) flow.Wait = null;
             if (w?.Statement != null && w.Statement.WaitCall != null) RunWaitStatement(w.Statement);
+            if (over) Settle(flow);
         }
 
         /// <summary>An [In] row takes the input the run was started with; an [Out] row its literal or computed value.</summary>

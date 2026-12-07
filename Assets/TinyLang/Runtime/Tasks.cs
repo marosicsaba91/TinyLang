@@ -61,7 +61,7 @@ namespace Tiny.Runtime
                 if (flow.stopped) return name + ": stopped";
                 if (IsFinished) return name + ": done";
                 string text = name + ":";
-                bool steps = Fork.Body != null && flow.Frames.Count > 0;
+                bool steps = Fork.Body != null && Fork.Body.Statements.Count > 1 && flow.Frames.Count > 0;
                 if (steps)
                 {
                     var root = (BlockFrame)flow.Frames[0];

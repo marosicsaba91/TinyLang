@@ -133,6 +133,20 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void WaitUntilAtTheEndOfALoopSeesTheBlocksVariables()
+        {
+            Level lv = new();
+            Execution run = lv.Start("[In] IDoor door\nint n = 0\nwhile (n < 1)\n\tbool shut = false\n\tn++\n\tWaitUntil(!shut & IsOpen(door))\nLog(\"through\")");
+            run.Tick(0.1f);
+            run.Tick(0.1f);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Running));
+            lv.doorOpen = true;
+            run.Tick(0.1f);
+            Assert.That(lv.log, Is.EqualTo(new[] { "through" }));
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
         public void BlockingCoroutineCallRunsLikeUnity()
         {
             Level lv = new();

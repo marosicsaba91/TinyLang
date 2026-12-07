@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 
 namespace Tiny.Samples;
 
-/// <summary>WASD to walk, the mouse to look, Space to jump. Adds each turn (in degrees) to turned and raises jumped.</summary>
+/// <summary>WASD to walk, Shift to sprint, the mouse to look, Space to jump. Adds each turn (in degrees) to turned and raises jumped.</summary>
 [RequireComponent(typeof(CharacterController))]
 public class FirstPersonPlayer : MonoBehaviour
 {
@@ -12,6 +12,7 @@ public class FirstPersonPlayer : MonoBehaviour
 	[SerializeField] UniRef<IEvent> jumped;
 	public Transform head;
 	public float speed = 3;
+	public float sprintSpeed = 6;
 	public float jumpSpeed = 5;
 	public float gravity = 15;
 	public float lookSensitivity = 0.05f;
@@ -33,7 +34,7 @@ public class FirstPersonPlayer : MonoBehaviour
 
 		float right = (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0);
 		float forward = (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0);
-		Vector3 move = transform.TransformDirection(new Vector3(right, 0, forward).normalized) * speed;
+		Vector3 move = transform.TransformDirection(new Vector3(right, 0, forward).normalized) * (keyboard.leftShiftKey.isPressed ? sprintSpeed : speed);
 		if (controller.isGrounded)
 		{
 			verticalSpeed = -1;
