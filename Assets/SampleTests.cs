@@ -24,7 +24,7 @@ public class SampleTests
 				foreach (MonoBehaviour component in root.GetComponentsInChildren<MonoBehaviour>())
 					foreach (FieldInfo fi in component.GetType().GetFields())
 					{
-						if (fi.GetValue(component) is not TinyScriptField field) continue;
+						if (fi.GetValue(component) is not TinyUnityScript field) continue;
 						AssertCompilesClean(field, component.name + "." + fi.Name);
 						count++;
 					}
@@ -36,11 +36,11 @@ public class SampleTests
 		}
 	}
 
-	static void AssertCompilesClean(TinyScriptField field, string name)
+	static void AssertCompilesClean(TinyUnityScript field, string name)
 	{
-		bool compiled = field.GetCompiled() != null;
-		string[] problems = field.LastCompileResult?.Diagnostics.Select(d => d.ToString()).ToArray() ?? new string[0];
-		Assert.That(compiled, Is.True, name + ": " + (field.SignatureError ?? string.Join("\n", problems)));
+		bool compiled = field.Script.GetCompiled() != null;
+		string[] problems = field.Script.LastCompileResult?.Diagnostics.Select(d => d.ToString()).ToArray() ?? new string[0];
+		Assert.That(compiled, Is.True, name + ": " + (field.Script.SignatureError ?? string.Join("\n", problems)));
 		Assert.That(problems, Is.Empty, name);
 	}
 }

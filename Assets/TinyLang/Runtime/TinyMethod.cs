@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Tiny.Compiler;
 using Tiny.Runtime;
 
@@ -15,12 +14,10 @@ namespace Tiny
     ///     "[In] int a = 0\n[In] int b = 0\n[Out] int result = 0\nresult = a + b");
     /// int sum = add.Run((2, 3));
     /// </code>
-    /// In Unity, use the serialized UniMethod field instead.
+    /// In Unity, use the serialized TinyUnityMethod field.
     /// </summary>
-    public class TinyMethod<TLang, TIn, TOut> : TinyScript where TLang : TinyLang, new()
+    public class TinyMethod<TLang, TIn, TOut> : TinyScript<TLang, TIn, TOut> where TLang : TinyLang, new()
     {
-        string _source = "";
-
         public TinyMethod() { }
 
         public TinyMethod(string source)
@@ -28,42 +25,20 @@ namespace Tiny
             Source = source;
         }
 
-        /// <summary>The whole script: the code, with its [In] / [Out] rows among its lines.</summary>
-        public string Source
-        {
-            get => _source;
-            set => _source = value ?? "";
-        }
-
-        /// <summary>The values of the code's "[Ref] T name" lines, by name, as C# values. A missing one is null (none).</summary>
-        public Dictionary<string, object> Refs { get; } = new();
-
-        public override Type LanguageType => typeof(TLang);
-        public override Type InputType => typeof(TIn);
-        public override Type OutputType => typeof(TOut);
         public override ScriptKind Kind => ScriptKind.Method;
 
-        public override string BuildSource() => _source;
-
-        protected override void FillRefs(Execution run)
-        {
-            TinyLang lang = Language;
-            foreach (KeyValuePair<string, object> pair in Refs) run.refs[pair.Key] = lang.ToRuntime(pair.Value);
-        }
-
         /// <summary>
-        /// Runs the script from the top with real arguments and returns its outputs. The variables keep
-        /// their values from the last run (only a "= value" in the code resets one; see
-        /// <see cref="ResetAndRun"/>). A compile error or a runtime error throws an
+        /// Runs the script from the top with real arguments and returns its outputs. Breakpoints are
+        /// ignored. The variables keep their values from the last run (only a "= value" in the code
+        /// resets one; see <see cref="ResetAndRun"/>). A compile error or a runtime error throws an
         /// <see cref="InvalidOperationException"/>.
         /// </summary>
         public TOut Run(TIn input)
         {
-            CompiledScript script = GetCompiled();
-            if (script == null) throw new InvalidOperationException(CompileProblem());
-            Execution run = GetExecution(script);
-            MethodRunner.Run(run, ToRuntimeInputs(InputShape.Unpack(input)));
-            if (run.Status != ExecutionStatus.Finished) throw new InvalidOperationException(RuntimeProblem(run));
+            Execution run = Prepare();
+            run.Start(ToRuntimeInputs(input));
+            run.RunToEnd();
+            if (run.Status != ExecutionStatus.Finished) throw new InvalidOperationException(RuntimeProblem());
             return (TOut)PackOutputs(run.GetOutputs());
         }
 
@@ -73,18 +48,31 @@ namespace Tiny
             Reset();
             return Run(input);
         }
+
+        /// <summary>
+        /// Like <see cref="Run"/>, in debug mode: the run pauses at each breakpoint it reaches, until
+        /// <see cref="TinyScript.Continue"/> runs it on. When the run has a pointer (paused, or set by
+        /// hand), it plays on from there with these inputs instead of starting from the top. Without a
+        /// breakpoint hit it is done at once. Read <see cref="TinyScript{TLang,TIn,TOut}.Result"/> when
+        /// it is done; yield it from a C# coroutine to wait. A compile error throws an <see cref="InvalidOperationException"/>.
+        /// </summary>
+        public TinyMethod<TLang, TIn, TOut> RunDebug(TIn input)
+        {
+            Execution run = Prepare();
+            run.Resume(ToRuntimeInputs(input), true);
+            run.RunToEnd();
+            return this;
+        }
     }
 
     /// <summary>
     /// A typed script that runs over time, usable from any C# host: it may wait (WaitSeconds,
     /// WaitFrame, WaitUntil, blocking C# coroutines) and can be paused, stepped and stopped. The host
     /// drives it with <see cref="Tick"/>. The source holds the [In] / [Out] rows and the code. In Unity,
-    /// use the serialized UniCoroutine field, which the shared runner ticks every frame.
+    /// use the serialized TinyUnityCoroutine field, which the shared runner ticks every frame.
     /// </summary>
-    public class TinyCoroutine<TLang, TIn, TOut> : TinyScript where TLang : TinyLang, new()
+    public class TinyCoroutine<TLang, TIn, TOut> : TinyScript<TLang, TIn, TOut> where TLang : TinyLang, new()
     {
-        string _source = "";
-
         public TinyCoroutine() { }
 
         public TinyCoroutine(string source)
@@ -92,67 +80,43 @@ namespace Tiny
             Source = source;
         }
 
-        /// <summary>The whole script: the code, with its [In] / [Out] rows among its lines.</summary>
-        public string Source
-        {
-            get => _source;
-            set => _source = value ?? "";
-        }
-
-        /// <summary>The values of the code's "[Ref] T name" lines, by name, as C# values. A missing one is null (none).</summary>
-        public Dictionary<string, object> Refs { get; } = new();
-
-        public override Type LanguageType => typeof(TLang);
-        public override Type InputType => typeof(TIn);
-        public override Type OutputType => typeof(TOut);
         public override ScriptKind Kind => ScriptKind.Coroutine;
 
-        public override string BuildSource() => _source;
-
-        protected override void FillRefs(Execution run)
+        /// <summary>
+        /// Starts the script from the beginning (a run in progress stops; there is no queue) and runs it
+        /// up to its first wait. Breakpoints are ignored. The variables keep their values from the last
+        /// run (see <see cref="ResetAndRun"/>). Returns this instance: yield it from a C# coroutine to
+        /// wait for the end. A compile error throws an <see cref="InvalidOperationException"/>.
+        /// </summary>
+        public TinyCoroutine<TLang, TIn, TOut> Run(TIn input)
         {
-            TinyLang lang = Language;
-            foreach (KeyValuePair<string, object> pair in Refs) run.refs[pair.Key] = lang.ToRuntime(pair.Value);
+            Execution run = Prepare();
+            run.Start(ToRuntimeInputs(input));
+            run.Tick(0);
+            return this;
+        }
+
+        /// <summary><see cref="TinyScript.Reset"/> (every variable back to default), then <see cref="Run"/>.</summary>
+        public TinyCoroutine<TLang, TIn, TOut> ResetAndRun(TIn input)
+        {
+            Reset();
+            return Run(input);
         }
 
         /// <summary>
-        /// Starts the script from the beginning (a run in progress restarts) and runs it up to its first
-        /// wait. The variables keep their values from the last run (see <see cref="ResetAndStart"/>). A
-        /// compile error throws an <see cref="InvalidOperationException"/>.
+        /// Like <see cref="Run"/>, in debug mode: the run pauses at each breakpoint it reaches, until it is
+        /// continued. When the run has a pointer (paused, or set by hand), it plays on from there with
+        /// these inputs instead of starting from the top.
         /// </summary>
-        public void Start(TIn input)
+        public TinyCoroutine<TLang, TIn, TOut> RunDebug(TIn input)
         {
-            Execution run = StartRun(input);
-            if (run == null) throw new InvalidOperationException(CompileProblem());
+            Execution run = Prepare();
+            run.Resume(ToRuntimeInputs(input), true);
             run.Tick(0);
-        }
-
-        /// <summary><see cref="TinyScript.Reset"/> (every variable back to default), then <see cref="Start"/>.</summary>
-        public void ResetAndStart(TIn input)
-        {
-            Reset();
-            Start(input);
+            return this;
         }
 
         /// <summary>Advances the run by <paramref name="deltaTime"/> seconds. Returns its status.</summary>
-        public ExecutionStatus Tick(float deltaTime) => LastRun == null ? ExecutionStatus.NotStarted : LastRun.Tick(deltaTime);
-
-        public ExecutionStatus Status => LastRun?.Status ?? ExecutionStatus.NotStarted;
-        public bool IsRunning => Status == ExecutionStatus.Running && !LastRun.IsPaused;
-        public bool IsPaused => Status == ExecutionStatus.Running && LastRun.IsPaused;
-        public bool IsDone => Status == ExecutionStatus.Finished;
-        public void Pause() => LastRun?.Pause();
-        public void Continue() => LastRun?.Continue();
-        public void Stop() => LastRun?.Stop();
-
-        /// <summary>The outputs of a finished run. Reading them before the run is done throws (with the runtime error, if any).</summary>
-        public TOut Result
-        {
-            get
-            {
-                if (!IsDone) throw new InvalidOperationException(RuntimeProblem(LastRun) ?? "The TinyCoroutine run is not done");
-                return (TOut)PackOutputs(LastRun.GetOutputs());
-            }
-        }
+        public ExecutionStatus Tick(float deltaTime) => Execution?.Tick(deltaTime) ?? ExecutionStatus.NotStarted;
     }
 }

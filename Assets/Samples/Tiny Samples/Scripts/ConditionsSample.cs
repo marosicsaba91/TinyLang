@@ -5,7 +5,7 @@ namespace Tiny.Samples;
 /// <summary>if / else if / else, the ?: operator and the logic operators.</summary>
 public class ConditionsSample : MonoBehaviour
 {
-	public UniMethod<UniLang, (int score, bool bonus), string> grade;
+	public TinyUnityMethod<UniLang, (int score, bool bonus), string> grade;
 
 	void Start()
 	{

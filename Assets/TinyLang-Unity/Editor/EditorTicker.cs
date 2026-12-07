@@ -8,7 +8,7 @@ using Unity.Scripting.LifecycleManagement;
 namespace Tiny.Editor
 {
     /// <summary>
-    /// Drives <see cref="TinyRunner"/> in Edit mode (Inspector runs of a UniCoroutine, in real time),
+    /// Drives <see cref="TinyRunner"/> in Edit mode (Inspector runs of a TinyUnityCoroutine, in real time),
     /// repaints the Inspector while runs are active (also in Play mode), and stops every run when
     /// Play mode starts or ends.
     /// </summary>

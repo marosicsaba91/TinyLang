@@ -78,6 +78,21 @@ namespace Tiny.Runtime
 
         public static void AddToSet(object set, object item) => Ops(set).Add(set, item);
 
+        /// <summary>A Map key from its text: the string, the int (0 if it isn't one), the enum value (the first if the name is gone).</summary>
+        public static object KeyFromText(TinyType type, string text)
+        {
+            switch (type.Kind)
+            {
+                case TypeKind.Int: return int.TryParse(text, out int i) ? i : 0;
+                case TypeKind.Enum: return type.EnumValues[Math.Max(0, Array.IndexOf(type.EnumNames, text))];
+                default: return text ?? "";
+            }
+        }
+
+        /// <summary>A Map key as text (see <see cref="KeyFromText"/>).</summary>
+        public static string KeyToText(TinyType type, object key) =>
+            type.Kind == TypeKind.Enum ? type.EnumNames[Array.IndexOf(type.EnumValues, key)] : Convert.ToString(key, System.Globalization.CultureInfo.InvariantCulture);
+
         /// <summary>A collection method (Add, Remove, Contains...): args[0] is the collection.</summary>
         public static object Call(FunctionSymbol fn, object[] args, TextSpan span)
         {

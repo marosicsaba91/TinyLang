@@ -12,7 +12,7 @@ namespace Tiny.Samples;
 /// </summary>
 public class FPSTraining : MonoBehaviour
 {
-	public UniCoroutine<TrainingLang, None, None> training;
+	public TinyUnityCoroutine<TrainingLang, None, None> training;
 	public FirstPersonPlayer player;
 	public RectTransform progressFill;
 	public GameObject stepDoneBanner;
@@ -30,7 +30,7 @@ public class FPSTraining : MonoBehaviour
 
 	void Update()
 	{
-		progressFill.anchorMax = new Vector2(training.LastRun?.Progress ?? 0, 1);
+		progressFill.anchorMax = new Vector2(training.Coroutine.Progress, 1);
 		stepDoneBanner.SetActive(Time.time < stepDoneUntil);
 	}
 
@@ -43,11 +43,10 @@ public class FPSTraining : MonoBehaviour
 
 	IEnumerator Train()
 	{
-		TinyRun<None> run = training.Run(default, this);
-		Execution execution = training.LastRun;
-		execution.ProgressChanged += OnProgressChanged;
+		TinyCoroutine<TrainingLang, None, None> run = training.Run(default, this);
+		run.ProgressChanged += OnProgressChanged;
 		yield return run;
-		execution.ProgressChanged -= OnProgressChanged;
+		run.ProgressChanged -= OnProgressChanged;
 		if (run.IsDone) OnTrainingComplete();
 	}
 

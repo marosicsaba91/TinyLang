@@ -239,20 +239,19 @@ WaitUntil(IsOpen(door))
 A single hidden `TinyRunner` MonoBehaviour (created on demand, `DontDestroyOnLoad`) ticks all active coroutine runs once per frame.
 
 ```csharp
-TinyRun<None> r = openSequence.Run(door);   // pointer to the start, start running (values kept; ResetAndRun resets them)
-yield return r;                       // a run handle can be yielded from a Unity coroutine
-bool running = r.IsRunning;  bool paused = r.IsPaused;
-r.Pause();  r.Continue();  r.Stop();  // also on the field: openSequence.Stop()
+TinyCoroutine<LevelLang, IDoor, None> r = openSequence.Run(door);  // pointer to the start, start running (values kept; ResetAndRun resets them)
+yield return r;                       // the coroutine itself can be yielded from a Unity coroutine
+bool running = r.IsRunning;  bool paused = r.IsPaused;  float done = r.Progress;
+r.Pause();  r.Continue();  r.Stop();
+r.ProgressChanged += p => bar.fill = p;   // at most once per tick, after it; 1 when the run finishes
 
-TinyRun<float> f = fadeOut.Run(lamp);                  // TinyCoroutine<LevelLang, ILight, float>
+TinyCoroutine<LevelLang, ILight, float> f = fadeOut.Run(lamp);
 if (f.IsDone) Debug.Log(f.Result);
-var w = buildWave.Run(("north", 5));                   // TinyCoroutine<…, (string, int), (bool ok, int count)>
-if (w.IsDone) { (bool ok, int count) = w.Result; }
 ```
 
 - `Run` while a run is in progress restarts from the beginning. There is no queuing. `RunDebug` instead plays on from an existing pointer (a paused run, or one set in the Inspector) with the new inputs. `Reset()` puts every variable back to default; `ResetAndRun(...)` resets, then runs.
-- Each field instance has one run, with its own pointer and state. The same subclass used on two GameObjects runs independently.
-- Reading the outputs before the run is done throws, the same way as reading a result that doesn't exist yet. An optional `onFinished` callback is **[OPEN]**: the handle plus `yield return` may be enough.
+- Each script instance is its run: there is no separate run handle. A new `Run` stops the current one and resets only the control state (pointers, tasks, status, error, progress); the variables keep their values. Each field instance has its own pointer and state. The same subclass used on two GameObjects runs independently.
+- Reading the outputs before the run is done throws, the same way as reading a result that doesn't exist yet. An optional `onFinished` callback is **[OPEN]**: `yield return` plus `ProgressChanged` may be enough.
 - A `TinyMethod` has no runner state. The inline values show its last `Run`.
 - Running several copies of one field in parallel is **later** (inside a script, use tasks, 5.4).
 - **[OPEN]** Behavior when the owning object is destroyed or disabled: proposal is to stop it when destroyed and pause it when disabled.

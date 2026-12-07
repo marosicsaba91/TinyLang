@@ -9,7 +9,7 @@ public class CurvePlotter : MonoBehaviour
 {
 	[SerializeField] bool plotOnUpdate = false;
 	[SerializeField] [Range(2, 5000)] int sampleCount = 1000;
-	[SerializeField] UniMethod<PlotLang, float, Vector3> curve = new();
+	[SerializeField] TinyUnityMethod<PlotLang, float, Vector3> curve = new();
 
 	LineRenderer _line;
 	Vector3[] _points;
@@ -29,7 +29,7 @@ public class CurvePlotter : MonoBehaviour
 	{
 		LastMilliseconds = 0;
 
-		CompiledScript script = curve.GetCompiled();
+		CompiledScript script = curve.Method.GetCompiled();
 		if (script == null) return false;
 
 		if (_points == null || _points.Length != sampleCount)
@@ -55,7 +55,7 @@ public class CurvePlotter : MonoBehaviour
 
 	public Vector3 Evaluate(float t, out Vector3 tangent)
 	{
-		CompiledScript script = curve.GetCompiled();
+		CompiledScript script = curve.Method.GetCompiled();
 		if (script == null)
 		{
 			tangent = Vector3.zero;

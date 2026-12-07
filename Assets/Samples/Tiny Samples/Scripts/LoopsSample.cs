@@ -5,7 +5,7 @@ namespace Tiny.Samples;
 /// <summary>for and while loops, ++ / --.</summary>
 public class LoopsSample : MonoBehaviour
 {
-	public UniMethod<UniLang, int, (int evens, int odds, int steps)> count;
+	public TinyUnityMethod<UniLang, int, (int evens, int odds, int steps)> count;
 
 	void Start()
 	{

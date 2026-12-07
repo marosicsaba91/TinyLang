@@ -94,7 +94,7 @@ namespace Tiny.Runtime
         public RuntimeError Error { get; private set; }
         /// <summary>Statements executed since the last <see cref="Start"/>.</summary>
         public int StepCount { get; private set; }
-        /// <summary>Counts <see cref="Start"/> calls, so a handle from an earlier run can tell it was restarted.</summary>
+        /// <summary>Counts <see cref="Start"/> calls, so a task from an earlier run can tell it was restarted.</summary>
         public int RunId { get; private set; }
 
         public Execution(CompiledScript program, ExecutionOptions options = null)
@@ -328,6 +328,7 @@ namespace Tiny.Runtime
                 }
             }
             UpdateStatus();
+            ReportProgress();
             return Status == ExecutionStatus.Running;
         }
 
@@ -389,11 +390,21 @@ namespace Tiny.Runtime
             BreakpointLine = 0;
         }
 
-        /// <summary>0..1: what the main code set its 'prog' to (clamped). See <see cref="CompiledScript.script"/>'s UsesProgress.</summary>
-        public float Progress => Clamp01(main.Progress);
+        /// <summary>0..1: what the main code set its 'prog' to (clamped), 1 once the run has finished. See <see cref="CompiledScript.script"/>'s UsesProgress.</summary>
+        public float Progress => Status == ExecutionStatus.Finished ? 1 : Clamp01(main.Progress);
 
-        /// <summary>Raised when the main code's 'prog' changes, with the new <see cref="Progress"/>.</summary>
+        /// <summary>Raised after a <see cref="Tick"/>, <see cref="Step"/> or <see cref="RunToEnd"/> that changed <see cref="Progress"/>, with the new value.</summary>
         public event Action<float> ProgressChanged;
+
+        float _reportedProgress;
+
+        void ReportProgress()
+        {
+            float progress = Progress;
+            if (progress == _reportedProgress) return;
+            _reportedProgress = progress;
+            ProgressChanged?.Invoke(progress);
+        }
 
         internal static float Clamp01(float f) => float.IsNaN(f) ? 0 : f < 0 ? 0 : f > 1 ? 1 : f;
 
@@ -408,7 +419,14 @@ namespace Tiny.Runtime
         /// </summary>
         public ExecutionStatus Tick(float deltaTime)
         {
-            if (Status != ExecutionStatus.Running || IsPaused) return Status;
+            TickFlows(deltaTime);
+            ReportProgress();
+            return Status;
+        }
+
+        void TickFlows(float deltaTime)
+        {
+            if (Status != ExecutionStatus.Running || IsPaused) return;
 
             // 1. Waits get the frame's time: the main flow first, then the tasks in start order. Joins
             //    (WaitAll / WaitAny) are checked last, so a task that ends in this frame releases them at once.
@@ -424,7 +442,7 @@ namespace Tiny.Runtime
                 catch (Exception e)
                 {
                     Fail(e, at.Span);
-                    return Status;
+                    return;
                 }
                 finally
                 {
@@ -450,7 +468,6 @@ namespace Tiny.Runtime
                 }
             }
             UpdateStatus();
-            return Status;
         }
 
         /// <summary>
@@ -488,6 +505,7 @@ namespace Tiny.Runtime
                     Status = ExecutionStatus.Failed;
                 }
             }
+            ReportProgress();
             return Status;
         }
 
@@ -589,9 +607,7 @@ namespace Tiny.Runtime
             Flow f = Current;
             if (v.Kind == VariableKind.Progress)
             {
-                float old = Progress;
                 f.Progress = ToFloat(value);
-                if (f == main && Progress != old) ProgressChanged?.Invoke(Progress);
                 return;
             }
             if (f.vars != null && f.vars.ContainsKey(v)) f.vars[v] = value;

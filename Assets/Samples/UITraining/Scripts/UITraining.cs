@@ -8,7 +8,7 @@ namespace Tiny.Samples;
 /// <summary>Runs the training on Play, shows its prog on the progress bar, and the complete panel when it ends.</summary>
 public class UITraining : MonoBehaviour
 {
-	public UniCoroutine<TrainingLang, None, None> training;
+	public TinyUnityCoroutine<TrainingLang, None, None> training;
 	public RectTransform progressFill;
 	public GameObject completePanel;
 	public Button restartButton;
@@ -19,7 +19,7 @@ public class UITraining : MonoBehaviour
 		Restart();
 	}
 
-	void Update() => progressFill.anchorMax = new Vector2(training.LastRun?.Progress ?? 0, 1);
+	void Update() => progressFill.anchorMax = new Vector2(training.Coroutine.Progress, 1);
 
 	void Restart()
 	{
@@ -29,7 +29,7 @@ public class UITraining : MonoBehaviour
 
 	IEnumerator Train()
 	{
-		TinyRun<None> run = training.Run(default, this);
+		TinyCoroutine<TrainingLang, None, None> run = training.Run(default, this);
 		yield return run;
 		if (run.IsDone) OnTrainingComplete();
 	}

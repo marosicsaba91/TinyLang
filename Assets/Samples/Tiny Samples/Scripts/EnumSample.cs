@@ -8,7 +8,7 @@ public enum Weather { Sunny, Cloudy, Rainy, Stormy }
 public class EnumSample : MonoBehaviour
 {
 	public Weather today = Weather.Cloudy;
-	public UniMethod<SampleLang, Weather, (Weather tomorrow, string report)> forecast;
+	public TinyUnityMethod<SampleLang, Weather, (Weather tomorrow, string report)> forecast;
 
 	void Start()
 	{

@@ -16,15 +16,15 @@ namespace Tiny.Samples.RabbitsAndFoxes;
 public class EcosystemSim : MonoBehaviour
 {
 	[Header("Behaviour: called once per creature per tick")]
-	public UniMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> grass = new()
+	public TinyUnityMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> grass = new()
 	{
 		Code = DefaultScripts.grass
 	};
-	public UniMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> rabbit = new()
+	public TinyUnityMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> rabbit = new()
 	{
 		Code = DefaultScripts.rabbit
 	};
-	public UniMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> fox = new()
+	public TinyUnityMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> fox = new()
 	{
 		Code = DefaultScripts.fox
 	};
@@ -123,22 +123,21 @@ public class EcosystemSim : MonoBehaviour
 		return true;
 	}
 
-	UniMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> MethodOf(Species species) =>
+	TinyUnityMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> MethodOf(Species species) =>
 		species == Species.Grass ? grass : species == Species.Rabbit ? rabbit : fox;
 
 	bool ScriptsReady()
 	{
 		for (Species s = Species.Grass; s <= Species.Fox; s++)
 		{
-			UniMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> method = MethodOf(s);
-			if (method.GetCompiled() == null)
+			TinyUnityMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> method = MethodOf(s);
+			if (method.Method.GetCompiled() == null)
 			{
 				_problem = $"The {s} script has a compile error: see the Inspector.";
 				return false;
 			}
 			// Paused in the Inspector (a breakpoint, or stepping): a call from here would restart that run.
-			Execution run = method.LastRun;
-			if (run != null && run.Status == ExecutionStatus.Running && run.IsPaused)
+			if (method.Method.IsPaused)
 			{
 				_problem = $"The {s} script is paused in the Inspector.";
 				return false;
@@ -149,11 +148,11 @@ public class EcosystemSim : MonoBehaviour
 
 	Decision? Decide(Creature c)
 	{
-		UniMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> method = MethodOf(c.species);
+		TinyUnityMethod<SimLang, (float energy, int age), (int action, int dir, float energyChange)> method = MethodOf(c.species);
 		Senses.Look(_world, c);
 		(int action, int dir, float energyChange) result = method.Run((c.energy, c.age), this);
 		_callsLastTick++;
-		if (method.LastRun.Status != ExecutionStatus.Finished)
+		if (!method.Method.IsDone)
 		{
 			_problem = $"The {c.species} script failed: see the Console.";
 			return null;
