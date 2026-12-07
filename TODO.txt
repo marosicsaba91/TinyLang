@@ -1,16 +1,28 @@
 
-@Ref
-
----
-
-UI-Busyboard training, Test project
-Drawing shapes Test project
-Simulation with multiple agents Test project
-
----
-
-Breakpoint suppor
-Ingame Editor
-Intelisense
-Support for /**/ comments
 ^operator
+Support for /**/ comments
+Log(anything)
+
+---
+
+Test projects with ui's
+
+---
+
+Collapsable error bar
+Marking pointers on the editor windows
+Intelisense
+Code hower
+	- Errors
+	- Function signitures
+Search and Replace
+On item options
+	- Rename
+	- Find Usages
+	- Jump to declaration
+	- Jump to C# implementation
+Auto format
+
+---
+ 
+Ingame Editor

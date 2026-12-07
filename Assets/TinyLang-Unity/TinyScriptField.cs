@@ -128,7 +128,7 @@ namespace Tiny
         string GeneratedRows(MemberInfo field, TinyType[] ins, TinyType[] outs)
         {
             TupleShape.ReadNames(field, InputShape, OutputShape, out string[] inNames, out string[] outNames);
-            var sb = new StringBuilder();
+            StringBuilder sb = new StringBuilder();
             for (int i = 0; i < ins.Length; i++)
                 AppendRow(sb, "[In]", ins[i].Name, inNames[i] ?? (InputShape.isTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
             for (int i = 0; i < outs.Length; i++)
@@ -202,7 +202,7 @@ namespace Tiny
         internal void MoveSavedRowsIntoCode()
         {
             if ((inputs == null || inputs.Count == 0) && (outputs == null || outputs.Count == 0)) return;
-            var sb = new StringBuilder();
+            StringBuilder sb = new StringBuilder();
             if (inputs != null)
                 foreach (TinyRow r in inputs) AppendRow(sb, "[In]", r.typeName, r.name, r.value == "@Ref" ? "" : r.value);
             if (outputs != null)

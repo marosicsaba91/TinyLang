@@ -42,7 +42,7 @@ namespace Tiny
             if (Application.isPlaying && _driver == null)
             {
                 // Not DontSave: a DontSave object outlives Play mode, and every leftover driver would tick the runs again.
-                var go = new GameObject("TinyRunner") { hideFlags = HideFlags.HideInHierarchy | HideFlags.NotEditable };
+                GameObject go = new GameObject("TinyRunner") { hideFlags = HideFlags.HideInHierarchy | HideFlags.NotEditable };
                 DontDestroyOnLoad(go);
                 _driver = go.AddComponent<TinyRunner>();
             }

@@ -6,21 +6,18 @@ using None = System.ValueTuple;
 
 namespace Tiny.Samples;
 
-/// <summary>
-/// Runs the training on Play with the player in control, shows its prog on the progress bar, flashes the step done
-/// banner each time prog grows, and shows the complete panel when it ends.
-/// </summary>
 public class FPSTraining : MonoBehaviour
 {
-	public UniCoroutine<TrainingLang, None, None> training;
 	public FirstPersonPlayer player;
 	public RectTransform progressFill;
 	public GameObject stepDoneBanner;
 	public float stepDoneSeconds = 1.5f;
 	public GameObject completePanel;
 	public Button restartButton;
+	[Space]
+	public UniCoroutine<TrainingLang, None, None> training;
 
-	float stepDoneUntil;
+	float _stepDoneUntil;
 
 	void Start()
 	{
@@ -31,7 +28,7 @@ public class FPSTraining : MonoBehaviour
 	void Update()
 	{
 		progressFill.anchorMax = new Vector2(training.LastRun?.Progress ?? 0, 1);
-		stepDoneBanner.SetActive(Time.time < stepDoneUntil);
+		stepDoneBanner.SetActive(Time.time < _stepDoneUntil);
 	}
 
 	void Restart()
@@ -53,7 +50,7 @@ public class FPSTraining : MonoBehaviour
 
 	void OnProgressChanged(float progress)
 	{
-		if (progress < 1) stepDoneUntil = Time.time + stepDoneSeconds;
+		if (progress < 1) _stepDoneUntil = Time.time + stepDoneSeconds;
 	}
 
 	void OnTrainingComplete()
