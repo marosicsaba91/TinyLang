@@ -44,7 +44,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 			Spawn(right, brute, 2, 1)
 		WaitAny(l, r)
 		Log(""Brute side first: "" + (IsRunning(l) ? ""right"" : ""left""))
-		Stop(l, r)
+		stop l, r
 		spawned += 2
 	else if (hardMode & wave % 2 == 0)
 		Spawn(left, brute, 1, 0)      // blocks
@@ -54,7 +54,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 	Log(""Wave "" + wave + "" done at "" + Round(time - startTime, 1) + "" s"")
 	WaitSeconds(wave < waveCount ? 3 : 0)
 
-Stop(fx)    // ends the endless alarm loop
+stop fx    // ends the endless alarm loop
 waveTime = time - startTime
 ";
 

@@ -5,7 +5,7 @@ namespace Tiny.Samples;
 /// <summary>return ends the run early.</summary>
 public class ReturnSample : MonoBehaviour
 {
-	public UniMethod<UniLang, int, bool> isPrime;
+	public TinyUnityMethod<UniLang, int, bool> isPrime;
 
 	void Start()
 	{

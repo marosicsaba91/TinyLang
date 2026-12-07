@@ -39,6 +39,12 @@ namespace Tiny.Runtime
         public bool LastCondition { get; internal set; }
 
         internal readonly Stack<IEnumerator> coroutine = new();
+
+        /// <summary>Disposes a C# coroutine that hasn't finished, so its finally blocks run (unsubscribing, for example).</summary>
+        internal void End()
+        {
+            while (coroutine.Count > 0) (coroutine.Pop() as IDisposable)?.Dispose();
+        }
         internal float coroutineDelay;
         /// <summary>A C# coroutine's own progress report (yield return a <see cref="ProgressReport"/>), 0 until it reports.</summary>
         public float ReportedProgress { get; internal set; }
@@ -163,7 +169,9 @@ namespace Tiny.Runtime
                         break;
                     case "WaitAll":
                     case "WaitAny":
-                        wait = new(fn.Name == "WaitAll" ? WaitKind.All : WaitKind.Any, statement, call) { tasks = args };
+                        // WaitAll / WaitAny(List<task>): the tasks the list holds when the wait starts.
+                        object[] tasks = args.Length == 1 && args[0] is List<TaskHandle> list ? list.ToArray() : args;
+                        wait = new(fn.Name == "WaitAll" ? WaitKind.All : WaitKind.Any, statement, call) { tasks = tasks };
                         if (TasksDone(wait)) return;
                         break;
                     default:

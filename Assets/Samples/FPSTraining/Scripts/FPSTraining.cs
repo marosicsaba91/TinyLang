@@ -15,7 +15,7 @@ public class FPSTraining : MonoBehaviour
 	public GameObject completePanel;
 	public Button restartButton;
 	[Space]
-	public UniCoroutine<TrainingLang, None, None> training;
+	public TinyUnityCoroutine<TrainingLang, None, None> training;
 
 	float _stepDoneUntil;
 
@@ -27,7 +27,7 @@ public class FPSTraining : MonoBehaviour
 
 	void Update()
 	{
-		progressFill.anchorMax = new Vector2(training.LastRun?.Progress ?? 0, 1);
+		progressFill.anchorMax = new Vector2(training.Coroutine.Progress, 1);
 		stepDoneBanner.SetActive(Time.time < _stepDoneUntil);
 	}
 
@@ -40,11 +40,10 @@ public class FPSTraining : MonoBehaviour
 
 	IEnumerator Train()
 	{
-		TinyRun<None> run = training.Run(default, this);
-		Execution execution = training.LastRun;
-		execution.ProgressChanged += OnProgressChanged;
+		TinyCoroutine<TrainingLang, None, None> run = training.Run(default, this);
+		run.ProgressChanged += OnProgressChanged;
 		yield return run;
-		execution.ProgressChanged -= OnProgressChanged;
+		run.ProgressChanged -= OnProgressChanged;
 		if (run.IsDone) OnTrainingComplete();
 	}
 

@@ -5,7 +5,7 @@ namespace Tiny.Samples;
 /// <summary>The math library: Clamp01, Remap, Lerp, Round...</summary>
 public class MathSample : MonoBehaviour
 {
-	public UniMethod<UniLang, float, float> falloff;
+	public TinyUnityMethod<UniLang, float, float> falloff;
 
 	void Start()
 	{

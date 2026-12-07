@@ -94,7 +94,7 @@ namespace Tiny.Runtime
         public RuntimeError Error { get; private set; }
         /// <summary>Statements executed since the last <see cref="Start"/>.</summary>
         public int StepCount { get; private set; }
-        /// <summary>Counts <see cref="Start"/> calls, so a handle from an earlier run can tell it was restarted.</summary>
+        /// <summary>Counts <see cref="Start"/> calls, so a task from an earlier run can tell it was restarted.</summary>
         public int RunId { get; private set; }
 
         public Execution(CompiledScript program, ExecutionOptions options = null)
@@ -328,6 +328,7 @@ namespace Tiny.Runtime
                 }
             }
             UpdateStatus();
+            ReportProgress();
             return Status == ExecutionStatus.Running;
         }
 
@@ -340,7 +341,7 @@ namespace Tiny.Runtime
             return Status == ExecutionStatus.Running;
         }
 
-        static bool CanRun(Flow flow) => !flow.IsFinished && flow.Wait == null && !flow.stopped;
+        static bool CanRun(Flow flow) => !flow.IsFinished && flow.Wait == null;
 
         /// <summary>One unit of one flow.</summary>
         void StepFlow(Flow flow)
@@ -389,11 +390,21 @@ namespace Tiny.Runtime
             BreakpointLine = 0;
         }
 
-        /// <summary>0..1: what the main code set its 'prog' to (clamped). See <see cref="CompiledScript.script"/>'s UsesProgress.</summary>
-        public float Progress => Clamp01(main.Progress);
+        /// <summary>0..1: what the main code set its 'prog' to (clamped), 1 once the run has finished. See <see cref="CompiledScript.script"/>'s UsesProgress.</summary>
+        public float Progress => Status == ExecutionStatus.Finished ? 1 : Clamp01(main.Progress);
 
-        /// <summary>Raised when the main code's 'prog' changes, with the new <see cref="Progress"/>.</summary>
+        /// <summary>Raised after a <see cref="Tick"/>, <see cref="Step"/> or <see cref="RunToEnd"/> that changed <see cref="Progress"/>, with the new value.</summary>
         public event Action<float> ProgressChanged;
+
+        float _reportedProgress;
+
+        void ReportProgress()
+        {
+            float progress = Progress;
+            if (progress == _reportedProgress) return;
+            _reportedProgress = progress;
+            ProgressChanged?.Invoke(progress);
+        }
 
         internal static float Clamp01(float f) => float.IsNaN(f) ? 0 : f < 0 ? 0 : f > 1 ? 1 : f;
 
@@ -408,13 +419,20 @@ namespace Tiny.Runtime
         /// </summary>
         public ExecutionStatus Tick(float deltaTime)
         {
-            if (Status != ExecutionStatus.Running || IsPaused) return Status;
+            TickFlows(deltaTime);
+            ReportProgress();
+            return Status;
+        }
+
+        void TickFlows(float deltaTime)
+        {
+            if (Status != ExecutionStatus.Running || IsPaused) return;
 
             // 1. Waits get the frame's time: the main flow first, then the tasks in start order. Joins
             //    (WaitAll / WaitAny) are checked last, so a task that ends in this frame releases them at once.
             foreach (Flow flow in StableJoinOrder(Flows()))
             {
-                if (flow.Wait == null || flow.stopped) continue;
+                if (flow.Wait == null) continue;
                 Statement at = flow.Wait.Statement;
                 Current = flow;
                 try
@@ -424,7 +442,7 @@ namespace Tiny.Runtime
                 catch (Exception e)
                 {
                     Fail(e, at.Span);
-                    return Status;
+                    return;
                 }
                 finally
                 {
@@ -450,7 +468,6 @@ namespace Tiny.Runtime
                 }
             }
             UpdateStatus();
-            return Status;
         }
 
         /// <summary>
@@ -488,6 +505,7 @@ namespace Tiny.Runtime
                     Status = ExecutionStatus.Failed;
                 }
             }
+            ReportProgress();
             return Status;
         }
 
@@ -589,9 +607,7 @@ namespace Tiny.Runtime
             Flow f = Current;
             if (v.Kind == VariableKind.Progress)
             {
-                float old = Progress;
                 f.Progress = ToFloat(value);
-                if (f == main && Progress != old) ProgressChanged?.Invoke(Progress);
                 return;
             }
             if (f.vars != null && f.vars.ContainsKey(v)) f.vars[v] = value;
@@ -848,7 +864,7 @@ namespace Tiny.Runtime
                 case ExpressionStatement e:
                     if (e.Expression is ForkExpression fork)
                     {
-                        StartFork(fork, s, "fork");
+                        StartFork(fork, s, null);
                         break;
                     }
                     Evaluate(e.Expression);
@@ -861,8 +877,17 @@ namespace Tiny.Runtime
                     main.Clear();
                     StopTasks();
                     break;
-                case EndForkStatement _:
-                    while (!flow.IsFinished) Leave(flow);
+                case StopStatement st when st.IsFork:
+                    flow.Task.Stop();
+                    break;
+                case StopStatement st:
+                    foreach (Expression t in st.Tasks)
+                    {
+                        object stopped = Evaluate(t);
+                        if (stopped is List<TaskHandle> list)
+                            foreach (TaskHandle h in list.ToArray()) h?.Stop();
+                        else (stopped as TaskHandle)?.Stop();
+                    }
                     break;
                 case ErrorStatement _:
                     break;
@@ -940,7 +965,7 @@ namespace Tiny.Runtime
                     if (!TryRead(v, out value)) value = RuntimeValues.Default(v.Type);
                     break;
                 case ForkExpression fork:
-                    value = StartFork(fork, d, v.Name);
+                    value = StartFork(fork, d, v);
                     break;
                 default:
                     value = Evaluate(d.Initializer);
@@ -954,7 +979,7 @@ namespace Tiny.Runtime
             VariableSymbol v = a.Symbol;
             if (a.Value is ForkExpression fork)
             {
-                Write(v, StartFork(fork, a, v.Name));
+                Write(v, StartFork(fork, a, v));
                 return;
             }
             PropertySymbol p = a.Property;

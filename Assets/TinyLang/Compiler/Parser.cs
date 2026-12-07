@@ -320,7 +320,7 @@ namespace Tiny.Compiler
 
         static bool IsKeywordToken(TokenKind k) =>
             k == TokenKind.If || k == TokenKind.Else || k == TokenKind.While || k == TokenKind.For ||
-            k == TokenKind.Fork || k == TokenKind.Loop || k == TokenKind.End || k == TokenKind.Return ||
+            k == TokenKind.Fork || k == TokenKind.Loop || k == TokenKind.Stop || k == TokenKind.Return ||
             k == TokenKind.True || k == TokenKind.False;
 
         // ---- Statements ---------------------------------------------------------------------
@@ -338,7 +338,7 @@ namespace Tiny.Compiler
                     case TokenKind.If: return ParseIf();
                     case TokenKind.While: return ParseWhile();
                     case TokenKind.Loop: return ParseLoop();
-                    case TokenKind.End: return ParseEndFork();
+                    case TokenKind.Stop: return ParseStop();
                     case TokenKind.For: return ParseFor();
                     case TokenKind.Return: return new ReturnStatement { Span = Next().span };
                     case TokenKind.OpenBracket:
@@ -755,17 +755,18 @@ namespace Tiny.Compiler
             return stmt;
         }
 
-        /// <summary>'end fork': ends the fork block it is in.</summary>
-        Statement ParseEndFork()
+        /// <summary>'stop fork' (the fork block it is in) or 'stop a, b, c' (those tasks).</summary>
+        Statement ParseStop()
         {
             Token first = Next();
-            if (Current.kind != TokenKind.Fork)
-            {
-                Error(first.span, "'end' is only used as 'end fork'");
-                return new ErrorStatement { Span = first.span };
-            }
-            Next();
-            return new EndForkStatement { Span = From(first) };
+            var stmt = new StopStatement();
+            if (Match(TokenKind.Fork)) stmt.IsFork = true;
+            else if (AtStatementEnd) Error(MissingSpan(), "'stop' needs the tasks to stop (stop a, b) or 'fork' (stop fork: the fork block it is in)");
+            else
+                do stmt.Tasks.Add(ParseExpression());
+                while (Match(TokenKind.Comma));
+            stmt.Span = From(first);
+            return stmt;
         }
 
         Statement ParseFor()

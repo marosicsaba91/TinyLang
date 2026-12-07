@@ -5,7 +5,7 @@ namespace Tiny.Samples;
 /// <summary>Variables keep their values from one run to the next.</summary>
 public class KeptValuesSample : MonoBehaviour
 {
-	public UniMethod<UniLang, float, float> average;
+	public TinyUnityMethod<UniLang, float, float> average;
 
 	void Start()
 	{

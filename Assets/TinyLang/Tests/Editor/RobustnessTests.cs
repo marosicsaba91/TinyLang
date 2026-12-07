@@ -88,7 +88,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("bool b = (1, 2) == (1, 2)")]
         [TestCase("Log(\"\" + (true ? (1, 2) : (3, 4)))")]
         [TestCase("WaitAll()")]
-        [TestCase("Stop(1, 2)")]
+        [TestCase("stop 1, 2")]
         [TestCase("task t = fork\n\tWaitAll(t)")]
         [TestCase("\0\u0001ÿ￿")]
         [TestCase("ü = 3")]

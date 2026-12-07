@@ -6,7 +6,7 @@ namespace Tiny.Samples;
 /// <summary>Picks a random point every few seconds and moves towards it.</summary>
 public class WanderSample : MonoBehaviour
 {
-	public UniCoroutine<SampleLang, Transform, None> wander;
+	public TinyUnityCoroutine<SampleLang, Transform, None> wander;
 
 	void Start() => wander.Run(transform, this);
 }

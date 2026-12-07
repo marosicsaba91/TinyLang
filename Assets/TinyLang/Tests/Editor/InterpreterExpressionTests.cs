@@ -306,7 +306,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void DefaultTaskIsFinished()
         {
-            MethodResult r = RunOk("[Out] bool running = true\n[Out] float p = 0\n[Out] bool done = false\n[Out] string s = \"\"\ntask t\nrunning = IsRunning(t)\np = Progress(t)\ndone = t\nStop(t)\ns = \"t: \" + t", new CombatRuntime().lang);
+            MethodResult r = RunOk("[Out] bool running = true\n[Out] float p = 0\n[Out] bool done = false\n[Out] string s = \"\"\ntask t\nrunning = IsRunning(t)\np = Progress(t)\ndone = t\nstop t\ns = \"t: \" + t", new CombatRuntime().lang);
             Assert.That(r.outputs, Is.EqualTo(new object[] { false, 1f, true, "t: finished" }));
         }
     }

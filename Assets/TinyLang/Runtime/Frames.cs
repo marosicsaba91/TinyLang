@@ -148,8 +148,18 @@ namespace Tiny.Runtime
         /// </summary>
         internal int heldLine;
 
-        /// <summary>The wait this flow is in (its pointer stays on the wait statement), or null.</summary>
-        public ActiveWait Wait { get; internal set; }
+        ActiveWait _wait;
+
+        /// <summary>The wait this flow is in (its pointer stays on the wait statement), or null. A wait left before it is over (stop, a moved pointer) ends its C# coroutine.</summary>
+        public ActiveWait Wait
+        {
+            get => _wait;
+            internal set
+            {
+                if (_wait != null && _wait != value) _wait.End();
+                _wait = value;
+            }
+        }
 
         /// <summary>The task this flow runs, or null for the main flow.</summary>
         public ForkTask Task { get; internal set; }
@@ -158,7 +168,6 @@ namespace Tiny.Runtime
         // copies of the enclosing block variables taken when it was forked.
         internal Dictionary<Tiny.Compiler.VariableSymbol, object> vars;
         internal Dictionary<Tiny.Compiler.VariableSymbol, object> captured;
-        internal bool stopped;
 
         /// <summary>The statement the innermost level points at, or null when the flow has finished.</summary>
         public Statement CurrentStatement => Wait != null ? Wait.Statement : _frames.Count == 0 ? null : Top.Current;

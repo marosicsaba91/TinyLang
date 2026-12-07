@@ -13,14 +13,14 @@ using Unity.Scripting.LifecycleManagement;
 namespace Tiny.Editor
 {
     /// <summary>
-    /// The Inspector of UniMethod / UniCoroutine fields (design doc, section 4): a foldout header with
+    /// The Inspector of TinyUnityMethod / TinyUnityCoroutine fields (design doc, section 4): a foldout header with
     /// the language, signature and state glyph; a control bar; one box with the code (its [In] / [Out]
     /// rows are lines of it), a gutter with line numbers and the pointer, and a value column; a resize
     /// grip; and an error panel that appears only when there is something to report.
     /// </summary>
-    [CustomPropertyDrawer(typeof(TinyScriptField), true)]
+    [CustomPropertyDrawer(typeof(TinyUnityScript), true)]
     [NoAutoStaticsCleanup]
-    public sealed class TinyScriptFieldDrawer : PropertyDrawer
+    public sealed class TinyUnityScriptDrawer : PropertyDrawer
     {
         const float Pad = 4;
         /// <summary>The pointer column (▶), between the breakpoints and the numbers: never over a number.</summary>
@@ -107,7 +107,7 @@ namespace Tiny.Editor
         /// <summary>Everything the drawer needs for one frame.</summary>
         sealed class Model
         {
-            public TinyScriptField Field;
+            public TinyUnityScript Field;
             public CompiledScript Script;
             public CompileResult Result;
             public string SignatureError;
@@ -124,8 +124,8 @@ namespace Tiny.Editor
             public int CodeLineCount;
 
             public bool HasErrors => SignatureError != null || (Result != null && !Result.Success);
-            /// <summary>A UniMethod run in the Inspector only exists between steps, so it is always paused.</summary>
-            public bool Paused => Run != null && Run.Status == ExecutionStatus.Running && (Field.Kind == ScriptKind.Method || Run.IsPaused);
+            /// <summary>A TinyUnityMethod run in the Inspector only exists between steps, so it is always paused.</summary>
+            public bool Paused => Run != null && Run.Status == ExecutionStatus.Running && (Field.Script.Kind == ScriptKind.Method || Run.IsPaused);
             public bool Running => Run != null && Run.Status == ExecutionStatus.Running && !Paused;
             public bool Active => Run != null && Run.Status == ExecutionStatus.Running;
             /// <summary>A paused run whose code no longer compiles: it can only be stopped.</summary>
@@ -136,7 +136,7 @@ namespace Tiny.Editor
 
         Model Build(SerializedProperty property)
         {
-            if (!(PropertyUtil.GetTargetObject(property) is TinyScriptField field)) return null;
+            if (!(PropertyUtil.GetTargetObject(property) is TinyUnityScript field)) return null;
             var m = new Model { Field = field };
 
             if (field.RowsNeedSync(fieldInfo))
@@ -149,21 +149,21 @@ namespace Tiny.Editor
                 property.serializedObject.Update();
             }
 
-            field.TryGetSignature(out m.InTypes, out m.OutTypes, out _);
-            try { TupleShape.ReadNames(fieldInfo, field.InputShape, field.OutputShape, out m.InNames, out m.OutNames); }
+            field.Script.TryGetSignature(out m.InTypes, out m.OutTypes, out _);
+            try { TupleShape.ReadNames(fieldInfo, field.Script.InputShape, field.Script.OutputShape, out m.InNames, out m.OutNames); }
             catch (Exception) { m.InNames = m.OutNames = null; }
-            m.Script = field.GetCompiled();
-            m.Result = field.LastCompileResult;
-            m.SignatureError = field.SignatureError;
+            m.Script = field.Script.GetCompiled();
+            m.Result = field.Script.LastCompileResult;
+            m.SignatureError = field.Script.SignatureError;
             m.Code = field.Code ?? "";
             m.Display = ToDisplay(m.Code);
             m.CodeLineCount = 1;
             foreach (char c in m.Code) if (c == '\n') m.CodeLineCount++;
 
-            Execution run = field.LastRun;
+            Execution run = field.Script.Execution;
             // A run (paused, or only its values) follows edited code as soon as it compiles again (spec 5.3).
             if (run != null && m.Script != null && run.Program != m.Script)
-                run = field.GetExecution(m.Script);
+                run = field.Script.GetExecution(m.Script);
             if (run != null && m.Script != null && run.Program == m.Script) m.Run = run;
             // While the code doesn't compile, the run waits (paused) on its old version.
             if (run != null && m.Script == null && run.Status == ExecutionStatus.Running) m.Broken = run;
@@ -391,9 +391,9 @@ namespace Tiny.Editor
             string glyph = m.HasErrors ? " · ❌" : active ? "" : " · ✓";
 
             string lang;
-            try { lang = m.Field.Language.DisplayName; }
-            catch (Exception) { lang = m.Field.LanguageType.Name; }
-            string text = lang + (m.Field.Kind == ScriptKind.Coroutine ? " · Coroutine" : " · Method") + glyph;
+            try { lang = m.Field.Script.Language.DisplayName; }
+            catch (Exception) { lang = m.Field.Script.LanguageType.Name; }
+            string text = lang + (m.Field.Script.Kind == ScriptKind.Coroutine ? " · Coroutine" : " · Method") + glyph;
 
             float x = headerRect.x + EditorGUIUtility.labelWidth;
             float right = headerRect.xMax;
@@ -416,7 +416,7 @@ namespace Tiny.Editor
                 GUI.Label(mark, new GUIContent("", m.Paused ? "Paused" : "Running"));
                 right = mark.x - 4;
             }
-            GUI.Label(new(x, headerRect.y, Mathf.Max(0, right - x), headerRect.height), new GUIContent(text, m.Field.LanguageType.FullName), CodeStyles.Summary);
+            GUI.Label(new(x, headerRect.y, Mathf.Max(0, right - x), headerRect.height), new GUIContent(text, m.Field.Script.LanguageType.FullName), CodeStyles.Summary);
         }
 
         // ---- Controls -------------------------------------------------------------------------
@@ -431,7 +431,7 @@ namespace Tiny.Editor
         {
             bool compiled = m.Script != null;
             bool running = m.Running;
-            bool coroutine = m.Field.Kind == ScriptKind.Coroutine;
+            bool coroutine = m.Field.Script.Kind == ScriptKind.Coroutine;
             // Whole pixels, so the 1 px gaps between the joined buttons all look the same.
             float y = Mathf.Round(r.y), h = Mathf.Round(r.height), x = Mathf.Round(r.x);
 
@@ -448,8 +448,12 @@ namespace Tiny.Editor
                 {
                     // A run with a pointer (paused, or set by hand) plays on from it; otherwise it starts from the top.
                     run.Resume();
-                    if (coroutine) m.Field.StartTicking(run, null);
-                    else run.RunToEnd();
+                    if (!coroutine) run.RunToEnd();
+                    else
+                    {
+                        m.Field.StartTicking(null);
+                        if (!run.IsPaused) TinyRunner.TickRun(run, 0);
+                    }
                 });
             x += CommandWidth;
 
@@ -460,7 +464,7 @@ namespace Tiny.Editor
                     {
                         run.StartDebug();
                         run.Pause();
-                        if (coroutine) m.Field.StartTicking(run, null);
+                        if (coroutine) m.Field.StartTicking(null);
                         return;
                     }
                     run.Pause();
@@ -474,7 +478,7 @@ namespace Tiny.Editor
 
             if (Command(new(x, y, CommandWidth, h), CommandStyle.Single, new("↺", "Reset: stop, clear the pointers, and put every value back to its default"), m.Run != null, false))
             {
-                m.Field.Reset();
+                m.Field.Script.Reset();
                 GUI.changed = true;
             }
             x += CommandWidth + 8;
@@ -587,9 +591,9 @@ namespace Tiny.Editor
         void Act(SerializedProperty property, Model m, Action<Execution> action)
         {
             property.serializedObject.ApplyModifiedProperties();
-            CompiledScript script = m.Field.GetCompiled();
+            CompiledScript script = m.Field.Script.GetCompiled();
             if (script == null) return;
-            Execution run = m.Field.GetExecution(script);
+            Execution run = m.Field.Script.GetExecution(script);
             action(run);
             GUI.changed = true;
         }
@@ -862,7 +866,7 @@ namespace Tiny.Editor
                 {
                     // Highlighted text behind, the real (invisible-text) TextArea on top.
                     LanguageSchema schema = null;
-                    try { schema = m.Field.Language.Schema; }
+                    try { schema = m.Field.Script.Language.Schema; }
                     catch (Exception) { }
                     if (Event.current.type == EventType.Repaint)
                         CodeStyles.Code.Draw(codeRect, new GUIContent(ToDisplay(CodeStyles.Highlight(m.Code, schema))), false, false, false, false);
@@ -1043,13 +1047,15 @@ namespace Tiny.Editor
                     // (⬤ U+2B24 is not in JetBrains Mono: it would come from a fallback font.)
                     GUIStyle style = GutterMark();
                     var content = new GUIContent("●");
+                    // A method's Run ignores them: they show dimmed except while a debug run goes.
+                    bool live = m.Field.Script.Kind == ScriptKind.Coroutine || (m.Active && m.Run.IsDebug);
                     for (int i = first; i < last; i++)
                     {
                         int line = i + 1;
                         bool on = lines != null && lines.Contains(line);
                         bool hovered = line == hover;
                         if (!on && !hovered) continue;
-                        style.normal.textColor = on ? (hovered ? Color.white : BreakColor) : Dimmed(BreakColor);
+                        style.normal.textColor = on ? (hovered ? Color.white : live ? BreakColor : Dimmed(BreakColor)) : Dimmed(BreakColor);
                         style.Draw(new(column.x, i * lineH + RowNudge, column.width, lineH), content, false, false, false, false);
                     }
                     break;
@@ -1506,7 +1512,7 @@ namespace Tiny.Editor
         /// <summary>The field's run for the current code, made when there is none yet (a value or a pointer set before any run).</summary>
         static Execution RunOf(Model m)
         {
-            if (m.Run == null && m.Script != null) m.Run = m.Field.GetExecution(m.Script);
+            if (m.Run == null && m.Script != null) m.Run = m.Field.Script.GetExecution(m.Script);
             return m.Run;
         }
 
@@ -1846,7 +1852,7 @@ namespace Tiny.Editor
         {
             edited = value;
             bool typed = value != null && type != null && (type.Kind == TypeKind.Int || type.Kind == TypeKind.Float ||
-                type.Kind == TypeKind.Bool || type.Kind == TypeKind.String || type.Kind == TypeKind.Enum || TinyScriptField.NumericConstructor(type, -1) != null);
+                type.Kind == TypeKind.Bool || type.Kind == TypeKind.String || type.Kind == TypeKind.Enum || TinyUnityScript.NumericConstructor(type, -1) != null);
             if (!editable && !grayed)
             {
                 // Read-only during a run: looks like the field, but can't be changed (only grayed when no run is active).
@@ -1903,7 +1909,7 @@ namespace Tiny.Editor
         {
             value = null;
             string[] parts = text.Trim().TrimStart('(').TrimEnd(')').Split(',');
-            ConstructorSymbol ctor = TinyScriptField.NumericConstructor(type, parts.Length);
+            ConstructorSymbol ctor = TinyUnityScript.NumericConstructor(type, parts.Length);
             if (ctor == null || !(ctor.HostData is HostFunction make)) return false;
             object[] args = new object[parts.Length];
             for (int i = 0; i < parts.Length; i++)
@@ -1972,7 +1978,7 @@ namespace Tiny.Editor
             using (new EditorGUI.DisabledScope(true))
                 EditorGUI.TextField(label, count == 0 ? "empty" : count == 1 ? "1 item" : count + " items");
             if (GUI.Button(button, "▾", EditorStyles.miniButton))
-                PopupWindow.Show(button, new RefCollectionPopup(property.serializedObject, list.propertyPath, symbol, m.Run));
+                PopupWindow.Show(button, new RefCollectionPopup(property.serializedObject, list.propertyPath, symbol, m.Run, m.Field.Script.Language));
         }
 
         /// <summary>
@@ -1989,12 +1995,14 @@ namespace Tiny.Editor
             readonly string _listPath;
             readonly VariableSymbol _symbol;
             readonly Execution _run;
+            readonly TinyLang _language;
             readonly bool _allowSceneObjects;
             Vector2 _scroll;
             object _newKey;
 
-            public RefCollectionPopup(SerializedObject serializedObject, string listPath, VariableSymbol symbol, Execution run)
+            public RefCollectionPopup(SerializedObject serializedObject, string listPath, VariableSymbol symbol, Execution run, TinyLang language)
             {
+                _language = language;
                 _object = serializedObject;
                 _listPath = listPath;
                 _symbol = symbol;
@@ -2047,7 +2055,7 @@ namespace Tiny.Editor
                     var built = new TinyRef();
                     for (int i = 0; i < items.arraySize; i++) built.items.Add(items.GetArrayElementAtIndex(i).objectReferenceValue);
                     for (int i = 0; i < keys.arraySize; i++) built.keys.Add(keys.GetArrayElementAtIndex(i).stringValue);
-                    try { _run.SetRef(_symbol, built.Build(RefType)); }
+                    try { _run.SetRef(_symbol, TinyScript.RefValue(_language, RefType, built.HostValue(RefType))); }
                     catch (ArgumentException) { }
                 }
                 editorWindow?.Repaint();
@@ -2089,10 +2097,10 @@ namespace Tiny.Editor
                     {
                         float keyWidth = (button.x - Gap - x - Gap) / 2;
                         string keyText = i < keys.arraySize ? keys.GetArrayElementAtIndex(i).stringValue : "";
-                        object key = TinyRef.Key(RefType.KeyType, keyText);
+                        object key = Collections.KeyFromText(RefType.KeyType, keyText);
                         if (TryEditValue(new Rect(x, row.y + 1, keyWidth, RowHeight - 2), RefType.KeyType, key, out object edited))
                         {
-                            string text = TinyRef.KeyText(RefType.KeyType, edited);
+                            string text = Collections.KeyToText(RefType.KeyType, edited);
                             if (!HasKey(keys, text)) Change((_, k) => k.GetArrayElementAtIndex(at).stringValue = text);
                         }
                         x += keyWidth + Gap;
@@ -2118,7 +2126,7 @@ namespace Tiny.Editor
                 {
                     if (TryEditValue(new Rect(add.x, add.y + 1, (addButton.x - Gap - add.x - Gap) / 2, RowHeight - 2), RefType.KeyType, _newKey, out object nk, false))
                         _newKey = nk;
-                    newKey = TinyRef.KeyText(RefType.KeyType, _newKey);
+                    newKey = Collections.KeyToText(RefType.KeyType, _newKey);
                 }
                 bool there = newKey != null && keys != null && HasKey(keys, newKey);
                 using (new EditorGUI.DisabledScope(there))

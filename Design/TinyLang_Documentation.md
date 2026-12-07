@@ -239,20 +239,19 @@ WaitUntil(IsOpen(door))
 A single hidden `TinyRunner` MonoBehaviour (created on demand, `DontDestroyOnLoad`) ticks all active coroutine runs once per frame.
 
 ```csharp
-TinyRun<None> r = openSequence.Run(door);   // pointer to the start, start running (values kept; ResetAndRun resets them)
-yield return r;                       // a run handle can be yielded from a Unity coroutine
-bool running = r.IsRunning;  bool paused = r.IsPaused;
-r.Pause();  r.Continue();  r.Stop();  // also on the field: openSequence.Stop()
+TinyCoroutine<LevelLang, IDoor, None> r = openSequence.Run(door);  // pointer to the start, start running (values kept; ResetAndRun resets them)
+yield return r;                       // the coroutine itself can be yielded from a Unity coroutine
+bool running = r.IsRunning;  bool paused = r.IsPaused;  float done = r.Progress;
+r.Pause();  r.Continue();  r.Stop();
+r.ProgressChanged += p => bar.fill = p;   // at most once per tick, after it; 1 when the run finishes
 
-TinyRun<float> f = fadeOut.Run(lamp);                  // TinyCoroutine<LevelLang, ILight, float>
+TinyCoroutine<LevelLang, ILight, float> f = fadeOut.Run(lamp);
 if (f.IsDone) Debug.Log(f.Result);
-var w = buildWave.Run(("north", 5));                   // TinyCoroutine<…, (string, int), (bool ok, int count)>
-if (w.IsDone) { (bool ok, int count) = w.Result; }
 ```
 
 - `Run` while a run is in progress restarts from the beginning. There is no queuing. `RunDebug` instead plays on from an existing pointer (a paused run, or one set in the Inspector) with the new inputs. `Reset()` puts every variable back to default; `ResetAndRun(...)` resets, then runs.
-- Each field instance has one run, with its own pointer and state. The same subclass used on two GameObjects runs independently.
-- Reading the outputs before the run is done throws, the same way as reading a result that doesn't exist yet. An optional `onFinished` callback is **[OPEN]**: the handle plus `yield return` may be enough.
+- Each script instance is its run: there is no separate run handle. A new `Run` stops the current one and resets only the control state (pointers, tasks, status, error, progress); the variables keep their values. Each field instance has its own pointer and state. The same subclass used on two GameObjects runs independently.
+- Reading the outputs before the run is done throws, the same way as reading a result that doesn't exist yet. An optional `onFinished` callback is **[OPEN]**: `yield return` plus `ProgressChanged` may be enough.
 - A `TinyMethod` has no runner state. The inline values show its last `Run`.
 - Running several copies of one field in parallel is **later** (inside a script, use tasks, 5.4).
 - **[OPEN]** Behavior when the owning object is destroyed or disabled: proposal is to stop it when destroyed and pause it when disabled.
@@ -288,7 +287,7 @@ A script can start work that runs next to the main flow. Parallelism is always e
 - **A single wait:** `task timer = fork WaitSeconds(5)`. The task's progress is that wait's progress. An indented block under it may follow, and runs after the wait (its own waits don't count toward the progress). Nothing else can follow `fork` on its line.
 - **`fork loop`:** the loop and its block under it run as the task, until it is stopped or ends itself.
 
-`end fork` ends the fork block it is in (the task counts as finished), also from inside its loops. Outside a fork block it is a compile error.
+`stop fork` ends the fork block it is in, also from inside its loops; outside a fork block it is a compile error. `stop a, b` ends those tasks from anywhere (`stop a` inside a's own block is `stop fork`). Stopping a task that already ended does nothing, and stopping a task also stops the forks it started. A stopped task has finished like any other: its progress is 1.
 
 ```
 task limit = fork WaitSeconds(runLimit)
@@ -335,7 +334,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 			Spawn(right, brute, 2, 1)
 		WaitAny(l, r)
 		Log("Brute side first: " + (IsRunning(l) ? "right" : "left"))
-		Stop(l, r)
+		stop l, r
 		spawned += 2
 	else if (hardMode & wave % 2 == 0)
 		Spawn(left, brute, 1, 0)      // blocks
@@ -345,7 +344,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 	Log("Wave " + wave + " done at " + Round(time - startTime, 1) + " s")
 	WaitSeconds(wave < waveCount ? 3 : 0)
 
-Stop(fx)    // ends the endless alarm loop
+stop fx    // ends the endless alarm loop
 waveTime = time - startTime
 ```
 
@@ -356,7 +355,7 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 **The `task` type.**
 
 - It converts to `bool` as "finished", so `WaitUntil(fx)` and `WaitUntil(a & b)` read naturally.
-- Built-in functions, like everything else (section 2): `Stop(a, b, …)` stops any number of tasks, and stopping a finished task does nothing. `IsRunning(a)`. `Progress(a)`, from 0 to 1.
+- `stop a, b, …` (a statement) stops any number of tasks. Built-in functions, like everything else (section 2): `IsRunning(a)`. `Progress(a)`, from 0 to 1.
 - Converting a task to a string (`"… " + l`) gives its status text, for example `fx: 2/3 · WaitSeconds 0.4/1.5 s`. The Inspector shows this same text, so the UI and logs never disagree.
 
 **Progress** for each kind of work:
@@ -367,10 +366,10 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 | a C# coroutine | reported by the coroutine itself, through the `TinyLang` class registration |
 | `WaitUntil(cond)` | 0 until it finishes. The Inspector shows a pulsing bar instead of a fill |
 | a `fork` block | finished statements / total statements, with the current wait filling its own step |
-| `WaitAll(a, b, …)` | average of its tasks (2 done + 1 half done = 5/6) |
-| `WaitAny(a, b, …)` | maximum of its tasks |
+| `WaitAll(a, b, …)`, `WaitAll(list)` | average of its tasks (2 done + 1 half done = 5/6) |
+| `WaitAny(a, b, …)`, `WaitAny(list)` | maximum of its tasks |
 
-**Lifetime.** A task belongs to the script run that started it. `Stop` and `↺` Reset end all of its tasks. The main flow does not finish (and its run handle is not done) until all of its tasks have finished.
+**Lifetime.** A task belongs to the script run that started it. The Inspector's `■` Stop and `↺` Reset end all of its tasks. The main flow does not finish (and its run handle is not done) until all of its tasks have finished.
 
 **Scope.** A `fork` block can read the outer variables declared before it. Anything it declares stays local to the block. A task's lifetime does not follow the scope of its variable: `a` and `b` in the loop above keep running after their loop body ends, until they finish or are stopped. **[OPEN]** If a `fork` block reads a block-scoped variable of a loop (`count`) after that iteration ended, it sees the value from its own iteration. The proposal is that a fork captures the enclosing block variables at fork time, so each iteration's tasks keep their own `count`.
 
@@ -395,7 +394,7 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 **[OPEN]**
 
 - Is there a limit on how many tasks one script can run at once?
-- The main flow waits for all tasks before it ends, so an endless `fork` block with a `while (true)` loop must be stopped explicitly (`Stop(fx)` above). Should a forgotten endless task log a warning when the main flow reaches its end?
+- The main flow waits for all tasks before it ends, so an endless `fork` block with a `while (true)` loop must be stopped explicitly (`stop fx` above). Should a forgotten endless task log a warning when the main flow reaches its end?
 
 ## 6. Inspector mockups
 

@@ -5,6 +5,6 @@ namespace Tiny.Samples;
 
 public class SampleTinyBehaviour : MonoBehaviour
 { 
-	public UniCoroutine<SampleLang, None, None> behaviour;
+	public TinyUnityCoroutine<SampleLang, None, None> behaviour;
 	void Start() => behaviour.Run(default, this);
 }

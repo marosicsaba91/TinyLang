@@ -81,12 +81,14 @@ namespace Tiny.Compiler.Tests
         public void ForkBlockRunsUntilStopped()
         {
             Level lv = new();
-            Execution run = lv.Start("[Ref] ILight alarm\ntask fx = fork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\tWaitSeconds(1.5)\nWaitSeconds(4)\nStop(fx)\nLog(\"stopped\")");
+            Execution run = lv.Start("[Ref] ILight alarm\ntask fx = fork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\tWaitSeconds(1.5)\nWaitSeconds(4)\nstop fx\nLog(\"stopped\")");
             lv.RunAll(run, 0.5f);
             Assert.That(lv.log.Count(l => l.StartsWith("flash")), Is.EqualTo(3));
             Assert.That(lv.log.Last(), Is.EqualTo("stopped"));
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
-            Assert.That(run.Tasks[0].IsStopped, Is.True);
+            Assert.That(run.Tasks[0].IsFinished, Is.True);
+            Assert.That(run.Tasks[0].Progress, Is.EqualTo(1f));
+            Assert.That(run.Tasks[0].StatusText, Is.EqualTo("fx: done"));
         }
 
         [Test]
@@ -96,7 +98,7 @@ namespace Tiny.Compiler.Tests
             Execution run = lv.Start("[Ref] ILight alarm\nfork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\tWaitSeconds(1)\nWaitSeconds(1.5)\nreturn\nLog(\"after\")");
             lv.RunAll(run, 0.5f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
-            Assert.That(run.Tasks[0].IsStopped, Is.True);
+            Assert.That(run.Tasks[0].IsFinished, Is.True);
             Assert.That(lv.log.Count(l => l.StartsWith("flash")), Is.EqualTo(2));
             Assert.That(lv.log, Does.Not.Contain("after"));
         }
@@ -156,6 +158,48 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void WaitAllTakesAListOfTasks()
+        {
+            Level lv = new();
+            Execution run = lv.Start("[Out] int n = 0\ntask a = fork WaitSeconds(0.25)\ntask b = fork WaitSeconds(0.45)\nList<task> all = [a, b]\nfloat p = WaitAll(all)\nn = 1");
+            run.Tick(0);
+            run.Tick(0.1f);
+            Assert.That(run.CurrentWait.Progress, Is.EqualTo((0.4f + 0.1f / 0.45f) / 2).Within(1e-4f));
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WaitAnyTakesAListOfTasks()
+        {
+            Level lv = new();
+            Execution run = lv.Start("[Out] int n = 0\ntask a = fork WaitSeconds(0.25)\ntask b = fork WaitSeconds(5)\nList<task> all = [a, b]\nWaitAny(all)\nn = IsRunning(b) ? 1 : 2\nstop b");
+            lv.RunAll(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(1));
+            Assert.That(lv.time, Is.LessThan(1));
+        }
+
+        [Test]
+        public void StopTakesListsAndTasksTogether()
+        {
+            Level lv = new();
+            Execution run = lv.Start("task a = fork WaitSeconds(5)\ntask b = fork WaitSeconds(5)\ntask c = fork WaitSeconds(5)\nList<task> some = [a, b]\nWaitFrame()\nstop some, c\nWaitAll(a, b, c)");
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+            Assert.That(lv.time, Is.LessThan(1));
+        }
+
+        [Test]
+        public void WaitAllOfAnEmptyListDoesNotWait()
+        {
+            Level lv = new();
+            Execution run = lv.Start("List<task> none = []\nWaitAll(none)\nLog(\"done\")");
+            run.Tick(0);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
         public void ATasksOwnVariablesAreSeparateFromOtherTasks()
         {
             Level lv = new();
@@ -192,6 +236,31 @@ namespace Tiny.Compiler.Tests
             run.Tick(1f);
             Assert.That(run.Tasks[0].StatusText, Is.EqualTo("timer: WaitSeconds 1.0/4 s"));
             Assert.That(run.Tasks[0].Progress, Is.EqualTo(0.25f));
+        }
+
+        [Test]
+        public void StoppingAWaitEndsItsCSharpCoroutine()
+        {
+            Level lv = new();
+            bool cleaned = false;
+            lv.lang.FindFunctions("Spawn")[0].Implement(a => Endless(() => cleaned = true));
+            Execution run = lv.Start(spawners + "task t = fork\n\tSpawn(p, e, 1, 0)\nWaitFrame()\nstop t");
+            run.Tick(0);
+            Assert.That(cleaned, Is.False);
+            lv.RunAll(run);
+            Assert.That(cleaned, Is.True);
+        }
+
+        static IEnumerator Endless(System.Action cleanUp)
+        {
+            try
+            {
+                while (true) yield return null;
+            }
+            finally
+            {
+                cleanUp();
+            }
         }
 
         [Test]
@@ -278,11 +347,11 @@ namespace Tiny.Compiler.Tests
         public void WaitAnyAndARace()
         {
             Level lv = new();
-            Execution run = lv.Start("task slow = fork\n\tWaitSeconds(3)\ntask quick = fork\n\tWaitSeconds(1)\nWaitAny(slow, quick)\nLog(IsRunning(slow) ? \"quick won\" : \"slow won\")\nStop(slow, quick)");
+            Execution run = lv.Start("task slow = fork\n\tWaitSeconds(3)\ntask quick = fork\n\tWaitSeconds(1)\nWaitAny(slow, quick)\nLog(IsRunning(slow) ? \"quick won\" : \"slow won\")\nstop slow, quick");
             int ticks = lv.RunAll(run, 0.5f);
             Assert.That(lv.log, Is.EqualTo(new[] { "quick won" }));
             Assert.That(ticks, Is.LessThan(5));
-            Assert.That(run.Tasks[0].IsStopped, Is.True);
+            Assert.That(run.Tasks[0].IsFinished, Is.True);
         }
 
         [Test]
@@ -391,21 +460,47 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void EndForkEndsTheTaskFromInsideItsLoops()
+        public void StopForkEndsTheTaskFromInsideItsLoops()
         {
             Level lv = new();
-            Execution run = lv.Start("int n = 0\ntask t = fork loop\n\twhile (true)\n\t\tn++\n\t\tif (n == 3)\n\t\t\tend fork\n\t\tWaitFrame()\nWaitAll(t)\nLog(\"n \" + n)");
+            Execution run = lv.Start("int n = 0\ntask t = fork loop\n\twhile (true)\n\t\tn++\n\t\tif (n == 3)\n\t\t\tstop fork\n\t\tWaitFrame()\nWaitAll(t)\nLog(\"n \" + n)");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EqualTo(new[] { "n 3" }));
             Assert.That(run.Tasks.Single().IsFinished, Is.True);
-            Assert.That(run.Tasks.Single().IsStopped, Is.False);
+        }
+
+        [Test]
+        public void StoppingItsOwnTaskIsStopFork()
+        {
+            Level lv = new();
+            Execution run = lv.Start("int n = 0\ntask t = fork loop\n\tn++\n\tif (n == 2)\n\t\tstop t\n\tWaitFrame()\nWaitAll(t)\nstop t\nLog(\"n \" + n)");
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());
+            Assert.That(lv.log, Is.EqualTo(new[] { "n 2" }));
+
+            // A task variable of a loop body: the fork block's copy holds its own task.
+            lv = new();
+            run = lv.Start("for (int i = 0; i < 2; i++)\n\ttask t = fork loop\n\t\tWaitFrame()\n\t\tstop t\n\tWaitAll(t)\nLog(\"ok\")");
+            lv.RunAll(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "ok" }), run.Error?.ToString());
+        }
+
+        [Test]
+        public void StoppingATaskStopsTheForksItStarted()
+        {
+            Level lv = new();
+            Execution run = lv.Start("int n = 0\ntask outer = fork\n\tfork loop\n\t\tn++\n\t\tWaitFrame()\n\tWaitSeconds(100)\nWaitFrame()\nstop outer\nWaitFrame()\nWaitFrame()\nLog(\"n \" + n)");
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());
+            Assert.That(run.Tasks.All(t => t.IsFinished), Is.True);
+            Assert.That(lv.log, Is.EqualTo(new[] { "n 1" }));
         }
 
         [Test]
         public void LoopRunsUntilStopped()
         {
             Level lv = new();
-            Execution run = lv.Start("int n = 0\ntask fx = fork loop\n\tn++\n\tWaitFrame()\nWaitFrame()\nWaitFrame()\nStop(fx)\nLog(\"n \" + n)");
+            Execution run = lv.Start("int n = 0\ntask fx = fork loop\n\tn++\n\tWaitFrame()\nWaitFrame()\nWaitFrame()\nstop fx\nLog(\"n \" + n)");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EqualTo(new[] { "n 2" }));
         }

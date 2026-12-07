@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -14,7 +13,7 @@ namespace Tiny
 {
     /// <summary>
     /// An [In] / [Out] row as older versions saved it, apart from the code. Only read once, when such a
-    /// field is loaded: its rows become lines at the start of the code (see <see cref="TinyScriptField"/>).
+    /// field is loaded: its rows become lines at the start of the code (see <see cref="TinyUnityScript"/>).
     /// </summary>
     [Serializable]
     public sealed class TinyRow
@@ -37,47 +36,27 @@ namespace Tiny
         /// <summary>A Map's keys as text, one per item: a string, an int, or an enum value's name.</summary>
         public List<string> keys = new();
 
-        /// <summary>The object, or a new collection of the items (a missing object is none).</summary>
-        internal object Build(TinyType type)
+        /// <summary>The C# value the core builds the [Ref] value from: the object, the items, or a Map's items by key text (a missing object is none).</summary>
+        public object HostValue(TinyType type)
         {
-            if (!type.IsCollection) return value;
-            object made = Collections.Create(type);
-            for (int i = 0; i < items.Count; i++)
-            {
-                object item = RuntimeValues.Fits(items[i] ? items[i] : null, type.ElementType, out object fitted) ? fitted : null;
-                switch (made)
-                {
-                    case IList list: list.Add(item); break;
-                    case IDictionary map: map[Key(type.KeyType, i < keys.Count ? keys[i] : null)] = item; break;
-                    default: Collections.AddToSet(made, item); break;
-                }
-            }
-            return made;
+            if (!type.IsCollection) return value ? value : null;
+            List<object> list = items.Select(o => o ? (object)o : null).ToList();
+            if (type.Kind != TypeKind.Map) return list;
+            Dictionary<string, object> map = new();
+            for (int i = 0; i < list.Count; i++) map[i < keys.Count ? keys[i] ?? "" : ""] = list[i];
+            return map;
         }
-
-        /// <summary>A Map key from its text: the string, the int (0 if it isn't one), the enum value (the first if the name is gone).</summary>
-        internal static object Key(TinyType type, string text)
-        {
-            switch (type.Kind)
-            {
-                case TypeKind.Int: return int.TryParse(text, out int i) ? i : 0;
-                case TypeKind.Enum: return type.EnumValues[Math.Max(0, Array.IndexOf(type.EnumNames, text))];
-                default: return text ?? "";
-            }
-        }
-
-        internal static string KeyText(TinyType type, object key) =>
-            type.Kind == TypeKind.Enum ? type.EnumNames[Array.IndexOf(type.EnumValues, key)] : Convert.ToString(key, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
-    /// The non-generic, serialized part shared by <see cref="UniMethod{TLang,TIn,TOut}"/> and
-    /// <see cref="UniCoroutine{TLang,TIn,TOut}"/>: the code (its [In] / [Out] rows are lines of it, like
-    /// any other) and the [Ref] objects. Compiling, the cached script and the last run come from the
-    /// core <see cref="TinyScript"/>.
+    /// The serialized, Inspector-editable part shared by <see cref="TinyUnityMethod{TLang,TIn,TOut}"/> and
+    /// <see cref="TinyUnityCoroutine{TLang,TIn,TOut}"/>: the code (its [In] / [Out] rows are lines of it,
+    /// like any other), the [Ref] objects and the breakpoints. It runs them on a core
+    /// <see cref="TinyScript"/> it holds (<see cref="Script"/>): compiling, [Ref] values, breakpoints and
+    /// the run state are the core's; this adds the Unity storage, the signature rows and logging.
     /// </summary>
     [Serializable]
-    public abstract class TinyScriptField : TinyScript, ISerializationCallbackReceiver
+    public abstract class TinyUnityScript : IRefProvider, ISerializationCallbackReceiver
     {
         [SerializeField, TextArea] internal string code = "";
         /// <summary>Rows saved apart from the code by older versions; moved into the code on load, then empty.</summary>
@@ -90,6 +69,39 @@ namespace Tiny
         /// <summary>The breakpoint lines (1-based): a run started in debug mode (RunDebug, the Inspector's ▶) pauses there.</summary>
         [SerializeField, HideInInspector] internal List<int> breakpoints = new();
 
+        TinyScript _core;
+        string _syncedCode;
+
+        protected abstract TinyScript CreateScript();
+
+        TinyScript Core
+        {
+            get
+            {
+                if (_core != null) return _core;
+                _core = CreateScript();
+                _core.RefProvider = this;
+                return _core;
+            }
+        }
+
+        /// <summary>The core script this field runs, with the field's code (rows added when it has none) and breakpoints.</summary>
+        public TinyScript Script
+        {
+            get
+            {
+                TinyScript core = Core;
+                if (!ReferenceEquals(_syncedCode, code))
+                {
+                    SyncRows(null);
+                    core.Source = code;
+                    _syncedCode = code;
+                }
+                if (core.Breakpoints != breakpoints) core.Breakpoints = breakpoints ??= new();
+                return core;
+            }
+        }
+
         public string Code
         {
             get => code;
@@ -100,6 +112,9 @@ namespace Tiny
         public int VisibleLines => visibleLines;
 
         public IReadOnlyList<TinyRef> Refs => refs;
+
+        /// <summary>The breakpoint lines (1-based) a debug run pauses at.</summary>
+        public IReadOnlyList<int> Breakpoints => breakpoints ??= new();
 
         // ---- Rows ---------------------------------------------------------------------------
 
@@ -113,7 +128,7 @@ namespace Tiny
         public bool SyncRows(MemberInfo field)
         {
             if (!RowsNeedSync(field)) return false;
-            TryGetSignature(out TinyType[] ins, out TinyType[] outs, out _);
+            Core.TryGetSignature(out TinyType[] ins, out TinyType[] outs, out _);
             code = GeneratedRows(field, ins, outs) + (code ?? "");
             return true;
         }
@@ -121,18 +136,19 @@ namespace Tiny
         /// <summary>Whether <see cref="SyncRows(MemberInfo)"/> would change anything (it changes nothing itself).</summary>
         public bool RowsNeedSync(MemberInfo field)
         {
-            if (!TryGetSignature(out TinyType[] ins, out TinyType[] outs, out _)) return false;
+            if (!Core.TryGetSignature(out TinyType[] ins, out TinyType[] outs, out _)) return false;
             return ins.Length + outs.Length > 0 && !HasRowLines(code);
         }
 
         string GeneratedRows(MemberInfo field, TinyType[] ins, TinyType[] outs)
         {
-            TupleShape.ReadNames(field, InputShape, OutputShape, out string[] inNames, out string[] outNames);
+            TupleShape inShape = Core.InputShape, outShape = Core.OutputShape;
+            TupleShape.ReadNames(field, inShape, outShape, out string[] inNames, out string[] outNames);
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < ins.Length; i++)
-                AppendRow(sb, "[In]", ins[i].Name, inNames[i] ?? (InputShape.isTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
+                AppendRow(sb, "[In]", ins[i].Name, inNames[i] ?? (inShape.isTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
             for (int i = 0; i < outs.Length; i++)
-                AppendRow(sb, "[Out]", outs[i].Name, outNames[i] ?? (OutputShape.isTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
+                AppendRow(sb, "[Out]", outs[i].Name, outNames[i] ?? (outShape.isTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
             return sb.ToString();
         }
 
@@ -192,7 +208,7 @@ namespace Tiny
         {
             MoveSavedRowsIntoCode();
             // Loading may replace the list: a run in progress reads the current one.
-            if (LastRun != null) LastRun.Breakpoints = BreakpointLines;
+            if (_core != null) _core.Breakpoints = breakpoints ??= new();
         }
 
         /// <summary>
@@ -212,48 +228,39 @@ namespace Tiny
             outputs?.Clear();
         }
 
-        // ---- Source and compiling -----------------------------------------------------------
-
-        public override string BuildSource() => code ?? "";
-
-        protected override void BeforeCompile(TinyType[] inputTypes, TinyType[] outputTypes) => SyncRows(null);
-
-        protected override ICollection<int> BreakpointLines => breakpoints ??= new();
-
-        /// <summary>The breakpoint lines (1-based) a debug run pauses at.</summary>
-        public IReadOnlyList<int> Breakpoints => BreakpointLines as List<int>;
-
         // ---- Running ------------------------------------------------------------------------
 
-        /// <summary>
-        /// Hands a started coroutine run to the <see cref="TinyRunner"/>. Unless it is paused, it runs at
-        /// once until its first wait. A runtime error is logged when the run ends.
-        /// </summary>
-        public void StartTicking(Execution run, Object owner)
+        bool IRefProvider.TryGetRef(string name, TinyType type, out object value)
         {
-            TinyRunner.Register(run, owner, ended =>
+            TinyRef r = refs?.Find(x => x.name == name);
+            value = r?.HostValue(type);
+            return r != null;
+        }
+
+        /// <summary>Hands the started run, unless it has ended, to the <see cref="TinyRunner"/>, which ticks it every frame. A runtime error is logged when the run ends.</summary>
+        public void StartTicking(Object owner)
+        {
+            TinyScript core = Core;
+            if (core.Status != ExecutionStatus.Running) return;
+            TinyRunner.Register(core.Execution, owner, ended =>
             {
-                if (ended.Status != ExecutionStatus.Failed || ended.Error == null) return;
-                Debug.LogError(RuntimeProblem(ended), owner);
+                if (ended.Status == ExecutionStatus.Failed && ended.Error != null) Debug.LogError(core.RuntimeProblem(), owner);
             });
-            if (!run.IsPaused) TinyRunner.TickRun(run, 0);
         }
 
-        protected override void FillRefs(Execution run)
+        /// <summary>Runs <paramref name="start"/>; a compile error is logged (with <paramref name="context"/>) instead of thrown. Returns false then.</summary>
+        protected static bool TryStart(Action start, Object context)
         {
-            if (refs == null) return;
-            foreach (VariableSymbol v in run.Program.variables)
+            try
             {
-                if (!v.IsRef || v.Kind != VariableKind.Local) continue;
-                TinyRef r = refs.Find(x => x.name == v.Name);
-                if (r != null) run.refs[v.Name] = r.Build(v.Type);
+                start();
+                return true;
             }
-        }
-
-        internal void LogCompileProblem(Object context)
-        {
-            string problem = CompileProblem();
-            if (problem != null) Debug.LogError(problem, context);
+            catch (InvalidOperationException e)
+            {
+                Debug.LogError(e.Message, context);
+                return false;
+            }
         }
     }
 }

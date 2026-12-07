@@ -6,7 +6,7 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(Camera))]
 public class ColorSample : MonoBehaviour
 {
-	public UniMethod<SampleLang, float, Color> sky;
+	public TinyUnityMethod<SampleLang, float, Color> sky;
 
 	Camera _camera;
 

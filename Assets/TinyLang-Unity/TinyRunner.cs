@@ -107,7 +107,7 @@ namespace Tiny
         /// </summary>
         public static IEnumerator Adapt(IEnumerator routine) => routine == null ? null : new UnityYields(routine);
 
-        sealed class UnityYields : IEnumerator
+        sealed class UnityYields : IEnumerator, IDisposable
         {
             readonly IEnumerator _inner;
             object _current;
@@ -124,6 +124,8 @@ namespace Tiny
             }
 
             public void Reset() => _inner.Reset();
+
+            public void Dispose() => (_inner as IDisposable)?.Dispose();
 
             static object Translate(object y)
             {
@@ -143,65 +145,6 @@ namespace Tiny
             {
                 while (!op.isDone) yield return null;
             }
-        }
-    }
-
-    /// <summary>
-    /// The handle of one coroutine run, or of a debug method run (UniMethod.RunDebug): yield it from a
-    /// Unity coroutine to wait for the end. After the field's Run is called again (a restart), an old
-    /// handle reports that it is no longer running.
-    /// </summary>
-    public sealed class TinyRun<TOut> : CustomYieldInstruction
-    {
-        readonly Execution _run;
-        readonly TinyScript _field;
-        readonly int _id;
-
-        internal TinyRun(Execution run, TinyScript field)
-        {
-            _run = run;
-            _field = field;
-            _id = run?.RunId ?? -1;
-        }
-
-        bool IsCurrentRun => _run != null && _run.RunId == _id;
-        ExecutionStatus Status => IsCurrentRun ? _run.Status : ExecutionStatus.Stopped;
-
-        /// <summary>Started and not finished, including while waiting; false while paused.</summary>
-        public bool IsRunning => Status == ExecutionStatus.Running && !_run.IsPaused;
-        public bool IsPaused => Status == ExecutionStatus.Running && _run.IsPaused;
-        public bool IsDone => Status == ExecutionStatus.Finished;
-        /// <summary>Ended by a compile or runtime error (see the console), a Stop, or a restart.</summary>
-        public bool Failed => _run == null || Status == ExecutionStatus.Failed;
-
-        public override bool keepWaiting => Status == ExecutionStatus.Running;
-
-        /// <summary>The outputs. Reading them before the run is done throws.</summary>
-        public TOut Result
-        {
-            get
-            {
-                if (!IsDone) throw new InvalidOperationException("The UniCoroutine run is not done");
-                return (TOut)_field.PackOutputs(_run.GetOutputs());
-            }
-        }
-
-        public void Pause()
-        {
-            if (IsCurrentRun) _run.Pause();
-        }
-
-        /// <summary>Continues a paused run. A method run (UniMethod.RunDebug) runs on at once, to its end or the next breakpoint.</summary>
-        public void Continue()
-        {
-            if (!IsCurrentRun) return;
-            if (_run.Program.kind == Tiny.Compiler.ScriptKind.Method) _run.RunToEnd();
-            else _run.Continue();
-        }
-
-        public void Stop()
-        {
-            if (IsCurrentRun) _run.Stop();
         }
     }
 }

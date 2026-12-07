@@ -6,7 +6,7 @@ namespace Tiny.Samples;
 /// <summary>List, Set and Map: literals, x[i], methods and for (x in …).</summary>
 public class CollectionsSample : MonoBehaviour
 {
-	public UniMethod<UniLang, List<int>, (int best, List<int> passed, Dictionary<string, int> grades)> rate;
+	public TinyUnityMethod<UniLang, List<int>, (int best, List<int> passed, Dictionary<string, int> grades)> rate;
 
 	void Start()
 	{

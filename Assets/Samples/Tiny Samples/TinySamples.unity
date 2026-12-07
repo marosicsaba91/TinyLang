@@ -671,7 +671,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.ForkSample
   show:
-    code: "// fork runs its indented block next to the main code\ntask blink = fork\n\twhile (true)\n\t\tLog(\"blink\")\n\t\tWaitSeconds(0.5)\ntask load = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprog = (i + WaitSeconds(0.5)) / 4\ntask timer = fork\n\tWaitSeconds(1.5)\nWaitAny(load, timer)\nLog(IsRunning(load) ? \"The timer was first\" : \"Loading was first\")\nWaitAll(load, timer)\nStop(blink)\nLog(\"Done, \" + blink)"
+    code: "// fork runs its indented block next to the main code\ntask blink = fork\n\twhile (true)\n\t\tLog(\"blink\")\n\t\tWaitSeconds(0.5)\ntask load = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprog = (i + WaitSeconds(0.5)) / 4\ntask timer = fork\n\tWaitSeconds(1.5)\nWaitAny(load, timer)\nLog(IsRunning(load) ? \"The timer was first\" : \"Loading was first\")\nWaitAll(load, timer)\nstop blink\nLog(\"Done, \" + blink)"
     inputs: []
     outputs: []
     refs: []

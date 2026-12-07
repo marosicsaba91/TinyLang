@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Tiny.Runtime;
+using None = System.ValueTuple;
 
 namespace Tiny.Compiler.Tests
 {
@@ -208,7 +209,53 @@ namespace Tiny.Compiler.Tests
             Assert.That(m.Run(1), Is.EqualTo(101));
         }
 
+        sealed class TestRefs : IRefProvider
+        {
+            public readonly Dictionary<string, object> values = new();
+
+            public bool TryGetRef(string name, TinyType type, out object value) => values.TryGetValue(name, out value);
+        }
+
+        [Test]
+        public void RefCollectionsAreBuiltFromAnyCSharpCollection()
+        {
+            TinyMethod<TestLang_Extended, None, (int count, int gold)> m = new(
+                "[Out] int count = 0\n[Out] int gold = 0\n[Ref] List<Inventory> bags\n[Ref] Map<int, Inventory> byId\n" +
+                "count = bags.Count\ngold = bags[0].gold + bags[2].gold + byId[7].gold");
+            TestRefs refs = new();
+            refs.values["bags"] = new List<object> { new Inventory { gold = 1 }, "not a bag", new Inventory { gold = 2 } };
+            refs.values["byId"] = new Dictionary<string, object> { ["7"] = new Inventory { gold = 100 } };
+            m.RefProvider = refs;
+            Assert.That(m.Run(default), Is.EqualTo((3, 103)));
+        }
+
+        [Test]
+        public void ARefListOfItsOwnTypeIsShared()
+        {
+            TinyMethod<TestLang_Extended, None, int> m = new("[Out] int result = 0\n[Ref] List<Inventory> bags\nresult = bags.Count");
+            List<Inventory> bags = new() { new Inventory() };
+            m.Refs["bags"] = bags;
+            Assert.That(m.Run(default), Is.EqualTo(1));
+            bags.Add(new Inventory());
+            Assert.That(m.Run(default), Is.EqualTo(2));
+        }
+
         // ---- TinyMethod ---------------------------------------------------------------------
+
+        [Test]
+        public void TinyMethodRunDebugPausesAtBreakpoints()
+        {
+            TinyMethod<TestLang_Extended, int, int> m = new("[In] int n = 0\n[Out] int result = 0\nresult = n\nresult += 1");
+            m.Breakpoints.Add(4);
+            Assert.That(m.Run(1), Is.EqualTo(2));
+
+            Assert.That(m.RunDebug(10).IsPaused, Is.True);
+            Assert.That(m.Execution.BreakpointLine, Is.EqualTo(4));
+            Assert.Throws<InvalidOperationException>(() => { int unused = m.Result; });
+            m.Continue();
+            Assert.That(m.IsDone, Is.True);
+            Assert.That(m.Result, Is.EqualTo(11));
+        }
 
         [Test]
         public void TinyMethodRunsWithTuples()
@@ -217,7 +264,7 @@ namespace Tiny.Compiler.Tests
                 "[In] int a = 0\n[In] int b = 0\n[Out] int sum = 0\n[Out] string text = \"\"\nsum = a + b\ntext = a + \"+\" + b");
             Assert.That(m.Run((2, 3)), Is.EqualTo((5, "2+3")));
             Assert.That(m.Run((10, -4)), Is.EqualTo((6, "10+-4")));
-            Assert.That(m.LastRun.Status, Is.EqualTo(ExecutionStatus.Finished));
+            Assert.That(m.Status, Is.EqualTo(ExecutionStatus.Finished));
         }
 
         [Test]
@@ -252,7 +299,7 @@ namespace Tiny.Compiler.Tests
         {
             TinyCoroutine<TestLang_Extended, int, int> c = new(
                 "[In] int from = 0\n[Out] int result = 0\nCountdown(from)\nWaitSeconds(0.5)\nresult = from * 10");
-            c.Start(3);
+            c.Run(3);
             Assert.That(c.IsRunning, Is.True);
             Assert.That(Lang.logged, Is.EqualTo(new[] { "tick 3" }));
             Assert.Throws<InvalidOperationException>(() => { int unused = c.Result; });
@@ -274,14 +321,48 @@ namespace Tiny.Compiler.Tests
         {
             TinyCoroutine<TestLang_Extended, int, int> c = new(
                 "[In] int n = 0\n[Out] int result = 0\nWaitSeconds(1)\nresult = n");
-            c.Start(1);
+            c.Run(1);
             c.Stop();
             Assert.That(c.Status, Is.EqualTo(ExecutionStatus.Stopped));
             Assert.That(c.IsDone, Is.False);
 
-            c.Start(2);
+            c.Run(2);
             Assert.That(c.Tick(1.5f), Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(c.Result, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ARestartKeepsTheValues()
+        {
+            TinyCoroutine<TestLang_Extended, None, int> c = new("[Out] int result = 0\nint runs\nruns += 1\nresult = runs\nWaitSeconds(1)");
+            c.Run(default);
+            c.Run(default);
+            c.Tick(2);
+            Assert.That(c.Result, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ProgressIsReportedOncePerTickAndOneAtTheEnd()
+        {
+            TinyCoroutine<TestLang_Extended, None, None> c = new("prog = 0.25\nprog = 0.5\nWaitFrame()\nprog = 0.75\nWaitFrame()");
+            List<float> reported = new();
+            c.ProgressChanged += reported.Add;
+            c.Run(default);
+            c.Tick(0.1f);
+            Assert.That(c.Progress, Is.EqualTo(0.75f));
+            c.Tick(0.1f);
+            Assert.That(reported, Is.EqualTo(new[] { 0.5f, 0.75f, 1f }));
+            Assert.That(c.Progress, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void ACoroutineIsAnEnumeratorThatEndsWithItsRun()
+        {
+            TinyCoroutine<TestLang_Extended, None, None> c = new("WaitSeconds(1)");
+            System.Collections.IEnumerator e = c.Run(default);
+            Assert.That(e.MoveNext(), Is.True);
+            c.Tick(2);
+            Assert.That(e.MoveNext(), Is.False);
         }
     }
 }

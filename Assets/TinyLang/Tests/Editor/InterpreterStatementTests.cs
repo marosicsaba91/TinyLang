@@ -263,7 +263,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VariadicIntrinsics()
         {
-            RunOk("task a\ntask b\nStop(a, b)\nStop(a)", Lang());
+            RunOk("task a\ntask b\nstop a, b\nstop a", Lang());
         }
 
         // ---- Step budget --------------------------------------------------------------------

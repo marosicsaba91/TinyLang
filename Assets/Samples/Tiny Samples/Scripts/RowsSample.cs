@@ -5,7 +5,7 @@ namespace Tiny.Samples;
 /// <summary>[In] rows take the C# inputs in order, [Out] rows give the outputs.</summary>
 public class RowsSample : MonoBehaviour
 {
-	public UniMethod<UniLang, (float attack, float armor, bool isCrit), float> damage;
+	public TinyUnityMethod<UniLang, (float attack, float armor, bool isCrit), float> damage;
 
 	void Start()
 	{
