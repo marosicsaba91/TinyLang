@@ -24,7 +24,7 @@ namespace Tiny.Compiler
         public static TextSpan Cover(TextSpan a, TextSpan b)
         {
             int end = b.End > a.End ? b.End : a.End;
-            return new TextSpan(a.Start, end - a.Start, a.Line, a.Column);
+            return new(a.Start, end - a.Start, a.Line, a.Column);
         }
 
         public override string ToString() => $"{Line}:{Column} (+{Length})";
@@ -64,7 +64,7 @@ namespace Tiny.Compiler
 
     public sealed class DiagnosticBag
     {
-        readonly List<Diagnostic> _items = new List<Diagnostic>();
+        readonly List<Diagnostic> _items = new();
 
         public IReadOnlyList<Diagnostic> Items => _items;
         public bool HasErrors { get; private set; }
@@ -72,11 +72,11 @@ namespace Tiny.Compiler
         public void Error(TextSpan span, string message)
         {
             HasErrors = true;
-            _items.Add(new Diagnostic(Severity.Error, message, span));
+            _items.Add(new(Severity.Error, message, span));
         }
 
         public void Warning(TextSpan span, string message) =>
-            _items.Add(new Diagnostic(Severity.Warning, message, span));
+            _items.Add(new(Severity.Warning, message, span));
 
         public void AddRange(IEnumerable<Diagnostic> diagnostics)
         {

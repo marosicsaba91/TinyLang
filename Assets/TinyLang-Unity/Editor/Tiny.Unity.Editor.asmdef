@@ -4,7 +4,8 @@
     "references": [
         "Tiny.Compiler",
         "Tiny.Runtime",
-        "Tiny.Unity"
+        "Tiny.Unity",
+        "ObjectPicker.Editor"
     ],
     "includePlatforms": [
         "Editor"

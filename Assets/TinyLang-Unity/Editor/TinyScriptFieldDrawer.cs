@@ -7,6 +7,7 @@ using Tiny.Runtime;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using ObjectPicker;
 using Unity.Scripting.LifecycleManagement;
 
 namespace Tiny.Editor
@@ -34,7 +35,7 @@ namespace Tiny.Editor
         {
             int digits = Mathf.Max(1, lineCount).ToString(CultureInfo.InvariantCulture).Length;
             // CalcSize includes the gutter style's right padding.
-            return CodeStyles.Gutter.CalcSize(new GUIContent(new string('0', digits))).x + 2;
+            return CodeStyles.Gutter.CalcSize(new(new string('0', digits))).x + 2;
         }
         /// <summary>The pointer and number columns.</summary>
         static float GutterWidth(int lineCount) => PointerWidth + NumberWidth(lineCount);
@@ -80,7 +81,7 @@ namespace Tiny.Editor
             public int HScrollCaret = -1;
         }
 
-        static readonly Dictionary<string, State> States = new Dictionary<string, State>();
+        static readonly Dictionary<string, State> States = new();
 
         static State StateOf(SerializedProperty p)
         {
@@ -88,9 +89,9 @@ namespace Tiny.Editor
             Object target = null;
             try { target = p.serializedObject.targetObject; }
             catch (NullReferenceException) { }
-            if (target == null) return new State();
+            if (target == null) return new();
             string key = target.GetEntityId() + "/" + p.propertyPath;
-            if (!States.TryGetValue(key, out State s)) States[key] = s = new State();
+            if (!States.TryGetValue(key, out State s)) States[key] = s = new();
             return s;
         }
 
@@ -117,9 +118,9 @@ namespace Tiny.Editor
             /// <summary>The code as the code box edits it: every tab as two no-break spaces (see <see cref="ToDisplay"/>).</summary>
             public string Display;
             public Execution Run; // the last run, if it belongs to the current compiled script
-            public readonly List<PanelItem> Panel = new List<PanelItem>();
-            public readonly Dictionary<int, VariableDeclaration> DeclarationsByLine = new Dictionary<int, VariableDeclaration>();
-            public readonly Dictionary<int, HeaderRow> RowsByLine = new Dictionary<int, HeaderRow>();
+            public readonly List<PanelItem> Panel = new();
+            public readonly Dictionary<int, VariableDeclaration> DeclarationsByLine = new();
+            public readonly Dictionary<int, HeaderRow> RowsByLine = new();
             public int CodeLineCount;
 
             public bool HasErrors => SignatureError != null || (Result != null && !Result.Success);
@@ -213,28 +214,31 @@ namespace Tiny.Editor
 
         void BuildPanel(Model m)
         {
-            if (m.SignatureError != null) m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = m.SignatureError });
+            if (m.SignatureError != null) m.Panel.Add(new()
+	            { Kind = ItemKind.Error, Text = m.SignatureError });
             if (m.Result != null)
             {
                 foreach (Diagnostic d in m.Result.Diagnostics)
-                    m.Panel.Add(new PanelItem
+                    m.Panel.Add(new()
                     {
                         Kind = d.IsError ? ItemKind.Error : ItemKind.Warning,
                         Text = "Line " + d.Line + ": " + d.Message,
                     });
 
-                var declared = new HashSet<string>(RefSymbols(m.Result).Select(v => v.Name));
+                var declared = new HashSet<string>(m.Result.Refs.Select(v => v.Name));
                 IReadOnlyList<TinyRef> refs = m.Field.Refs;
                 for (int i = 0; i < refs.Count; i++)
                 {
                     TinyRef r = refs[i];
                     if (string.IsNullOrEmpty(r.name) || declared.Contains(r.name)) continue;
-                    string obj = r.value != null ? $" ({r.value.name})" : "";
-                    m.Panel.Add(new PanelItem { Kind = ItemKind.Orphan, Text = $"Orphaned @Ref '{r.name}'{obj}: no line declares it", OrphanIndex = i });
+                    string obj = r.value != null ? $" ({r.value.name})" : r.items is { Count: > 0 } ? $" ({r.items.Count} items)" : "";
+                    m.Panel.Add(new()
+	                    { Kind = ItemKind.Orphan, Text = $"Orphaned [Ref] '{r.name}'{obj}: no line declares it", OrphanIndex = i });
                 }
             }
             if (m.Run != null && m.Run.Status == ExecutionStatus.Failed && m.Run.Error != null)
-                m.Panel.Add(new PanelItem { Kind = ItemKind.Error, Text = "Runtime error, Line " + m.Run.Error.Line + ": " + m.Run.Error.Message });
+                m.Panel.Add(new()
+	                { Kind = ItemKind.Error, Text = "Runtime error, Line " + m.Run.Error.Line + ": " + m.Run.Error.message });
         }
 
         // ---- Height ---------------------------------------------------------------------------
@@ -301,8 +305,8 @@ namespace Tiny.Editor
             {
                 if (property.serializedObject.isEditingMultipleObjects)
                 {
-                    EditorGUI.LabelField(new Rect(position.x, position.y, position.width, Line), label);
-                    EditorGUI.HelpBox(new Rect(position.x, position.y + Line, position.width, Line), "TinyLang fields can't be edited on several objects at once", MessageType.None);
+                    EditorGUI.LabelField(new(position.x, position.y, position.width, Line), label);
+                    EditorGUI.HelpBox(new(position.x, position.y + Line, position.width, Line), "TinyLang fields can't be edited on several objects at once", MessageType.None);
                     return;
                 }
 
@@ -317,7 +321,7 @@ namespace Tiny.Editor
                     if (h > 0)
                     {
                         int folded = EditorGUI.indentLevel;
-                        Rect r = EditorGUI.IndentedRect(new Rect(position.x, position.y + Line + Spacing, position.width, h));
+                        Rect r = EditorGUI.IndentedRect(new(position.x, position.y + Line + Spacing, position.width, h));
                         EditorGUI.indentLevel = 0;
                         try { DrawMessages(r, m, true); }
                         finally { EditorGUI.indentLevel = folded; }
@@ -326,18 +330,18 @@ namespace Tiny.Editor
                 }
 
                 int indent = EditorGUI.indentLevel;
-                Rect body = EditorGUI.IndentedRect(new Rect(position.x, position.y + Line + Spacing, position.width, position.height - Line - Spacing));
+                Rect body = EditorGUI.IndentedRect(new(position.x, position.y + Line + Spacing, position.width, position.height - Line - Spacing));
                 EditorGUI.indentLevel = 0;
                 try
                 {
                     MaintainRefs(property, m);
                     float y = body.y;
-                    DrawControls(new Rect(body.x, y, body.width, ButtonHeight), property, m);
+                    DrawControls(new(body.x, y, body.width, ButtonHeight), property, m);
                     y += ButtonHeight + Spacing;
                     float boxHeight = BoxHeight(m, StateOf(property));
-                    DrawBox(new Rect(body.x, y, body.width, boxHeight), property, m);
+                    DrawBox(new(body.x, y, body.width, boxHeight), property, m);
                     y += boxHeight + Spacing;
-                    DrawPanel(new Rect(body.x, y, body.width, PanelHeight(m)), property, m);
+                    DrawPanel(new(body.x, y, body.width, PanelHeight(m)), property, m);
                 }
                 finally
                 {
@@ -406,13 +410,13 @@ namespace Tiny.Editor
                     if (icon != null)
                     {
                         float s = Mathf.Min(16, h - 2);
-                        GUI.DrawTexture(new Rect(mark.x + (w - s) / 2, mark.y + (h - s) / 2, s, s), icon, ScaleMode.ScaleToFit);
+                        GUI.DrawTexture(new(mark.x + (w - s) / 2, mark.y + (h - s) / 2, s, s), icon, ScaleMode.ScaleToFit);
                     }
                 }
                 GUI.Label(mark, new GUIContent("", m.Paused ? "Paused" : "Running"));
                 right = mark.x - 4;
             }
-            GUI.Label(new Rect(x, headerRect.y, Mathf.Max(0, right - x), headerRect.height), new GUIContent(text, m.Field.LanguageType.FullName), CodeStyles.Summary);
+            GUI.Label(new(x, headerRect.y, Mathf.Max(0, right - x), headerRect.height), new GUIContent(text, m.Field.LanguageType.FullName), CodeStyles.Summary);
         }
 
         // ---- Controls -------------------------------------------------------------------------
@@ -434,27 +438,27 @@ namespace Tiny.Editor
             if (running)
             {
                 // Running: the pause icon on blue.
-                if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "PauseButton", "Pause", true, true))
+                if (Command(new(x, y, CommandWidth, h), CommandStyle.Left, "PauseButton", "Pause", true, true))
                     m.Run.Pause();
             }
             // Paused (or a pointer set by hand): the play arrow on yellow; clicking plays on from the pointer.
-            else if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Left, "PlayButton",
+            else if (Command(new(x, y, CommandWidth, h), CommandStyle.Left, "PlayButton",
                          m.Paused ? "Play on from the pointer, with the [In] values" : "Play from the top, with the [In] values", compiled, m.Paused, true))
                 Act(property, m, run =>
                 {
                     // A run with a pointer (paused, or set by hand) plays on from it; otherwise it starts from the top.
-                    run.Resume(m.Field.EditorInputs(run.Program));
+                    run.Resume();
                     if (coroutine) m.Field.StartTicking(run, null);
                     else run.RunToEnd();
                 });
             x += CommandWidth;
 
-            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Mid, "StepButton", m.Active ? "Step: run one statement (a wait ends at once)" : "Step: start and stop before the first statement", compiled, false))
+            if (Command(new(x, y, CommandWidth, h), CommandStyle.Mid, "StepButton", m.Active ? "Step: run one statement (a wait ends at once)" : "Step: start and stop before the first statement", compiled, false))
                 Act(property, m, run =>
                 {
                     if (run.Status != ExecutionStatus.Running)
                     {
-                        run.StartDebug(m.Field.EditorInputs(run.Program));
+                        run.StartDebug();
                         run.Pause();
                         if (coroutine) m.Field.StartTicking(run, null);
                         return;
@@ -464,11 +468,11 @@ namespace Tiny.Editor
                 });
             x += CommandWidth;
 
-            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Right, "StopButton", "Stop: end the run and clear the pointers (the values stay)", true, false))
+            if (Command(new(x, y, CommandWidth, h), CommandStyle.Right, "StopButton", "Stop: end the run and clear the pointers (the values stay)", true, false))
                 (m.Run != null && m.Active ? m.Run : m.Broken)?.Stop();
             x += CommandWidth + 6;
 
-            if (Command(new Rect(x, y, CommandWidth, h), CommandStyle.Single, new GUIContent("↺", "Reset: stop, clear the pointers, and put every value back to its default"), m.Run != null, false))
+            if (Command(new(x, y, CommandWidth, h), CommandStyle.Single, new("↺", "Reset: stop, clear the pointers, and put every value back to its default"), m.Run != null, false))
             {
                 m.Field.Reset();
                 GUI.changed = true;
@@ -476,10 +480,10 @@ namespace Tiny.Editor
             x += CommandWidth + 8;
 
             // The main code's 'prog', while a run goes (only when the code sets it).
-            if (m.Active && m.Script?.Script != null && m.Script.Script.UsesProgress)
+            if (m.Active && m.Script?.script != null && m.Script.script.UsesProgress)
             {
                 const float barWidth = 90;
-                DrawProgressBar(new Rect(x, y, barWidth, h), m.Run.Progress, !m.Running, "prog");
+                DrawProgressBar(new(x, y, barWidth, h), m.Run.Progress, !m.Running, "prog");
                 x += barWidth + 8;
             }
 
@@ -489,7 +493,7 @@ namespace Tiny.Editor
                 : noIn ? "No input params"
                 : noOut ? "No output params"
                 : "Input & output params");
-            GUI.Label(new Rect(x, y, Mathf.Max(0, r.xMax - x), h), new GUIContent(Signature(m), tip), CodeStyles.Summary);
+            GUI.Label(new(x, y, Mathf.Max(0, r.xMax - x), h), new GUIContent(Signature(m), tip), CodeStyles.Summary);
         }
 
         enum CommandStyle { Left, Mid, Right, Single }
@@ -520,14 +524,14 @@ namespace Tiny.Editor
                 if (_commandContent == null || _commandContentPro != EditorGUIUtility.isProSkin)
                 {
                     _commandContentPro = EditorGUIUtility.isProSkin;
-                    _commandContent = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 0), fontSize = 13 };
+                    _commandContent = new(EditorStyles.label) { alignment = TextAnchor.MiddleCenter, padding = new(0, 0, 0, 0), fontSize = 13 };
                     _commandContent.normal.textColor = _commandContent.hover.textColor = _commandContent.active.textColor = EditorGUIUtility.isProSkin ? new Color32(196, 196, 196, 255) : new Color32(60, 60, 60, 255);
                 }
                 return _commandContent;
             }
         }
 
-        static readonly Dictionary<string, GUIContent> Icons = new Dictionary<string, GUIContent>();
+        static readonly Dictionary<string, GUIContent> Icons = new();
 
         /// <summary>A built-in editor icon ("PlayButton"; "PlayButton On" for the pressed look), with the tooltip.</summary>
         static GUIContent Icon(string name, string tooltip)
@@ -535,9 +539,9 @@ namespace Tiny.Editor
             if (!Icons.TryGetValue(name, out GUIContent icon))
             {
                 Texture image = EditorGUIUtility.IconContent(name).image;
-                Icons[name] = icon = new GUIContent(image);
+                Icons[name] = icon = new(image);
             }
-            return new GUIContent(icon.image, tooltip);
+            return new(icon.image, tooltip);
         }
 
         /// <summary>
@@ -566,7 +570,7 @@ namespace Tiny.Editor
                 bool hover = enabled && r.Contains(e.mousePosition);
                 bool pressed = hover && _commandPressed && _pressedCommand == r;
                 // A 1 px gap between joined buttons, and round outer corners, like the toolbar's group.
-                Rect body = side == CommandStyle.Left || side == CommandStyle.Mid ? new Rect(r.x, r.y, r.width - 1, r.height) : r;
+                Rect body = side == CommandStyle.Left || side == CommandStyle.Mid ? new(r.x, r.y, r.width - 1, r.height) : r;
                 float left = side == CommandStyle.Left || side == CommandStyle.Single ? CommandRadius : 0;
                 float right = side == CommandStyle.Right || side == CommandStyle.Single ? CommandRadius : 0;
                 Color color = on && paused
@@ -601,16 +605,16 @@ namespace Tiny.Editor
             float y = box.y + Pad;
             float codeHeight = VisibleLines(m) * CodeLine;
             // It takes the whole box height (the corner grip sits in its bottom-right corner).
-            EditorGUI.DrawRect(new Rect(box.x, box.y, Mathf.Max(0, codeWidth), box.height), CodeStyles.BoxBackground);
+            EditorGUI.DrawRect(new(box.x, box.y, Mathf.Max(0, codeWidth), box.height), CodeStyles.BoxBackground);
             // The value column has the same background, from just after the code to the box's scrollbar.
             float valueX = Mathf.Max(0, codeWidth) + 2;
-            EditorGUI.DrawRect(new Rect(box.x + valueX, box.y, Mathf.Max(0, box.width - (scrolling ? 14 : 0) - valueX), box.height), CodeStyles.ValueBackground);
+            EditorGUI.DrawRect(new(box.x + valueX, box.y, Mathf.Max(0, box.width - (scrolling ? 14 : 0) - valueX), box.height), CodeStyles.ValueBackground);
             // One resize handle, in the code box's bottom-right corner: sideways the value column's width,
             // up and down the number of lines shown. Handled before the code, so the text area under it
             // never takes the click.
-            DrawCornerGrip(new Rect(box.x + codeWidth - CornerGripSize - 2, box.yMax - CornerGripSize - 2, CornerGripSize + 2, CornerGripSize + 2),
+            DrawCornerGrip(new(box.x + codeWidth - CornerGripSize - 2, box.yMax - CornerGripSize - 2, CornerGripSize + 2, CornerGripSize + 2),
                 box.width, LeftWidth(m.CodeLineCount), valueWidth, property, m);
-            DrawCode(new Rect(box.x, y, box.width, codeHeight), valueWidth, property, m);
+            DrawCode(new(box.x, y, box.width, codeHeight), valueWidth, property, m);
             y += codeHeight;
             State state = StateOf(property);
             if (state.HScrollShown)
@@ -672,7 +676,7 @@ namespace Tiny.Editor
             // number of controls drawn before it, which changes from event to event.
             int id = GUIUtility.GetControlID(CornerGripHint, FocusType.Passive);
             if (state.GripDragging && GUIUtility.hotControl != id) GUIUtility.hotControl = id;
-            EditorGUIUtility.AddCursorRect(state.GripDragging ? new Rect(-10000, -10000, 20000, 20000) : r, MouseCursor.ResizeUpLeft);
+            EditorGUIUtility.AddCursorRect(state.GripDragging ? new(-10000, -10000, 20000, 20000) : r, MouseCursor.ResizeUpLeft);
             Event e = Event.current;
             switch (e.rawType)
             {
@@ -682,7 +686,7 @@ namespace Tiny.Editor
                     Color c = state.GripDragging || r.Contains(e.mousePosition) ? (EditorGUIUtility.isProSkin ? Color.white : Color.black) : CodeStyles.Muted;
                     for (int i = 0; i < 3; i++)
                         for (int j = 0; j <= i; j++)
-                            EditorGUI.DrawRect(new Rect(r.xMax - 3 - 3 * (i - j), r.yMax - 3 - 3 * j, 2, 2), c);
+                            EditorGUI.DrawRect(new(r.xMax - 3 - 3 * (i - j), r.yMax - 3 - 3 * j, 2, 2), c);
                     break;
                 }
                 case EventType.MouseDown when e.button == 0 && r.Contains(e.mousePosition):
@@ -748,7 +752,7 @@ namespace Tiny.Editor
             float contentHeight = Mathf.Max(m.CodeLineCount, visible) * lineH;
             float innerWidth = area.width - (scrolling ? 14 : 0);
 
-            state.Scroll = GUI.BeginScrollView(area, state.Scroll, new Rect(0, 0, innerWidth, contentHeight));
+            state.Scroll = GUI.BeginScrollView(area, state.Scroll, new(0, 0, innerWidth, contentHeight));
             try
             {
                 float numberWidth = NumberWidth(m.CodeLineCount);
@@ -782,7 +786,7 @@ namespace Tiny.Editor
                 // The numbers are one label in the code's own font and layout, so they line up with the code
                 // on every line, whatever the font's metrics.
                 if (Event.current.type == EventType.Repaint)
-                    CodeStyles.Gutter.Draw(new Rect(BreakWidth + PointerWidth, 0, numberWidth, contentHeight), new GUIContent(LineNumbers(m.CodeLineCount)), false, false, false, false);
+                    CodeStyles.Gutter.Draw(new(BreakWidth + PointerWidth, 0, numberWidth, contentHeight), new GUIContent(LineNumbers(m.CodeLineCount)), false, false, false, false);
                 // While paused, or with no run, the main pointer can be dragged (or clicked) to another
                 // statement (spec 5.3); with no run this sets a pointer, and Play goes on from it.
                 bool movable = m.Script != null && (m.Paused || !m.Active) && m.Broken == null;
@@ -792,7 +796,7 @@ namespace Tiny.Editor
                 int pointerHover = 0;
                 if (movable)
                 {
-                    int over = TrackHoverLine(gutterRect, new Rect(gutterRect.x, state.Scroll.y, gutterRect.width, area.height),
+                    int over = TrackHoverLine(gutterRect, new(gutterRect.x, state.Scroll.y, gutterRect.width, area.height),
                         state, m.CodeLineCount, ref state.PointerHover);
                     if (over > 0 && Event.current.type == EventType.Repaint && !pointerLines.Contains(over) &&
                         (m.Run != null ? m.Run.StatementAtLine(over) : Execution.MainStatementAtLine(m.Script, over)) == null)
@@ -823,7 +827,7 @@ namespace Tiny.Editor
 
                 // Only the part of the column inside the box counts for hover: the mouse can be below or
                 // above the box and still be over the scrolled-away content.
-                DrawBreakpoints(new Rect(0, 0, BreakWidth, contentHeight), new Rect(0, state.Scroll.y, BreakWidth, area.height),
+                DrawBreakpoints(new(0, 0, BreakWidth, contentHeight), new(0, state.Scroll.y, BreakWidth, area.height),
                     property, state, m, first, last);
 
                 // The pointer drag. The id is taken even when it can't move, so the code area's id (and
@@ -853,7 +857,7 @@ namespace Tiny.Editor
 
                 // The code is clipped where the value column starts: a long line never runs into the fields.
                 // Inside, the code is drawn at codeRect: shifted left by the horizontal scroll.
-                GUI.BeginGroup(new Rect(textRect.x, 0, textRect.width, contentHeight));
+                GUI.BeginGroup(new(textRect.x, 0, textRect.width, contentHeight));
                 try
                 {
                     // Highlighted text behind, the real (invisible-text) TextArea on top.
@@ -943,7 +947,7 @@ namespace Tiny.Editor
                         caretEditor.cursorIndex != state.HScrollCaret)
                     {
                         state.HScrollCaret = caretEditor.cursorIndex;
-                        float cx = CodeStyles.CodeInput.GetCursorPixelPosition(codeRect, new GUIContent(code), caretEditor.cursorIndex).x;
+                        float cx = CodeStyles.CodeInput.GetCursorPixelPosition(codeRect, new(code), caretEditor.cursorIndex).x;
                         float target = state.HScroll;
                         if (cx < 4) target += cx - 24;
                         else if (cx > textRect.width - 8) target += cx - textRect.width + 24;
@@ -974,19 +978,17 @@ namespace Tiny.Editor
                     Rect cell = CellRect(cellX, cellWidth, line, lineH);
                     VariableDeclaration d = kv.Value;
                     if (d.Symbol == null) continue;
-                    if (d.Initializer is RefExpression) DrawRefCell(cell, property, m, d.Symbol);
+                    if (d.IsRef) DrawRefCell(cell, property, m, d.Symbol);
                     else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.Type);
                 }
-                // The [In] / [Out] rows: their values, or the test object of an [In] @Ref row.
+                // The [In] / [Out] rows: their values.
                 foreach (KeyValuePair<int, HeaderRow> kv in m.RowsByLine)
                 {
                     int line = kv.Key;
                     if (line < 1 || line - 1 < first - 1 || line - 1 > last || m.DeclarationsByLine.ContainsKey(line)) continue;
                     Rect cell = CellRect(cellX, cellWidth, line, lineH);
                     HeaderRow row = kv.Value;
-                    if (!row.IsOutput && row.Default is RefExpression && (m.Run == null || !m.Run.TryGetShownValue(row.Symbol, out _)))
-                        DrawRefCell(cell, property, m, row.Symbol);
-                    else DrawValueCell(cell, m, row.Symbol, row.Default ?? row.Computed, row.Symbol.Type);
+                    DrawValueCell(cell, m, row.Symbol, row.Default ?? row.Computed, row.Symbol.Type);
                 }
 
                 // Every flow's current wait (the main code's and each running task's) shows its progress on its own line.
@@ -994,7 +996,7 @@ namespace Tiny.Editor
                 {
                     var waits = new List<ActiveWait> { m.Run.CurrentWait };
                     foreach (ForkTask t in m.Run.Tasks)
-                        if (t.IsRunning) waits.Add(t.Flow.Wait);
+                        if (t.IsRunning) waits.Add(t.flow.Wait);
                     foreach (ActiveWait wait in waits)
                     {
                         if (wait?.Statement == null) continue;
@@ -1014,7 +1016,7 @@ namespace Tiny.Editor
         // A click in the column left of the line numbers toggles a line's breakpoint (a red dot). They
         // are saved with the field; only a run started in debug mode stops at them.
 
-        static readonly Color BreakColor = new Color(0.85f, 0.2f, 0.2f);
+        static readonly Color BreakColor = new(0.85f, 0.2f, 0.2f);
 
         /// <summary>
         /// A set breakpoint is a red ●; the mouse over an empty line shows a dimmed one (a click sets it),
@@ -1048,7 +1050,7 @@ namespace Tiny.Editor
                         bool hovered = line == hover;
                         if (!on && !hovered) continue;
                         style.normal.textColor = on ? (hovered ? Color.white : BreakColor) : Dimmed(BreakColor);
-                        style.Draw(new Rect(column.x, i * lineH + RowNudge, column.width, lineH), content, false, false, false, false);
+                        style.Draw(new(column.x, i * lineH + RowNudge, column.width, lineH), content, false, false, false, false);
                     }
                     break;
                 }
@@ -1056,13 +1058,13 @@ namespace Tiny.Editor
             EditorGUIUtility.AddCursorRect(column, MouseCursor.Link);
         }
 
-        static Color Dimmed(Color c) => new Color(c.r, c.g, c.b, 0.35f);
+        static Color Dimmed(Color c) => new(c.r, c.g, c.b, 0.35f);
 
         /// <summary>
         /// A gutter mark (●, ▶) in the code font, centred. It is drawn with its normal state only:
         /// GUI.Label would switch to the hover state (another text colour) whenever the mouse is over it.
         /// </summary>
-        static GUIStyle GutterMark() => new GUIStyle(CodeStyles.Gutter) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 0) };
+        static GUIStyle GutterMark() => new(CodeStyles.Gutter) { alignment = TextAnchor.MiddleCenter, padding = new(0, 0, 0, 0) };
 
         /// <summary>
         /// The line (1-based) under the mouse in <paramref name="column"/>, 0 when none. Only the part
@@ -1190,7 +1192,7 @@ namespace Tiny.Editor
         }
 
         /// <summary>The caret of each code-edit Undo step, by Undo group.</summary>
-        static readonly Dictionary<int, CaretStep> CaretSteps = new Dictionary<int, CaretStep>();
+        static readonly Dictionary<int, CaretStep> CaretSteps = new();
 
         /// <summary>An undo puts the caret (and selection) back where it was before the edit; a redo puts it where the edit left it.</summary>
         static void OnUndoRedo(in UndoRedoInfo info)
@@ -1275,7 +1277,8 @@ namespace Tiny.Editor
             int group = joins ? state.BurstGroup : Undo.GetCurrentGroup();
             if (joins) Undo.CollapseUndoOperations(state.BurstGroup);
             if (joins && CaretSteps.TryGetValue(group, out CaretStep step)) step.AfterCursor = afterCursor;
-            else CaretSteps[group] = new CaretStep { State = state, BeforeCursor = state.Cursor, BeforeSelect = state.Select, AfterCursor = afterCursor };
+            else CaretSteps[group] = new()
+	            { State = state, BeforeCursor = state.Cursor, BeforeSelect = state.Select, AfterCursor = afterCursor };
             state.BurstGroup = state.BurstSingle ? group : -1;
             Undo.IncrementCurrentGroup();
         }
@@ -1327,7 +1330,7 @@ namespace Tiny.Editor
         // read the same way (a pair is a tab, a lone one is dropped).
 
         const char Nbsp = '\u00A0';
-        static readonly string DisplayTab = new string(Nbsp, CodeStyles.TabWidth);
+        static readonly string DisplayTab = new(Nbsp, CodeStyles.TabWidth);
 
         static string ToDisplay(string code) => code.IndexOf('\t') < 0 ? code : code.Replace("\t", DisplayTab);
 
@@ -1385,7 +1388,7 @@ namespace Tiny.Editor
         static bool SelectTabRun(Rect textRect, string text, Vector2 clickAt)
         {
             if (!(FocusedTextEditor() is TextEditor te)) return false;
-            int index = CodeStyles.CodeInput.GetCursorStringIndex(textRect, new GUIContent(text), clickAt);
+            int index = CodeStyles.CodeInput.GetCursorStringIndex(textRect, new(text), clickAt);
             // The click may land just before or just after a tab's space.
             if ((index >= text.Length || text[index] != Nbsp) && index > 0 && index - 1 < text.Length && text[index - 1] == Nbsp) index--;
             if (index < 0 || index >= text.Length || text[index] != Nbsp) return false;
@@ -1435,7 +1438,7 @@ namespace Tiny.Editor
         static HashSet<int> PointerLines(Model m, out HashSet<int> forkLines)
         {
             var pointers = new HashSet<int>();
-            forkLines = new HashSet<int>();
+            forkLines = new();
             if (!m.Active) return pointers;
             Statement s = m.Run.CurrentStatement;
             if (s != null) pointers.Add(s.Span.Line);
@@ -1443,8 +1446,8 @@ namespace Tiny.Editor
             {
                 if (!t.IsRunning) continue;
                 forkLines.Add(t.ForkStatement.Span.Line);
-                if (t.Fork.Body != null && t.Flow.CurrentStatement != null)
-                    pointers.Add(t.Flow.CurrentStatement.Span.Line);
+                if (t.Fork.Body != null && t.flow.CurrentStatement != null)
+                    pointers.Add(t.flow.CurrentStatement.Span.Line);
             }
             return pointers;
         }
@@ -1469,7 +1472,7 @@ namespace Tiny.Editor
             }
             _widthText = display;
             _widthFontSize = CodeStyles.FontSize;
-            return _width = longest.Length == 0 ? 0 : CodeStyles.CodeInput.CalcSize(new GUIContent(longest)).x;
+            return _width = longest.Length == 0 ? 0 : CodeStyles.CodeInput.CalcSize(new(longest)).x;
         }
 
         static string _numbers = "";
@@ -1534,7 +1537,7 @@ namespace Tiny.Editor
             if (Event.current.type != EventType.Repaint) return;
             int k = 0;
             for (float x = x0; x < x1; x += 2, k++)
-                EditorGUI.DrawRect(new Rect(x, y + ((k & 1) == 0 ? 0 : 1), 2, 1), color);
+                EditorGUI.DrawRect(new(x, y + ((k & 1) == 0 ? 0 : 1), 2, 1), color);
         }
 
         // ---- Value cells ----------------------------------------------------------------------
@@ -1554,7 +1557,7 @@ namespace Tiny.Editor
             {
                 if (_boolField == null)
                 {
-                    _boolField = new GUIStyle(EditorStyles.textField);
+                    _boolField = new(EditorStyles.textField);
                     _boolField.onNormal = _boolField.normal;
                     _boolField.onHover = _boolField.hover;
                     _boolField.onActive = _boolField.active;
@@ -1574,7 +1577,7 @@ namespace Tiny.Editor
             float top = Mathf.Round((line - 1) * lineH + (lineH - FieldHeight) / 2 + (RowNudge + 0.5f));
             float bottom = top + FieldHeight;
             if (top < 0) top = 0;
-            return new Rect(x, top, width, bottom - top);
+            return new(x, top, width, bottom - top);
         }
 
         /// <summary>The progress bars' height, centred in their cell.</summary>
@@ -1595,12 +1598,12 @@ namespace Tiny.Editor
                 Color tint = CodeStyles.StateTint(paused);
                 Color back = CodeStyles.BoxBackground;
                 EditorGUI.DrawRect(bar, Color.Lerp(back, tint, 0.2f));
-                EditorGUI.DrawRect(new Rect(bar.x, bar.y, Mathf.Round(bar.width * progress), bar.height), Color.Lerp(back, tint, 0.6f));
+                EditorGUI.DrawRect(new(bar.x, bar.y, Mathf.Round(bar.width * progress), bar.height), Color.Lerp(back, tint, 0.6f));
             }
             if (_percent == null)
             {
-                _percent = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 0) };
-                _percent.normal.textColor = EditorGUIUtility.isProSkin ? Color.white : new Color(0.1f, 0.1f, 0.1f);
+                _percent = new(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, padding = new(0, 0, 0, 0) };
+                _percent.normal.textColor = EditorGUIUtility.isProSkin ? Color.white : new(0.1f, 0.1f, 0.1f);
             }
             GUI.Label(bar, new GUIContent(Mathf.FloorToInt(progress * 100 + 1e-4f) + "%", tooltip), _percent);
         }
@@ -1612,11 +1615,11 @@ namespace Tiny.Editor
         /// </summary>
         void DrawWaitCell(Rect cell, Model m, ActiveWait wait)
         {
-            if (wait.Kind != WaitKind.Seconds && wait.Kind != WaitKind.Coroutine) return;
+            if (wait.kind != WaitKind.Seconds && wait.kind != WaitKind.Coroutine) return;
             bool paused = !m.Running;
             DrawProgressBar(cell, wait.Progress, paused, wait.Text);
 
-            if (!paused || wait.Kind != WaitKind.Seconds) return;
+            if (!paused || wait.kind != WaitKind.Seconds) return;
             int id = GUIUtility.GetControlID(FocusType.Passive, cell);
             Event e = Event.current;
             EditorGUIUtility.AddCursorRect(cell, MouseCursor.SlideArrow);
@@ -1667,13 +1670,16 @@ namespace Tiny.Editor
             }
             if (type.Kind == TypeKind.Reference)
             {
-                EditorGUI.BeginChangeCheck();
-                Object picked = EditorGUI.ObjectField(cell, value as Object, typeof(Object), true);
-                if (EditorGUI.EndChangeCheck())
+                ObjectPickerField.Draw(cell, value as Object, type.HostType as Type ?? typeof(Object), true, picked =>
                 {
                     try { RunOf(m)?.SetValue(symbol, picked); }
                     catch (ArgumentException) { Debug.LogWarning($"TinyLang: {(picked != null ? picked.name : "none")} is not {type.Name}"); }
-                }
+                });
+                return;
+            }
+            if (type.IsCollection)
+            {
+                DrawCollectionCell(cell, m, symbol, value, type);
                 return;
             }
             if (DrawField(cell, type, value, ValueText.Of(value, type), true, false, out object edited))
@@ -1682,16 +1688,165 @@ namespace Tiny.Editor
                 catch (ArgumentException) { }
             }
         }
+
+        // ---- Collections --------------------------------------------------------------------
+
+        /// <summary>A List, Set or Map: its item count, and a dropdown at the end that lists the items to see and edit.</summary>
+        static void DrawCollectionCell(Rect cell, Model m, VariableSymbol symbol, object value, TinyType type)
+        {
+            const float buttonWidth = 18;
+            int count = Collections.Count(value);
+            var label = new Rect(cell.x, cell.y, cell.width - buttonWidth, cell.height);
+            var button = new Rect(label.xMax, cell.y, buttonWidth, cell.height);
+            using (new EditorGUI.DisabledScope(true))
+                EditorGUI.TextField(label, count == 0 ? "empty" : count == 1 ? "1 item" : count + " items");
+            if (!GUI.Button(button, "▾", EditorStyles.miniButton)) return;
+            // The variable keeps this very collection, so edits in the dropdown are its own.
+            Execution run = RunOf(m);
+            if (run != null && !run.TryGetSlot(symbol, out _)) run.SetValue(symbol, value);
+            PopupWindow.Show(button, new CollectionPopup(value, type));
+        }
+
+        /// <summary>
+        /// The items of a collection, editable in place: a list's items, a set's items, a map's keys and
+        /// values, × to remove one. The last row adds one: + on a List adds its default; a Set or Map
+        /// gets its next item (key and value) set up in fields first.
+        /// </summary>
+        sealed class CollectionPopup : PopupWindowContent
+        {
+            const float RowHeight = 20, Pad = 4, ButtonWidth = 20, Gap = 2, IndexWidth = 28, Width = 280;
+            const int MaxRows = 15;
+            /// <summary>The space between the items and the row that adds a new one.</summary>
+            const float AddGap = 6;
+            readonly object _collection;
+            readonly TinyType _type;
+            Vector2 _scroll;
+            object _newItem, _newValue;
+            /// <summary>An item was just added: the new-item field takes the keyboard again.</summary>
+            bool _focusNew;
+            const string NewItemControl = "TinyLang.NewItem";
+
+            public CollectionPopup(object collection, TinyType type)
+            {
+                _collection = collection;
+                _type = type;
+                _newItem = RuntimeValues.Default(type.Kind == TypeKind.Map ? type.KeyType : type.ElementType);
+                _newValue = RuntimeValues.Default(type.ElementType);
+            }
+
+            int ShownRows => Mathf.Min(MaxRows, Collections.Count(_collection));
+
+            public override Vector2 GetWindowSize() => new(Width, Pad * 2 + AddGap + RowHeight * (ShownRows + 2));
+
+            public override void OnGUI(Rect rect)
+            {
+                Collections.Snapshot(_collection, out object[] items, out object[] values);
+                bool map = _type.Kind == TypeKind.Map, list = _type.Kind == TypeKind.List;
+                TinyType itemType = map ? _type.KeyType : _type.ElementType;
+                float width = rect.width - Pad * 2;
+                GUI.Label(new Rect(Pad, Pad, width, RowHeight), _type.Name, EditorStyles.boldLabel);
+
+                Action change = null;
+                var view = new Rect(Pad, Pad + RowHeight, width, RowHeight * ShownRows);
+                bool scrolls = items.Length > MaxRows;
+                float rowWidth = scrolls ? width - GUI.skin.verticalScrollbar.fixedWidth - Gap : width;
+                _scroll = GUI.BeginScrollView(view, _scroll, new Rect(0, 0, rowWidth, RowHeight * items.Length));
+                for (int i = 0; i < items.Length; i++)
+                {
+                    int at = i;
+                    object item = items[i];
+                    Rect[] cols = Columns(new Rect(0, i * RowHeight, rowWidth, RowHeight), list ? -1 : map ? 2 : 1);
+                    if (list) GUI.Label(cols[0], i.ToString());
+                    else if (Edit(cols[0], itemType, item, out object edited) && !Has(edited))
+                    {
+                        if (map) change = () =>
+                        {
+                            Call("Remove", item);
+                            Collections.Set(_collection, edited, values[at], default);
+                        };
+                        else change = () =>
+                        {
+                            Call("Remove", item);
+                            Call("Add", edited);
+                        };
+                    }
+                    if (list && Edit(cols[1], itemType, item, out object li)) change = () => Collections.Set(_collection, at, li, default);
+                    if (map && Edit(cols[1], _type.ElementType, values[i], out object v)) change = () => Collections.Set(_collection, item, v, default);
+                    if (GUI.Button(cols[cols.Length - 1], "×", EditorStyles.miniButton))
+                        change = () => Call(list ? "RemoveAt" : "Remove", list ? at : item);
+                }
+                GUI.EndScrollView();
+
+                Rect[] add = Columns(new Rect(Pad, view.yMax + AddGap, width, RowHeight), list ? 0 : map ? 2 : 1);
+                GUI.SetNextControlName(NewItemControl);
+                if (!list && EditNew(add[0], itemType, _newItem, out object ni)) _newItem = ni;
+                if (map && EditNew(add[1], _type.ElementType, _newValue, out object nv)) _newValue = nv;
+                if (_focusNew && !list)
+                {
+                    EditorGUI.FocusTextInControl(NewItemControl);
+                    _focusNew = false;
+                }
+                bool there = !list && Has(_newItem);
+                using (new EditorGUI.DisabledScope(there))
+                    if (GUI.Button(add[add.Length - 1], new GUIContent("+", there ? "Already there" : "Add"), EditorStyles.miniButton))
+                        change = () =>
+                        {
+                            if (list) Call("Add", RuntimeValues.Default(itemType));
+                            else if (map) Collections.Set(_collection, _newItem, _newValue, default);
+                            else Call("Add", _newItem);
+                            _focusNew = true;
+                        };
+                if (change == null) return;
+                change();
+                editorWindow.Repaint();
+                RepaintView();
+            }
+
+            /// <summary>
+            /// A row split into its fields and a button at the end: -1 a list item (index label, field),
+            /// 0 the button alone, 1 one field (a set item), 2 two fields (a map's key and value).
+            /// </summary>
+            static Rect[] Columns(Rect row, int fields)
+            {
+                var button = new Rect(row.xMax - ButtonWidth, row.y + 1, ButtonWidth, RowHeight - 2);
+                float x = row.x, rest = button.x - Gap - x;
+                Rect Cell(float w)
+                {
+                    var r = new Rect(x, row.y + 1, w, RowHeight - 2);
+                    x += w + Gap;
+                    return r;
+                }
+                switch (fields)
+                {
+                    case -1: return [Cell(IndexWidth), Cell(rest - IndexWidth - Gap), button];
+                    case 1: return [Cell(rest), button];
+                    case 2: return [Cell((rest - Gap) / 2), Cell((rest - Gap) / 2), button];
+                    default: return [button];
+                }
+            }
+
+            bool Has(object item) => (bool)Collections.Call(_type.FindMethods(_type.Kind == TypeKind.Map ? "ContainsKey" : "Contains")[0], [_collection, item], default);
+
+            void Call(string method, object arg) => Collections.Call(_type.FindMethods(method)[0], [_collection, arg], default);
+
+            /// <summary>A field for an int, float, bool, string or vector item; other items as text.</summary>
+            static bool Edit(Rect r, TinyType type, object value, out object edited) =>
+                DrawField(r, type, value, ValueText.Of(value, type), true, false, out edited);
+
+            /// <summary>The new item's field: a number or text takes each keystroke, so + knows at once whether it is already there.</summary>
+            static bool EditNew(Rect r, TinyType type, object value, out object edited) =>
+                DrawField(r, type, value, ValueText.Of(value, type), true, false, out edited, false);
+        }
         /// <summary>
         /// An input field of the type's kind (a disabled one unless <paramref name="editable"/>); a
         /// disabled text field with <paramref name="text"/> when there is no value or no field for the
         /// type. Returns true when the user changed the value.
         /// </summary>
-        static bool DrawField(Rect cell, TinyType type, object value, string text, bool editable, bool grayed, out object edited)
+        static bool DrawField(Rect cell, TinyType type, object value, string text, bool editable, bool grayed, out object edited, bool delayed = true)
         {
             edited = value;
             bool typed = value != null && type != null && (type.Kind == TypeKind.Int || type.Kind == TypeKind.Float ||
-                type.Kind == TypeKind.Bool || type.Kind == TypeKind.String || type.Kind == TypeKind.Vector2 || type.Kind == TypeKind.Vector3);
+                type.Kind == TypeKind.Bool || type.Kind == TypeKind.String || type.Kind == TypeKind.Enum || TinyScriptField.NumericConstructor(type, -1) != null);
             if (!editable && !grayed)
             {
                 // Read-only during a run: looks like the field, but can't be changed (only grayed when no run is active).
@@ -1701,21 +1856,21 @@ namespace Tiny.Editor
             }
             using (new EditorGUI.DisabledScope(!editable || !typed))
             {
-                if (typed) return TryEditValue(cell, type, value, out edited) && editable;
+                if (typed) return TryEditValue(cell, type, value, out edited, delayed) && editable;
                 EditorGUI.TextField(cell, text ?? "");
                 return false;
             }
         }
 
         /// <summary>An editable field for a paused value. Returns true when the user changed it.</summary>
-        static bool TryEditValue(Rect cell, TinyType type, object value, out object edited)
+        static bool TryEditValue(Rect cell, TinyType type, object value, out object edited, bool delayed = true)
         {
             edited = value;
             EditorGUI.BeginChangeCheck();
             switch (type.Kind)
             {
-                case TypeKind.Int: edited = EditorGUI.DelayedIntField(cell, (int)value); break;
-                case TypeKind.Float: edited = EditorGUI.DelayedFloatField(cell, (float)value); break;
+                case TypeKind.Int: edited = delayed ? EditorGUI.DelayedIntField(cell, (int)value) : EditorGUI.IntField(cell, (int)value); break;
+                case TypeKind.Float: edited = delayed ? EditorGUI.DelayedFloatField(cell, (float)value) : EditorGUI.FloatField(cell, (float)value); break;
                 case TypeKind.Bool:
                 {
                     // A toggle button that looks like an input field, reading true / false.
@@ -1723,13 +1878,18 @@ namespace Tiny.Editor
                     edited = GUI.Toggle(cell, b, b ? "true" : "false", BoolFieldStyle);
                     break;
                 }
-                case TypeKind.String: edited = EditorGUI.DelayedTextField(cell, (string)value ?? ""); break;
-                case TypeKind.Vector2:
-                case TypeKind.Vector3:
+                case TypeKind.String: edited = delayed ? EditorGUI.DelayedTextField(cell, (string)value ?? "") : EditorGUI.TextField(cell, (string)value ?? ""); break;
+                case TypeKind.Enum:
                 {
-                    string text = EditorGUI.DelayedTextField(cell, value.ToString());
+                    int picked = EditorGUI.Popup(cell, Array.IndexOf(type.EnumValues, value), type.EnumNames);
+                    if (picked >= 0) edited = type.EnumValues[picked];
+                    break;
+                }
+                case TypeKind.Value:
+                {
+                    string text = EditorGUI.DelayedTextField(cell, ValueText.Of(value, type));
                     if (!EditorGUI.EndChangeCheck()) return false;
-                    return TryParseVector(text, type, out edited);
+                    return TryParseLiteral(text, type, out edited);
                 }
                 default:
                     EditorGUI.EndChangeCheck();
@@ -1738,28 +1898,48 @@ namespace Tiny.Editor
             return EditorGUI.EndChangeCheck();
         }
 
-        static bool TryParseVector(string text, TinyType type, out object value)
+        /// <summary>Parses "(1, 2.5)" into a value of a type with a numeric constructor of that many parameters.</summary>
+        static bool TryParseLiteral(string text, TinyType type, out object value)
         {
             value = null;
             string[] parts = text.Trim().TrimStart('(').TrimEnd(')').Split(',');
-            int n = type.Kind == TypeKind.Vector2 ? 2 : 3;
-            if (parts.Length != n) return false;
-            var f = new float[n];
-            for (int i = 0; i < n; i++)
-                if (!float.TryParse(parts[i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out f[i])) return false;
-            value = n == 2 ? (object)new TinyVector2(f[0], f[1]) : new TinyVector3(f[0], f[1], f[2]);
-            return true;
+            ConstructorSymbol ctor = TinyScriptField.NumericConstructor(type, parts.Length);
+            if (ctor == null || !(ctor.HostData is HostFunction make)) return false;
+            object[] args = new object[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!float.TryParse(parts[i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float f)) return false;
+                if (ctor.Parameters[i] == TinyType.Int)
+                {
+                    if (f != (int)f) return false;
+                    args[i] = (int)f;
+                }
+                else args[i] = f;
+            }
+            try { value = make(args); }
+            catch (Exception) { return false; }
+            return value != null;
         }
 
-        // ---- @Ref --------------------------------------------------------------------------
+        // ---- [Ref] --------------------------------------------------------------------------
 
         void DrawRefCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
         {
+            if (symbol.Type.IsCollection)
+            {
+                DrawRefCollectionCell(cell, property, m, symbol);
+                return;
+            }
             SerializedProperty list = property.FindPropertyRelative("refs");
             int index = FindRef(list, symbol.Name);
             Object current = index >= 0 ? list.GetArrayElementAtIndex(index).FindPropertyRelative("value").objectReferenceValue : null;
+            SerializedObject serializedObject = property.serializedObject;
+            string listPath = list.propertyPath;
             DrawObjectField(cell, property, symbol.Type, current, picked =>
             {
+                // The picker's dropdown calls back after this GUI pass: find the list again.
+                serializedObject.Update();
+                SerializedProperty list = serializedObject.FindProperty(listPath);
                 int i = FindRef(list, symbol.Name);
                 if (i < 0)
                 {
@@ -1770,14 +1950,189 @@ namespace Tiny.Editor
                 SerializedProperty entry = list.GetArrayElementAtIndex(i);
                 entry.FindPropertyRelative("value").objectReferenceValue = picked;
                 entry.FindPropertyRelative("typeName").stringValue = symbol.Type.Name;
-                property.serializedObject.ApplyModifiedProperties();
+                serializedObject.ApplyModifiedProperties();
                 // A run in progress (or ended, until Reset) uses the new object from now on; the refs keep it.
-                if (m.Run != null && symbol.IsRef && symbol.Kind == VariableKind.Local)
+                if (m.Run != null)
                 {
                     try { m.Run.SetRef(symbol, picked); }
                     catch (ArgumentException) { }
                 }
             });
+        }
+
+        /// <summary>A [Ref] List, Set or Map: its item count, and a dropdown at the end that lists its objects to pick.</summary>
+        static void DrawRefCollectionCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
+        {
+            const float buttonWidth = 18;
+            SerializedProperty list = property.FindPropertyRelative("refs");
+            int index = FindRef(list, symbol.Name);
+            int count = index >= 0 ? list.GetArrayElementAtIndex(index).FindPropertyRelative("items").arraySize : 0;
+            var label = new Rect(cell.x, cell.y, cell.width - buttonWidth, cell.height);
+            var button = new Rect(label.xMax, cell.y, buttonWidth, cell.height);
+            using (new EditorGUI.DisabledScope(true))
+                EditorGUI.TextField(label, count == 0 ? "empty" : count == 1 ? "1 item" : count + " items");
+            if (GUI.Button(button, "▾", EditorStyles.miniButton))
+                PopupWindow.Show(button, new RefCollectionPopup(property.serializedObject, list.propertyPath, symbol, m.Run));
+        }
+
+        /// <summary>
+        /// The objects of a [Ref] List, Set or Map, saved with the field: an object field per item (a Map's
+        /// key in front of it), × to remove one, + to add an empty one (a Map's new key is set up first).
+        /// A run in progress uses the new items from now on.
+        /// </summary>
+        sealed class RefCollectionPopup : PopupWindowContent
+        {
+            const float RowHeight = 20, Pad = 4, ButtonWidth = 20, Gap = 2, IndexWidth = 28, Width = 320;
+            const int MaxRows = 15;
+            const float AddGap = 6;
+            readonly SerializedObject _object;
+            readonly string _listPath;
+            readonly VariableSymbol _symbol;
+            readonly Execution _run;
+            readonly bool _allowSceneObjects;
+            Vector2 _scroll;
+            object _newKey;
+
+            public RefCollectionPopup(SerializedObject serializedObject, string listPath, VariableSymbol symbol, Execution run)
+            {
+                _object = serializedObject;
+                _listPath = listPath;
+                _symbol = symbol;
+                _run = run;
+                _allowSceneObjects = !EditorUtility.IsPersistent(serializedObject.targetObject);
+                if (IsMap) _newKey = RuntimeValues.Default(symbol.Type.KeyType);
+            }
+
+            TinyType RefType => _symbol.Type;
+            bool IsMap => RefType.Kind == TypeKind.Map;
+
+            /// <summary>The field's entry for the variable, or null (with <paramref name="create"/>, a new one).</summary>
+            SerializedProperty Entry(bool create = false)
+            {
+                SerializedProperty list = _object.FindProperty(_listPath);
+                int i = FindRef(list, _symbol.Name);
+                if (i < 0 && create)
+                {
+                    i = list.arraySize;
+                    list.InsertArrayElementAtIndex(i);
+                    SerializedProperty made = list.GetArrayElementAtIndex(i);
+                    made.FindPropertyRelative("name").stringValue = _symbol.Name;
+                    made.FindPropertyRelative("value").objectReferenceValue = null;
+                    made.FindPropertyRelative("items").arraySize = 0;
+                    made.FindPropertyRelative("keys").arraySize = 0;
+                }
+                return i < 0 ? null : list.GetArrayElementAtIndex(i);
+            }
+
+            int Count => Entry()?.FindPropertyRelative("items").arraySize ?? 0;
+
+            public override Vector2 GetWindowSize()
+            {
+                _object.Update();
+                return new(Width, Pad * 2 + AddGap + RowHeight * (Mathf.Min(MaxRows, Count) + 2));
+            }
+
+            /// <summary>Changes the entry (the object picker calls back after the GUI pass, so it is found again), saves, and gives a run the new collection.</summary>
+            void Change(Action<SerializedProperty, SerializedProperty> change)
+            {
+                _object.Update();
+                SerializedProperty entry = Entry(true);
+                entry.FindPropertyRelative("typeName").stringValue = RefType.Name;
+                SerializedProperty items = entry.FindPropertyRelative("items"), keys = entry.FindPropertyRelative("keys");
+                keys.arraySize = IsMap ? items.arraySize : 0;
+                change(items, keys);
+                _object.ApplyModifiedProperties();
+                if (_run != null)
+                {
+                    var built = new TinyRef();
+                    for (int i = 0; i < items.arraySize; i++) built.items.Add(items.GetArrayElementAtIndex(i).objectReferenceValue);
+                    for (int i = 0; i < keys.arraySize; i++) built.keys.Add(keys.GetArrayElementAtIndex(i).stringValue);
+                    try { _run.SetRef(_symbol, built.Build(RefType)); }
+                    catch (ArgumentException) { }
+                }
+                editorWindow?.Repaint();
+                RepaintView();
+            }
+
+            bool HasKey(SerializedProperty keys, string key)
+            {
+                for (int i = 0; i < keys.arraySize; i++)
+                    if (keys.GetArrayElementAtIndex(i).stringValue == key) return true;
+                return false;
+            }
+
+            public override void OnGUI(Rect rect)
+            {
+                _object.Update();
+                SerializedProperty entry = Entry();
+                SerializedProperty items = entry?.FindPropertyRelative("items"), keys = entry?.FindPropertyRelative("keys");
+                int count = items?.arraySize ?? 0;
+                float width = rect.width - Pad * 2;
+                GUI.Label(new Rect(Pad, Pad, width, RowHeight), RefType.Name, EditorStyles.boldLabel);
+
+                Type objectType = RefType.ElementType.HostType as Type ?? typeof(Object);
+                var view = new Rect(Pad, Pad + RowHeight, width, RowHeight * Mathf.Min(MaxRows, count));
+                float rowWidth = count > MaxRows ? width - GUI.skin.verticalScrollbar.fixedWidth - Gap : width;
+                _scroll = GUI.BeginScrollView(view, _scroll, new Rect(0, 0, rowWidth, RowHeight * count));
+                for (int i = 0; i < count; i++)
+                {
+                    int at = i;
+                    var row = new Rect(0, i * RowHeight, rowWidth, RowHeight);
+                    var button = new Rect(row.xMax - ButtonWidth, row.y + 1, ButtonWidth, RowHeight - 2);
+                    float x = row.x;
+                    if (RefType.Kind == TypeKind.List)
+                    {
+                        GUI.Label(new Rect(x, row.y + 1, IndexWidth, RowHeight - 2), i.ToString());
+                        x += IndexWidth + Gap;
+                    }
+                    else if (IsMap)
+                    {
+                        float keyWidth = (button.x - Gap - x - Gap) / 2;
+                        string keyText = i < keys.arraySize ? keys.GetArrayElementAtIndex(i).stringValue : "";
+                        object key = TinyRef.Key(RefType.KeyType, keyText);
+                        if (TryEditValue(new Rect(x, row.y + 1, keyWidth, RowHeight - 2), RefType.KeyType, key, out object edited))
+                        {
+                            string text = TinyRef.KeyText(RefType.KeyType, edited);
+                            if (!HasKey(keys, text)) Change((_, k) => k.GetArrayElementAtIndex(at).stringValue = text);
+                        }
+                        x += keyWidth + Gap;
+                    }
+                    Object current = items.GetArrayElementAtIndex(i).objectReferenceValue;
+                    ObjectPickerField.Draw(new Rect(x, row.y + 1, button.x - Gap - x, RowHeight - 2), current, objectType, _allowSceneObjects,
+                        picked => Change((it, _) => it.GetArrayElementAtIndex(at).objectReferenceValue = picked));
+                    if (GUI.Button(button, "×", EditorStyles.miniButton))
+                        Change((it, k) =>
+                        {
+                            // Cleared first: deleting a slot that holds an object would only clear it.
+                            it.GetArrayElementAtIndex(at).objectReferenceValue = null;
+                            it.DeleteArrayElementAtIndex(at);
+                            if (IsMap) k.DeleteArrayElementAtIndex(at);
+                        });
+                }
+                GUI.EndScrollView();
+
+                var add = new Rect(Pad, view.yMax + AddGap, width, RowHeight);
+                var addButton = new Rect(add.xMax - ButtonWidth, add.y + 1, ButtonWidth, RowHeight - 2);
+                string newKey = null;
+                if (IsMap)
+                {
+                    if (TryEditValue(new Rect(add.x, add.y + 1, (addButton.x - Gap - add.x - Gap) / 2, RowHeight - 2), RefType.KeyType, _newKey, out object nk, false))
+                        _newKey = nk;
+                    newKey = TinyRef.KeyText(RefType.KeyType, _newKey);
+                }
+                bool there = newKey != null && keys != null && HasKey(keys, newKey);
+                using (new EditorGUI.DisabledScope(there))
+                    if (GUI.Button(addButton, new GUIContent("+", there ? "Already there" : "Add"), EditorStyles.miniButton))
+                        Change((it, k) =>
+                        {
+                            int i = it.arraySize;
+                            it.InsertArrayElementAtIndex(i);
+                            it.GetArrayElementAtIndex(i).objectReferenceValue = null;
+                            if (!IsMap) return;
+                            k.arraySize = i + 1;
+                            k.GetArrayElementAtIndex(i).stringValue = newKey;
+                        });
+            }
         }
 
         static int FindRef(SerializedProperty list, string name)
@@ -1787,33 +2142,12 @@ namespace Tiny.Editor
             return -1;
         }
 
-        /// <summary>An Object field that only accepts objects of the reference type (an interface: a component or asset implementing it).</summary>
-        static void DrawObjectField(Rect cell, SerializedProperty property, TinyType type, Object current, Action<Object> set)
-        {
-            Type host = type?.HostType as Type;
-            Type fieldType = host != null && typeof(Object).IsAssignableFrom(host) ? host : typeof(Object);
-            bool allowScene = !EditorUtility.IsPersistent(property.serializedObject.targetObject);
-            EditorGUI.BeginChangeCheck();
-            Object picked = EditorGUI.ObjectField(cell, current, fieldType, allowScene);
-            if (!EditorGUI.EndChangeCheck()) return;
-            if (picked != null && host != null && !host.IsInstanceOfType(picked))
-            {
-                Component c = picked is GameObject go ? go.GetComponent(host) : (picked as Component)?.GetComponent(host);
-                if (c == null)
-                {
-                    Debug.LogWarning($"TinyLang: {picked.name} is not {type.Name}");
-                    return;
-                }
-                picked = c;
-            }
-            set(picked);
-        }
-
-        /// <summary>The variables with an object in the refs: the [In] @Ref rows (their test objects), then the "T name = @Ref" lines.</summary>
-        static IEnumerable<VariableSymbol> RefSymbols(CompileResult result) => result.Inputs.Where(v => v.IsRef).Concat(result.Refs);
+        /// <summary>An Object field that only accepts objects of the reference type (an interface: a component or asset implementing it), and its picker lists only those.</summary>
+        static void DrawObjectField(Rect cell, SerializedProperty property, TinyType type, Object current, Action<Object> set) =>
+            ObjectPickerField.Draw(cell, current, type?.HostType as Type ?? typeof(Object), !EditorUtility.IsPersistent(property.serializedObject.targetObject), set);
 
         /// <summary>
-        /// Keeps the @Ref objects attached to their lines while code is edited in this drawer: a ref
+        /// Keeps the [Ref] objects attached to their lines while code is edited in this drawer: a ref
         /// renamed in place (same type, same position) keeps its object, and deleting a ref's line
         /// removes its object (with Undo). Edits made elsewhere never delete anything: they leave orphans.
         /// </summary>
@@ -1821,7 +2155,7 @@ namespace Tiny.Editor
         {
             if (m.Result == null || !m.Result.Success) return;
             State state = StateOf(property);
-            var current = RefSymbols(m.Result).Select(v => new KeyValuePair<string, string>(v.Name, v.Type.Name)).ToList();
+            var current = m.Result.Refs.Select(v => new KeyValuePair<string, string>(v.Name, v.Type.Name)).ToList();
             SerializedProperty list = property.FindPropertyRelative("refs");
             bool dirty = false;
 
@@ -1873,11 +2207,11 @@ namespace Tiny.Editor
             float messages = MessageBoxHeight(m);
             if (messages > 0)
             {
-                DrawMessages(new Rect(r.x, y, r.width, messages), m);
+                DrawMessages(new(r.x, y, r.width, messages), m);
                 y += messages + Spacing;
             }
 
-            // Orphaned @Ref entries keep their own rows, with the Select / Restore / Delete buttons.
+            // Orphaned [Ref] entries keep their own rows, with the Select / Restore / Delete buttons.
             var style = new GUIStyle(EditorStyles.label) { clipping = TextClipping.Clip };
             style.normal.textColor = CodeStyles.WarningColor;
             foreach (PanelItem item in m.Panel)
@@ -1885,8 +2219,8 @@ namespace Tiny.Editor
                 if (item.Kind != ItemKind.Orphan) continue;
                 var row = new Rect(r.x, y, r.width, Line);
                 const float buttons = 3 * 24;
-                GUI.Label(new Rect(row.x, row.y, row.width - buttons, row.height), new GUIContent(item.Text, item.Text), style);
-                DrawOrphanButtons(new Rect(row.xMax - buttons, row.y, buttons, row.height), property, m, item.OrphanIndex);
+                GUI.Label(new(row.x, row.y, row.width - buttons, row.height), new GUIContent(item.Text, item.Text), style);
+                DrawOrphanButtons(new(row.xMax - buttons, row.y, buttons, row.height), property, m, item.OrphanIndex);
                 y += Line + 1;
             }
         }
@@ -1928,7 +2262,7 @@ namespace Tiny.Editor
 
             using (new EditorGUI.DisabledScope(value == null))
             {
-                if (GUI.Button(new Rect(r.x, r.y, 22, r.height), new GUIContent("→", "Select the stored object")))
+                if (GUI.Button(new(r.x, r.y, 22, r.height), new GUIContent("→", "Select the stored object")))
                 {
                     EditorGUIUtility.PingObject(value);
                     Selection.activeObject = value;
@@ -1936,14 +2270,14 @@ namespace Tiny.Editor
             }
             using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(typeName)))
             {
-                if (GUI.Button(new Rect(r.x + 24, r.y, 22, r.height), new GUIContent("⇑", $"Restore: insert '{typeName} {name} = @Ref' as the first line")))
+                if (GUI.Button(new(r.x + 24, r.y, 22, r.height), new GUIContent("⇑", $"Restore: insert '[Ref] {typeName} {name}' as the first line")))
                 {
                     SerializedProperty codeProp = property.FindPropertyRelative("code");
-                    codeProp.stringValue = $"{typeName} {name} = @Ref\n" + codeProp.stringValue;
+                    codeProp.stringValue = $"[Ref] {typeName} {name}\n" + codeProp.stringValue;
                     ApplyAndStop(property, m);
                 }
             }
-            if (GUI.Button(new Rect(r.x + 48, r.y, 22, r.height), new GUIContent("×", "Delete the stored entry")))
+            if (GUI.Button(new(r.x + 48, r.y, 22, r.height), new GUIContent("×", "Delete the stored entry")))
             {
                 list.DeleteArrayElementAtIndex(index);
                 property.serializedObject.ApplyModifiedProperties();

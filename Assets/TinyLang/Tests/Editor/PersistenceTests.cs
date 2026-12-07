@@ -75,7 +75,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(RunOnce(run, 4), Is.EqualTo(4));
             run.Start(new object[] { 9 });
             // Before the row's line runs, the variable already holds the caller's value.
-            Assert.That(run.TryGetSlot(script.Inputs[0], out object a) ? a : null, Is.EqualTo(9));
+            Assert.That(run.TryGetSlot(script.inputs[0], out object a) ? a : null, Is.EqualTo(9));
         }
 
         [Test]
@@ -83,7 +83,7 @@ namespace Tiny.Compiler.Tests
         {
             CompiledScript script = CompileOk("[Out] int o = 0\nint n\no = n", Lang());
             var run = new Execution(script);
-            run.SetValue(script.Variables.First(v => v.Name == "n"), 7);
+            run.SetValue(script.variables.First(v => v.Name == "n"), 7);
             Assert.That(RunOnce(run), Is.EqualTo(7));
         }
 
@@ -96,7 +96,7 @@ namespace Tiny.Compiler.Tests
             run.Tick(0);
             run.Stop();
             Assert.That(run.CurrentStatement, Is.Null);
-            Assert.That(run.TryGetSlot(script.Variables.First(v => v.Name == "n"), out object n) ? n : null, Is.EqualTo(4));
+            Assert.That(run.TryGetSlot(script.variables.First(v => v.Name == "n"), out object n) ? n : null, Is.EqualTo(4));
         }
 
         [Test]
@@ -110,7 +110,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(run.IsPaused, Is.True);
             Assert.That(run.CurrentStatement, Is.SameAs(third));
 
-            run.SetValue(script.Outputs[0], 5);
+            run.SetValue(script.outputs[0], 5);
             Assert.That(run.Resume(), Is.True); // plays on from the pointer: line 2 is skipped
             run.RunToEnd();
             Assert.That(run.GetOutputs()[0], Is.EqualTo(15));

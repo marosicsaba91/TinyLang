@@ -16,7 +16,7 @@ namespace Tiny.Compiler
         public IReadOnlyList<VariableSymbol> Inputs { get; internal set; }
         /// <summary>The [Out] rows, by position.</summary>
         public IReadOnlyList<VariableSymbol> Outputs { get; internal set; }
-        /// <summary>Code variables declared "T name = @Ref", in source order.</summary>
+        /// <summary>The "[Ref] T name" rows, in source order.</summary>
         public IReadOnlyList<VariableSymbol> Refs { get; internal set; }
         /// <summary>Every variable, header rows included, in declaration order.</summary>
         public IReadOnlyList<VariableSymbol> Variables { get; internal set; }
@@ -60,9 +60,9 @@ namespace Tiny.Compiler
             catch (Exception e)
             {
                 // A bug in the compiler must never take the editor down with it.
-                diagnostics.Error(new TextSpan(0, 0, 1, 1), "Internal compiler error: " + e.GetType().Name + ": " + e.Message);
+                diagnostics.Error(new(0, 0, 1, 1), "Internal compiler error: " + e.GetType().Name + ": " + e.Message);
             }
-            if (result.Script == null) result.Script = new Script();
+            if (result.Script == null) result.Script = new();
             result.Diagnostics = diagnostics.ToSortedList();
             result.Success = !diagnostics.HasErrors;
             return result;

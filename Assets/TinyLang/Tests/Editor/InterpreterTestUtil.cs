@@ -10,7 +10,7 @@ namespace Tiny.Compiler.Tests
     {
         public float attack;
         public float armor;
-        public readonly List<TinyVector2> pushes = new List<TinyVector2>();
+        public readonly List<TinyVector2> pushes = new();
         public override string ToString() => "Stats";
     }
 
@@ -21,15 +21,15 @@ namespace Tiny.Compiler.Tests
     sealed class CombatRuntime
     {
         public readonly LanguageSchema lang;
-        public readonly List<string> log = new List<string>();
+        public readonly List<string> log = new();
         public float time = 10;
 
         public CombatRuntime()
         {
             lang = TestUtil.TestTinyLang_Combat();
-            TinyType v2 = TinyType.Vector2;
-            Fn("X", v2).Implement(a => ((TinyVector2)a[0]).X);
-            Fn("Y", v2).Implement(a => ((TinyVector2)a[0]).Y);
+            TinyType v2 = lang.FindType("Vector2");
+            v2.FindProperty("x").Getter.Implement(a => ((TinyVector2)a[0]).x);
+            v2.FindProperty("y").Getter.Implement(a => ((TinyVector2)a[0]).y);
             TinyType stats = lang.FindType("IStats");
             stats.HostType = typeof(FakeStats);
             Fn("Attack", stats).Implement(a => ((FakeStats)a[0]).attack);
@@ -47,7 +47,8 @@ namespace Tiny.Compiler.Tests
     {
         public static CompiledScript CompileOk(string source, LanguageSchema lang, ScriptKind kind = ScriptKind.Method)
         {
-            CompiledScript script = CompiledScript.Compile(source, lang, new CompileOptions { Kind = kind, WarnUnusedVariables = false }, out CompileResult r);
+            CompiledScript script = CompiledScript.Compile(source, lang, new()
+	            { Kind = kind, WarnUnusedVariables = false }, out CompileResult r);
             Assert.That(script, Is.Not.Null, "Expected the script to compile:\n" + TestUtil.Dump(r));
             return script;
         }
@@ -61,7 +62,7 @@ namespace Tiny.Compiler.Tests
         public static MethodResult RunOk(string source, LanguageSchema lang, params object[] inputs)
         {
             MethodResult r = Run(source, lang, inputs);
-            Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Finished), r.Error?.ToString());
+            Assert.That(r.status, Is.EqualTo(ExecutionStatus.Finished), r.error?.ToString());
             return r;
         }
 
@@ -70,7 +71,7 @@ namespace Tiny.Compiler.Tests
         {
             string defaultValue = type == "string" ? "\"\"" : type == "bool" ? "false" : type.StartsWith("Vector2") ? "(0, 0)" : type.StartsWith("Vector3") ? "(0, 0, 0)" : "0";
             string source = $"[In] int i3 = 3\n[In] int i7 = 7\n[In] float f2 = 2.5\n[In] bool yes = true\n[In] bool no = false\n[Out] {type} o = {defaultValue}\no = {expression}";
-            return RunOk(source, lang ?? new CombatRuntime().lang).Outputs[0];
+            return RunOk(source, lang ?? new CombatRuntime().lang).outputs[0];
         }
     }
 }

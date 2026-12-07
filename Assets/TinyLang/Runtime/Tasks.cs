@@ -12,9 +12,9 @@ namespace Tiny.Runtime
     {
         readonly Execution _run;
         /// <summary>The task's flow: its pointer (fork blocks) and its wait.</summary>
-        public readonly Flow Flow;
+        public readonly Flow flow;
         /// <summary>The variable it was assigned to, or the forked function's name.</summary>
-        public readonly string Name;
+        public readonly string name;
         /// <summary>The statement with the fork (the Inspector marks its line with ▷ while the task runs).</summary>
         public Statement ForkStatement { get; internal set; }
         public ForkExpression Fork { get; internal set; }
@@ -23,8 +23,8 @@ namespace Tiny.Runtime
         internal ForkTask(Execution run, Flow flow, string name, Statement statement, ForkExpression fork)
         {
             _run = run;
-            Flow = flow;
-            Name = name;
+            this.flow = flow;
+            this.name = name;
             ForkStatement = statement;
             Fork = fork;
             _runId = run.RunId;
@@ -32,25 +32,25 @@ namespace Tiny.Runtime
 
         bool Alive => _run.RunId == _runId && _run.Status == ExecutionStatus.Running;
 
-        public bool IsStopped => Flow.Stopped;
-        public bool IsFinished => Flow.IsFinished && Flow.Wait == null && !Flow.Stopped;
+        public bool IsStopped => flow.stopped;
+        public bool IsFinished => flow.IsFinished && flow.Wait == null && !flow.stopped;
 
-        public override bool IsRunning => Alive && !Flow.Stopped && !(Flow.IsFinished && Flow.Wait == null);
+        public override bool IsRunning => Alive && !flow.stopped && !(flow.IsFinished && flow.Wait == null);
 
         /// <summary>
         /// 0..1: what the fork block set its 'prog' to (clamped), 1 once it has finished. A block that
         /// doesn't use 'prog' (<see cref="UsesProgress"/>) is 0 until it finishes.
         /// </summary>
-        public override float Progress => IsFinished ? 1 : Execution.Clamp01(Flow.Progress);
+        public override float Progress => IsFinished ? 1 : Execution.Clamp01(flow.Progress);
 
         /// <summary>The fork block sets 'prog': the Inspector shows a bar for it.</summary>
         public bool UsesProgress => Fork != null && Fork.UsesProgress;
 
         public override void Stop()
         {
-            if (Flow.Stopped || IsFinished) return;
-            Flow.Clear();
-            Flow.Stopped = true;
+            if (flow.stopped || IsFinished) return;
+            flow.Clear();
+            flow.stopped = true;
         }
 
         /// <summary>"fx: 2/3 · WaitSeconds 0.4/1.5 s" — the same text in logs and in the Inspector.</summary>
@@ -58,26 +58,26 @@ namespace Tiny.Runtime
         {
             get
             {
-                if (Flow.Stopped) return Name + ": stopped";
-                if (IsFinished) return Name + ": done";
-                string text = Name + ":";
-                bool steps = Fork.Body != null && Flow.Frames.Count > 0;
+                if (flow.stopped) return name + ": stopped";
+                if (IsFinished) return name + ": done";
+                string text = name + ":";
+                bool steps = Fork.Body != null && Fork.Body.Statements.Count > 1 && flow.Frames.Count > 0;
                 if (steps)
                 {
-                    var root = (BlockFrame)Flow.Frames[0];
-                    int index = root.Index - (Flow.Frames.Count > 1 || Flow.Wait != null ? 1 : 0);
+                    var root = (BlockFrame)flow.Frames[0];
+                    int index = root.index - (flow.Frames.Count > 1 || flow.Wait != null ? 1 : 0);
                     if (index < 0) index = 0;
-                    text += " " + (index + 1).ToString(CultureInfo.InvariantCulture) + "/" + root.Statements.Count.ToString(CultureInfo.InvariantCulture);
+                    text += " " + (index + 1).ToString(CultureInfo.InvariantCulture) + "/" + root.statements.Count.ToString(CultureInfo.InvariantCulture);
                 }
-                if (Flow.Wait != null)
-                    text += (steps ? " ·" : "") + " " + Describe(Flow.Wait);
+                if (flow.Wait != null)
+                    text += (steps ? " ·" : "") + " " + Describe(flow.Wait);
                 return text;
             }
         }
 
         static string Describe(ActiveWait w)
         {
-            switch (w.Kind)
+            switch (w.kind)
             {
                 case WaitKind.Seconds:
                     return "WaitSeconds " + w.Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + "/" + ValueText.Float(w.Duration) + " s";
@@ -94,13 +94,13 @@ namespace Tiny.Runtime
 
     public sealed partial class Execution
     {
-        readonly List<ForkTask> _tasks = new List<ForkTask>();
+        readonly List<ForkTask> _tasks = [];
         Flow _currentFlow;
 
         /// <summary>The flow whose statement is running (variables resolve through it).</summary>
-        Flow _current
+        Flow Current
         {
-            get => _currentFlow ?? Main;
+            get => _currentFlow ?? main;
             set => _currentFlow = value;
         }
 
@@ -110,8 +110,8 @@ namespace Tiny.Runtime
         /// <summary>The main flow, then every task flow in start order (a snapshot).</summary>
         List<Flow> Flows()
         {
-            var flows = new List<Flow>(_tasks.Count + 1) { Main };
-            foreach (ForkTask t in _tasks) flows.Add(t.Flow);
+            var flows = new List<Flow>(_tasks.Count + 1) { main };
+            foreach (ForkTask t in _tasks) flows.Add(t.flow);
             return flows;
         }
 
@@ -126,7 +126,7 @@ namespace Tiny.Runtime
             return result;
         }
 
-        static bool IsJoin(Flow f) => f.Wait != null && (f.Wait.Kind == WaitKind.All || f.Wait.Kind == WaitKind.Any);
+        static bool IsJoin(Flow f) => f.Wait != null && (f.Wait.kind == WaitKind.All || f.Wait.kind == WaitKind.Any);
 
         void StopTasks()
         {
@@ -144,30 +144,30 @@ namespace Tiny.Runtime
             foreach (ForkTask t in _tasks)
                 if (t.Fork == fork && t.IsRunning)
                     throw new TinyRuntimeException(statement.Span,
-                        $"This fork is still running ('{t.Name}'): wait for it or Stop it before it starts again, a fork runs only once at a time");
+                        $"This fork is still running ('{t.name}'): wait for it or Stop it before it starts again, a fork runs only once at a time");
 
-            Flow parent = _current;
+            Flow parent = Current;
             var flow = new Flow
             {
-                Vars = new Dictionary<VariableSymbol, object>(),
-                Captured = new Dictionary<VariableSymbol, object>(),
+                vars = new(),
+                captured = new(),
             };
-            if (parent.Vars != null)
+            if (parent.vars != null)
             {
-                foreach (KeyValuePair<VariableSymbol, object> kv in parent.Captured) flow.Captured[kv.Key] = kv.Value;
-                foreach (KeyValuePair<VariableSymbol, object> kv in parent.Vars) flow.Captured[kv.Key] = kv.Value;
+                foreach (KeyValuePair<VariableSymbol, object> kv in parent.captured) flow.captured[kv.Key] = kv.Value;
+                foreach (KeyValuePair<VariableSymbol, object> kv in parent.vars) flow.captured[kv.Key] = kv.Value;
             }
             else
             {
                 foreach (KeyValuePair<VariableSymbol, object> kv in _values)
-                    if (kv.Key.ScopeDepth > 0) flow.Captured[kv.Key] = kv.Value;
+                    if (kv.Key.ScopeDepth > 0) flow.captured[kv.Key] = kv.Value;
             }
 
             var task = new ForkTask(this, flow, name, statement, fork);
             flow.Task = task;
             _tasks.Add(task);
 
-            _current = flow;
+            Current = flow;
             try
             {
                 if (fork.Body != null)
@@ -178,7 +178,7 @@ namespace Tiny.Runtime
             }
             finally
             {
-                _current = parent;
+                Current = parent;
             }
             return task;
         }

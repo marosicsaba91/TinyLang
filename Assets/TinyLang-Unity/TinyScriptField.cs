@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using Tiny.Compiler;
@@ -19,11 +21,10 @@ namespace Tiny
     {
         public string name;
         public string value;
-        public Object reference;
         public string typeName;
     }
 
-    /// <summary>A "T name = @Ref" object, matched by variable name.</summary>
+    /// <summary>A "[Ref] T name" object, or the items of a "[Ref] List&lt;T&gt; name" (Set, Map), matched by variable name.</summary>
     [Serializable]
     public sealed class TinyRef
     {
@@ -31,12 +32,48 @@ namespace Tiny
         public Object value;
         /// <summary>The declared type, kept so an orphan can be restored as a line.</summary>
         public string typeName;
+        /// <summary>A List's or Set's items, a Map's values.</summary>
+        public List<Object> items = new();
+        /// <summary>A Map's keys as text, one per item: a string, an int, or an enum value's name.</summary>
+        public List<string> keys = new();
+
+        /// <summary>The object, or a new collection of the items (a missing object is none).</summary>
+        internal object Build(TinyType type)
+        {
+            if (!type.IsCollection) return value;
+            object made = Collections.Create(type);
+            for (int i = 0; i < items.Count; i++)
+            {
+                object item = RuntimeValues.Fits(items[i] ? items[i] : null, type.ElementType, out object fitted) ? fitted : null;
+                switch (made)
+                {
+                    case IList list: list.Add(item); break;
+                    case IDictionary map: map[Key(type.KeyType, i < keys.Count ? keys[i] : null)] = item; break;
+                    default: Collections.AddToSet(made, item); break;
+                }
+            }
+            return made;
+        }
+
+        /// <summary>A Map key from its text: the string, the int (0 if it isn't one), the enum value (the first if the name is gone).</summary>
+        internal static object Key(TinyType type, string text)
+        {
+            switch (type.Kind)
+            {
+                case TypeKind.Int: return int.TryParse(text, out int i) ? i : 0;
+                case TypeKind.Enum: return type.EnumValues[Math.Max(0, Array.IndexOf(type.EnumNames, text))];
+                default: return text ?? "";
+            }
+        }
+
+        internal static string KeyText(TinyType type, object key) =>
+            type.Kind == TypeKind.Enum ? type.EnumNames[Array.IndexOf(type.EnumValues, key)] : Convert.ToString(key, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
     /// The non-generic, serialized part shared by <see cref="UniMethod{TLang,TIn,TOut}"/> and
     /// <see cref="UniCoroutine{TLang,TIn,TOut}"/>: the code (its [In] / [Out] rows are lines of it, like
-    /// any other) and the @Ref objects. Compiling, the cached script and the last run come from the
+    /// any other) and the [Ref] objects. Compiling, the cached script and the last run come from the
     /// core <see cref="TinyScript"/>.
     /// </summary>
     [Serializable]
@@ -46,7 +83,7 @@ namespace Tiny
         /// <summary>Rows saved apart from the code by older versions; moved into the code on load, then empty.</summary>
         [SerializeField, HideInInspector] internal List<TinyRow> inputs = new();
         [SerializeField, HideInInspector] internal List<TinyRow> outputs = new();
-        /// <summary>The @Ref objects, by name: of the code's "T name = @Ref" lines, and the test objects of its "[In] T name = @Ref" rows.</summary>
+        /// <summary>The objects of the code's "[Ref] T name" rows, by name.</summary>
         [SerializeField, FormerlySerializedAs("uniRefs")] internal List<TinyRef> refs = new();
         /// <summary>How many code lines the Inspector's code box shows.</summary>
         [SerializeField] internal int visibleLines = 8;
@@ -93,9 +130,9 @@ namespace Tiny
             TupleShape.ReadNames(field, InputShape, OutputShape, out string[] inNames, out string[] outNames);
             var sb = new StringBuilder();
             for (int i = 0; i < ins.Length; i++)
-                AppendRow(sb, "[In]", ins[i].Name, inNames[i] ?? (InputShape.IsTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
+                AppendRow(sb, "[In]", ins[i].Name, inNames[i] ?? (InputShape.isTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
             for (int i = 0; i < outs.Length; i++)
-                AppendRow(sb, "[Out]", outs[i].Name, outNames[i] ?? (OutputShape.IsTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
+                AppendRow(sb, "[Out]", outs[i].Name, outNames[i] ?? (OutputShape.isTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
             return sb.ToString();
         }
 
@@ -127,11 +164,24 @@ namespace Tiny
                 case TypeKind.Int:
                 case TypeKind.Float: return "0";
                 case TypeKind.String: return "\"\"";
-                case TypeKind.Vector2: return "(0, 0)";
-                case TypeKind.Vector3: return "(0, 0, 0)";
-                case TypeKind.Reference: return "@Ref";
+                case TypeKind.Enum: return t.Name + "." + t.EnumNames[0];
+                                case TypeKind.Value:
+                    ConstructorSymbol ctor = NumericConstructor(t, -1);
+                    return ctor == null ? "" : "(" + string.Join(", ", Enumerable.Repeat("0", ctor.Parameters.Length)) + ")";
                 default: return "";
             }
+        }
+
+        /// <summary>
+        /// A constructor of a value type that takes only int / float (the one with <paramref name="count"/>
+        /// parameters, or the first when count is -1), or null. Such a type is written and edited as numbers.
+        /// </summary>
+        public static ConstructorSymbol NumericConstructor(TinyType t, int count)
+        {
+            if (t == null || t.Kind != TypeKind.Value) return null;
+            foreach (ConstructorSymbol c in t.Constructors)
+                if ((count < 0 || c.Parameters.Length == count) && c.Parameters.All(p => p.IsNumeric)) return c;
+            return null;
         }
 
         // ---- Older saves ---------------------------------------------------------------------
@@ -147,21 +197,14 @@ namespace Tiny
 
         /// <summary>
         /// Older versions saved the rows apart from the code. Their rows become lines at the start of the
-        /// code ([In] rows first, then [Out]), and the test object of an [In] @Ref row moves to the refs.
+        /// code ([In] rows first, then [Out]); an [In] row's old "@Ref" value is dropped (such inputs come from C# only).
         /// </summary>
         internal void MoveSavedRowsIntoCode()
         {
             if ((inputs == null || inputs.Count == 0) && (outputs == null || outputs.Count == 0)) return;
             var sb = new StringBuilder();
-            refs ??= new();
             if (inputs != null)
-                foreach (TinyRow r in inputs)
-                {
-                    AppendRow(sb, "[In]", r.typeName, r.name, r.value);
-                    // ReferenceEquals: this may run off the main thread, where Unity's == can't be used.
-                    if (r.value == "@Ref" && !ReferenceEquals(r.reference, null) && !string.IsNullOrEmpty(r.name) && refs.TrueForAll(x => x.name != r.name))
-                        refs.Add(new TinyRef { name = r.name, value = r.reference, typeName = r.typeName });
-                }
+                foreach (TinyRow r in inputs) AppendRow(sb, "[In]", r.typeName, r.name, r.value == "@Ref" ? "" : r.value);
             if (outputs != null)
                 foreach (TinyRow r in outputs) AppendRow(sb, "[Out]", r.typeName, r.name, r.value);
             code = sb + (code ?? "");
@@ -199,26 +242,12 @@ namespace Tiny
         protected override void FillRefs(Execution run)
         {
             if (refs == null) return;
-            foreach (TinyRef r in refs)
-                if (!string.IsNullOrEmpty(r.name) && r.value != null) run.Refs[r.name] = r.value;
-        }
-
-        /// <summary>The [In] values for an Inspector run: the test objects (from the refs, by name) for @Ref rows, the row defaults otherwise.</summary>
-        public object[] EditorInputs(CompiledScript script)
-        {
-            var values = new object[script.Inputs.Count];
-            for (int i = 0; i < values.Length; i++)
+            foreach (VariableSymbol v in run.Program.variables)
             {
-                VariableSymbol input = script.Inputs[i];
-                if (input.Type.Kind != TypeKind.Reference)
-                {
-                    values[i] = Execution.UseDefault;
-                    continue;
-                }
-                TinyRef r = refs?.Find(x => x.name == input.Name);
-                values[i] = r == null || r.value == null ? null : (object)r.value;
+                if (!v.IsRef || v.Kind != VariableKind.Local) continue;
+                TinyRef r = refs.Find(x => x.name == v.Name);
+                if (r != null) run.refs[v.Name] = r.Build(v.Type);
             }
-            return values;
         }
 
         internal void LogCompileProblem(Object context)

@@ -28,7 +28,7 @@ namespace Tiny.Runtime
     /// </summary>
     public sealed class ActiveWait
     {
-        public readonly WaitKind Kind;
+        public readonly WaitKind kind;
         public Statement Statement { get; internal set; }
         public CallExpression Call { get; internal set; }
 
@@ -38,16 +38,16 @@ namespace Tiny.Runtime
         /// <summary>WaitUntil: the condition's value at the last check.</summary>
         public bool LastCondition { get; internal set; }
 
-        internal readonly Stack<IEnumerator> Coroutine = new Stack<IEnumerator>();
-        internal float CoroutineDelay;
+        internal readonly Stack<IEnumerator> coroutine = new();
+        internal float coroutineDelay;
         /// <summary>A C# coroutine's own progress report (yield return a <see cref="ProgressReport"/>), 0 until it reports.</summary>
         public float ReportedProgress { get; internal set; }
-        internal object[] Tasks;
-        internal int TicksSeen;
+        internal object[] tasks;
+        internal int ticksSeen;
 
         internal ActiveWait(WaitKind kind, Statement statement, CallExpression call)
         {
-            Kind = kind;
+            this.kind = kind;
             Statement = statement;
             Call = call;
         }
@@ -64,7 +64,7 @@ namespace Tiny.Runtime
         {
             get
             {
-                switch (Kind)
+                switch (kind)
                 {
                     case WaitKind.Seconds:
                         return Duration > 0 ? Math.Min(1, Elapsed / Duration) : 1;
@@ -73,15 +73,15 @@ namespace Tiny.Runtime
                     case WaitKind.All:
                     case WaitKind.Any:
                         // WaitAll: the average of its tasks (2 done + 1 half done = 5/6); WaitAny: the maximum.
-                        if (Tasks == null || Tasks.Length == 0) return 1;
+                        if (tasks == null || tasks.Length == 0) return 1;
                         float sum = 0, max = 0;
-                        foreach (object t in Tasks)
+                        foreach (object t in tasks)
                         {
                             float p = t is TaskHandle h ? (h.IsRunning ? h.Progress : 1) : 1;
                             sum += p;
                             if (p > max) max = p;
                         }
-                        return Kind == WaitKind.All ? sum / Tasks.Length : max;
+                        return kind == WaitKind.All ? sum / tasks.Length : max;
                     default:
                         return 0;
                 }
@@ -93,7 +93,7 @@ namespace Tiny.Runtime
         {
             get
             {
-                switch (Kind)
+                switch (kind)
                 {
                     case WaitKind.Seconds:
                         return Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + " / " + ValueText.Float(Duration) + " s";
@@ -104,8 +104,8 @@ namespace Tiny.Runtime
                     case WaitKind.All:
                     case WaitKind.Any:
                         int done = 0;
-                        foreach (object t in Tasks) if (!(t is TaskHandle h) || !h.IsRunning) done++;
-                        return done + "/" + Tasks.Length + " done";
+                        foreach (object t in tasks) if (!(t is TaskHandle h) || !h.IsRunning) done++;
+                        return done + "/" + tasks.Length + " done";
                     default:
                         return "";
                 }
@@ -141,29 +141,29 @@ namespace Tiny.Runtime
                 {
                     throw new TinyRuntimeException(call.Name.Span, $"'{fn.Name}' failed: {ex.GetType().Name}: {ex.Message}");
                 }
-                wait = new ActiveWait(WaitKind.Coroutine, statement, call);
-                if (started is IEnumerator routine) wait.Coroutine.Push(routine);
-                if (wait.Coroutine.Count == 0 || RunCoroutine(wait, 0)) return;
+                wait = new(WaitKind.Coroutine, statement, call);
+                if (started is IEnumerator routine) wait.coroutine.Push(routine);
+                if (wait.coroutine.Count == 0 || RunCoroutine(wait, 0)) return;
             }
             else
             {
                 switch (fn.Name)
                 {
                     case "WaitSeconds":
-                        wait = new ActiveWait(WaitKind.Seconds, statement, call) { Duration = (float)args[0] };
+                        wait = new(WaitKind.Seconds, statement, call) { Duration = (float)args[0] };
                         if (!(wait.Duration > 0)) return; // 0, negative or NaN: no wait
                         break;
                     case "WaitFrame":
-                        wait = new ActiveWait(WaitKind.Frame, statement, call);
+                        wait = new(WaitKind.Frame, statement, call);
                         break;
                     case "WaitUntil":
-                        wait = new ActiveWait(WaitKind.Until, statement, call);
+                        wait = new(WaitKind.Until, statement, call);
                         wait.LastCondition = EvaluateBool(call.Arguments[0]);
                         if (wait.LastCondition) return;
                         break;
                     case "WaitAll":
                     case "WaitAny":
-                        wait = new ActiveWait(fn.Name == "WaitAll" ? WaitKind.All : WaitKind.Any, statement, call) { Tasks = args };
+                        wait = new(fn.Name == "WaitAll" ? WaitKind.All : WaitKind.Any, statement, call) { tasks = args };
                         if (TasksDone(wait)) return;
                         break;
                     default:
@@ -176,8 +176,8 @@ namespace Tiny.Runtime
         /// <summary>One tick of a wait. True when it is over.</summary>
         bool AdvanceWait(ActiveWait w, float deltaTime)
         {
-            w.TicksSeen++;
-            switch (w.Kind)
+            w.ticksSeen++;
+            switch (w.kind)
             {
                 case WaitKind.Seconds:
                     if (deltaTime > 0) w.Elapsed += deltaTime;
@@ -205,18 +205,18 @@ namespace Tiny.Runtime
         /// </summary>
         bool StepWait(ActiveWait w)
         {
-            switch (w.Kind)
+            switch (w.kind)
             {
                 case WaitKind.Seconds:
                     w.Elapsed = Math.Min(w.Duration, w.Elapsed + StepSeconds);
                     return w.Elapsed >= w.Duration;
                 case WaitKind.Coroutine:
-                    if (w.CoroutineDelay > StepSeconds)
+                    if (w.coroutineDelay > StepSeconds)
                     {
-                        w.CoroutineDelay -= StepSeconds;
+                        w.coroutineDelay -= StepSeconds;
                         return false;
                     }
-                    w.CoroutineDelay = 0;
+                    w.coroutineDelay = 0;
                     return RunCoroutine(w, 0);
                 case WaitKind.All:
                 case WaitKind.Any:
@@ -229,13 +229,13 @@ namespace Tiny.Runtime
         static bool TasksDone(ActiveWait w)
         {
             bool all = true, any = false;
-            foreach (object t in w.Tasks)
+            foreach (object t in w.tasks)
             {
                 bool done = !(t is TaskHandle h) || !h.IsRunning;
                 all &= done;
                 any |= done;
             }
-            return w.Kind == WaitKind.All ? all : any || w.Tasks.Length == 0;
+            return w.kind == WaitKind.All ? all : any || w.tasks.Length == 0;
         }
 
         /// <summary>
@@ -245,15 +245,15 @@ namespace Tiny.Runtime
         /// </summary>
         bool RunCoroutine(ActiveWait w, float deltaTime)
         {
-            if (w.CoroutineDelay > 0)
+            if (w.coroutineDelay > 0)
             {
-                w.CoroutineDelay -= deltaTime;
-                if (w.CoroutineDelay > 0) return false;
+                w.coroutineDelay -= deltaTime;
+                if (w.coroutineDelay > 0) return false;
             }
             for (int guard = 0; guard < 100_000; guard++)
             {
-                if (w.Coroutine.Count == 0) return true;
-                IEnumerator top = w.Coroutine.Peek();
+                if (w.coroutine.Count == 0) return true;
+                IEnumerator top = w.coroutine.Peek();
                 bool moved;
                 try
                 {
@@ -265,25 +265,25 @@ namespace Tiny.Runtime
                 }
                 if (!moved)
                 {
-                    w.Coroutine.Pop();
+                    w.coroutine.Pop();
                     continue;
                 }
                 switch (top.Current)
                 {
                     case ProgressReport report:
-                        w.ReportedProgress = report.Value; // not a wait: the coroutine goes on in the same tick
+                        w.ReportedProgress = report.value; // not a wait: the coroutine goes on in the same tick
                         continue;
                     case IEnumerator nested:
-                        w.Coroutine.Push(nested);
+                        w.coroutine.Push(nested);
                         continue;
                     case float f:
-                        w.CoroutineDelay = f;
+                        w.coroutineDelay = f;
                         return false;
                     case int i:
-                        w.CoroutineDelay = i;
+                        w.coroutineDelay = i;
                         return false;
                     case double d:
-                        w.CoroutineDelay = (float)d;
+                        w.coroutineDelay = (float)d;
                         return false;
                     default:
                         return false;
@@ -303,11 +303,12 @@ namespace Tiny.Runtime
     /// </summary>
     public sealed class ProgressReport
     {
-        public readonly float Value;
+        public readonly float value;
 
-        ProgressReport(float value) => Value = value;
+        ProgressReport(float value) => this.value = value;
 
-        public static ProgressReport Of(float progress) =>
-            new ProgressReport(float.IsNaN(progress) ? 0 : progress < 0 ? 0 : progress > 1 ? 1 : progress);
+        public static ProgressReport Of(float progress) => new(float.IsNaN(progress) ? 0 :
+            progress < 0 ? 0 :
+            progress > 1 ? 1 : progress);
     }
 }

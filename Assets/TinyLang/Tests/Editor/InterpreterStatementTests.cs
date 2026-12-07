@@ -10,7 +10,7 @@ namespace Tiny.Compiler.Tests
     {
         static LanguageSchema Lang() => new CombatRuntime().lang;
 
-        static object[] Outputs(string source, params object[] inputs) => RunOk(source, Lang(), inputs).Outputs;
+        static object[] Outputs(string source, params object[] inputs) => RunOk(source, Lang(), inputs).outputs;
 
         // ---- Control flow -------------------------------------------------------------------
 
@@ -22,6 +22,14 @@ namespace Tiny.Compiler.Tests
         {
             const string src = "[In] int n = 0\n[Out] string o = \"\"\nif (n < 0)\n\to = \"negative\"\nelse if (n == 0)\n\to = \"zero\"\nelse if (n < 10)\n\to = \"small\"\nelse\n\to = \"big\"";
             Assert.That(Outputs(src, n)[0], Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void ReturnEndsTheRunAndKeepsTheOutputs()
+        {
+            const string src = "[In] int n = 0\n[Out] int o = 1\nfor (int i = 0; i < 10; i++)\n\tif (i == n)\n\t\treturn\n\to += 1\no = -1";
+            Assert.That(Outputs(src, 3)[0], Is.EqualTo(4));
+            Assert.That(Outputs(src, 20)[0], Is.EqualTo(-1));
         }
 
         [Test]
@@ -112,12 +120,12 @@ namespace Tiny.Compiler.Tests
         {
             // The value given to Start lands on the row's line; before it, the row has no shown value.
             CompiledScript script = CompileOk("[In] int a = 5\n[Out] int o = 1\no = a", Lang());
-            Execution run = new Execution(script);
+            Execution run = new(script);
             run.Start(new object[] { 10 });
             Assert.That(run.CurrentStatement.Span.Line, Is.EqualTo(1));
-            Assert.That(run.TryGetShownValue(script.Inputs[0], out _), Is.False);
+            Assert.That(run.TryGetShownValue(script.inputs[0], out _), Is.False);
             run.Step(); // [In] int a
-            Assert.That(run.GetValue(script.Inputs[0]), Is.EqualTo(10));
+            Assert.That(run.GetValue(script.inputs[0]), Is.EqualTo(10));
             Assert.That(run.GetOutputs()[0], Is.EqualTo(0));
             run.Step(); // [Out] int o = 1
             Assert.That(run.GetOutputs()[0], Is.EqualTo(1));
@@ -150,10 +158,10 @@ namespace Tiny.Compiler.Tests
         public void VariablesLeaveScopeWithTheirBlock()
         {
             CompiledScript script = CompileOk("[Out] int o = 0\nif (true)\n\tint inner = 5\n\to = inner\nint after = 1\no += after", Lang());
-            Execution run = new Execution(script);
+            Execution run = new(script);
             run.Start();
             VariableSymbol inner = null;
-            List<string> seen = new List<string>();
+            List<string> seen = new();
             while (run.Status == ExecutionStatus.Running)
             {
                 seen.Add(string.Join(",", run.Values.Select(kv => kv.Key.Name).OrderBy(n => n)));
@@ -203,27 +211,27 @@ namespace Tiny.Compiler.Tests
         public void WrongInputTypeIsARuntimeError()
         {
             MethodResult r = Run("[In] Vector2 dir = (1, 0)\n[Out] float o = 0", Lang(), "not a vector");
-            Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Failed));
-            Assert.That(r.Error.Message, Does.Contain("Input 1 ('dir') must be Vector2, but got String"));
+            Assert.That(r.status, Is.EqualTo(ExecutionStatus.Failed));
+            Assert.That(r.error.message, Does.Contain("Input 1 ('dir') must be Vector2, but got String"));
 
-            r = Run("[In] IStats s = @Ref\n[Out] float o = 0", new CombatRuntime().lang, "not stats");
-            Assert.That(r.Error.Message, Does.Contain("must be IStats"));
+            r = Run("[In] IStats s\n[Out] float o = 0", new CombatRuntime().lang, "not stats");
+            Assert.That(r.error.message, Does.Contain("must be IStats"));
 
             r = Run("[In] int a = 1\n[Out] float o = 0", Lang(), 1, 2);
-            Assert.That(r.Error.Message, Does.Contain("takes 1 input(s), but 2 were given"));
+            Assert.That(r.error.message, Does.Contain("takes 1 input(s), but 2 were given"));
         }
 
         [Test]
         public void RefObjectsComeFromTheExecution()
         {
-            CombatRuntime rt = new CombatRuntime();
-            CompiledScript script = CompileOk("[Out] float o = 0\nIStats boss = @Ref\no = Attack(boss)", rt.lang);
-            Execution run = new Execution(script);
-            run.Refs["boss"] = new FakeStats { attack = 99 };
-            Assert.That(MethodRunner.Run(run).Outputs[0], Is.EqualTo(99f));
+            CombatRuntime rt = new();
+            CompiledScript script = CompileOk("[Out] float o = 0\n[Ref] IStats boss\no = Attack(boss)", rt.lang);
+            Execution run = new(script);
+            run.refs["boss"] = new FakeStats { attack = 99 };
+            Assert.That(MethodRunner.Run(run).outputs[0], Is.EqualTo(99f));
 
-            run.Refs["boss"] = "wrong type";
-            Assert.That(MethodRunner.Run(run).Error.Message, Does.Contain("@Ref object of 'boss' is not IStats"));
+            run.refs["boss"] = "wrong type";
+            Assert.That(MethodRunner.Run(run).error.message, Does.Contain("[Ref] object of 'boss' is not IStats"));
         }
 
         // ---- Calls and globals --------------------------------------------------------------
@@ -231,7 +239,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RegisteredCallsRunWithConvertedArguments()
         {
-            CombatRuntime rt = new CombatRuntime();
+            CombatRuntime rt = new();
             RunOk("Log(\"a\", 1)\nLog(\"b\", 2.5)\nfor (int i = 0; i < 2; i += 1)\n\tLog(\"i\", i)", rt.lang);
             Assert.That(rt.log, Is.EqualTo(new[] { "a 1", "b 2.5", "i 0", "i 1" }));
         }
@@ -239,17 +247,17 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void GlobalsAreReadEachTime()
         {
-            CombatRuntime rt = new CombatRuntime();
+            CombatRuntime rt = new();
             int reads = 0;
             rt.lang.FindGlobal("time").Implement(() => { reads++; return (float)reads; });
-            Assert.That(RunOk("[Out] float o = 0\no = time + time * 10", rt.lang).Outputs[0], Is.EqualTo(21f));
+            Assert.That(RunOk("[Out] float o = 0\no = time + time * 10", rt.lang).outputs[0], Is.EqualTo(21f));
         }
 
         [Test]
         public void GlobalWithoutValueIsARuntimeError()
         {
             LanguageSchema lang = TestUtil.TestTinyLang_Combat(); // no implementations at all
-            Assert.That(Run("[Out] float o = 0\no = time", lang).Error.Message, Does.Contain("global 'time' has no value"));
+            Assert.That(Run("[Out] float o = 0\no = time", lang).error.message, Does.Contain("global 'time' has no value"));
         }
 
         [Test]
@@ -264,29 +272,31 @@ namespace Tiny.Compiler.Tests
         public void EndlessLoopStopsWithARuntimeError()
         {
             MethodResult r = Run("[Out] int o = 0\nwhile (true)\n\to += 1", Lang());
-            Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Failed));
-            Assert.That(r.Error.Message, Does.Contain("Stopped after 100000 statements"));
-            Assert.That(r.Steps, Is.EqualTo(100000));
-            Assert.That((int)r.Outputs[0], Is.GreaterThan(1000));
-            Assert.That(new[] { 2, 3 }, Does.Contain(r.Error.Line));
+            Assert.That(r.status, Is.EqualTo(ExecutionStatus.Failed));
+            Assert.That(r.error.message, Does.Contain("Stopped after 100000 statements"));
+            Assert.That(r.steps, Is.EqualTo(100000));
+            Assert.That((int)r.outputs[0], Is.GreaterThan(1000));
+            Assert.That(new[] { 2, 3 }, Does.Contain(r.error.Line));
         }
 
         [Test]
         public void EmptyEndlessLoopsAreCaughtToo()
         {
-            Assert.That(Run("while (true)\n\t;", Lang()).Error.Message, Does.Contain("Stopped after"));
-            Assert.That(Run("for (;;)\n\t;", Lang()).Error.Message, Does.Contain("Stopped after"));
+            Assert.That(Run("while (true)\n\t;", Lang()).error.message, Does.Contain("Stopped after"));
+            Assert.That(Run("for (;;)\n\t;", Lang()).error.message, Does.Contain("Stopped after"));
         }
 
         [Test]
         public void BudgetIsConfigurable()
         {
             CompiledScript script = CompileOk("[Out] int o = 0\nfor (int i = 0; i < 100; i += 1)\n\to += 1", Lang());
-            Assert.That(MethodRunner.Run(script, null, new ExecutionOptions { MaxSteps = 50 }).Status, Is.EqualTo(ExecutionStatus.Failed));
-            MethodResult ok = MethodRunner.Run(script, null, new ExecutionOptions { MaxSteps = 1000 });
-            Assert.That(ok.Status, Is.EqualTo(ExecutionStatus.Finished));
+            Assert.That(MethodRunner.Run(script, null, new()
+	            { maxSteps = 50 }).status, Is.EqualTo(ExecutionStatus.Failed));
+            MethodResult ok = MethodRunner.Run(script, null, new()
+	            { maxSteps = 1000 });
+            Assert.That(ok.status, Is.EqualTo(ExecutionStatus.Finished));
             // the [Out] row + 1 init + 101 conditions + 100 bodies + 100 steps
-            Assert.That(ok.Steps, Is.EqualTo(303));
+            Assert.That(ok.steps, Is.EqualTo(303));
         }
 
         // ---- Stepping and state -------------------------------------------------------------
@@ -296,10 +306,10 @@ namespace Tiny.Compiler.Tests
         {
             const string src = "[Out] int o = 0\no = 1\nif (o == 1)\n\to = 2\nwhile (o < 4)\n\to += 1\nfor (int i = 0; i < 1; i += 1)\n\to += 10";
             CompiledScript script = CompileOk(src, Lang());
-            Execution run = new Execution(script);
+            Execution run = new(script);
             run.Start();
-            List<int> lines = new List<int>();
-            List<object> values = new List<object>();
+            List<int> lines = new();
+            List<object> values = new();
             while (run.Status == ExecutionStatus.Running)
             {
                 lines.Add(run.CurrentStatement.Span.Line);
@@ -318,17 +328,17 @@ namespace Tiny.Compiler.Tests
         public void PointerHasOneFramePerLevel()
         {
             CompiledScript script = CompileOk("for (int i = 0; i < 2; i += 1)\n\tif (true)\n\t\tLog(\"x\", i)", Lang());
-            Execution run = new Execution(script);
+            Execution run = new(script);
             run.Start();
             while (!(run.CurrentStatement is ExpressionStatement)) run.Step();
-            Assert.That(run.Main.Frames.Select(f => f.GetType().Name), Is.EqualTo(new[] { "BlockFrame", "ForFrame", "BlockFrame", "BlockFrame" }));
+            Assert.That(run.main.Frames.Select(f => f.GetType().Name), Is.EqualTo(new[] { "BlockFrame", "ForFrame", "BlockFrame", "BlockFrame" }));
         }
 
         [Test]
         public void ValuesCanBeEditedBetweenSteps()
         {
             CompiledScript script = CompileOk("[Out] int o = 0\nint x = 1\no = x * 100", Lang());
-            Execution run = new Execution(script);
+            Execution run = new(script);
             run.Start();
             run.Step(); // the [Out] row
             run.Step(); // int x = 1
@@ -342,8 +352,8 @@ namespace Tiny.Compiler.Tests
         public void OneCompiledScriptManyIndependentRuns()
         {
             CompiledScript script = CompileOk("[In] int n = 0\n[Out] int o = 0\no = n * n", Lang());
-            Execution a = new Execution(script);
-            Execution b = new Execution(script);
+            Execution a = new(script);
+            Execution b = new(script);
             a.Start(new object[] { 3 });
             b.Start(new object[] { 4 });
             a.RunToEnd();
@@ -357,9 +367,9 @@ namespace Tiny.Compiler.Tests
         public void StartRestartsFromScratch()
         {
             CompiledScript script = CompileOk("[Out] int o = 0\no += 5", Lang());
-            Execution run = new Execution(script);
-            Assert.That(MethodRunner.Run(run).Outputs[0], Is.EqualTo(5));
-            Assert.That(MethodRunner.Run(run).Outputs[0], Is.EqualTo(5));
+            Execution run = new(script);
+            Assert.That(MethodRunner.Run(run).outputs[0], Is.EqualTo(5));
+            Assert.That(MethodRunner.Run(run).outputs[0], Is.EqualTo(5));
             run.Reset();
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.NotStarted));
             Assert.That(run.Step(), Is.False);
@@ -368,7 +378,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void EmptyScriptFinishesAtOnce()
         {
-            Execution run = new Execution(CompileOk("// nothing to run", Lang()));
+            Execution run = new(CompileOk("// nothing to run", Lang()));
             run.Start();
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(run.GetOutputs(), Is.Empty);
@@ -386,9 +396,9 @@ namespace Tiny.Compiler.Tests
             LanguageSchema lang = TestUtil.LevelLang();
             CompiledScript script = CompileOk("[Out] int o = 0\no = 1\nWaitSeconds(1)\no = 2", lang, ScriptKind.Coroutine);
             MethodResult r = MethodRunner.Run(script);
-            Assert.That(r.Status, Is.EqualTo(ExecutionStatus.Failed));
-            Assert.That(r.Error.Message, Does.Contain("only a TinyCoroutine can run it"));
-            Assert.That(r.Outputs[0], Is.EqualTo(1));
+            Assert.That(r.status, Is.EqualTo(ExecutionStatus.Failed));
+            Assert.That(r.error.message, Does.Contain("only a TinyCoroutine can run it"));
+            Assert.That(r.outputs[0], Is.EqualTo(1));
         }
     }
 }

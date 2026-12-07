@@ -6,57 +6,21 @@ using Tiny.Runtime;
 
 namespace Tiny
 {
-    /// <summary>
-    /// A TinyLang language. Used as it is (<c>TinyMethod&lt;TinyLang, int, bool&gt;</c>, or
-    /// <c>TinyLang.Run&lt;TinyLang&gt;(code, vars)</c>), it has bool, int, float, string, the standard
-    /// library and Log. A subclass extends it in <see cref="Define"/>: it whitelists every further
-    /// type, function, operator, global and coroutine its scripts may use. Nothing is reflected.
-    ///
-    /// <code>
-    /// public class CombatLang : TinyLang
-    /// {
-    ///     protected override void Define(TinyLangBuilder b)
-    ///     {
-    ///         base.Define(b); // the standard TinyLang (leave it out for a bare language)
-    ///         b.AddInterface&lt;IStats&gt;();
-    ///         b.AddFunction("Attack", (IStats s) => s.Attack);
-    ///     }
-    /// }
-    /// </code>
-    ///
-    /// The engine-free core: a host layer (UniLang for Unity) adds its value types and conversions by
-    /// overriding <see cref="ToRuntime"/>, <see cref="ToHost"/>, <see cref="Log"/> and
-    /// <see cref="AdaptCoroutine"/>. There is one shared instance per language type
-    /// (<see cref="Get{TLang}"/>), built on first use.
-    /// </summary>
     public class TinyLang
     {
         LanguageSchema _schema;
-        readonly Dictionary<Type, TinyType> _types = new Dictionary<Type, TinyType>();
-        readonly object _lock = new object();
+        readonly Dictionary<Type, TinyType> _types = new();
+        readonly object _lock = new();
         Exception _defineError;
 
         /// <summary>
-        /// Registers what scripts may use. The base version is the standard TinyLang: Min, Max, Clamp,
-        /// Abs, Round and Select, and Log(text) / Log(text, value), which write through <see cref="Log"/>.
+        /// Registers what the scripts may touch. The base adds nothing: a language has only its operators
+        /// until it adds function sets (TinyLibrary.AddMathBasics...) or its own functions.
         /// </summary>
-        protected virtual void Define(TinyLangBuilder b)
-        {
-            b.UseStandardLibrary();
-            b.AddFunction("Log", (string text) => Log(text));
-            b.AddFunction("Log", (string text, float value) => Log(text + " " + ValueText.Float(value)));
-        }
+        protected virtual void Define(TinyLangBuilder b) { }
 
-        /// <summary>Where the scripts' Log goes. The base writes to the console.</summary>
-        protected virtual void Log(string text) => Console.WriteLine(text);
-
-        /// <summary>The language's name as shown in the Inspector header.</summary>
         public virtual string DisplayName => GetType().Name;
 
-        /// <summary>
-        /// The compiled-in definition. Building it runs <see cref="Define"/> once; a mistake in Define
-        /// (for example registering a function before its parameter type) throws here, every time.
-        /// </summary>
         public LanguageSchema Schema
         {
             get
@@ -65,14 +29,14 @@ namespace Tiny
                 {
                     if (_schema != null) return _schema;
                     if (_defineError != null) throw new InvalidOperationException($"{GetType().Name}.Define failed: {_defineError.Message}", _defineError);
-                    LanguageSchema schema = new LanguageSchema();
+                    LanguageSchema schema = new();
                     _types[typeof(bool)] = TinyType.Bool;
                     _types[typeof(int)] = TinyType.Int;
                     _types[typeof(float)] = TinyType.Float;
                     _types[typeof(string)] = TinyType.String;
                     try
                     {
-                        Define(new TinyLangBuilder(this, schema));
+                        Define(new(this, schema));
                     }
                     catch (Exception e)
                     {
@@ -88,19 +52,19 @@ namespace Tiny
 
         // ---- Shared instances ---------------------------------------------------------------
 
-        static readonly Dictionary<Type, TinyLang> Instances = new Dictionary<Type, TinyLang>();
+        static readonly Dictionary<Type, TinyLang> instances = new();
 
         public static TLang Get<TLang>() where TLang : TinyLang, new() => (TLang)Get(typeof(TLang));
 
         public static TinyLang Get(Type langType)
         {
-            lock (Instances)
+            lock (instances)
             {
-                if (Instances.TryGetValue(langType, out TinyLang lang)) return lang;
+                if (instances.TryGetValue(langType, out TinyLang lang)) return lang;
                 if (!typeof(TinyLang).IsAssignableFrom(langType) || langType.IsAbstract)
                     throw new ArgumentException($"{langType.Name} is not a concrete TinyLang");
                 lang = (TinyLang)Activator.CreateInstance(langType);
-                Instances.Add(langType, lang);
+                instances.Add(langType, lang);
                 return lang;
             }
         }
@@ -110,35 +74,34 @@ namespace Tiny
         internal void Map(Type clr, TinyType tiny) => _types[clr] = tiny;
 
         /// <summary>The TinyLang type of a C# type, or null when the language didn't register it.</summary>
-        public TinyType FindType(Type clr)
-        {
-            LanguageSchema unused = Schema;
-            return clr != null && _types.TryGetValue(clr, out TinyType t) ? t : null;
-        }
+        public TinyType FindType(Type clr) => clr != null ? Lookup(clr, Schema) : null;
 
-        internal TinyType TypeOfForDefine(Type clr)
+        /// <summary>A registered type, or List&lt;T&gt; / HashSet&lt;T&gt; / Dictionary&lt;K, V&gt; of them (a List, Set or Map).</summary>
+        TinyType Lookup(Type clr, LanguageSchema schema)
         {
             if (_types.TryGetValue(clr, out TinyType t)) return t;
+            if (!clr.IsGenericType) return null;
+            Type d = clr.GetGenericTypeDefinition();
+            Type[] args = clr.GetGenericArguments();
+            TinyType first = Lookup(args[0], schema);
+            if (first == null) return null;
+            if (d == typeof(List<>)) return schema.ListOf(first);
+            if (d == typeof(HashSet<>)) return schema.SetOf(first);
+            if (d != typeof(Dictionary<,>)) return null;
+            TinyType second = Lookup(args[1], schema);
+            return second != null ? schema.MapOf(first, second) : null;
+        }
+
+        internal TinyType TypeOfForDefine(Type clr, LanguageSchema schema)
+        {
+            TinyType t = Lookup(clr, schema);
+            if (t != null) return t;
             if (clr == typeof(double)) throw new ArgumentException("double is not supported: use float");
             throw new ArgumentException($"Type {clr.Name} is not registered in {GetType().Name}: add it with AddInterface / AddClass / AddValueType before using it");
         }
 
         // ---- Running code directly ----------------------------------------------------------
 
-        /// <summary>
-        /// Compiles <paramref name="code"/> in this language and runs it once, with its variables passed
-        /// by name as C# values (converted with <see cref="ToRuntime"/>). Every [In] row and every
-        /// "T name = @Ref" line needs an entry of a fitting type; other keys are ignored. When the run
-        /// finishes, each [Out] row's value is written into <paramref name="variables"/> under its name.
-        /// Errors throw (see <see cref="MethodRunner.Run(LanguageSchema, string, Dictionary{string, object}, ExecutionOptions)"/>).
-        ///
-        /// It compiles on every call: for code that runs often, use a <see cref="TinyMethod{TLang, TIn, TOut}"/>.
-        /// <code>
-        /// Dictionary&lt;string, object&gt; vars = new Dictionary&lt;string, object&gt; { ["count"] = 10 };
-        /// TinyLang.Run&lt;TinyLang&gt;("[In] int count = 0\n[Out] int sum = 0\nsum = count * 2", vars);
-        /// int sum = (int)vars["sum"];
-        /// </code>
-        /// </summary>
         public static void Run<TLang>(string code, Dictionary<string, object> variables) where TLang : TinyLang, new() =>
             Get<TLang>().Run(code, variables);
 
@@ -146,9 +109,9 @@ namespace Tiny
         public void Run(string code, Dictionary<string, object> variables)
         {
             if (variables == null) throw new ArgumentNullException(nameof(variables));
-            Dictionary<string, object> given = new Dictionary<string, object>(variables.Count);
+            Dictionary<string, object> given = new(variables.Count);
             foreach (KeyValuePair<string, object> pair in variables) given[pair.Key] = ToRuntime(pair.Value);
-            Dictionary<string, object> runtime = new Dictionary<string, object>(given);
+            Dictionary<string, object> runtime = new(given);
             MethodRunner.Run(Schema, code, runtime);
             // Write back only what the run wrote: the [Out] values.
             foreach (KeyValuePair<string, object> pair in runtime)
@@ -172,10 +135,6 @@ namespace Tiny
             }
         }
 
-        /// <summary>
-        /// Turns a registered blocking C# coroutine into what the interpreter waits on (null or a number
-        /// of seconds per yield, or a nested IEnumerator). The base passes it through.
-        /// </summary>
         protected internal virtual IEnumerator AdaptCoroutine(IEnumerator routine) => routine;
     }
 }

@@ -31,17 +31,17 @@ namespace Tiny.Editor
         public static string SideHex => Pro ? "#569CD6" : "#0000FF";
         public static string PlainHex => Pro ? "#D4D4D4" : "#1E1E1E";
 
-        public static Color BoxBackground => Pro ? new Color(0.13f, 0.13f, 0.13f) : new Color(0.97f, 0.97f, 0.97f);
+        public static Color BoxBackground => Pro ? new(0.13f, 0.13f, 0.13f) : new Color(0.97f, 0.97f, 0.97f);
         /// <summary>The value column beside the code: the code box's colour, apart from it by a thin seam.</summary>
         public static Color ValueBackground => BoxBackground;
-        public static Color Muted => Pro ? new Color(0.55f, 0.55f, 0.55f) : new Color(0.4f, 0.4f, 0.4f);
-        public static Color ErrorColor => Pro ? new Color(1f, 0.35f, 0.35f) : new Color(0.8f, 0.1f, 0.1f);
-        public static Color WarningColor => Pro ? new Color(1f, 0.75f, 0.25f) : new Color(0.7f, 0.45f, 0f);
+        public static Color Muted => Pro ? new(0.55f, 0.55f, 0.55f) : new Color(0.4f, 0.4f, 0.4f);
+        public static Color ErrorColor => Pro ? new(1f, 0.35f, 0.35f) : new Color(0.8f, 0.1f, 0.1f);
+        public static Color WarningColor => Pro ? new(1f, 0.75f, 0.25f) : new Color(0.7f, 0.45f, 0f);
         // The run's state colours: blue while it runs, yellow while it is paused (or has a pointer set
         // by hand). The pointer arrows, the wait / task bars, the Play / Pause button and the header's
         // state mark all use them.
-        public static Color RunningTint => Pro ? new Color(0.45f, 0.66f, 0.95f) : new Color(0.2f, 0.45f, 0.85f);
-        public static Color PausedTint => Pro ? new Color(0.95f, 0.85f, 0.3f) : new Color(0.65f, 0.5f, 0f);
+        public static Color RunningTint => Pro ? new(0.45f, 0.66f, 0.95f) : new Color(0.2f, 0.45f, 0.85f);
+        public static Color PausedTint => Pro ? new(0.95f, 0.85f, 0.3f) : new Color(0.65f, 0.5f, 0f);
         public static Color StateTint(bool paused) => paused ? PausedTint : RunningTint;
 
         /// <summary>How many characters wide a tab is drawn in the code box.</summary>
@@ -62,7 +62,7 @@ namespace Tiny.Editor
                 _pitchOf = null;
             }
 
-            _code = new GUIStyle(EditorStyles.label)
+            _code = new(EditorStyles.label)
             {
                 font = _font,
                 fontSize = FontSize,
@@ -70,14 +70,14 @@ namespace Tiny.Editor
                 wordWrap = false,
                 clipping = TextClipping.Clip,
                 alignment = TextAnchor.UpperLeft,
-                padding = new RectOffset(4, 4, 0, 0),
-                margin = new RectOffset(0, 0, 0, 0),
-                border = new RectOffset(0, 0, 0, 0),
+                padding = new(4, 4, 0, 0),
+                margin = new(0, 0, 0, 0),
+                border = new(0, 0, 0, 0),
             };
             _code.normal.textColor = Hex(PlainHex);
 
             // The real TextArea: the same metrics, but its text is invisible (the highlighted label behind shows it).
-            _codeInput = new GUIStyle(_code) { richText = false };
+            _codeInput = new(_code) { richText = false };
             foreach (GUIStyleState s in new[] { _codeInput.normal, _codeInput.focused, _codeInput.hover, _codeInput.active,
                          _codeInput.onNormal, _codeInput.onFocused, _codeInput.onHover, _codeInput.onActive })
             {
@@ -85,11 +85,11 @@ namespace Tiny.Editor
                 s.background = null;
             }
 
-            _gutter = new GUIStyle(_code) { alignment = TextAnchor.UpperRight, richText = false, padding = new RectOffset(0, 6, 0, 0) };
+            _gutter = new(_code) { alignment = TextAnchor.UpperRight, richText = false, padding = new(0, 6, 0, 0) };
             _gutter.normal.textColor = Muted;
 
-            _cell = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip, padding = new RectOffset(4, 6, 0, 0) };
-            _summary = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip };
+            _cell = new(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip, padding = new(4, 6, 0, 0) };
+            _summary = new(EditorStyles.label) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip };
             _summary.normal.textColor = Muted;
         }
 
@@ -107,17 +107,17 @@ namespace Tiny.Editor
         static void EnsureMessage()
         {
             if (_message != null) return;
-            _message = new GUIStyle(EditorStyles.label)
+            _message = new(EditorStyles.label)
             {
                 richText = true,
                 wordWrap = false,
                 clipping = TextClipping.Clip,
                 alignment = TextAnchor.UpperLeft,
-                padding = new RectOffset(4, 4, 0, 0),
-                margin = new RectOffset(0, 0, 0, 0),
-                border = new RectOffset(0, 0, 0, 0),
+                padding = new(4, 4, 0, 0),
+                margin = new(0, 0, 0, 0),
+                border = new(0, 0, 0, 0),
             };
-            _messageInput = new GUIStyle(_message) { richText = false };
+            _messageInput = new(_message) { richText = false };
             foreach (GUIStyleState s in new[] { _messageInput.normal, _messageInput.focused, _messageInput.hover, _messageInput.active,
                          _messageInput.onNormal, _messageInput.onFocused, _messageInput.onHover, _messageInput.onActive })
             {
@@ -238,18 +238,18 @@ namespace Tiny.Editor
         public static string Highlight(string code, LanguageSchema schema)
         {
             if (string.IsNullOrEmpty(code)) return "";
-            List<Token> tokens = Lexer.Tokenize(code, new DiagnosticBag());
+            List<Token> tokens = Lexer.Tokenize(code, new());
             var sb = new StringBuilder(code.Length * 2);
             int pos = 0;
             for (int t = 0; t < tokens.Count; t++)
             {
                 Token tok = tokens[t];
-                if (tok.Kind == TokenKind.EndOfFile || tok.Kind == TokenKind.NewLine ||
-                    tok.Kind == TokenKind.Indent || tok.Kind == TokenKind.Dedent) continue;
-                if (tok.Span.Start > pos) AppendGap(sb, code, pos, tok.Span.Start);
-                string text = code.Substring(tok.Span.Start, tok.Span.Length);
+                if (tok.kind == TokenKind.EndOfFile || tok.kind == TokenKind.NewLine ||
+                    tok.kind == TokenKind.Indent || tok.kind == TokenKind.Dedent) continue;
+                if (tok.span.Start > pos) AppendGap(sb, code, pos, tok.span.Start);
+                string text = code.Substring(tok.span.Start, tok.span.Length);
                 sb.Append(Colored(text, ColorOf(tok, t + 1 < tokens.Count ? tokens[t + 1] : null, schema)));
-                pos = tok.Span.End;
+                pos = tok.span.End;
             }
             if (pos < code.Length) AppendGap(sb, code, pos, code.Length);
             return sb.ToString();
@@ -277,13 +277,16 @@ namespace Tiny.Editor
 
         static string ColorOf(Token tok, Token next, LanguageSchema schema)
         {
-            switch (tok.Kind)
+            switch (tok.kind)
             {
                 case TokenKind.If:
                 case TokenKind.Else:
                 case TokenKind.While:
                 case TokenKind.For:
                 case TokenKind.Fork:
+                case TokenKind.Loop:
+                case TokenKind.End:
+                case TokenKind.Return:
                     return KeywordHex;
                 case TokenKind.True:
                 case TokenKind.False:
@@ -293,12 +296,12 @@ namespace Tiny.Editor
                     return NumberHex;
                 case TokenKind.StringLiteral:
                     return StringHex;
-                case TokenKind.Ref:
-                    return RefHex;
                 case TokenKind.Identifier:
-                    if (tok.Text == TypeChecker.ProgressName) return KeywordHex; // the built-in 'prog'
-                    if (schema != null && schema.FindType(tok.Text) != null) return TypeHex;
-                    if (next != null && next.Kind == TokenKind.OpenParen) return FunctionHex;
+                    if (tok.text == TypeChecker.ProgressName || tok.text == "in") return KeywordHex; // the built-in 'prog', for (x in list)
+                    if (LanguageSchema.IsCollectionName(tok.text)) return TypeHex;
+                    if (tok.text == "Ref" && next != null && next.kind == TokenKind.CloseBracket) return RefHex; // the [Ref] tag
+                    if (schema != null && schema.FindType(tok.text) != null) return TypeHex;
+                    if (next != null && next.kind == TokenKind.OpenParen) return FunctionHex;
                     return VariableHex;
                 default:
                     return PlainHex;

@@ -10,42 +10,42 @@ namespace Tiny.Runtime
     /// </summary>
     public sealed class CompiledScript
     {
-        public readonly Script Script;
-        public readonly LanguageSchema Language;
-        public readonly ScriptKind Kind;
-        public readonly IReadOnlyList<VariableSymbol> Inputs;
-        public readonly IReadOnlyList<VariableSymbol> Outputs;
-        public readonly IReadOnlyList<HeaderRow> InputRows;
-        public readonly IReadOnlyList<HeaderRow> OutputRows;
+        public readonly Script script;
+        public readonly LanguageSchema language;
+        public readonly ScriptKind kind;
+        public readonly IReadOnlyList<VariableSymbol> inputs;
+        public readonly IReadOnlyList<VariableSymbol> outputs;
+        public readonly IReadOnlyList<HeaderRow> inputRows;
+        public readonly IReadOnlyList<HeaderRow> outputRows;
         /// <summary>The compiled text (header rows and code), or null when unknown. Needed to remap a paused run onto edited code.</summary>
-        public readonly string Source;
+        public readonly string source;
         /// <summary>Every variable, header rows included, in declaration order.</summary>
-        public readonly IReadOnlyList<VariableSymbol> Variables;
+        public readonly IReadOnlyList<VariableSymbol> variables;
 
-        static VariableSymbol[] NoLocals => Array.Empty<VariableSymbol>();
+        static VariableSymbol[] NoLocals => [];
 
         // Variables declared directly in each scope. They are reset to default(T) each time the
         // scope is entered (so loop bodies get fresh variables) and dropped when it is left.
-        readonly Dictionary<Block, VariableSymbol[]> _blockLocals = new Dictionary<Block, VariableSymbol[]>();
-        readonly Dictionary<ForStatement, VariableSymbol[]> _forLocals = new Dictionary<ForStatement, VariableSymbol[]>();
-        internal readonly VariableSymbol[] RootLocals;
+        readonly Dictionary<Block, VariableSymbol[]> _blockLocals = new();
+        readonly Dictionary<ForStatement, VariableSymbol[]> _forLocals = new();
+        internal readonly VariableSymbol[] rootLocals;
 
         CompiledScript(CompileResult result, LanguageSchema language, ScriptKind kind, string source)
         {
-            Script = result.Script;
-            Source = source;
-            Variables = result.Variables;
-            Language = language;
-            Kind = kind;
-            Inputs = result.Inputs;
-            Outputs = result.Outputs;
+            script = result.Script;
+            this.source = source;
+            variables = result.Variables;
+            this.language = language;
+            this.kind = kind;
+            inputs = result.Inputs;
+            outputs = result.Outputs;
             var inRows = new List<HeaderRow>();
             var outRows = new List<HeaderRow>();
-            foreach (HeaderRow row in Script.Header)
+            foreach (HeaderRow row in script.Header)
                 if (row.Symbol != null) (row.IsOutput ? outRows : inRows).Add(row);
-            InputRows = inRows;
-            OutputRows = outRows;
-            RootLocals = CollectLocals(Script.Statements);
+            inputRows = inRows;
+            outputRows = outRows;
+            rootLocals = CollectLocals(script.Statements);
         }
 
         /// <summary>
@@ -67,7 +67,7 @@ namespace Tiny.Runtime
         {
             if (result == null) throw new ArgumentNullException(nameof(result));
             if (!result.Success) throw new InvalidOperationException("A script with compile errors can't run");
-            return new CompiledScript(result, language, kind, null);
+            return new(result, language, kind, null);
         }
 
         internal VariableSymbol[] LocalsOf(Block block) =>
@@ -84,7 +84,7 @@ namespace Tiny.Runtime
                 if (s is VariableDeclaration d && d.Symbol != null) locals.Add(d.Symbol);
                 Visit(s);
             }
-            return locals.Count == 0 ? NoLocals : locals.ToArray();
+            return locals.Count == 0 ? NoLocals : [.. locals];
         }
 
         void VisitBlock(Block b)
@@ -106,7 +106,8 @@ namespace Tiny.Runtime
                 case ForStatement f:
                     var forLocals = new List<VariableSymbol>();
                     if (f.Initializer is VariableDeclaration d && d.Symbol != null) forLocals.Add(d.Symbol);
-                    _forLocals[f] = forLocals.ToArray();
+                    if (f.Value?.Symbol != null) forLocals.Add(f.Value.Symbol);
+                    _forLocals[f] = [.. forLocals];
                     VisitBlock(f.Body);
                     break;
                 case VariableDeclaration vd when vd.Initializer is ForkExpression fd:

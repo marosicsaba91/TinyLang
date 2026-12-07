@@ -13,7 +13,7 @@ namespace Tiny.Editor
         const string Path = "Preferences/TinyLang";
 
         [SettingsProvider]
-        static SettingsProvider Create() => new SettingsProvider(Path, SettingsScope.User)
+        static SettingsProvider Create() => new(Path, SettingsScope.User)
         {
             label = "TinyLang",
             guiHandler = _ => Draw(),

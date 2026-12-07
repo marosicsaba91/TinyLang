@@ -41,7 +41,8 @@ namespace Tiny
                 { run = run, owner = owner, hasOwner = !ReferenceEquals(owner, null), onEnd = onEnd });
             if (Application.isPlaying && _driver == null)
             {
-                var go = new GameObject("TinyRunner") { hideFlags = HideFlags.HideAndDontSave };
+                // Not DontSave: a DontSave object outlives Play mode, and every leftover driver would tick the runs again.
+                var go = new GameObject("TinyRunner") { hideFlags = HideFlags.HideInHierarchy | HideFlags.NotEditable };
                 DontDestroyOnLoad(go);
                 _driver = go.AddComponent<TinyRunner>();
             }
@@ -84,7 +85,10 @@ namespace Tiny
             }
         }
 
-        void Update() => TickAll(Time.deltaTime);
+        void Update()
+        {
+            if (_driver == this) TickAll(Time.deltaTime);
+        }
 
         void OnDestroy()
         {
@@ -191,7 +195,7 @@ namespace Tiny
         public void Continue()
         {
             if (!IsCurrentRun) return;
-            if (_run.Program.Kind == Tiny.Compiler.ScriptKind.Method) _run.RunToEnd();
+            if (_run.Program.kind == Tiny.Compiler.ScriptKind.Method) _run.RunToEnd();
             else _run.Continue();
         }
 

@@ -8,7 +8,8 @@ namespace Tiny
     /// <summary>
     /// Registers what a <see cref="TinyLang"/>'s scripts may touch, with typed lambdas: no runtime
     /// reflection or code generation, so it is IL2CPP safe. Register a type before any function that
-    /// uses it. bool, int, float and string are always available; vectors come with <see cref="UseVectors{TVector2, TVector3}"/>.
+    /// uses it. bool, int, float and string are always available; every other type (vectors too) is
+    /// registered, and ready-made sets come with TinyLibrary.AddMathBasics (and TinyLibrary_Unity in Unity).
     /// </summary>
     public sealed class TinyLangBuilder
     {
@@ -23,28 +24,7 @@ namespace Tiny
 
         // ---- Types --------------------------------------------------------------------------
 
-        /// <summary>Min, Max, Clamp, Abs, Round(x, digits) and Select.</summary>
-        public TinyLangBuilder UseStandardLibrary()
-        {
-            Schema.UseStandardLibrary();
-            return this;
-        }
-
-        /// <summary>
-        /// The built-in Vector2 / Vector3 types and their vector literals, stored as TinyVector2 /
-        /// TinyVector3 and shown to C# as <typeparamref name="TVector2"/> / <typeparamref name="TVector3"/>
-        /// (the language converts them in ToRuntime / ToHost). Their functions and operators are
-        /// registered separately.
-        /// </summary>
-        public TinyLangBuilder UseVectors<TVector2, TVector3>()
-        {
-            Schema.UseVectors();
-            _lang.Map(typeof(TVector2), TinyType.Vector2);
-            _lang.Map(typeof(TVector3), TinyType.Vector3);
-            return this;
-        }
-
-        /// <summary>An interface as an opaque handle: scripts only pass it to registered functions, and can @Ref it.</summary>
+        /// <summary>An interface as an opaque handle: scripts only pass it to registered functions, and can be a [Ref] row.</summary>
         public TinyLangBuilder AddInterface<T>() where T : class
         {
             if (!typeof(T).IsInterface) throw new ArgumentException($"{typeof(T).Name} is not an interface: use AddClass or AddValueType");
@@ -52,36 +32,79 @@ namespace Tiny
             return this;
         }
 
-        /// <summary>A class as an opaque handle (in Unity, for example a component or a ScriptableObject), usable with @Ref.</summary>
+        /// <summary>A class as an opaque handle (in Unity, for example a component or a ScriptableObject), usable in a [Ref] row.</summary>
         public TinyLangBuilder AddClass<T>() where T : class
         {
             Register(typeof(T), TypeKind.Reference);
             return this;
         }
 
-        /// <summary>Another value type, such as Color. Give it a constructor to write it as a vector literal.</summary>
+        /// <summary>
+        /// A value type, such as Vector2 or Color. Give it a constructor to write it as a vector literal,
+        /// and a Text to show it in strings: b.AddValueType&lt;Vector2&gt;().Constructor((float x, float y) => new Vector2(x, y)).
+        /// </summary>
         public TypeBuilder<T> AddValueType<T>() where T : struct
         {
             TinyType t = Register(typeof(T), TypeKind.Value);
-            t.DefaultValue = default(T);
+            t.DefaultValue = Ret(default(T));
             return new(this, t);
         }
 
         /// <summary>
-        /// Any type: a vector type mapped with UseVectors (its constructor is built in), an interface,
-        /// a class or a struct.
+        /// A C# enum. Scripts write Element.Fire, compare with == and !=, read e.Value (int), make one
+        /// from an int with Element(2) and list all values with Element.All(). Its default is its first value.
         /// </summary>
+        public TypeBuilder<T> AddEnum<T>() where T : struct, Enum => new(this, RegisterEnum(typeof(T)));
+
+        TinyType RegisterEnum(Type clr)
+        {
+            if (TryGet(clr) != null) throw new ArgumentException($"{clr.Name} is already registered");
+            Array values = Enum.GetValues(clr);
+            string[] names = new string[values.Length];
+            object[] runtime = new object[values.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                runtime[i] = Ret(values.GetValue(i));
+                names[i] = runtime[i].ToString();
+            }
+            TinyType t = Schema.AddEnumType(clr.Name, names, clr);
+            _lang.Map(clr, t);
+            t.EnumValues = runtime;
+            t.DefaultValue = runtime[0];
+            for (int i = 0; i < names.Length; i++)
+            {
+                object value = runtime[i];
+                t.FindStaticProperty(names[i]).Getter.Implement(_ => value);
+            }
+            t.FindStaticMethods("All")[0].Implement(_ =>
+            {
+                IList list = (IList)Collections.Create(Schema.ListOf(t));
+                foreach (object v in runtime) list.Add(v);
+                return list;
+            });
+            t.FindProperty("Value").Getter.Implement(a => Convert.ToInt32(a[0]));
+            Schema.FindFunctions(clr.Name)[0].Implement(a =>
+            {
+                object v = Enum.ToObject(clr, (int)a[0]);
+                if (!Enum.IsDefined(clr, v)) throw new ArgumentException($"{clr.Name} has no value {a[0]}");
+                return Ret(v);
+            });
+            return t;
+        }
+
+        /// <summary>Any type: an interface, a class, a struct or an enum (the same type again returns its builder).</summary>
         public TypeBuilder<T> AddType<T>()
         {
             Type clr = typeof(T);
             TinyType existing = TryGet(clr);
             if (existing != null) return new(this, existing);
             TinyType t;
-            if (clr.IsInterface || clr.IsClass) t = Register(clr, TypeKind.Reference);
+            if (clr.IsEnum) t = RegisterEnum(clr);
+            else if (clr.IsInterface || clr.IsClass) t = Register(clr, TypeKind.Reference);
             else if (clr.IsValueType)
             {
                 t = Register(clr, TypeKind.Value);
-                t.DefaultValue = default(T);
+                t.DefaultValue = Ret(default(T));
             }
             else throw new ArgumentException($"{clr.Name} must be an interface, a class or a struct");
             return new(this, t);
@@ -89,7 +112,7 @@ namespace Tiny
 
         TinyType TryGet(Type clr)
         {
-            try { return _lang.TypeOfForDefine(clr); }
+            try { return _lang.TypeOfForDefine(clr, Schema); }
             catch (ArgumentException) { return null; }
         }
 
@@ -101,7 +124,7 @@ namespace Tiny
             return t;
         }
 
-        internal TinyType T(Type clr) => _lang.TypeOfForDefine(clr);
+        internal TinyType T(Type clr) => _lang.TypeOfForDefine(clr, Schema);
 
         internal TinyType[] Ts(params Type[] clr)
         {
@@ -110,7 +133,7 @@ namespace Tiny
             return result;
         }
 
-        internal A Arg<A>(object[] args, int i) => (A)_lang.ToHost(args[i], typeof(A));
+        internal TA Arg<TA>(object[] args, int i) => (TA)_lang.ToHost(args[i], typeof(TA));
         internal object Ret(object value) => _lang.ToRuntime(value);
 
         // ---- Globals ------------------------------------------------------------------------
@@ -124,59 +147,110 @@ namespace Tiny
 
         // ---- Functions returning a value ----------------------------------------------------
 
-        TinyLangBuilder Fn(string name, Type ret, Type[] ps, HostFunction impl)
+        TinyLangBuilder Fn(string name, Type ret, Type[] ps, HostFunction impl, bool method = false)
         {
-            Schema.AddFunction(name, T(ret), Ts(ps)).Implement(impl);
+            Register(name, T(ret), ps, method).Implement(impl);
             return this;
         }
 
-        TinyLangBuilder Act(string name, Type[] ps, HostFunction impl)
+        TinyLangBuilder Act(string name, Type[] ps, HostFunction impl, bool method = false)
         {
-            Schema.AddFunction(name, TinyType.Void, Ts(ps)).Implement(impl);
+            Register(name, TinyType.Void, ps, method).Implement(impl);
             return this;
         }
 
-        public TinyLangBuilder AddFunction<R>(string name, Func<R> f) =>
-            Fn(name, typeof(R), new Type[0], a => Ret(f()));
+        FunctionSymbol Register(string name, TinyType ret, Type[] ps, bool method) =>
+            method ? Schema.AddMethod(T(ps[0]), name, ret, Ts(ps[1..])) : Schema.AddFunction(name, ret, Ts(ps));
 
-        public TinyLangBuilder AddFunction<A, R>(string name, Func<A, R> f) =>
-            Fn(name, typeof(R), new[] { typeof(A) }, a => Ret(f(Arg<A>(a, 0))));
+        public TinyLangBuilder AddFunction<TR>(string name, Func<TR> f) =>
+            Fn(name, typeof(TR), [], _ => Ret(f()));
 
-        public TinyLangBuilder AddFunction<A, B, R>(string name, Func<A, B, R> f) =>
-            Fn(name, typeof(R), new[] { typeof(A), typeof(B) }, a => Ret(f(Arg<A>(a, 0), Arg<B>(a, 1))));
+        public TinyLangBuilder AddFunction<TA, TR>(string name, Func<TA, TR> f) =>
+            Fn(name, typeof(TR), [typeof(TA)], a => Ret(f(Arg<TA>(a, 0))));
 
-        public TinyLangBuilder AddFunction<A, B, C, R>(string name, Func<A, B, C, R> f) =>
-            Fn(name, typeof(R), new[] { typeof(A), typeof(B), typeof(C) }, a => Ret(f(Arg<A>(a, 0), Arg<B>(a, 1), Arg<C>(a, 2))));
+        public TinyLangBuilder AddFunction<TA, TB, TR>(string name, Func<TA, TB, TR> f) =>
+            Fn(name, typeof(TR), [typeof(TA), typeof(TB)], a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1))));
 
-        public TinyLangBuilder AddFunction<A, B, C, D, R>(string name, Func<A, B, C, D, R> f) =>
-            Fn(name, typeof(R), new[] { typeof(A), typeof(B), typeof(C), typeof(D) },
-                a => Ret(f(Arg<A>(a, 0), Arg<B>(a, 1), Arg<C>(a, 2), Arg<D>(a, 3))));
+        public TinyLangBuilder AddFunction<TA, TB, TC, TR>(string name, Func<TA, TB, TC, TR> f) =>
+            Fn(name, typeof(TR), [typeof(TA), typeof(TB), typeof(TC)], a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2))));
 
-        public TinyLangBuilder AddFunction<A, B, C, D, E, R>(string name, Func<A, B, C, D, E, R> f) =>
-            Fn(name, typeof(R), new[] { typeof(A), typeof(B), typeof(C), typeof(D), typeof(E) },
-                a => Ret(f(Arg<A>(a, 0), Arg<B>(a, 1), Arg<C>(a, 2), Arg<D>(a, 3), Arg<E>(a, 4))));
+        public TinyLangBuilder AddFunction<TA, TB, TC, TD, TR>(string name, Func<TA, TB, TC, TD, TR> f) =>
+            Fn(name, typeof(TR), [typeof(TA), typeof(TB), typeof(TC), typeof(TD)],
+                a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3))));
+
+        public TinyLangBuilder AddFunction<TA, TB, TC, TD, TE, TR>(string name, Func<TA, TB, TC, TD, TE, TR> f) =>
+            Fn(name, typeof(TR), [typeof(TA), typeof(TB), typeof(TC), typeof(TD), typeof(TE)],
+                a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3), Arg<TE>(a, 4))));
 
         // ---- Functions returning nothing (actions) ------------------------------------------
 
         public TinyLangBuilder AddFunction(string name, Action f) =>
-            Act(name, new Type[0], a => { f(); return null; });
+            Act(name, [], _ => { f(); return null; });
 
-        public TinyLangBuilder AddFunction<A>(string name, Action<A> f) =>
-            Act(name, new[] { typeof(A) }, a => { f(Arg<A>(a, 0)); return null; });
+        public TinyLangBuilder AddFunction<TA>(string name, Action<TA> f) =>
+            Act(name, [typeof(TA)], a => { f(Arg<TA>(a, 0)); return null; });
 
-        public TinyLangBuilder AddFunction<A, B>(string name, Action<A, B> f) =>
-            Act(name, new[] { typeof(A), typeof(B) }, a => { f(Arg<A>(a, 0), Arg<B>(a, 1)); return null; });
+        public TinyLangBuilder AddFunction<TA, TB>(string name, Action<TA, TB> f) =>
+            Act(name, [typeof(TA), typeof(TB)], a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1)); return null; });
 
-        public TinyLangBuilder AddFunction<A, B, C>(string name, Action<A, B, C> f) =>
-            Act(name, new[] { typeof(A), typeof(B), typeof(C) }, a => { f(Arg<A>(a, 0), Arg<B>(a, 1), Arg<C>(a, 2)); return null; });
+        public TinyLangBuilder AddFunction<TA, TB, TC>(string name, Action<TA, TB, TC> f) =>
+            Act(name, [typeof(TA), typeof(TB), typeof(TC)], a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2)); return null; });
 
-        public TinyLangBuilder AddFunction<A, B, C, D>(string name, Action<A, B, C, D> f) =>
-            Act(name, new[] { typeof(A), typeof(B), typeof(C), typeof(D) },
-                a => { f(Arg<A>(a, 0), Arg<B>(a, 1), Arg<C>(a, 2), Arg<D>(a, 3)); return null; });
+        public TinyLangBuilder AddFunction<TA, TB, TC, TD>(string name, Action<TA, TB, TC, TD> f) =>
+            Act(name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD)],
+                a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3)); return null; });
 
-        public TinyLangBuilder AddFunction<A, B, C, D, E>(string name, Action<A, B, C, D, E> f) =>
-            Act(name, new[] { typeof(A), typeof(B), typeof(C), typeof(D), typeof(E) },
-                a => { f(Arg<A>(a, 0), Arg<B>(a, 1), Arg<C>(a, 2), Arg<D>(a, 3), Arg<E>(a, 4)); return null; });
+        public TinyLangBuilder AddFunction<TA, TB, TC, TD, TE>(string name, Action<TA, TB, TC, TD, TE> f) =>
+            Act(name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD), typeof(TE)],
+                a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3), Arg<TE>(a, 4)); return null; });
+
+        // ---- Members: the first parameter is the object ---------------------------------------
+
+        /// <summary>A read-only property: b.AddProperty("magnitude", (Vector2 v) => v.magnitude).</summary>
+        public TinyLangBuilder AddProperty<TO, TV>(string name, Func<TO, TV> get)
+        {
+            Prop(name, get, false);
+            return this;
+        }
+
+        /// <summary>A property of a struct; the setter returns the changed copy: b.AddProperty("x", (Vector2 v) => v.x, (Vector2 v, float x) => { v.x = x; return v; }).</summary>
+        public TinyLangBuilder AddProperty<TO, TV>(string name, Func<TO, TV> get, Func<TO, TV, TO> set) where TO : struct
+        {
+            Prop(name, get, true).Setter.Implement(a => Ret(set(Arg<TO>(a, 0), Arg<TV>(a, 1))));
+            return this;
+        }
+
+        /// <summary>A property of a class or interface: b.AddProperty("position", (Transform t) => t.position, (Transform t, Vector3 p) => t.position = p).</summary>
+        public TinyLangBuilder AddProperty<TO, TV>(string name, Func<TO, TV> get, Action<TO, TV> set) where TO : class
+        {
+            Prop(name, get, true).Setter.Implement(a => { set(Arg<TO>(a, 0), Arg<TV>(a, 1)); return null; });
+            return this;
+        }
+
+        PropertySymbol Prop<TO, TV>(string name, Func<TO, TV> get, bool settable)
+        {
+            PropertySymbol p = Schema.AddProperty(T(typeof(TO)), name, T(typeof(TV)), settable);
+            p.Getter.Implement(a => Ret(get(Arg<TO>(a, 0))));
+            return p;
+        }
+
+        public TinyLangBuilder AddMethod<TO, TR>(string name, Func<TO, TR> f) =>
+            Fn(name, typeof(TR), [typeof(TO)], a => Ret(f(Arg<TO>(a, 0))), true);
+
+        public TinyLangBuilder AddMethod<TO, TA, TR>(string name, Func<TO, TA, TR> f) =>
+            Fn(name, typeof(TR), [typeof(TO), typeof(TA)], a => Ret(f(Arg<TO>(a, 0), Arg<TA>(a, 1))), true);
+
+        public TinyLangBuilder AddMethod<TO, TA, TB, TR>(string name, Func<TO, TA, TB, TR> f) =>
+            Fn(name, typeof(TR), [typeof(TO), typeof(TA), typeof(TB)], a => Ret(f(Arg<TO>(a, 0), Arg<TA>(a, 1), Arg<TB>(a, 2))), true);
+
+        public TinyLangBuilder AddMethod<TO>(string name, Action<TO> f) =>
+            Act(name, [typeof(TO)], a => { f(Arg<TO>(a, 0)); return null; }, true);
+
+        public TinyLangBuilder AddMethod<TO, TA>(string name, Action<TO, TA> f) =>
+            Act(name, [typeof(TO), typeof(TA)], a => { f(Arg<TO>(a, 0), Arg<TA>(a, 1)); return null; }, true);
+
+        public TinyLangBuilder AddMethod<TO, TA, TB>(string name, Action<TO, TA, TB> f) =>
+            Act(name, [typeof(TO), typeof(TA), typeof(TB)], a => { f(Arg<TO>(a, 0), Arg<TA>(a, 1), Arg<TB>(a, 2)); return null; }, true);
 
         // ---- Blocking coroutines ------------------------------------------------------------
 
@@ -187,33 +261,33 @@ namespace Tiny
         }
 
         public TinyLangBuilder AddCoroutine(string name, Func<IEnumerator> f) =>
-            Co(name, new Type[0], a => f());
+            Co(name, [], _ => f());
 
-        public TinyLangBuilder AddCoroutine<A>(string name, Func<A, IEnumerator> f) =>
-            Co(name, new[] { typeof(A) }, a => f(Arg<A>(a, 0)));
+        public TinyLangBuilder AddCoroutine<TA>(string name, Func<TA, IEnumerator> f) =>
+            Co(name, [typeof(TA)], a => f(Arg<TA>(a, 0)));
 
-        public TinyLangBuilder AddCoroutine<A, B>(string name, Func<A, B, IEnumerator> f) =>
-            Co(name, new[] { typeof(A), typeof(B) }, a => f(Arg<A>(a, 0), Arg<B>(a, 1)));
+        public TinyLangBuilder AddCoroutine<TA, TB>(string name, Func<TA, TB, IEnumerator> f) =>
+            Co(name, [typeof(TA), typeof(TB)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1)));
 
-        public TinyLangBuilder AddCoroutine<A, B, C>(string name, Func<A, B, C, IEnumerator> f) =>
-            Co(name, new[] { typeof(A), typeof(B), typeof(C) }, a => f(Arg<A>(a, 0), Arg<B>(a, 1), Arg<C>(a, 2)));
+        public TinyLangBuilder AddCoroutine<TA, TB, TC>(string name, Func<TA, TB, TC, IEnumerator> f) =>
+            Co(name, [typeof(TA), typeof(TB), typeof(TC)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2)));
 
-        public TinyLangBuilder AddCoroutine<A, B, C, D>(string name, Func<A, B, C, D, IEnumerator> f) =>
-            Co(name, new[] { typeof(A), typeof(B), typeof(C), typeof(D) }, a => f(Arg<A>(a, 0), Arg<B>(a, 1), Arg<C>(a, 2), Arg<D>(a, 3)));
+        public TinyLangBuilder AddCoroutine<TA, TB, TC, TD>(string name, Func<TA, TB, TC, TD, IEnumerator> f) =>
+            Co(name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3)));
 
         // ---- Operators ----------------------------------------------------------------------
 
         /// <summary>For example b.AddOperator(BinaryOperator.Add, (Vector2 x, Vector2 y) => x + y).</summary>
-        public TinyLangBuilder AddOperator<A, B, R>(BinaryOperator op, Func<A, B, R> f)
+        public TinyLangBuilder AddOperator<TA, TB, TR>(BinaryOperator op, Func<TA, TB, TR> f)
         {
-            Schema.AddOperator(op, T(typeof(A)), T(typeof(B)), T(typeof(R))).Implement(a => Ret(f(Arg<A>(a, 0), Arg<B>(a, 1))));
+            Schema.AddOperator(op, T(typeof(TA)), T(typeof(TB)), T(typeof(TR))).Implement(a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1))));
             return this;
         }
 
         /// <summary>Unary minus on a registered type.</summary>
-        public TinyLangBuilder AddOperator<A, R>(UnaryOperator op, Func<A, R> f)
+        public TinyLangBuilder AddOperator<TA, TR>(UnaryOperator op, Func<TA, TR> f)
         {
-            Schema.AddOperator(op, T(typeof(A)), T(typeof(R))).Implement(a => Ret(f(Arg<A>(a, 0))));
+            Schema.AddOperator(op, T(typeof(TA)), T(typeof(TR))).Implement(a => Ret(f(Arg<TA>(a, 0))));
             return this;
         }
     }
@@ -229,26 +303,29 @@ namespace Tiny
             Type = type;
         }
 
-        bool IsBuiltIn => Type == TinyType.Vector2 || Type == TinyType.Vector3;
-
         TypeBuilder<T> Ctor(Type[] ps, HostFunction impl)
         {
-            // Vector2 / Vector3 literals are built in: accept the doc's AddType<Vector2>().Constructor(...) as a no-op.
-            if (IsBuiltIn) return this;
-            if (Type.Kind != TypeKind.Value) throw new ArgumentException($"{Type.Name} is a reference type: it can't be built from a vector literal");
+            if (Type.Kind != TypeKind.Value) throw new ArgumentException($"{Type.Name} is not a struct: it can't be built from a vector literal");
             _builder.Schema.AddConstructor(Type, _builder.Ts(ps)).Implement(impl);
             return this;
         }
 
-        public TypeBuilder<T> Constructor<A, B>(Func<A, B, T> f) =>
-            Ctor(new[] { typeof(A), typeof(B) }, a => _builder.Ret(f(_builder.Arg<A>(a, 0), _builder.Arg<B>(a, 1))));
+        public TypeBuilder<T> Constructor<TA, TB>(Func<TA, TB, T> f) =>
+            Ctor([typeof(TA), typeof(TB)], a => _builder.Ret(f(_builder.Arg<TA>(a, 0), _builder.Arg<TB>(a, 1))));
 
-        public TypeBuilder<T> Constructor<A, B, C>(Func<A, B, C, T> f) =>
-            Ctor(new[] { typeof(A), typeof(B), typeof(C) },
-                a => _builder.Ret(f(_builder.Arg<A>(a, 0), _builder.Arg<B>(a, 1), _builder.Arg<C>(a, 2))));
+        public TypeBuilder<T> Constructor<TA, TB, TC>(Func<TA, TB, TC, T> f) =>
+            Ctor([typeof(TA), typeof(TB), typeof(TC)],
+                a => _builder.Ret(f(_builder.Arg<TA>(a, 0), _builder.Arg<TB>(a, 1), _builder.Arg<TC>(a, 2))));
 
-        public TypeBuilder<T> Constructor<A, B, C, D>(Func<A, B, C, D, T> f) =>
-            Ctor(new[] { typeof(A), typeof(B), typeof(C), typeof(D) },
-                a => _builder.Ret(f(_builder.Arg<A>(a, 0), _builder.Arg<B>(a, 1), _builder.Arg<C>(a, 2), _builder.Arg<D>(a, 3))));
+        public TypeBuilder<T> Constructor<TA, TB, TC, TD>(Func<TA, TB, TC, TD, T> f) =>
+            Ctor([typeof(TA), typeof(TB), typeof(TC), typeof(TD)],
+                a => _builder.Ret(f(_builder.Arg<TA>(a, 0), _builder.Arg<TB>(a, 1), _builder.Arg<TC>(a, 2), _builder.Arg<TD>(a, 3))));
+
+        /// <summary>How a value shows in strings and the Inspector, for example v => $"({v.x}, {v.y})". Without it, ToString().</summary>
+        public TypeBuilder<T> Text(Func<T, string> format)
+        {
+            Type.Format = value => format(_builder.Arg<T>(new[] { value }, 0));
+            return this;
+        }
     }
 }

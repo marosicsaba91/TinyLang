@@ -10,10 +10,10 @@ namespace Tiny.Compiler.Tests
         /// <summary>The combat language of the design doc, section 2 (as a schema; the Unity tests have it as TestTinyLang_Combat).</summary>
         public static LanguageSchema TestTinyLang_Combat()
         {
-            LanguageSchema b = new LanguageSchema().UseStandardLibrary().UseVectors();
-            TinyType f = TinyType.Float, v2 = TinyType.Vector2, s = TinyType.String;
-            b.AddFunction("X", f, v2);
-            b.AddFunction("Y", f, v2);
+            LanguageSchema b = TinyLibrary.AddMathBasics(TestVectors.AddVectors(new()));
+            TinyType f = TinyType.Float, v2 = b.FindType("Vector2"), s = TinyType.String;
+            b.AddProperty(v2, "x", f, false);
+            b.AddProperty(v2, "y", f, false);
             TinyType stats = b.AddReferenceType("IStats");
             b.AddFunction("Attack", f, stats);
             b.AddFunction("Armor", f, stats);
@@ -26,7 +26,7 @@ namespace Tiny.Compiler.Tests
         /// <summary>The LevelLang used by the coroutine examples (sections 5.1 and 5.4).</summary>
         public static LanguageSchema LevelLang()
         {
-            LanguageSchema b = new LanguageSchema().UseStandardLibrary().UseVectors();
+            LanguageSchema b = TinyLibrary.AddMathBasics(TestVectors.AddVectors(new()));
             TinyType f = TinyType.Float, i = TinyType.Int, s = TinyType.String;
             TinyType spawn = b.AddReferenceType("ISpawnPoint");
             TinyType enemy = b.AddReferenceType("IEnemy");
@@ -43,10 +43,12 @@ namespace Tiny.Compiler.Tests
         }
 
         public static CompileResult Method(string source, LanguageSchema lang = null) =>
-            TinyCompiler.Compile(source, lang ?? TestTinyLang_Combat(), new CompileOptions { Kind = ScriptKind.Method });
+            TinyCompiler.Compile(source, lang ?? TestTinyLang_Combat(), new()
+	            { Kind = ScriptKind.Method });
 
         public static CompileResult Coroutine(string source, LanguageSchema lang = null) =>
-            TinyCompiler.Compile(source, lang ?? LevelLang(), new CompileOptions { Kind = ScriptKind.Coroutine });
+            TinyCompiler.Compile(source, lang ?? LevelLang(), new()
+	            { Kind = ScriptKind.Coroutine });
 
         public static string Dump(CompileResult r) =>
             r.Diagnostics.Count == 0 ? "(no diagnostics)" : string.Join("\n", r.Diagnostics.Select(d => d.ToString()));

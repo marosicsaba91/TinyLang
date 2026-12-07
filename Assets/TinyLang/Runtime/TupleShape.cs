@@ -14,24 +14,24 @@ namespace Tiny
         /// <summary>The C# tuples nest after 7 elements; more inputs or outputs are not supported.</summary>
         public const int MaxElements = 7;
 
-        public readonly Type Type;
-        public readonly bool IsTuple;
-        public readonly Type[] ElementTypes;
+        public readonly Type type;
+        public readonly bool isTuple;
+        public readonly Type[] elementTypes;
         /// <summary>Set when the type can't be used (for example a tuple of more than 7 elements).</summary>
-        public readonly string Error;
+        public readonly string error;
 
         readonly FieldInfo[] _fields;
 
-        static readonly Dictionary<Type, TupleShape> Cache = new();
+        static readonly Dictionary<Type, TupleShape> cache = new();
 
         public static TupleShape Of(Type type)
         {
-            lock (Cache)
+            lock (cache)
             {
-                if (!Cache.TryGetValue(type, out TupleShape shape))
+                if (!cache.TryGetValue(type, out TupleShape shape))
                 {
                     shape = new(type);
-                    Cache.Add(type, shape);
+                    cache.Add(type, shape);
                 }
                 return shape;
             }
@@ -39,31 +39,31 @@ namespace Tiny
 
         TupleShape(Type type)
         {
-            Type = type;
+            this.type = type;
             if (type == typeof(ValueTuple))
             {
-                IsTuple = true;
-                ElementTypes = new Type[0];
-                _fields = new FieldInfo[0];
+                isTuple = true;
+                elementTypes = [];
+                _fields = [];
                 return;
             }
             if (IsValueTupleType(type))
             {
-                IsTuple = true;
+                isTuple = true;
                 Type[] args = type.GetGenericArguments();
                 if (args.Length > MaxElements)
                 {
-                    Error = $"More than {MaxElements} values are not supported";
-                    ElementTypes = new Type[0];
-                    _fields = new FieldInfo[0];
+                    error = $"More than {MaxElements} values are not supported";
+                    elementTypes = [];
+                    _fields = [];
                     return;
                 }
-                ElementTypes = args;
+                elementTypes = args;
                 _fields = new FieldInfo[args.Length];
                 for (int i = 0; i < args.Length; i++) _fields[i] = type.GetField("Item" + (i + 1));
                 return;
             }
-            ElementTypes = new[] { type };
+            elementTypes = [type];
         }
 
         static bool IsValueTupleType(Type t)
@@ -75,12 +75,12 @@ namespace Tiny
                    d == typeof(ValueTuple<,,,,,,>) || d == typeof(ValueTuple<,,,,,,,>);
         }
 
-        public int Count => ElementTypes.Length;
+        public int Count => elementTypes.Length;
 
         /// <summary>The values of a TIn / TOut value, by position.</summary>
         public object[] Unpack(object value)
         {
-            if (!IsTuple) return new[] { value };
+            if (!isTuple) return [value];
             var result = new object[_fields.Length];
             if (value is ITuple tuple)
             {
@@ -96,8 +96,8 @@ namespace Tiny
         /// <summary>Builds a TIn / TOut value from values by position.</summary>
         public object Pack(object[] values)
         {
-            if (!IsTuple) return values.Length > 0 ? values[0] : null;
-            object boxed = Activator.CreateInstance(Type); // default(ValueTuple<...>), boxed
+            if (!isTuple) return values.Length > 0 ? values[0] : null;
+            object boxed = Activator.CreateInstance(type); // default(ValueTuple<...>), boxed
             for (int i = 0; i < _fields.Length && i < values.Length; i++)
                 if (values[i] != null) _fields[i].SetValue(boxed, values[i]);
             return boxed;
@@ -116,11 +116,11 @@ namespace Tiny
             if (attr == null || attr.TransformNames == null) return;
             IList<string> names = attr.TransformNames;
             int k = 0;
-            if (input.IsTuple)
+            if (input.isTuple)
             {
                 for (int i = 0; i < input.Count && k < names.Count; i++) inputNames[i] = names[k++];
             }
-            if (output.IsTuple)
+            if (output.isTuple)
             {
                 for (int i = 0; i < output.Count && k < names.Count; i++) outputNames[i] = names[k++];
             }

@@ -21,7 +21,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void UseBeforeDeclareGivesNoExtraUnusedWarning()
         {
-            CompileResult r = Coroutine("Flash(lamp, 1)\nILight lamp = @Ref");
+            CompileResult r = Coroutine("Flash(lamp, 1)\n[Ref] ILight lamp");
             Assert.That(r.Diagnostics.Count, Is.EqualTo(1), Dump(r));
         }
 
@@ -41,7 +41,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ShadowingAGlobalIsAnError()
         {
-            CompileResult r = Coroutine("ITimeSetting time = @Ref");
+            CompileResult r = Coroutine("[Ref] ITimeSetting time");
             AssertError(r, "'time' is already a global");
         }
 
@@ -163,7 +163,8 @@ namespace Tiny.Compiler.Tests
         public void UnusedWarningCanBeTurnedOff()
         {
             CompileResult r = TinyCompiler.Compile("int unused = 1", TestTinyLang_Combat(),
-                new CompileOptions { WarnUnusedVariables = false });
+                new()
+	                { WarnUnusedVariables = false });
             AssertClean(r);
         }
 
@@ -298,11 +299,11 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VectorLiteralsAreTypedFromTheirTarget()
         {
-            CompileResult r = Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\no = X(v) + X((1, 2))\nif (p == (1, 2, 3))\n\to = 1");
+            CompileResult r = Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\no = v.x + v.y\nif (p == (1, 2, 3))\n\to = 1");
             AssertClean(r);
             VectorExpression v = (VectorExpression)((VariableDeclaration)FirstCode(r)).Initializer;
-            Assert.That(v.Type, Is.EqualTo(TinyType.Vector2));
-            Assert.That(v.Constructor.Type, Is.EqualTo(TinyType.Vector2));
+            Assert.That(v.Type.Name, Is.EqualTo("Vector2"));
+            Assert.That(v.Constructor.Type.Name, Is.EqualTo("Vector2"));
             Assert.That(v.Elements[0].ConvertedType, Is.EqualTo(TinyType.Float));
         }
 
@@ -315,7 +316,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VectorLiteralArityMustMatch()
         {
-            AssertSingleError(Method("Vector2 v = (1, 2, 3)\nLog(\"\", X(v))"), "Can't make a Vector2 from this vector literal of 3 values");
+            AssertSingleError(Method("Vector2 v = (1, 2, 3)\nLog(\"\", v.x)"), "Can't make a Vector2 from this vector literal of 3 values");
             AssertSingleError(Method("int v = (1, 2)\nLog(\"\", v)"), "A vector literal can't be an int");
         }
 
@@ -331,14 +332,14 @@ namespace Tiny.Compiler.Tests
             CompileResult r = Method("[In] bool h = false\n[Out] Vector2 o = (0, 0)\no = h ? (1, 2) : (3, 4)");
             AssertClean(r);
             ConditionalExpression c = (ConditionalExpression)((Assignment)FirstCode(r)).Value;
-            Assert.That(c.Type, Is.EqualTo(TinyType.Vector2));
+            Assert.That(c.Type.Name, Is.EqualTo("Vector2"));
             Assert.That(((VectorExpression)c.WhenTrue).Constructor, Is.Not.Null);
         }
 
         [Test]
         public void VectorLiteralElementsMustBeNumbers()
         {
-            AssertSingleError(Method("Vector2 v = (1, \"a\")\nLog(\"\", X(v))"), "Can't make a Vector2");
+            AssertSingleError(Method("Vector2 v = (1, \"a\")\nLog(\"\", v.x)"), "Can't make a Vector2");
         }
 
         [Test]
@@ -348,9 +349,9 @@ namespace Tiny.Compiler.Tests
             TinyType color = lang.AddValueType("Color");
             lang.AddConstructor(color, TinyType.Float, TinyType.Float, TinyType.Float);
             lang.AddConstructor(color, TinyType.Float, TinyType.Float, TinyType.Float, TinyType.Float);
-            lang.AddOperator(BinaryOperator.Add, TinyType.Vector2, TinyType.Vector2, TinyType.Vector2);
-            lang.AddOperator(BinaryOperator.Multiply, TinyType.Vector2, TinyType.Float, TinyType.Vector2);
-            lang.AddOperator(UnaryOperator.Negate, TinyType.Vector2, TinyType.Vector2);
+            lang.AddOperator(BinaryOperator.Add, lang.FindType("Vector2"), lang.FindType("Vector2"), lang.FindType("Vector2"));
+            lang.AddOperator(BinaryOperator.Multiply, lang.FindType("Vector2"), TinyType.Float, lang.FindType("Vector2"));
+            lang.AddOperator(UnaryOperator.Negate, lang.FindType("Vector2"), lang.FindType("Vector2"));
             lang.AddFunction("Tint", TinyType.Void, color);
 
             CompileResult r = Method("Color c = (1, 0.5, 0, 1)\nTint(c)\nTint((1, 1, 1))", lang);
@@ -360,7 +361,7 @@ namespace Tiny.Compiler.Tests
             AssertClean(r);
             BinaryExpression bin = (BinaryExpression)((Assignment)FirstCode(r)).Value;
             Assert.That(bin.OperatorFunction, Is.Not.Null);
-            Assert.That(bin.Type, Is.EqualTo(TinyType.Vector2));
+            Assert.That(bin.Type.Name, Is.EqualTo("Vector2"));
 
             AssertSingleError(Method("[In] Vector2 a = (1, 0)\n[Out] Vector2 o = (0, 0)\no = a - a", lang), "Operator '-' can't be applied to Vector2 and Vector2");
         }
@@ -383,10 +384,11 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void Select()
+        public void MathBasics()
         {
-            AssertClean(Method("[In] bool c = true\n[Out] string o = \"\"\no = Select(c, \"a\", \"b\")"));
-            AssertClean(Method("[In] bool c = true\n[Out] float o = 0\no = Select(c, 1, 2.5)"));
+            AssertClean(Method("[Out] int o = 0\no = Sign(-3) + Abs(o)"));
+            AssertClean(Method("[Out] float o = 0\no = Lerp(0, 1, Clamp01(o)) + Remap(o, 0, 1, 2, 3) + Pow(Sin(PI), 2) + Sqrt(Tan(Cos(o)))"));
+            AssertSingleError(Method("[In] bool c = true\n[Out] float o = 0\no = Select(c, 1, 2.5)"), "Unknown function 'Select'");
         }
 
         [Test]
@@ -442,33 +444,27 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ReferenceTypesArePassedToFunctions()
         {
-            AssertClean(Method("[In] IStats target = @Ref\n[Out] float o = 0\no = Attack(target) - Armor(target)\nPush(target, (1, 0))"));
-            AssertSingleError(Method("[In] IStats target = @Ref\n[Out] float o = 0\no = target + 1"), "Operator '+' can't be applied to IStats and int");
+            AssertClean(Method("[In] IStats target\n[Out] float o = 0\no = Attack(target) - Armor(target)\nPush(target, (1, 0))"));
+            AssertSingleError(Method("[In] IStats target\n[Out] float o = 0\no = target + 1"), "Operator '+' can't be applied to IStats and int");
         }
 
-        // ---- @Ref ------------------------------------------------------------------------
+        // ---- [Ref] ------------------------------------------------------------------------
 
         [Test]
         public void RefNeedsAReferenceType()
         {
-            AssertSingleError(Coroutine("int x = @Ref\nLog(\"\" + x)"), "@Ref needs a reference type, but 'int' is not one");
-            AssertSingleError(Method("[In] float x = @Ref"), "@Ref needs a reference type");
-            AssertSingleError(Method("[Out] IStats x = @Ref"), "@Ref is only allowed in [In] rows");
-        }
-
-        [Test]
-        public void RefOnlyAtTopLevel()
-        {
-            AssertError(Coroutine("if (true)\n\tILight l = @Ref\n\tFlash(l, 1)"), "must be declared at the top level");
+            AssertSingleError(Coroutine("[Ref] int x\nLog(\"\" + x)"), "A [Ref] row needs a reference type, or a List, Set or Map of one (a Map's keys string, int or an enum), but 'int' is not one");
+            AssertSingleError(Coroutine("[Ref] List<int> x\nLog(\"\" + x)"), "but 'List<int>' is not one");
+            AssertSingleError(Coroutine("[Ref] Map<ILight, IDoor> x\nLog(\"\" + x)"), "but 'Map<ILight, IDoor>' is not one");
         }
 
         [Test]
         public void RefsAreListed()
         {
-            CompileResult r = Coroutine("[In] ILight a = @Ref\nILight lamp = @Ref\nIDoor door = @Ref\nFlash(lamp, 1)\nWaitUntil(IsOpen(door))\nFlash(a, 2)");
+            CompileResult r = Coroutine("[In] ILight a\n[Ref] ILight lamp\n[Ref] IDoor door\nFlash(lamp, 1)\nWaitUntil(IsOpen(door))\nFlash(a, 2)");
             AssertClean(r);
             Assert.That(r.Refs.Select(u => u.Name), Is.EqualTo(new[] { "lamp", "door" }));
-            Assert.That(r.Inputs.Single().IsRef, Is.True);
+            Assert.That(r.Inputs.Single().IsRef, Is.False);
         }
 
         // ---- Header rows --------------------------------------------------------------------
@@ -485,7 +481,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void InputsAndOutputsAreListedByPosition()
         {
-            CompileResult r = Method("[In] Vector2 hitDir = (1, 0)\n[In] IStats target = @Ref\n[Out] float damage = 0\n[Out] bool crit = false");
+            CompileResult r = Method("[In] Vector2 hitDir = (1, 0)\n[In] IStats target\n[Out] float damage = 0\n[Out] bool crit = false");
             AssertClean(r);
             Assert.That(r.Inputs.Select(v => v.Name), Is.EqualTo(new[] { "hitDir", "target" }));
             Assert.That(r.Outputs.Select(v => v.Type), Is.EqualTo(new[] { TinyType.Float, TinyType.Bool }));
@@ -496,9 +492,9 @@ namespace Tiny.Compiler.Tests
         public void HeaderMustMatchTheCSharpSignature()
         {
             LanguageSchema lang = TestTinyLang_Combat();
-            CompileOptions options = new CompileOptions
+            CompileOptions options = new()
             {
-                ExpectedInputs = new[] { TinyType.Vector2, TinyType.Bool },
+                ExpectedInputs = new[] { lang.FindType("Vector2"), TinyType.Bool },
                 ExpectedOutputs = new[] { TinyType.Float },
             };
             AssertClean(TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[In] bool crit = false\n[Out] float dmg = 0", lang, options));
@@ -557,7 +553,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("WaitSeconds(2)", "'WaitSeconds' is only allowed in a TinyCoroutine")]
         [TestCase("WaitFrame()", "'WaitFrame' is only allowed in a TinyCoroutine")]
         [TestCase("WaitUntil(true)", "'WaitUntil' is only allowed in a TinyCoroutine")]
-        [TestCase("[In] ISpawnPoint p = @Ref\n[In] IEnemy e = @Ref\nSpawn(p, e, 1, 0)", "'Spawn' is a coroutine, so it can only be called in a TinyCoroutine")]
+        [TestCase("[In] ISpawnPoint p\n[In] IEnemy e\nSpawn(p, e, 1, 0)", "'Spawn' is a coroutine, so it can only be called in a TinyCoroutine")]
         [TestCase("task t = fork\n\tWaitFrame()\nStop(t)", "'fork' is only allowed in a TinyCoroutine")]
         public void CoroutineOnlyFeaturesInAMethod(string source, string error)
         {
@@ -567,7 +563,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForkErrorIsReportedOnTheKeyword()
         {
-            Diagnostic d = AssertSingleError(Method("[In] ISpawnPoint p = @Ref\n[In] IEnemy e = @Ref\nfork\n\tSpawn(p, e, 1, 0)", LevelLang()), "'fork' is only allowed");
+            Diagnostic d = AssertSingleError(Method("[In] ISpawnPoint p\n[In] IEnemy e\nfork\n\tSpawn(p, e, 1, 0)", LevelLang()), "'fork' is only allowed");
             Assert.That(d.Line, Is.EqualTo(3));
             Assert.That(d.Column, Is.EqualTo(1));
             Assert.That(d.Span.Length, Is.EqualTo(4));
@@ -576,14 +572,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void WaitsAreAllowedInACoroutine()
         {
-            AssertClean(Coroutine("[In] IDoor door = @Ref\nWaitSeconds(2)\nWaitFrame()\nWaitUntil(IsOpen(door))\nOpenSlowly(door)"));
+            AssertClean(Coroutine("[In] IDoor door\nWaitSeconds(2)\nWaitFrame()\nWaitUntil(IsOpen(door))\nOpenSlowly(door)"));
         }
 
         [Test]
         public void WaitsAreValuesOnlyInTheirOwnStatement()
         {
             AssertError(Coroutine("Log(\"\" + WaitFrame())"), "'Log' can't take a wait: the statement runs again on every frame of the wait");
-            AssertError(Coroutine("[In] IDoor door = @Ref\nLog(\"x\" + OpenSlowly(door))"), "'Log' can't take a wait");
+            AssertError(Coroutine("[In] IDoor door\nLog(\"x\" + OpenSlowly(door))"), "'Log' can't take a wait");
             AssertError(Coroutine("if (WaitSeconds(1) > 0)\n\tLog(\"x\")"), "'WaitSeconds' waits, and a wait can only be a statement of its own, or the value of '=' or of a declaration");
             AssertError(Coroutine("prog += WaitSeconds(1) / 7"), "a wait can't be in '+=', '-=' ...");
             AssertError(Coroutine("float p = WaitSeconds(1) + WaitSeconds(2)"), "Only one wait per statement");
@@ -606,13 +602,38 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void NothingFollowsForkOnItsLine()
+        public void OnlyASingleWaitFollowsForkOnItsLine()
         {
-            AssertSingleError(Coroutine("task t = fork WaitSeconds(5)\nStop(t)"), "Nothing can follow 'fork' on its line: put the forked code in an indented block under it");
-            AssertSingleError(Coroutine("fork Log(\"a\")"), "Nothing can follow 'fork' on its line");
-            // A block under the line is still the fork's body: no second error for it.
-            AssertSingleError(Coroutine("task t = fork WaitSeconds(5)\n\tWaitFrame()\nStop(t)"), "Nothing can follow 'fork' on its line");
+            CompileResult r = Coroutine("task t = fork WaitSeconds(5)\nStop(t)");
+            AssertClean(r);
+            Assert.That(((ForkExpression)((VariableDeclaration)r.Script.Statements[0]).Initializer).UsesProgress, Is.True);
+            AssertClean(Coroutine("[Ref] IDoor door\ntask t = fork WaitUntil(IsOpen(door))\n\tLog(\"open\")\n\tWaitSeconds(1)\nWaitAll(t)"));
+            AssertClean(Coroutine("[In] ISpawnPoint p\n[In] IEnemy e\nfork Spawn(p, e, 3, 1)"));
+            AssertSingleError(Coroutine("fork Log(\"a\")"), "Only a wait can follow 'fork' on its line, and 'Log' doesn't wait");
+            AssertSingleError(Coroutine("task t = fork WaitSeconds(5) + 1\nStop(t)"), "Only a single wait can follow 'fork' on its line");
+            AssertSingleError(Coroutine("task t = fork WaitSeconds(5) WaitFrame()\nStop(t)"), "Nothing more can follow the wait of 'fork' on its line");
             AssertClean(Coroutine("task t = fork\n\tWaitSeconds(3)\nWaitAll(t)"));
+        }
+
+        [Test]
+        public void LoopIsWhileTrue()
+        {
+            CompileResult r = Coroutine("[Out] int n = 0\nloop\n\tn++\n\tWaitFrame()");
+            AssertClean(r);
+            var w = (WhileStatement)r.Script.Statements[1];
+            Assert.That(((LiteralExpression)w.Condition).Value, Is.EqualTo(true));
+            AssertClean(Coroutine("task fx = fork loop\n\tWaitFrame()\nStop(fx)"));
+            AssertError(Coroutine("int loop = 1"), "'loop' is a keyword");
+            AssertError(Coroutine("loop\nWaitFrame()"), "an indented block");
+        }
+
+        [Test]
+        public void EndForkOnlyInsideAFork()
+        {
+            AssertClean(Coroutine("int n = 0\ntask t = fork loop\n\tn++\n\tif (n > 3)\n\t\tend fork\n\tWaitFrame()\nWaitAll(t)"));
+            AssertClean(Coroutine("task t = fork WaitSeconds(1)\n\tend fork\nWaitAll(t)"));
+            AssertSingleError(Coroutine("loop\n\tend fork"), "'end fork' ends the fork block it is in, so it can only be inside a fork block");
+            AssertSingleError(Coroutine("task t = fork\n\tWaitFrame()\nend\nWaitAll(t)"), "'end' is only used as 'end fork'");
         }
 
         [Test]
@@ -633,7 +654,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForkBlockReadsOuterVariablesAndKeepsItsOwnLocal()
         {
-            CompileResult r = Coroutine("[In] ILight alarm = @Ref\nfloat d = 1\ntask fx = fork\n\tfloat local = d * 2\n\tFlash(alarm, local)\n\tWaitSeconds(d)\nWaitAll(fx)\nLog(\"\" + local)");
+            CompileResult r = Coroutine("[In] ILight alarm\nfloat d = 1\ntask fx = fork\n\tfloat local = d * 2\n\tFlash(alarm, local)\n\tWaitSeconds(d)\nWaitAll(fx)\nLog(\"\" + local)");
             AssertSingleError(r, "'local' is not visible here", 8, 10);
         }
 
@@ -663,7 +684,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(r.Errors.Select(e => e.Line), Is.EqualTo(new[] { 1, 2, 3 }));
         }
 
-        // ---- One instance per fork, @Ref is read-only ------------------------------------------
+        // ---- One instance per fork, [Ref] is read-only ------------------------------------------
 
         [TestCase("for (int i = 0; i < 3; i++)\n\tfork\n\t\tWaitFrame()", "A fork inside a loop needs a task variable")]
         [TestCase("for (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()", "must end before the next iteration: wait for 't'")]
@@ -690,9 +711,19 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RefVariablesCantBeAssigned()
         {
-            AssertSingleError(Coroutine("ILight a = @Ref\nILight b = @Ref\na = b"), "'a' is a @Ref variable: its object is set in the Inspector, and the code can't change it");
-            AssertSingleError(Coroutine("[In] ILight a = @Ref\nILight b = @Ref\na = b"), "'a' is a @Ref variable");
-            AssertClean(Coroutine("ILight a = @Ref\nILight b = a\nb = a\nFlash(b, 1)"));
+            AssertSingleError(Coroutine("[Ref] ILight a\n[Ref] ILight b\na = b"), "'a' is a [Ref] row: its object is set in the Inspector, and the code can't change it");
+            AssertClean(Coroutine("[In] ILight a\n[Ref] ILight b\na = b\nFlash(a, 1)"));
+            AssertClean(Coroutine("[Ref] ILight a\nILight b = a\nb = a\nFlash(b, 1)"));
+        }
+
+        [Test]
+        public void RefCollectionsAreReadOnly()
+        {
+            AssertClean(Coroutine("[Ref] List<ILight> lamps\n[Ref] Set<IDoor> doors\n[Ref] Map<string, ILight> named\nfor (ILight l in lamps)\n\tFlash(l, 1)\nFlash(lamps[0], 1)\nFlash(named[\"a\"], lamps.Count)\nList<ILight> copy = lamps\nWaitUntil(doors.Count > copy.Count)"));
+            AssertSingleError(Coroutine("[Ref] List<ILight> lamps\n[Ref] ILight a\nlamps.Add(a)"), "'lamps' is a [Ref] row: its items are set in the Inspector, and the code can't change them");
+            AssertSingleError(Coroutine("[Ref] List<ILight> lamps\n[Ref] ILight a\nlamps[0] = a"), "'lamps' is a [Ref] row");
+            AssertSingleError(Coroutine("[Ref] Map<int, ILight> m\nm.Remove(1)"), "'m' is a [Ref] row");
+            AssertSingleError(Coroutine("[Ref] List<ILight> a\n[Ref] List<ILight> b\na = b"), "'a' is a [Ref] row");
         }
 
         [Test]
@@ -705,10 +736,10 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void AnOutRowWithoutAValueMustBeAssignedOnEveryPath()
+        public void AnOutRowWithoutAValueKeepsItsDefault()
         {
-            AssertSingleError(Method("[Out] int n\nint k = 1"), "The [Out] row 'n' must get a value on every path");
-            AssertSingleError(Method("[In] bool b = false\n[Out] int n\nif (b)\n\tn = 1"), "The [Out] row 'n' must get a value on every path");
+            AssertClean(Method("[Out] int n"));
+            AssertClean(Method("[In] bool b = false\n[Out] int n\nif (b)\n\tn = 1"));
             AssertClean(Method("[Out] int n\nn += 1"));
             AssertClean(Method("[Out] int n\nn++"));
             AssertClean(Method("[Out] int n\nn = 2"));

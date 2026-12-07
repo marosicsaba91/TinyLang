@@ -14,7 +14,7 @@ What changes compared to today's `TinyScript`:
 | Global `LibraryManager` with enum-based libraries | A per-language class (`MyTinyLang : TinyLang`) that whitelists types, functions and globals |
 | `permanentVariables` string array, read/write by name | Typed entry points (`TinyMethod`, `TinyCoroutine`) with tuple inputs and outputs and editable `[In]`/`[Out]` defaults |
 | Runs to completion in one call | A `TinyMethod` runs to completion in one call. Only a `TinyCoroutine` runs over time: it can wait between statements, and can be paused, edited and resumed |
-| No object references | `@UniRef` declares an inline Object field in the Inspector |
+| No object references | A `[Ref] Type name` row declares an inline Object field in the Inspector |
 
 ## 2. Language definition: `TinyLang`
 
@@ -25,34 +25,32 @@ public class CombatLang : TinyLang
 {
     protected override void Define(TinyLangBuilder b)
     {
-        b.UseStandardLibrary();                       // + - * / Min Max Clamp Select ...
-        b.AddType<Vector2>().Constructor((float x, float y) => new Vector2(x, y));
-        b.AddFunction("X", (Vector2 v) => v.x);
-        b.AddFunction("Y", (Vector2 v) => v.y);
+        TinyLibrary.AddMathBasics(b);                 // Abs Min Max Clamp Sin Lerp Remap PI ...
+        TinyLibrary_Unity.AddVectors(b);              // Vector2 / Vector3 value types, v.x v.y v.z, vector math
+        TinyLibrary_Unity.AddUnityTime(b);            // time, deltaTime, fixedDeltaTime, unscaledDeltaTime
+        TinyLibrary_Unity.AddLogging(b);              // Log, Warning, Error
         b.AddInterface<IStats>();                     // an opaque handle
         b.AddFunction("Attack", (IStats s) => s.Attack);
         b.AddFunction("Armor",  (IStats s) => s.Armor);
         b.AddFunction("Push",   (IStats s, Vector2 force) => s.Push(force));
-        b.AddFunction("Log", (string a, float b) => Debug.Log($"{a} {b}"));
-        b.AddGlobal("time", () => Time.time);         // read-only global
     }
 }
 ```
 
 - Registration uses typed lambdas, so there is no runtime reflection or codegen and it is IL2CPP safe.
-- **Free functions only.** A script calls only functions the language registered: `Flash(alarm, 3)`, `Spawn(left, grunt, 20, 0.5)`. There is no `object.Method()` and no member or property access, so `door.isOpen` is written `IsOpen(door)`. Reasons:
-  - Whitelisting comes naturally, with no reflection over C# members.
-  - Interfaces are opaque handles that scripts only pass to registered functions, so a C# refactor can't silently break a script. Only the registration has to change.
-  - The parser and type checker are simpler: a call is just an overload lookup by name and argument types.
-  - The cost is less discoverability, which is accepted because a language won't register hundreds of functions.
-- Vector literals need no `new`: a bracketed, comma-separated list is typed from its target. `Vector2 v = (5, 5.25)` and `Vector3 p = (1, 2, 3)`. `(5)` stays an ordinary bracketed number.
+- A bare `TinyLang` has no functions, only operators. Function sets are opt-in: `TinyLibrary.AddMathBasics` (`Abs Sign Min Max Clamp Clamp01 Round Sin Cos Tan Pow Sqrt Lerp Remap` and `PI`), `TinyLibrary_Unity.AddVectors`, `TinyLibrary_Unity.AddUnityTime` (`time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime`) and `TinyLibrary_Unity.AddLogging` (`Log`, `Warning`, `Error`). `UniLang` is the ready-made Unity language with all four. `TinyLibrary_Unity.AddColor` and `AddQuaternion` register `Color` and `Quaternion` like the vectors (`(1, 0.5, 0)`; `Euler((0, 90, 0))`). `AddTransform` and `AddCamera` register `Transform` / `Camera` (usable in `[Ref]` rows) and their common members (`t.Position = p`, `t.LookAt(target)`, `c.ScreenToWorldPoint(p)`...). Raw fields are lowercase (`v.x`, `c.r`), other members PascalCase (`v.Normalized`, `v.Magnitude`, `t.Scale`); functions of two or more values stay global, like Unity's statics (`Distance(a, b)`, `Lerp`, `MoveTowards`, `Slerp`, `Euler`).
+- **Functions, properties and methods, all registered.** A script calls only what the language registered: functions (`Flash(alarm, 3)`), properties (`v.x`, `v.x = 10`) and methods (`t.LookAt(p)`). A member is a function whose first argument is the object: `b.AddProperty("x", (Vector2 v) => v.x, (Vector2 v, float x) => { v.x = x; return v; })` (a struct's setter returns the changed copy; a class's is an `Action`), `b.AddMethod("LookAt", (Transform t, Vector3 p) => t.LookAt(p))`. Nothing is reflected, so a C# refactor only changes the registration.
+  - Setting a property of a value type (`v.x = 10`, also `+=` and `++`) changes a copy and stores it back, so the object must be a variable or row: `GetDir().x = 1` is a compile error. A reference type's property can be set on any expression (`mainCamera.FieldOfView = 60`).
+  - There are no methods that change a value type in place: `v.Normalized` gives a new vector.
+- Vector literals need no `new`: a bracketed, comma-separated list is typed from its target. `Vector2 v = (5, 5.25)` and `Vector3 p = (1, 2, 3)`. `(5)` stays an ordinary bracketed number. Vectors are not built in: any value type registered with a constructor (`b.AddValueType<Color>().Constructor((float r, float g, float b) => new Color(r, g, b))`) gets literals the same way; `TinyLibrary_Unity.AddVectors` registers Vector2 / Vector3 like that.
 - **Statements:** declarations (`int count = 10`, or `int total += gain`: a compound operator in a declaration works on the value the variable keeps from its last time in scope, or the last run, `default(T)` at first; `int n = n + 1` reads it the same way), assignments (`=`, `+=`, `-=`, `*=`, `/=`), increment and decrement (`count++`, `count--`, on `int` and `float` variables only), function calls, waits (5.1), `fork` (5.4), and control flow:
   - `if (…)` / `else if (…)` / `else`
-  - `while (…)`
+  - `while (…)`, and `loop`, which is `while (true)`
   - `for (int i = 1; i <= n; i++)`, C-style, with the loop variable scoped to the loop.
-  - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. A block can't be empty; a line holding only `;` is an empty body. The Inspector draws a tab 2 characters wide, and the Tab key inserts a tab.
+  - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `loop`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. A block can't be empty; a line holding only `;` is an empty body. The Inspector draws a tab 2 characters wide, and the Tab key inserts a tab.
   - `x++` / `x--` are statements of their own (like `x += 1`), postfix only; they have no value, so `y = x++` is an error.
-  - **[OPEN]** `break` / `continue` / `return`: not in v1 unless a real script needs them.
+  - `return` ends the whole run at once, also from inside a loop or a `fork` block; running forks stop and every variable, `[Out]` rows included, keeps its current value. Nothing can follow it on its line.
+  - **[OPEN]** `break` / `continue`: not in v1 unless a real script needs them.
 
   ```
   for (int i = 1; i <= n; i++)
@@ -61,8 +59,8 @@ public class CombatLang : TinyLang
   	else
   		odds++
   ```
-- **Expressions:** arithmetic `+ - * / %`, comparison `== != < <= > >=`, logic `&` `|` `!` (always evaluated on `bool`), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`"Wave " + wave`). Standard library functions include `Min`, `Max`, `Clamp`, `Abs`, `Round(x, digits)` and `Select`. **[OPEN]** `&` / `|` vs C#'s `&&` / `||`: the doc uses `&` so far. Short-circuiting doesn't matter much without side effects, but `&&` is what C# users will type.
-- **Scoping:** using a variable before its declaration is a compile error, and so is declaring a variable with the same name as a global (e.g. `ITimeSetting time = @UniRef` when the language defines `time`). Variables declared inside an `if`, loop or `fork` body are **block-scoped**: they are not visible after the block, and they keep their value when the block is entered again (each loop iteration, and the next run): only an explicit `= value` (or Reset) resets a variable. Shadowing an outer variable inside a block is also a compile error, so a name always means one variable.
+- **Expressions:** arithmetic `+ - * / %`, comparison `== != < <= > >=`, logic `&` `|` `!` (always evaluated on `bool`), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`"Wave " + wave`). Library functions (opt-in, see section 2) include `Min`, `Max`, `Clamp`, `Abs`, `Round(x, digits)`, `Sin`, `Lerp` and `Remap`. **[OPEN]** `&` / `|` vs C#'s `&&` / `||`: the doc uses `&` so far. Short-circuiting doesn't matter much without side effects, but `&&` is what C# users will type.
+- **Scoping:** using a variable before its declaration is a compile error, and so is declaring a variable with the same name as a global (e.g. `[Ref] ITimeSetting time` when the language defines `time`). Variables declared inside an `if`, loop or `fork` body are **block-scoped**: they are not visible after the block, and they keep their value when the block is entered again (each loop iteration, and the next run): only an explicit `= value` (or Reset) resets a variable. Shadowing an outer variable inside a block is also a compile error, so a name always means one variable.
 - **[OPEN]** Can globals be writable (shared game state), or read-only only? Read-only is the safer start.
 - **[OPEN]** How the language is instantiated: one shared static instance per `TinyLang` type is the simplest choice.
 
@@ -144,18 +142,18 @@ public class EnemyCombat : MonoBehaviour
 - **No status row.** The run state (stopped, running, paused) is shown only by the control buttons, for example a pressed Stop while running and a pressed ⏸ while paused. The current statement is marked by the pointer in the gutter, which is always `▶`, also while paused. The gutter shows *where* the run is, and the buttons and header glyph show *what state* it is in.
 - **Waiting is running, not paused.** While a statement waits, the header glyph and the control bar show ▶ (running). Only ❚❚ means paused.
 - **Wait progress.** `WaitSeconds` shows a progress bar with progress text in the value column (`1.2 / 2 s`). While paused, you can drag the bar to change the remaining time. `WaitUntil(cond)` has no progress, so it shows the condition's current value (`false`), read-only. `WaitFrame()` shows nothing.
-- **Compile errors** are shown by a wavy red underline on the offending code, the `✕` in the header, and an **error panel** below the code box that lists each error with its line number, colored by severity with no icon prefix (`Line 2: 'bonus' is used before it is declared`). The same panel lists **warnings** in amber, for example an orphaned `@UniRef`, which has its own Select `→` / Restore `⇑` / Delete `×` buttons in its row (4.4). Warnings don't stop the code from running. The panel appears only when there is at least one error or warning. There is no hover tooltip and no gutter marker, because a dot there reads as a breakpoint. An error with no token to underline (e.g. a missing `)` at the end of a line) gets a short squiggle after the last character. Errors in `[In]` default values are underlined the same way.
+- **Compile errors** are shown by a wavy red underline on the offending code, the `✕` in the header, and an **error panel** below the code box that lists each error with its line number, colored by severity with no icon prefix (`Line 2: 'bonus' is used before it is declared`). The same panel lists **warnings** in amber, for example an orphaned `[Ref]`, which has its own Select `→` / Restore `⇑` / Delete `×` buttons in its row (4.4). Warnings don't stop the code from running. The panel appears only when there is at least one error or warning. There is no hover tooltip and no gutter marker, because a dot there reads as a breakpoint. An error with no token to underline (e.g. a missing `)` at the end of a line) gets a short squiggle after the last character. Errors in `[In]` default values are underlined the same way.
 - **One box, one text.** The `[In]` / `[Out]` rows are lines of the code, saved with it and edited like any other line. There are no section titles ("signature", "code", "orphaned").
 - **Line numbers** start at the first line of the code (1), rows included. Orphan entries have no numbers and no reorder handle.
 
 ![TinyMethod before a run](mockups/slice1.png)
-*Before a run: a `TinyMethod` with `[In]`/`[Out]` rows, a `@UniRef` and the control bar (`mockups/slice1.png`).*
+*Before a run: a `TinyMethod` with `[In]`/`[Out]` rows, a `[Ref]` row and the control bar (`mockups/slice1.png`).*
 
 ![TinyCoroutine running](mockups/slice2.png)
 *Running: the gutter ▶ on a `WaitSeconds` line with its progress bar (`mockups/slice2.png`).*
 
 ![Compile errors and an orphan warning](mockups/slice4.png)
-*Errors: wavy underlines, `✕` in the header, and the error panel with an orphaned `@UniRef` warning and its Select / Restore / Delete buttons (4.4) (`mockups/slice4.png`).*
+*Errors: wavy underlines, `✕` in the header, and the error panel with an orphaned `[Ref]` warning and its Select / Restore / Delete buttons (4.4) (`mockups/slice4.png`).*
 
 ### 4.2 Signature rows (`[In]` / `[Out]`)
 
@@ -163,8 +161,8 @@ One row per element of `TIn` and `TOut`. A row is a line of the code, like any o
 
 ```
 [In] Vector2 hitDir = (1, 0)
-[In] IStats target = @UniRef        (inline Object field)
-damage = Attack(target) * X(hitDir)
+[Ref] IStats target                 (inline Object field)
+damage = Attack(target) * hitDir.x
 [Out] float damage = 0              → 42.5
 ```
 
@@ -172,31 +170,32 @@ damage = Attack(target) * X(hitDir)
 - **Generated once.** When a field's code has no row at all, the drawer adds one line per row at the start of the code, named after the field's tuple element names (section 3), with the type's default value. After that the rows belong to the code: they are never rewritten, also not when the C# signature changes (then the code shows the error until it is edited).
 - The value is the **default**. It is used only when the field is invoked from the editor ▶. A call from C# always passes real arguments. For `[Out]`, the value is the start value of the result variable.
 - **A row runs where it stands.** Its line is a step of the run like any other line, so ⏭ Step stops on it. When its line runs, an `[In]` row gets its input (passed in when the run started) and an `[Out]` row its value.
-- `[In]` default values must be literals (`3`, `true`, `(1, 2)`, `@UniRef`). They cannot reference other variables, so they can always be evaluated in the editor.
+- `[In]` default values must be literals (`3`, `true`, `(1, 2)`). They cannot reference other variables, so they can always be evaluated in the editor.
 - An `[Out]` row may also **compute** its value: `[Out] float result = Max(0, attack * 1.5 * m - armor)`. The row's line computes it when the run gets there, so it can use the inputs given above it and every variable declared above it. Later lines may still change it.
 - During and after a run, the value column of the `[Out]` row shows the current result in the runtime color (4.5). It does **not** overwrite the serialized default.
-- An `[In] … = @UniRef` value is only a test object, picked in the row's value cell. It is stored with the other `@UniRef` objects, by name (4.3), so renaming the row in the code box keeps it.
+- An `[In]` row of a reference type (`[In] IStats target`) has no default and no Inspector object: it gets its value only from C#. Without one it is none.
 - `ValueTuple` (`None`) gives no rows on that side, so an action has no `[Out]` row. A coroutine's outputs are read from its run handle (5.2).
 
-### 4.3 Object references in code (`@UniRef`)
+### 4.3 Object references in code (`[Ref]`)
 
-`ILight lamp = @UniRef` written in the code is the object used **at runtime**. The editor draws an Object field inline at the end of that line. Healthy references have no extra buttons, and you clear one with the Object field's "None".
+`[Ref] ILight lamp` written in the code is the object used **at runtime**. It is a row like `[In]` / `[Out]`: it has no value (`= ...` is an error), stands only at the top level, and the code can't assign it. The editor draws an Object field inline at the end of that line. Healthy references have no extra buttons, and you clear one with the Object field's "None".
 
 - Values are stored in a serialized dictionary keyed by variable name: `name → UnityEngine.Object`.
+- `[Ref] List<ILight> lamps`, `[Ref] Set<ILight>` and `[Ref] Map<string, ILight>` (keys string, int or an enum) hold several objects. Their cell shows the item count and a ▾ dropdown that lists an object field per item (a Map's key in front of it). The code can read them, not change them.
 - The declared type must be a whitelisted interface or `UnityEngine.Object` type. The Object field only accepts matching objects.
 - **Renames keep the reference.** On each recompile the old and new reference lists are compared. A reference with the same name is kept. When one name disappears and a new one of the same type appears at the same position, it counts as a rename, and the dictionary key moves with it.
 - **Deleting a reference line** removes its entry, recorded with Unity's Undo, so Ctrl+Z restores both the line and the object.
-- The nameless inline form (`Vector3 a = Position(@UniRef)`) is **out of scope for now**.
+- A nameless inline form (an object picked inside an expression) is **out of scope for now**.
 - **[OPEN]** A field on a prefab or ScriptableObject cannot reference scene objects (the normal Unity rule). The field should show the same warning Unity does.
 
 ### 4.4 Orphaned references
 
 You should not be able to create orphans through the normal editor workflow. They only appear after something unusual, such as a merge, an edit to the asset file or code changed from outside the drawer. Then a dictionary entry has no matching line.
 
-- Orphans are shown as **warnings** in the error panel (4.1), with the stored object and three buttons: `Orphaned @UniRef 'oldWeapon' (Rusty_Sword): no line declares it  [→] [⇑] [×]`.
+- Orphans are shown as **warnings** in the error panel (4.1), with the stored object and three buttons: `Orphaned [Ref] 'oldWeapon' (Rusty_Sword): no line declares it  [→] [⇑] [×]`.
   - See the error panel mockup in 4.1 (`mockups/slice4.png`).
   - **Select `→`** pings and selects the stored object in the Hierarchy or Project window.
-  - **Restore `⇑`** inserts `IWeapon oldWeapon = @UniRef` as the first code line, which turns it back into a healthy reference.
+  - **Restore `⇑`** inserts `[Ref] IWeapon oldWeapon` as the first code line, which turns it back into a healthy reference.
   - **Delete `×`** removes the stored entry (with Undo).
 
 ### 4.5 Inline value column
@@ -206,15 +205,15 @@ Every code line that declares a variable, and every `[In]`/`[Out]` row, has a fi
 | State | When | Example | Shows |
 |---|---|---|---|
 | **Default** | not declared yet, and the initializer is a constant | `int i = 10`, `Vector3 v = (1, 2, 3)`, `string s = "Test"`, `float f` | `10`, `(1, 2, 3)`, `Test`, `0` |
-| **Setting** | not declared yet, and the variable is a `@UniRef` | `ILight lamp = @UniRef` | the stored Object field |
+| **Setting** | a `[Ref]` row | `[Ref] ILight lamp` | the stored Object field |
 | **"-"** | not declared yet, and the initializer needs evaluation | `float t = time * 10` | `-` |
 | **Runtime** | the declaration has executed in the current run | any | the live value |
 
 - "Not declared yet" means: nothing is running, or the declaration line is below the pointer. It is a **display** state only. Internally the variable still holds `default(T)`, so the "no unset value" rule still holds.
 - **Runtime values use a different color** from default and setting values, so you can see at a glance which lines have executed: green while running, yellow while paused (the values are editable then). Rows that have not run yet keep the neutral color.
 - Value fields are **never disabled**: before, during and after a run, declared or not, a field shows what the variable holds and can be edited.
-- A script instance **keeps its values from run to run**: only an explicit `= value` in the code or `↺` Reset resets them. `[In]` variables are always overwritten by the caller, and an `[Out]` row without a value must be assigned on every path (compile error). A shared instance shares its state.
-- Pointers and values are not saved: they are lost on recompile, domain reload or restart. The code, the `@Ref` objects, the shown line count and the breakpoints are saved.
+- A script instance **keeps its values from run to run**: only an explicit `= value` in the code or `↺` Reset resets them. `[In]` variables are always overwritten by the caller, and an `[Out]` row without a value keeps its value like any other variable. A shared instance shares its state.
+- Pointers and values are not saved: they are lost on recompile, domain reload or restart. The code, the `[Ref]` objects, the shown line count and the breakpoints are saved.
 
 ## 5. Running over time: waits, pausing, live editing
 
@@ -284,19 +283,32 @@ On recompile:
 
 ### 5.4 Parallel tasks
 
-A script can start work that runs next to the main flow. Parallelism is always explicit: a coroutine call **without** `fork` blocks as usual, so a reader can see at a glance what runs in parallel. The forked code is always the indented block under `fork`, and nothing can follow `fork` on its line, not even a single call: `task timer = fork WaitSeconds(5)` is a compile error, and the timer is written as `task timer = fork` with `WaitSeconds(5)` indented on the next line.
+A script can start work that runs next to the main flow. Parallelism is always explicit: a coroutine call **without** `fork` blocks as usual, so a reader can see at a glance what runs in parallel. The forked code is the indented block under `fork`. Two short forms fit on the `fork` line:
+
+- **A single wait:** `task timer = fork WaitSeconds(5)`. The task's progress is that wait's progress. An indented block under it may follow, and runs after the wait (its own waits don't count toward the progress). Nothing else can follow `fork` on its line.
+- **`fork loop`:** the loop and its block under it run as the task, until it is stopped or ends itself.
+
+`end fork` ends the fork block it is in (the task counts as finished), also from inside its loops. Outside a fork block it is a compile error.
 
 ```
-[In]  ISpawnPoint left = @UniRef
-[In]  ISpawnPoint right = @UniRef
+task limit = fork WaitSeconds(runLimit)
+	Log("Time ran out")
+task clock = fork loop
+	message.Value = "Time: " + Round(time - start, 1)
+	WaitFrame()
+```
+
+```
+[Ref] ISpawnPoint left
+[Ref] ISpawnPoint right
 [In]  int waveCount = 3
 [In]  bool hardMode = false
 [Out] float waveTime = 0
 [Out] int spawned = 0
 
-IEnemy grunt = @UniRef
-IEnemy brute = @UniRef
-ILight alarm = @UniRef
+[Ref] IEnemy grunt
+[Ref] IEnemy brute
+[Ref] ILight alarm
 float startTime = time
 
 // Alarm pulses in the background until stopped
@@ -406,7 +418,7 @@ The core is rewritten from scratch in this project (`TinyLang TestProject`). The
 
 - **The lexer's approach**, a single hand-written pass over the text. Fix its keyword-prefix bug: a keyword must match a whole word, so an identifier that starts with a keyword (for example `format` or `iffy`) is not split.
 - **Live recompile and the drawing of the code field**: recompile as you type, the code box with line numbers, and the error line logic. The new drawer serves the shared base of `TinyMethod` and `TinyCoroutine` (4.1).
-- **The function set**: the standard library (`+ - * / Min Max Clamp Select …`) and the `Vector2` functions, registered again through `UseStandardLibrary()` on the new `TinyLang` class (section 2).
+- **The function set**: the math functions (`Min Max Clamp …`) and the `Vector2` functions, registered again as opt-in sets (`TinyLibrary.AddMathBasics`, `TinyLibrary_Unity.AddVectors`, section 2).
 
 What is not kept: the global enum IDs of `TinyLibrary` / `LibraryManager` (replaced by per-`TinyLang` registration), untyped instructions, `permanentVariables` and the old `.asset` test format. The old tests can be ported later as `TinyMethod` tests.
 
@@ -414,7 +426,7 @@ What is not kept: the global enum IDs of `TinyLibrary` / `LibraryManager` (repla
 
 1. Lexer, parser and type checker, with tests.
 2. `TinyMethod` interpreter with `if` / `for` / `while`.
-3. The `TinyLang` class, `@UniRef`, `[In]`/`[Out]` header rows and the Inspector value column.
+3. The `TinyLang` class, `[Ref]`, `[In]`/`[Out]` header rows and the Inspector value column.
 4. `TinyCoroutine` waits, pause / step and the runner.
 5. `fork`, `WaitAll` / `WaitAny` and progress.
 6. Edit-while-paused pointer remapping.
@@ -427,6 +439,6 @@ What is not kept: the global enum IDs of `TinyLibrary` / `LibraryManager` (repla
 4. Writable globals?
 5. Initializers of variables added above the pointer.
 6. Lifecycle of runs on disabled or destroyed owners.
-7. Nameless inline references (`Position(@UniRef)`), deferred.
+7. Nameless inline references, deferred.
 8. Parallel tasks: a task limit, a warning for forgotten endless tasks, and how a `fork` captures loop variables (5.4).
 9. Pointer remapping when an edit removes the loop or `if` around the pointer (5.3).

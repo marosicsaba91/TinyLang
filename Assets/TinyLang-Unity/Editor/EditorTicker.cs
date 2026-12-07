@@ -1,3 +1,5 @@
+using System;
+using System.Reflection;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
@@ -17,6 +19,9 @@ namespace Tiny.Editor
         static double _last;
         static double _lastRepaint;
         static bool _hadRuns;
+        // In Play mode only the Inspectors need the repaint: repainting every view re-renders the Scene and Game views and stutters the game.
+        static readonly Action RepaintInspectors = (Action)Delegate.CreateDelegate(typeof(Action),
+            typeof(EditorWindow).Assembly.GetType("UnityEditor.InspectorWindow").GetMethod("RepaintAllInspectors", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic));
 
         static EditorTicker()
         {
@@ -41,7 +46,8 @@ namespace Tiny.Editor
             if (ended || now - _lastRepaint > 0.05)
             {
                 _lastRepaint = now;
-                InternalEditorUtility.RepaintAllViews();
+                if (Application.isPlaying) RepaintInspectors();
+                else InternalEditorUtility.RepaintAllViews();
             }
         }
     }

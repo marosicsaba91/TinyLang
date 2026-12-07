@@ -9,7 +9,7 @@ namespace Tiny
     /// The non-generic part shared by every typed script (<see cref="TinyMethod{TLang,TIn,TOut}"/>,
     /// <see cref="TinyCoroutine{TLang,TIn,TOut}"/> and the Unity fields): the C# signature, the cached
     /// compiled script, the last run, and the value conversion at the boundary. A subclass says where
-    /// the source comes from (<see cref="BuildSource"/>) and where @Ref values come from
+    /// the source comes from (<see cref="BuildSource"/>) and where [Ref] values come from
     /// (<see cref="FillRefs"/>).
     /// </summary>
     [Serializable]
@@ -51,8 +51,8 @@ namespace Tiny
             {
                 TinyLang lang = Language;
                 LanguageSchema unused = lang.Schema;
-                if (InputShape.Error != null) { error = "[In]: " + InputShape.Error; return false; }
-                if (OutputShape.Error != null) { error = "[Out]: " + OutputShape.Error; return false; }
+                if (InputShape.error != null) { error = "[In]: " + InputShape.error; return false; }
+                if (OutputShape.error != null) { error = "[Out]: " + OutputShape.error; return false; }
                 inputTypes = Map(lang, InputShape, "[In]", ref error);
                 outputTypes = Map(lang, OutputShape, "[Out]", ref error);
                 return error == null;
@@ -69,9 +69,9 @@ namespace Tiny
             TinyType[] result = new TinyType[shape.Count];
             for (int i = 0; i < result.Length; i++)
             {
-                result[i] = lang.FindType(shape.ElementTypes[i]);
+                result[i] = lang.FindType(shape.elementTypes[i]);
                 if (result[i] == null && error == null)
-                    error = $"{side} type {shape.ElementTypes[i].Name} is not registered in {lang.DisplayName}";
+                    error = $"{side} type {shape.elementTypes[i].Name} is not registered in {lang.DisplayName}";
                 else if (result[i] == TinyType.Task && error == null)
                     error = $"{side} can't be a task";
             }
@@ -79,7 +79,8 @@ namespace Tiny
         }
 
         public CompileOptions MakeOptions(TinyType[] ins, TinyType[] outs) =>
-            new CompileOptions { Kind = Kind, ExpectedInputs = ins, ExpectedOutputs = outs };
+            new()
+                { Kind = Kind, ExpectedInputs = ins, ExpectedOutputs = outs };
 
         // ---- Source and compiling -----------------------------------------------------------
 
@@ -127,7 +128,7 @@ namespace Tiny
         {
             if (run == null || run.Status == ExecutionStatus.Finished) return null;
             if (run.Error == null) return "TinyLang: the run didn't finish";
-            return $"TinyLang runtime error. Line {run.Error.Span.Line}: {run.Error.Message}";
+            return $"TinyLang runtime error. Line {run.Error.span.Line}: {run.Error.message}";
         }
 
         // ---- Running ------------------------------------------------------------------------
@@ -147,11 +148,11 @@ namespace Tiny
                 else
                 {
                     _execution?.Stop();
-                    _execution = new Execution(script);
+                    _execution = new(script);
                     _executionScript = script;
                 }
             }
-            _execution.Refs.Clear();
+            _execution.refs.Clear();
             FillRefs(_execution);
             _execution.Breakpoints = BreakpointLines ?? new HashSet<int>();
             return _execution;
@@ -163,7 +164,7 @@ namespace Tiny
         /// </summary>
         protected virtual ICollection<int> BreakpointLines => null;
 
-        /// <summary>Puts the values of the code's "T name = @Ref" lines into <see cref="Execution.Refs"/>, by name.</summary>
+        /// <summary>Puts the values of the code's "[Ref] T name" lines into <see cref="Execution.refs"/>, by name.</summary>
         protected abstract void FillRefs(Execution run);
 
         /// <summary>Stops a run in progress, clears the pointers, and puts every variable back to default(T).</summary>
@@ -184,7 +185,7 @@ namespace Tiny
             TinyLang lang = Language;
             TupleShape shape = OutputShape;
             object[] host = new object[shape.Count];
-            for (int i = 0; i < host.Length && i < runtime.Length; i++) host[i] = lang.ToHost(runtime[i], shape.ElementTypes[i]);
+            for (int i = 0; i < host.Length && i < runtime.Length; i++) host[i] = lang.ToHost(runtime[i], shape.elementTypes[i]);
             return shape.Pack(host);
         }
 

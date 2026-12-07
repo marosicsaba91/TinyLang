@@ -7,7 +7,7 @@ namespace Tiny.Compiler.Tests
     {
         static Script Parse(string text, out DiagnosticBag diagnostics)
         {
-            diagnostics = new DiagnosticBag();
+            diagnostics = new();
             return Parser.Parse(text, diagnostics);
         }
 
@@ -92,7 +92,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void Declarations()
         {
-            Script s = ParseClean("int count = 10\nfloat f\nILight lamp = @Ref");
+            Script s = ParseClean("int count = 10\nfloat f\n[Ref] ILight lamp");
             VariableDeclaration d0 = (VariableDeclaration)s.Statements[0];
             Assert.That(d0.TypeName.Text, Is.EqualTo("int"));
             Assert.That(d0.Name.Text, Is.EqualTo("count"));
@@ -100,7 +100,9 @@ namespace Tiny.Compiler.Tests
             VariableDeclaration d1 = (VariableDeclaration)s.Statements[1];
             Assert.That(d1.Initializer, Is.Null);
             VariableDeclaration d2 = (VariableDeclaration)s.Statements[2];
-            Assert.That(d2.Initializer, Is.InstanceOf<RefExpression>());
+            Assert.That(d2.IsRef, Is.True);
+            Assert.That(d2.Initializer, Is.Null);
+            Assert.That(d1.IsRef, Is.False);
         }
 
         [TestCase("x = 1", AssignmentOperator.Assign)]
@@ -225,14 +227,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void HeaderRows()
         {
-            Script s = ParseClean("[In]  Vector2 hitDir = (1, 0)\n[In]  IStats  target = @Ref\n[Out] float   damage = 0\n[Out] int n\n\nx = 1");
+            Script s = ParseClean("[In]  Vector2 hitDir = (1, 0)\n[In]  IStats  target\n[Out] float   damage = 0\n[Out] int n\n\nx = 1");
             Assert.That(s.Header.Count, Is.EqualTo(4));
             Assert.That(s.Statements.Take(4), Is.EqualTo(s.Header.Select(r => r.Statement))); // each row's line is a statement too
             Assert.That(s.Header[0].IsOutput, Is.False);
             Assert.That(s.Header[0].TypeName.Text, Is.EqualTo("Vector2"));
             Assert.That(s.Header[0].Name.Text, Is.EqualTo("hitDir"));
             Assert.That(AstPrinter.Print(s.Header[0].Default), Is.EqualTo("[1, 0]"));
-            Assert.That(s.Header[1].Default, Is.InstanceOf<RefExpression>());
+            Assert.That(s.Header[1].Default, Is.Null);
             Assert.That(s.Header[2].IsOutput, Is.True);
             Assert.That(s.Header[3].Default, Is.Null);
             Assert.That(s.Statements.Count, Is.EqualTo(5));
@@ -363,13 +365,21 @@ namespace Tiny.Compiler.Tests
         public void KeywordAsName()
         {
             Assert.That(SingleError("int for = 3").Message, Does.Contain("'for' is a keyword"));
+            Assert.That(SingleError("int return = 3").Message, Does.Contain("'return' is a keyword"));
         }
 
         [Test]
-        public void RefOnlyAsWholeDeclarationValue()
+        public void NothingFollowsReturnOnItsLine()
         {
-            Assert.That(SingleError("Vector3 a = Position(@Ref)").Message, Does.Contain("@Ref can only"));
-            Assert.That(SingleError("lamp = @Ref").Message, Does.Contain("@Ref can only"));
+            Assert.That(SingleError("return 1").Span.Line, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void RefRowErrors()
+        {
+            Assert.That(SingleError("[Ref] ILight lamp = x").Message, Does.Contain("A [Ref] row has no value"));
+            Assert.That(SingleError("if (a)\n\t[Ref] ILight lamp").Message, Does.Contain("can't be inside a block"));
+            Assert.That(SingleError("[Ref] lamp").Message, Does.Contain("a name"));
         }
 
         [Test]
@@ -397,7 +407,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void BadHeaderKind()
         {
-            Assert.That(SingleError("[Inn] int a = 1").Message, Does.Contain("Expected In or Out"));
+            Assert.That(SingleError("[Inn] int a = 1").Message, Does.Contain("Expected In, Out or Ref"));
         }
 
         [Test]
