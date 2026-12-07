@@ -262,13 +262,14 @@ namespace Tiny.Compiler
         void AddIntrinsics()
         {
             TinyType task = TinyType.Task;
-            AddFunction("WaitSeconds", FunctionKind.Wait, false, TinyType.Float, new[] { TinyType.Float }, true);
-            AddFunction("WaitFrame", FunctionKind.Wait, false, TinyType.Float, Array.Empty<TinyType>(), true);
-            AddFunction("WaitUntil", FunctionKind.Wait, false, TinyType.Float, new[] { TinyType.Bool }, true);
-            AddFunction("WaitAll", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
-            AddFunction("WaitAll", FunctionKind.Wait, false, TinyType.Float, new[] { ListOf(task) }, true);
-            AddFunction("WaitAny", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
-            AddFunction("WaitAny", FunctionKind.Wait, false, TinyType.Float, new[] { ListOf(task) }, true);
+            AddFunction("Seconds", FunctionKind.Wait, false, TinyType.Float, new[] { TinyType.Float }, true);
+            AddFunction("Frame", FunctionKind.Wait, false, TinyType.Float, Array.Empty<TinyType>(), true);
+            // The keyword forms: wait until c, wait all a, b, wait any list.
+            AddFunction("until", FunctionKind.Wait, false, TinyType.Float, new[] { TinyType.Bool }, true);
+            AddFunction("all", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
+            AddFunction("all", FunctionKind.Wait, false, TinyType.Float, new[] { ListOf(task) }, true);
+            AddFunction("any", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
+            AddFunction("any", FunctionKind.Wait, false, TinyType.Float, new[] { ListOf(task) }, true);
             AddFunction("IsRunning", FunctionKind.Normal, false, TinyType.Bool, new[] { task }, true);
             AddFunction("Progress", FunctionKind.Normal, false, TinyType.Float, new[] { task }, true);
         }

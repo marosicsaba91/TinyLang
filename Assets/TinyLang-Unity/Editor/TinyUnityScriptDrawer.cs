@@ -1549,8 +1549,8 @@ namespace Tiny.Editor
         // ---- Value cells ----------------------------------------------------------------------
 
         /// <summary>
-        /// WaitSeconds: a progress bar with "1.2 / 2 s", draggable while paused to change the time left.
-        /// WaitUntil: the condition's value. A C# coroutine: its name. WaitFrame: nothing (spec 4.1).
+        /// wait Seconds: a progress bar with "1.2 / 2 s", draggable while paused to change the time left.
+        /// wait until: the condition's value. A C# coroutine: its name. wait Frame: nothing (spec 4.1).
         /// </summary>
         /// <summary>
         /// A value cell: one pixel taller than its line and nudged up, so neighbours overlap by a pixel. The first
@@ -1615,9 +1615,8 @@ namespace Tiny.Editor
         }
 
         /// <summary>
-        /// A wait's bar, on its line: WaitSeconds (draggable while paused, to change the time left) and a
-        /// C# coroutine that reports its progress. The other waits (WaitFrame, WaitUntil, WaitAll,
-        /// WaitAny) have no bar.
+        /// A wait's bar, on its line: wait Seconds (draggable while paused, to change the time left) and a
+        /// C# coroutine that reports its progress. The other waits (Frame, until, all, any) have no bar.
         /// </summary>
         void DrawWaitCell(Rect cell, Model m, ActiveWait wait)
         {

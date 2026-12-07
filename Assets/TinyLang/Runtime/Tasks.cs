@@ -56,7 +56,7 @@ namespace Tiny.Runtime
                 if (t.Parent == this) t.Stop();
         }
 
-        /// <summary>"fx: 2/3 · WaitSeconds 0.4/1.5 s" — the same text in logs and in the Inspector.</summary>
+        /// <summary>"fx: 2/3 · wait Seconds 0.4/1.5 s" — the same text in logs and in the Inspector.</summary>
         public override string StatusText
         {
             get
@@ -82,12 +82,12 @@ namespace Tiny.Runtime
             switch (w.kind)
             {
                 case WaitKind.Seconds:
-                    return "WaitSeconds " + w.Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + "/" + ValueText.Float(w.Duration) + " s";
-                case WaitKind.Frame: return "WaitFrame";
-                case WaitKind.Until: return "WaitUntil " + (w.LastCondition ? "true" : "false");
-                case WaitKind.All: return "WaitAll";
-                case WaitKind.Any: return "WaitAny";
-                default: return w.Call.Function.Name + "…";
+                    return "wait Seconds " + w.Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + "/" + ValueText.Float(w.Duration) + " s";
+                case WaitKind.Frame: return "wait Frame";
+                case WaitKind.Until: return "wait until " + (w.LastCondition ? "true" : "false");
+                case WaitKind.All: return "wait all";
+                case WaitKind.Any: return "wait any";
+                default: return "wait " + w.Call.Function.Name + "…";
             }
         }
 
@@ -117,7 +117,7 @@ namespace Tiny.Runtime
             return flows;
         }
 
-        /// <summary>The flows in order, but those waiting on WaitAll / WaitAny last (each group keeps its order).</summary>
+        /// <summary>The flows in order, but those waiting on 'wait all' / 'wait any' last (each group keeps its order).</summary>
         static List<Flow> StableJoinOrder(List<Flow> flows)
         {
             var result = new List<Flow>(flows.Count);

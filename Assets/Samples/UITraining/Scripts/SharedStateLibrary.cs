@@ -8,9 +8,9 @@ namespace Tiny.Samples;
 
 /// <summary>
 /// The TinyLang bridge to the shared states: [Ref] IFloatState speed, then speed.Value to read and set (events fire only
-/// on a change), speed.ForceSet(x) to always fire them and WaitForChange(speed) to wait for the next change.
-/// WaitForAnyChange(states) waits for the next change of any state of a List or Set.
-/// The shared events: [Ref] IEvent start, then WaitFor(start) to wait for the next raise and start.Raise() to raise it.
+/// on a change), speed.ForceSet(x) to always fire them and wait Changed(speed) to wait for the next change.
+/// wait Changed(states) waits for the next change of any state of a List or Set.
+/// The shared events: [Ref] IEvent start, then wait Raised(start) to wait for the next raise and start.Raise() to raise it.
 /// </summary>
 public static class SharedStateLibrary
 {
@@ -34,22 +34,22 @@ public static class SharedStateLibrary
 		b.AddInterface<TState>();
 		b.AddProperty("Value", (TState s) => s.Value, (TState s, T v) => s.Value = v);
 		b.AddMethod("ForceSet", (TState s, T v) => s.SetValueWithForcedInvoke(v));
-		b.AddCoroutine("WaitForChange", (TState s) => WaitForChange(s));
-		b.AddCoroutine("WaitForAnyChange", (List<TState> states) => WaitForAnyChange<T>(states));
-		b.AddCoroutine("WaitForAnyChange", (HashSet<TState> states) => WaitForAnyChange<T>(states));
+		b.AddCoroutine("Changed", (TState s) => Changed(s));
+		b.AddCoroutine("Changed", (List<TState> states) => AnyChanged<T>(states));
+		b.AddCoroutine("Changed", (HashSet<TState> states) => AnyChanged<T>(states));
 		return b;
 	}
 
-	/// <summary>The IEvent type with Raise() and WaitFor(e).</summary>
+	/// <summary>The IEvent type with Raise() and Raised(e).</summary>
 	public static TinyLangBuilder AddEvent(TinyLangBuilder b)
 	{
 		b.AddInterface<IEvent>();
 		b.AddMethod("Raise", (IEvent e) => e.Raise());
-		b.AddCoroutine("WaitFor", (IEvent e) => WaitFor(e));
+		b.AddCoroutine("Raised", (IEvent e) => Raised(e));
 		return b;
 	}
 
-	static IEnumerator WaitFor(IEvent e)
+	static IEnumerator Raised(IEvent e)
 	{
 		bool raised = false;
 		void OnRaised() => raised = true;
@@ -64,7 +64,7 @@ public static class SharedStateLibrary
 		}
 	}
 
-	static IEnumerator WaitForChange<T>(IState<T> state)
+	static IEnumerator Changed<T>(IState<T> state)
 	{
 		bool changed = false;
 		void OnChanged() => changed = true;
@@ -79,7 +79,7 @@ public static class SharedStateLibrary
 		}
 	}
 
-	static IEnumerator WaitForAnyChange<T>(IEnumerable<IState<T>> states)
+	static IEnumerator AnyChanged<T>(IEnumerable<IState<T>> states)
 	{
 		bool changed = false;
 		void OnChanged() => changed = true;

@@ -90,7 +90,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void StopEndsTheRunButKeepsTheValues()
         {
-            CompiledScript script = CompileOk("int n = 4\nWaitSeconds(10)", Lang(), ScriptKind.Coroutine);
+            CompiledScript script = CompileOk("int n = 4\nwait Seconds(10)", Lang(), ScriptKind.Coroutine);
             var run = new Execution(script);
             run.Start();
             run.Tick(0);

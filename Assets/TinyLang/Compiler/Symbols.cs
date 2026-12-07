@@ -191,12 +191,12 @@ namespace Tiny.Compiler
         /// <summary>Runs at once and returns. Usable anywhere.</summary>
         Normal,
         /// <summary>
-        /// WaitSeconds / WaitFrame / WaitUntil / WaitAll / WaitAny. Coroutine only. Gives its overall
+        /// wait Seconds / Frame / until / all / any. Coroutine only. Gives its overall
         /// progress (0..1, 1 when over), and may be the value of '=' or of a declaration; that statement
         /// runs again on every frame of the wait.
         /// </summary>
         Wait,
-        /// <summary>A blocking C# coroutine (for example Spawn). Coroutine only; gives its progress like a wait.</summary>
+        /// <summary>A C# coroutine (for example Spawn), called after 'wait'. Coroutine only; gives its progress like a wait.</summary>
         Coroutine,
     }
 

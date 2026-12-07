@@ -321,7 +321,7 @@ namespace Tiny.Compiler
         static bool IsKeywordToken(TokenKind k) =>
             k == TokenKind.If || k == TokenKind.Else || k == TokenKind.While || k == TokenKind.For ||
             k == TokenKind.Fork || k == TokenKind.Loop || k == TokenKind.Stop || k == TokenKind.Return ||
-            k == TokenKind.Break || k == TokenKind.Continue ||
+            k == TokenKind.Break || k == TokenKind.Continue || k == TokenKind.Wait ||
             k == TokenKind.True || k == TokenKind.False;
 
         // ---- Statements ---------------------------------------------------------------------
@@ -539,7 +539,7 @@ namespace Tiny.Compiler
 
         /// <summary>
         /// The forked code is the indented block under 'fork'. Only a 'loop' or a single wait may follow
-        /// 'fork' on its line: "fork loop" forks the loop and its block, "task t = fork WaitSeconds(5)"
+        /// 'fork' on its line: "fork loop" forks the loop and its block, "task t = fork wait Seconds(5)"
         /// forks the wait (the task's progress is the wait's) and then the block under it, if any.
         /// </summary>
         Expression ParseFork()
@@ -561,11 +561,11 @@ namespace Tiny.Compiler
             {
                 Expression first = ParseExpression();
                 var body = new Block();
-                var result = new ForkExpression { Body = body, Wait = first as CallExpression };
+                var result = new ForkExpression { Body = body, Wait = first is CallExpression { IsWait: true } w ? w : null };
                 if (result.Wait != null)
                     body.Statements.Add(new ExpressionStatement { Expression = first, Span = first.Span });
                 else if (!(first is ErrorExpression))
-                    Error(first.Span, "Only a single wait can follow 'fork' on its line, for example: task t = fork WaitSeconds(2). Put other code in an indented block under it");
+                    Error(first.Span, "Only a single wait can follow 'fork' on its line, for example: task t = fork wait Seconds(2). Put other code in an indented block under it");
                 if (!AtStatementEnd && result.Wait != null) Error(Current.span, "Nothing more can follow the wait of 'fork' on its line: put the rest in an indented block under it");
                 SkipRestOfStatement();
                 if (AtBlockStart) body.Statements.AddRange(ParseBlock().Statements);
@@ -952,6 +952,7 @@ namespace Tiny.Compiler
         Expression ParseUnary()
         {
             Token t = Current;
+            if (t.kind == TokenKind.Wait) return ParseWait();
             if (t.kind != TokenKind.Bang && t.kind != TokenKind.Minus) return ParseMembers(ParsePrimary());
             if (!EnterDepth()) return new ErrorExpression { Span = t.span };
             try
@@ -977,6 +978,46 @@ namespace Tiny.Compiler
             {
                 _depth--;
             }
+        }
+
+        /// <summary>Words that are keywords only right after 'wait'.</summary>
+        public static bool IsWaitForm(string word) => word == "until" || word == "all" || word == "any";
+
+        /// <summary>
+        /// "wait until c", "wait all a, b" / "wait any list" (a call named by the keyword), or "wait F(…)"
+        /// for a function that waits. The condition and the task list reach to the end of the expression.
+        /// </summary>
+        Expression ParseWait()
+        {
+            Token wait = Next();
+            CallExpression call;
+            if (Current.kind == TokenKind.Identifier && IsWaitForm(Current.text))
+            {
+                Token form = Next();
+                call = new CallExpression { Name = new(form.text, form.span) };
+                if (AtStatementEnd || Current.kind == TokenKind.CloseParen)
+                    ReportExpected(form.text == "until" ? "a condition" : "a task");
+                else if (form.text == "until")
+                    call.Arguments.Add(ParseExpression());
+                else
+                    do call.Arguments.Add(ParseExpression()); while (Match(TokenKind.Comma));
+                call.Span = From(form);
+                WithHeight(call, call.Arguments.ToArray());
+            }
+            else
+            {
+                Expression e = ParseMembers(ParsePrimary());
+                call = e as CallExpression;
+                if (call == null)
+                {
+                    if (!(e is ErrorExpression))
+                        Error(e.Span, "'wait' needs until, all, any or a call that waits, for example: wait Seconds(2)");
+                    return new ErrorExpression { Span = From(wait) };
+                }
+            }
+            call.IsWait = true;
+            call.Span = TextSpan.Cover(wait.span, call.Span);
+            return CheckHeight(call);
         }
 
         Expression ParsePrimary()

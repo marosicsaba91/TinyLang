@@ -34,6 +34,7 @@ namespace Tiny.Compiler
                     break;
                 case CallExpression c:
                     int first = c.IsMethod ? 1 : 0;
+                    if (c.IsWait) sb.Append("wait ");
                     if (c.IsMethod)
                     {
                         Print(c.Arguments[0], sb);

@@ -279,7 +279,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(runtime.Message, Does.Contain("Division by zero"));
             Assert.That(m.Run(5), Is.EqualTo(2));
 
-            m.Source = "[In] int n = 0\n[Out] int result = 0\nCountdown(n)";
+            m.Source = "[In] int n = 0\n[Out] int result = 0\nwait Countdown(n)";
             InvalidOperationException waits = Assert.Throws<InvalidOperationException>(() => m.Run(1));
             Assert.That(waits.Message, Does.Contain("TinyCoroutine"));
         }
@@ -298,7 +298,7 @@ namespace Tiny.Compiler.Tests
         public void TinyCoroutineIsTickedByTheHost()
         {
             TinyCoroutine<TestLang_Extended, int, int> c = new(
-                "[In] int from = 0\n[Out] int result = 0\nCountdown(from)\nWaitSeconds(0.5)\nresult = from * 10");
+                "[In] int from = 0\n[Out] int result = 0\nwait Countdown(from)\nwait Seconds(0.5)\nresult = from * 10");
             c.Run(3);
             Assert.That(c.IsRunning, Is.True);
             Assert.That(Lang.logged, Is.EqualTo(new[] { "tick 3" }));
@@ -320,7 +320,7 @@ namespace Tiny.Compiler.Tests
         public void TinyCoroutineCanBeStoppedAndRestarted()
         {
             TinyCoroutine<TestLang_Extended, int, int> c = new(
-                "[In] int n = 0\n[Out] int result = 0\nWaitSeconds(1)\nresult = n");
+                "[In] int n = 0\n[Out] int result = 0\nwait Seconds(1)\nresult = n");
             c.Run(1);
             c.Stop();
             Assert.That(c.Status, Is.EqualTo(ExecutionStatus.Stopped));
@@ -334,7 +334,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ARestartKeepsTheValues()
         {
-            TinyCoroutine<TestLang_Extended, None, int> c = new("[Out] int result = 0\nint runs\nruns += 1\nresult = runs\nWaitSeconds(1)");
+            TinyCoroutine<TestLang_Extended, None, int> c = new("[Out] int result = 0\nint runs\nruns += 1\nresult = runs\nwait Seconds(1)");
             c.Run(default);
             c.Run(default);
             c.Tick(2);
@@ -344,7 +344,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ProgressIsReportedOncePerTickAndOneAtTheEnd()
         {
-            TinyCoroutine<TestLang_Extended, None, None> c = new("prog = 0.25\nprog = 0.5\nWaitFrame()\nprog = 0.75\nWaitFrame()");
+            TinyCoroutine<TestLang_Extended, None, None> c = new("prog = 0.25\nprog = 0.5\nwait Frame()\nprog = 0.75\nwait Frame()");
             List<float> reported = new();
             c.ProgressChanged += reported.Add;
             c.Run(default);
@@ -358,7 +358,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ACoroutineIsAnEnumeratorThatEndsWithItsRun()
         {
-            TinyCoroutine<TestLang_Extended, None, None> c = new("WaitSeconds(1)");
+            TinyCoroutine<TestLang_Extended, None, None> c = new("wait Seconds(1)");
             System.Collections.IEnumerator e = c.Run(default);
             Assert.That(e.MoveNext(), Is.True);
             c.Tick(2);

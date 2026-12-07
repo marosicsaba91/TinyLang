@@ -8,17 +8,17 @@ namespace Tiny.Runtime
 {
     public enum WaitKind
     {
-        /// <summary>WaitSeconds(t): scaled time, frozen while paused.</summary>
+        /// <summary>wait Seconds(t): scaled time, frozen while paused.</summary>
         Seconds,
-        /// <summary>WaitFrame(): until the next tick.</summary>
+        /// <summary>wait Frame(): until the next tick.</summary>
         Frame,
-        /// <summary>WaitUntil(cond): the condition is evaluated again every tick.</summary>
+        /// <summary>wait until cond: the condition is evaluated again every tick.</summary>
         Until,
-        /// <summary>A blocking C# coroutine registered with AddCoroutine.</summary>
+        /// <summary>A C# coroutine registered with AddCoroutine.</summary>
         Coroutine,
-        /// <summary>WaitAll(tasks): until every task has finished.</summary>
+        /// <summary>wait all tasks: until every task has finished.</summary>
         All,
-        /// <summary>WaitAny(tasks): until one task has finished.</summary>
+        /// <summary>wait any tasks: until one task has finished.</summary>
         Any,
     }
 
@@ -32,10 +32,10 @@ namespace Tiny.Runtime
         public Statement Statement { get; internal set; }
         public CallExpression Call { get; internal set; }
 
-        /// <summary>WaitSeconds: its length and the scaled time waited so far.</summary>
+        /// <summary>Seconds: its length and the scaled time waited so far.</summary>
         public float Duration { get; internal set; }
         public float Elapsed { get; internal set; }
-        /// <summary>WaitUntil: the condition's value at the last check.</summary>
+        /// <summary>until: the condition's value at the last check.</summary>
         public bool LastCondition { get; internal set; }
 
         internal readonly Stack<IEnumerator> coroutine = new();
@@ -58,14 +58,14 @@ namespace Tiny.Runtime
             Call = call;
         }
 
-        /// <summary>WaitSeconds: the time left. Settable while paused (the Inspector's draggable bar).</summary>
+        /// <summary>Seconds: the time left. Settable while paused (the Inspector's draggable bar).</summary>
         public float Remaining
         {
             get => Math.Max(0, Duration - Elapsed);
             set => Elapsed = Math.Max(0, Math.Min(Duration, Duration - value));
         }
 
-        /// <summary>0..1 where it can be measured (WaitSeconds, WaitAll, WaitAny), otherwise 0.</summary>
+        /// <summary>0..1 where it can be measured (Seconds, all, any, a reporting C# coroutine), otherwise 0.</summary>
         public float Progress
         {
             get
@@ -78,7 +78,7 @@ namespace Tiny.Runtime
                         return ReportedProgress;
                     case WaitKind.All:
                     case WaitKind.Any:
-                        // WaitAll: the average of its tasks (2 done + 1 half done = 5/6); WaitAny: the maximum.
+                        // all: the average of its tasks (2 done + 1 half done = 5/6); any: the maximum.
                         if (tasks == null || tasks.Length == 0) return 1;
                         float sum = 0, max = 0;
                         foreach (object t in tasks)
@@ -122,15 +122,15 @@ namespace Tiny.Runtime
     public sealed partial class Execution
     {
         /// <summary>
-        /// Starts the wait of a wait statement or blocking coroutine call. A wait that is already
-        /// satisfied (WaitSeconds(0), a true WaitUntil, a coroutine that ends before its first yield,
+        /// Starts the wait of a wait statement. A wait that is already
+        /// satisfied (wait Seconds(0), a true 'wait until', a coroutine that ends before its first yield,
         /// finished tasks) doesn't wait at all.
         /// </summary>
         void BeginWait(Flow flow, Statement statement, CallExpression call)
         {
             FunctionSymbol fn = call.Function;
             var args = new object[call.Arguments.Count];
-            if (fn.Name != "WaitUntil" || !fn.IsIntrinsic)
+            if (fn.Name != "until" || !fn.IsIntrinsic)
                 for (int i = 0; i < args.Length; i++) args[i] = Evaluate(call.Arguments[i]);
 
             ActiveWait wait;
@@ -155,23 +155,23 @@ namespace Tiny.Runtime
             {
                 switch (fn.Name)
                 {
-                    case "WaitSeconds":
+                    case "Seconds":
                         wait = new(WaitKind.Seconds, statement, call) { Duration = (float)args[0] };
                         if (!(wait.Duration > 0)) return; // 0, negative or NaN: no wait
                         break;
-                    case "WaitFrame":
+                    case "Frame":
                         wait = new(WaitKind.Frame, statement, call);
                         break;
-                    case "WaitUntil":
+                    case "until":
                         wait = new(WaitKind.Until, statement, call);
                         wait.LastCondition = EvaluateBool(call.Arguments[0]);
                         if (wait.LastCondition) return;
                         break;
-                    case "WaitAll":
-                    case "WaitAny":
-                        // WaitAll / WaitAny(List<task>): the tasks the list holds when the wait starts.
+                    case "all":
+                    case "any":
+                        // all / any of a List<task>: the tasks the list holds when the wait starts.
                         object[] tasks = args.Length == 1 && args[0] is List<TaskHandle> list ? list.ToArray() : args;
-                        wait = new(fn.Name == "WaitAll" ? WaitKind.All : WaitKind.Any, statement, call) { tasks = tasks };
+                        wait = new(fn.Name == "all" ? WaitKind.All : WaitKind.Any, statement, call) { tasks = tasks };
                         if (TasksDone(wait)) return;
                         break;
                     default:
@@ -206,9 +206,9 @@ namespace Tiny.Runtime
         public const float StepSeconds = 0.1f;
 
         /// <summary>
-        /// The ⏭ on a waiting flow: the wait gets <see cref="StepSeconds"/> at most, so a WaitSeconds is
+        /// The ⏭ on a waiting flow: the wait gets <see cref="StepSeconds"/> at most, so a Seconds wait is
         /// stepped through slowly (a C# coroutine's number wait too, then it runs one of its own steps).
-        /// WaitAll / WaitAny check their tasks (which step too), WaitFrame ends, and WaitUntil is skipped
+        /// all / any check their tasks (which step too), Frame ends, and until is skipped
         /// (its condition may never come true while paused). True when it is over.
         /// </summary>
         bool StepWait(ActiveWait w)

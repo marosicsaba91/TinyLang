@@ -26,6 +26,7 @@ namespace Tiny.Compiler
         Break,
         Continue,
         Return,
+        Wait,
         True,
         False,
 
@@ -110,6 +111,7 @@ namespace Tiny.Compiler
             { "break", TokenKind.Break },
             { "continue", TokenKind.Continue },
             { "return", TokenKind.Return },
+            { "wait", TokenKind.Wait },
             { "true", TokenKind.True },
             { "false", TokenKind.False },
         };

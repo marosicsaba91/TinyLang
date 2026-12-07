@@ -429,7 +429,7 @@ namespace Tiny.Runtime
             if (Status != ExecutionStatus.Running || IsPaused) return;
 
             // 1. Waits get the frame's time: the main flow first, then the tasks in start order. Joins
-            //    (WaitAll / WaitAny) are checked last, so a task that ends in this frame releases them at once.
+            //    (wait all / wait any) are checked last, so a task that ends in this frame releases them at once.
             foreach (Flow flow in StableJoinOrder(Flows()))
             {
                 if (flow.Wait == null) continue;
@@ -928,7 +928,7 @@ namespace Tiny.Runtime
                     Evaluate(e.Expression);
                     break;
                 case ExpressionStatement e when Current.Task?.Fork.Wait == e.Expression:
-                    // "fork WaitX(…)": the task's progress is the wait's.
+                    // "fork wait …": the task's progress is the wait's.
                     Write(Program.script.Progress, Evaluate(e.Expression));
                     break;
             }

@@ -254,6 +254,8 @@ namespace Tiny.Compiler
         public readonly List<Expression> Arguments = new();
         /// <summary>"v.Name(…)": the object v is the first argument.</summary>
         public bool IsMethod;
+        /// <summary>"wait Name(…)", or a keyword form ("wait until c", "wait all a, b", "wait any list") whose Name is that keyword.</summary>
+        public bool IsWait;
 
         // Bound
         public FunctionSymbol Function;
@@ -329,14 +331,14 @@ namespace Tiny.Compiler
     }
 
     /// <summary>
-    /// 'fork' with the indented block under it, or 'fork loop' with the loop's block, or 'fork WaitX(…)':
+    /// 'fork' with the indented block under it, or 'fork loop' with the loop's block, or 'fork wait …':
     /// a single wait on the fork's line, then the optional block. Its type is task.
     /// </summary>
     public sealed class ForkExpression : Expression
     {
-        /// <summary>All of the forked code: for 'fork WaitX(…)' its first statement is "prog = WaitX(…)", then the block's.</summary>
+        /// <summary>All of the forked code: for 'fork wait …' its first statement is that wait, then the block's.</summary>
         public Block Body;
-        /// <summary>The wait of 'fork WaitX(…)', or null: the task's progress is that wait's.</summary>
+        /// <summary>The wait of 'fork wait …', or null: the task's progress is that wait's.</summary>
         public CallExpression Wait;
 
         // Bound

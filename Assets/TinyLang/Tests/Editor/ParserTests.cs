@@ -147,7 +147,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void NestedBlocksEndWithTheirIndentation()
         {
-            Script s = ParseClean("while (b)\n\tif (a)\n\t\tx = 1\n\t\ty = 2\n\telse\n\t\tx = 2\n\tz = 3\ntask t = fork\n\tWaitFrame()\nw = 4");
+            Script s = ParseClean("while (b)\n\tif (a)\n\t\tx = 1\n\t\ty = 2\n\telse\n\t\tx = 2\n\tz = 3\ntask t = fork\n\twait Frame()\nw = 4");
             Assert.That(s.Statements.Count, Is.EqualTo(3));
             WhileStatement w = (WhileStatement)s.Statements[0];
             Assert.That(w.Body.Statements.Count, Is.EqualTo(2));
@@ -181,7 +181,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void While()
         {
-            WhileStatement w = (WhileStatement)ParseClean("while (true)\n\tWaitFrame()").Statements.Single();
+            WhileStatement w = (WhileStatement)ParseClean("while (true)\n\twait Frame()").Statements.Single();
             Assert.That(AstPrinter.Print(w.Condition), Is.EqualTo("true"));
             Assert.That(w.Body.Statements.Count, Is.EqualTo(1));
         }
@@ -214,7 +214,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void Forks()
         {
-            Script s = ParseClean("task a = fork\n\tSpawn(l, g, 1, 0.5)\nfork\n\tWaitFrame()\nt = fork\n\tF()\nfork\n\tG()");
+            Script s = ParseClean("task a = fork\n\twait Spawn(l, g, 1, 0.5)\nfork\n\twait Frame()\nt = fork\n\tF()\nfork\n\tG()");
             VariableDeclaration d = (VariableDeclaration)s.Statements[0];
             ForkExpression f = (ForkExpression)d.Initializer;
             Assert.That(f.Body.Statements.Count, Is.EqualTo(1));

@@ -4,7 +4,7 @@ using SharedState;
 
 namespace Tiny.Samples;
 
-/// <summary>Raises an event on each click of the Button, so a script can WaitFor(button).</summary>
+/// <summary>Raises an event on each click of the Button, so a script can wait Raised(button).</summary>
 [RequireComponent(typeof(Button))]
 public class ButtonEvent : MonoBehaviour
 {

@@ -56,7 +56,7 @@ namespace Tiny.Compiler
 
         // ---- Waits as values, and 'prog' ----
         // A wait (or blocking coroutine call) gives its overall progress, 0..1, and may be part of the
-        // statement it is in: "prog = (WaitSeconds(1) + i) / 7". That statement runs again on every
+        // statement it is in: "prog = (wait Seconds(1) + i) / 7". That statement runs again on every
         // frame of the wait, so it may hold one wait only, and nothing else with a side effect.
 
         /// <summary>The statement whose value may hold a wait, or null where no wait may be.</summary>
@@ -118,7 +118,7 @@ namespace Tiny.Compiler
         /// <summary>
         /// Every fork has at most one running instance (one pointer per fork block), so a fork inside a loop
         /// must have ended before the next iteration: later in the loop body (in the fork's block or an
-        /// enclosing one) a WaitAll / WaitUntil / stop must name its task variable. Returns the forks of
+        /// enclosing one) a 'wait all' / 'wait until' / stop must name its task variable. Returns the forks of
         /// <paramref name="statements"/> that are not joined yet (each with its task variable or null).
         /// </summary>
         /// <param name="enclosing">Forks of the same loop body that enclosing blocks (an if's) started and haven't joined yet.</param>
@@ -147,7 +147,7 @@ namespace Tiny.Compiler
                     case StopStatement st:
                         Unpend(p => p.task != null && st.Tasks.Exists(t => t is NameExpression n && n.Variable == p.task));
                         break;
-                    case Statement w when w.WaitCall != null: // "prog = WaitAll(t)"
+                    case Statement w when w.WaitCall != null: // "prog = wait all t"
                         Unpend(p => p.task != null && Joins(w.WaitCall, p.task));
                         break;
                     case IfStatement i:
@@ -164,7 +164,7 @@ namespace Tiny.Compiler
                         // Leaving the round here would skip the joins below it.
                         foreach ((ForkExpression _, VariableSymbol task) in pending.Concat(outer))
                             if (task != null)
-                                Error(s.Span, $"'{(s is BreakStatement ? "break" : "continue")}' would leave the loop's round while the fork of '{task.Name}' may still run: wait for it (WaitAll) or stop it before this line");
+                                Error(s.Span, $"'{(s is BreakStatement ? "break" : "continue")}' would leave the loop's round while the fork of '{task.Name}' may still run: wait for it (wait all) or stop it before this line");
                         break;
                     case WhileStatement w:
                         if (w.Body != null) LoopBody(w.Body);
@@ -188,9 +188,9 @@ namespace Tiny.Compiler
                 {
                     var at = new TextSpan(fork.Span.Start, 4, fork.Span.Line, fork.Span.Column);
                     if (task == null)
-                        Error(at, "A fork inside a loop needs a task variable, so the loop body can wait for it (WaitAll) or stop it before the next iteration: a fork runs only once at a time");
+                        Error(at, "A fork inside a loop needs a task variable, so the loop body can wait for it (wait all) or stop it before the next iteration: a fork runs only once at a time");
                     else
-                        Error(at, $"A fork inside a loop must end before the next iteration: wait for '{task.Name}' (WaitAll or WaitUntil) or stop it later in the loop body");
+                        Error(at, $"A fork inside a loop must end before the next iteration: wait for '{task.Name}' (wait all or wait until) or stop it later in the loop body");
                 }
             }
         }
@@ -202,18 +202,18 @@ namespace Tiny.Compiler
             pending.Add((fork, task));
         }
 
-        /// <summary>WaitAll(.., t, ..), or WaitUntil(t) / WaitUntil(t &amp; ...): the task has ended after this call.</summary>
+        /// <summary>wait all .., t, .., or wait until t / wait until t &amp; ...: the task has ended after this call.</summary>
         static bool Joins(CallExpression call, VariableSymbol task)
         {
             FunctionSymbol fn = call.Function;
             if (fn == null || !fn.IsIntrinsic) return false;
             switch (fn.Name)
             {
-                case "WaitAll":
+                case "all":
                     foreach (Expression arg in call.Arguments)
                         if (arg is NameExpression n && n.Variable == task) return true;
                     return false;
-                case "WaitUntil":
+                case "until":
                     return call.Arguments.Count == 1 && ConjunctionNames(call.Arguments[0], task);
                 default:
                     return false;
@@ -518,7 +518,7 @@ namespace Tiny.Compiler
             Statement host = _waitHost;
             string reason = _noWaitReason;
             _waitHost = null;
-            _noWaitReason = "a wait can only be a statement of its own, or the value of '=' or of a declaration, for example: prog = WaitSeconds(2)";
+            _noWaitReason = "a wait can only be a statement of its own, or the value of '=' or of a declaration, for example: prog = wait Seconds(2)";
             if (forHeader)
                 _noWaitReason = "a wait can't be in a for header";
             else
@@ -532,7 +532,7 @@ namespace Tiny.Compiler
                         break;
                     case Assignment _:
                     case VariableDeclaration vd when vd.Compound != null:
-                        _noWaitReason = "a wait can't be in '+=', '-=' ...: the statement runs again on every frame of the wait, so write it with '=', for example: prog = (WaitSeconds(1) + i) / 7";
+                        _noWaitReason = "a wait can't be in '+=', '-=' ...: the statement runs again on every frame of the wait, so write it with '=', for example: prog = (wait Seconds(1) + i) / 7";
                         break;
                 }
             }
@@ -983,13 +983,8 @@ namespace Tiny.Compiler
             try
             {
                 if (fork.Body != null) CheckBlock(fork.Body);
-                // "fork WaitX(…)": the task's progress is the wait's.
-                if (fork.Wait != null && IsCoroutine)
-                {
-                    fork.UsesProgress = true;
-                    if (fork.Wait.Function != null && fork.Body.Statements[0].WaitCall != fork.Wait)
-                        Error(fork.Wait.Name.Span, $"Only a wait can follow 'fork' on its line, and '{fork.Wait.Name.Text}' doesn't wait: put it in an indented block under 'fork'");
-                }
+                // "fork wait …": the task's progress is the wait's.
+                if (fork.Wait != null && IsCoroutine) fork.UsesProgress = true;
             }
             finally
             {
@@ -1213,21 +1208,28 @@ namespace Tiny.Compiler
             for (int i = 0; i < call.Arguments.Count; i++)
                 ApplyConversion(call.Arguments[i], fn.ParameterTypeAt(i));
 
-            if (fn.Kind == FunctionKind.Normal) return;
-            if (!IsCoroutine)
+            TextSpan waitSpan = call.IsWait ? new(call.Span.Start, 4, call.Span.Line, call.Span.Column) : call.Name.Span;
+            if (fn.Kind != FunctionKind.Normal && !IsCoroutine)
             {
                 if (_suppressCoroutineErrors == 0)
-                    Error(call.Name.Span, fn.Kind == FunctionKind.Wait
-                        ? $"'{name}' is only allowed in a TinyCoroutine"
-                        : $"'{name}' is a coroutine, so it can only be called in a TinyCoroutine");
+                    Error(waitSpan, call.IsWait ? "'wait' is only allowed in a TinyCoroutine" : $"'{name}' waits, so it is only allowed in a TinyCoroutine");
+                return;
             }
-            else if (_waitHost == null)
+            if (call.IsWait != (fn.Kind != FunctionKind.Normal))
             {
-                Error(call.Name.Span, $"'{name}' waits, and {_noWaitReason}");
+                Error(call.Name.Span, call.IsWait
+                    ? $"'{name}' doesn't wait: 'wait' takes until, all, any or a call that waits, for example: wait Seconds(2)"
+                    : Parser.IsWaitForm(name) ? $"'{name}' waits: write wait {name} …" : $"'{name}' waits: write wait {name}(…)");
+                return;
+            }
+            if (fn.Kind == FunctionKind.Normal) return;
+            if (_waitHost == null)
+            {
+                Error(waitSpan, $"Misplaced 'wait': {_noWaitReason}");
             }
             else if (_waitHost.WaitCall != null)
             {
-                Error(call.Name.Span, $"Only one wait per statement: '{_waitHost.WaitCall.Name.Text}' is already in it");
+                Error(waitSpan, $"Only one wait per statement: 'wait {_waitHost.WaitCall.Name.Text}' is already in it");
             }
             else
             {

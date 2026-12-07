@@ -74,7 +74,7 @@ Two concrete `[Serializable]` generic classes (not abstract), so Unity can seria
 | `TinyMethod<TLang, TIn, TOut>` | to completion in one call | compile error |
 | `TinyCoroutine<TLang, TIn, TOut>` | over frames, can be paused, stepped and edited (section 5) | allowed |
 
-The compiler enforces the split: a `WaitSeconds` / `WaitFrame` / `WaitUntil`, a `fork`, or a call to a blocking C# coroutine inside a `TinyMethod` is a compile error (`✕`). So the C# type alone tells the caller whether a call returns at once.
+The compiler enforces the split: a `wait Seconds` / `wait Frame` / `wait until`, a `fork`, or a call to a blocking C# coroutine inside a `TinyMethod` is a compile error (`✕`). So the C# type alone tells the caller whether a call returns at once.
 
 **Inputs and outputs are tuples.** `TIn` and `TOut` are each one type:
 
@@ -121,7 +121,7 @@ public class EnemyCombat : MonoBehaviour
 
 **Rejected alternatives.**
 
-- *One type with `Invoke` / `RunCoroutine` chosen by the caller:* waits under `Invoke` had no good meaning (skip, warn, stop at `WaitUntil`?). A separate coroutine class makes it a compile error instead.
+- *One type with `Invoke` / `RunCoroutine` chosen by the caller:* waits under `Invoke` had no good meaning (skip, warn, stop at `wait until`?). A separate coroutine class makes it a compile error instead.
 - *A generated family, `TinyAction<TLang, TIn1…>` / `TinyFunction<…, TOut1>` / `TinyFunction2/3` with `out` parameters:* about 40 generated classes, a number suffix to separate inputs from outputs, and no parameter names in the Inspector. Tuples need two classes and carry the names.
 - *A delegate type plus a source generator, or marker types (`In<…>`, `Out<…>`) plus a generator:* a build-time generator and IL2CPP risk for nicer syntax.
 - *Every parameter `ref`, or an args struct per signature:* unclear which values are results, or one extra type for each signature.
@@ -142,7 +142,7 @@ public class EnemyCombat : MonoBehaviour
   - `↺` Reset, a little apart from the group: stops the run, clears the pointers, and puts every variable back to its default (the field's `Reset()`).
 - **No status row.** The run state (stopped, running, paused) is shown only by the control buttons, for example a pressed Stop while running and a pressed ⏸ while paused. The current statement is marked by the pointer in the gutter, which is always `▶`, also while paused. The gutter shows *where* the run is, and the buttons and header glyph show *what state* it is in.
 - **Waiting is running, not paused.** While a statement waits, the header glyph and the control bar show ▶ (running). Only ❚❚ means paused.
-- **Wait progress.** `WaitSeconds` shows a progress bar with progress text in the value column (`1.2 / 2 s`). While paused, you can drag the bar to change the remaining time. `WaitUntil(cond)` has no progress, so it shows the condition's current value (`false`), read-only. `WaitFrame()` shows nothing.
+- **Wait progress.** `wait Seconds` shows a progress bar with progress text in the value column (`1.2 / 2 s`). While paused, you can drag the bar to change the remaining time. `wait until cond` has no progress, so it shows the condition's current value (`false`), read-only. `wait Frame()` shows nothing.
 - **Compile errors** are shown by a wavy red underline on the offending code, the `✕` in the header, and an **error panel** below the code box that lists each error with its line number, colored by severity with no icon prefix (`Line 2: 'bonus' is used before it is declared`). The same panel lists **warnings** in amber, for example an orphaned `[Ref]`, which has its own Select `→` / Restore `⇑` / Delete `×` buttons in its row (4.4). Warnings don't stop the code from running. The panel appears only when there is at least one error or warning. There is no hover tooltip and no gutter marker, because a dot there reads as a breakpoint. An error with no token to underline (e.g. a missing `)` at the end of a line) gets a short squiggle after the last character. Errors in `[In]` default values are underlined the same way.
 - **One box, one text.** The `[In]` / `[Out]` rows are lines of the code, saved with it and edited like any other line. There are no section titles ("signature", "code", "orphaned").
 - **Line numbers** start at the first line of the code (1), rows included. Orphan entries have no numbers and no reorder handle.
@@ -151,7 +151,7 @@ public class EnemyCombat : MonoBehaviour
 *Before a run: a `TinyMethod` with `[In]`/`[Out]` rows, a `[Ref]` row and the control bar (`mockups/slice1.png`).*
 
 ![TinyCoroutine running](mockups/slice2.png)
-*Running: the gutter ▶ on a `WaitSeconds` line with its progress bar (`mockups/slice2.png`).*
+*Running: the gutter ▶ on a `wait Seconds` line with its progress bar (`mockups/slice2.png`).*
 
 ![Compile errors and an orphan warning](mockups/slice4.png)
 *Errors: wavy underlines, `✕` in the header, and the error panel with an orphaned `[Ref]` warning and its Select / Restore / Delete buttons (4.4) (`mockups/slice4.png`).*
@@ -223,17 +223,21 @@ Every code line that declares a variable, and every `[In]`/`[Out]` row, has a fi
 Only as a whole statement, and only in a `TinyCoroutine`. In a `TinyMethod` a wait is a compile error (section 3):
 
 ```
-WaitSeconds(2)
-WaitFrame()
-WaitUntil(IsOpen(door))
+wait Seconds(2)
+wait Frame()
+wait until IsOpen(door)
+wait all a, b
+wait any tasks
+wait Spawn(left, grunt, 10, 0.5)   // a C# coroutine
 ```
 
+- Every pause starts with the `wait` keyword, and nothing else pauses. `wait` takes `until <condition>`, `all <tasks>`, `any <tasks>` (`until`, `all` and `any` are keywords only right after `wait`), or a call of a function that waits: `Seconds`, `Frame` and every C# coroutine the language registers (for example `Changed(state)` and `Raised(event)`). Calling such a function without `wait` is a compile error.
 - Every expression runs atomically. Waits happen only **between** statements, so the value stack is always empty at a wait point.
 - There are no user-defined functions, so there is no call stack. The full execution state is just **pointer (a statement, possibly inside nested blocks) + variable values + current wait**. Loops add no hidden state: a `for` loop's counter is an ordinary variable, and a `while` loop re-checks its condition each time.
 - The pointer can stop on a loop or `if` header: evaluating its condition counts as one statement for `⏭` Step.
 - **[OPEN]** A loop without a wait in a `TinyMethod` (or a coroutine loop that never waits) would freeze the game. Proposal: an iteration limit per call (for example 100 000 statements) that stops the run with an error, and in a coroutine, a forced yield to the next frame after N statements without a wait.
-- `WaitSeconds` counts scaled time and freezes while paused.
-- **[OPEN]** `WaitUntil` condition: re-evaluate the expression every frame (simple), or support event-style waits later. Every frame is the proposal for v1.
+- `wait Seconds` counts scaled time and freezes while paused.
+- **[OPEN]** `wait until` condition: re-evaluate the expression every frame (simple), or support event-style waits later. Every frame is the proposal for v1.
 
 ### 5.2 Runner and API
 
@@ -285,17 +289,17 @@ On recompile:
 
 A script can start work that runs next to the main flow. Parallelism is always explicit: a coroutine call **without** `fork` blocks as usual, so a reader can see at a glance what runs in parallel. The forked code is the indented block under `fork`. Two short forms fit on the `fork` line:
 
-- **A single wait:** `task timer = fork WaitSeconds(5)`. The task's progress is that wait's progress. An indented block under it may follow, and runs after the wait (its own waits don't count toward the progress). Nothing else can follow `fork` on its line.
+- **A single wait:** `task timer = fork wait Seconds(5)`. The task's progress is that wait's progress. An indented block under it may follow, and runs after the wait (its own waits don't count toward the progress). Nothing else can follow `fork` on its line.
 - **`fork loop`:** the loop and its block under it run as the task, until it is stopped or ends itself.
 
 `stop fork` ends the fork block it is in, also from inside its loops; outside a fork block it is a compile error. `stop a, b` ends those tasks from anywhere (`stop a` inside a's own block is `stop fork`). Stopping a task that already ended does nothing, and stopping a task also stops the forks it started. A stopped task has finished like any other: its progress is 1.
 
 ```
-task limit = fork WaitSeconds(runLimit)
+task limit = fork wait Seconds(runLimit)
 	Log("Time ran out")
 task clock = fork loop
 	message.Value = "Time: " + Round(time - start, 1)
-	WaitFrame()
+	wait Frame()
 ```
 
 ```
@@ -315,7 +319,7 @@ float startTime = time
 task fx = fork
 	while (true)
 		Flash(alarm, hardMode ? 5 : 2)
-		WaitSeconds(1.5)
+		wait Seconds(1.5)
 
 for (int wave = 1; wave <= waveCount; wave++)
 	int count = 10 + wave * (hardMode ? 8 : 4)
@@ -333,7 +337,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 			Spawn(left, brute, 2, 1)
 		task r = fork
 			Spawn(right, brute, 2, 1)
-		WaitAny(l, r)
+		wait any l, r
 		Log("Brute side first: " + (IsRunning(l) ? "right" : "left"))
 		stop l, r
 		spawned += 2
@@ -341,34 +345,34 @@ for (int wave = 1; wave <= waveCount; wave++)
 		Spawn(left, brute, 1, 0)      // blocks
 		spawned += 1
 
-	WaitAll(a, b)
+	wait all a, b
 	Log("Wave " + wave + " done at " + Round(time - startTime, 1) + " s")
-	WaitSeconds(wave < waveCount ? 3 : 0)
+	wait Seconds(wave < waveCount ? 3 : 0)
 
 stop fx    // ends the endless alarm loop
 waveTime = time - startTime
 ```
 
-The keyword is `fork`: `run` did not signal parallelism (it reads like an ordinary call), and `async` carries C#'s `await` baggage. `fork` pairs with `WaitAll` / `WaitAny` as the join.
+The keyword is `fork`: `run` did not signal parallelism (it reads like an ordinary call), and `async` carries C#'s `await` baggage. `fork` pairs with `wait all` / `wait any` as the join.
 
 **Green threads, no races.** Tasks take turns one statement per tick, in the order they were started, with the main flow first. Every expression runs atomically (5.1), so two tasks can never interleave inside an expression and there are no race conditions.
 
 **The `task` type.**
 
-- It converts to `bool` as "finished", so `WaitUntil(fx)` and `WaitUntil(a & b)` read naturally.
+- It converts to `bool` as "finished", so `wait until fx` and `wait until a & b` read naturally.
 - `stop a, b, …` (a statement) stops any number of tasks. Built-in functions, like everything else (section 2): `IsRunning(a)`. `Progress(a)`, from 0 to 1.
-- Converting a task to a string (`"… " + l`) gives its status text, for example `fx: 2/3 · WaitSeconds 0.4/1.5 s`. The Inspector shows this same text, so the UI and logs never disagree.
+- Converting a task to a string (`"… " + l`) gives its status text, for example `fx: 2/3 · wait Seconds 0.4/1.5 s`. The Inspector shows this same text, so the UI and logs never disagree.
 
 **Progress** for each kind of work:
 
 | Work | Progress |
 |---|---|
-| `WaitSeconds(t)` | elapsed / t |
+| `wait Seconds(t)` | elapsed / t |
 | a C# coroutine | reported by the coroutine itself, through the `TinyLang` class registration |
-| `WaitUntil(cond)` | 0 until it finishes. The Inspector shows a pulsing bar instead of a fill |
+| `wait until cond` | 0 until it finishes. The Inspector shows a pulsing bar instead of a fill |
 | a `fork` block | finished statements / total statements, with the current wait filling its own step |
-| `WaitAll(a, b, …)`, `WaitAll(list)` | average of its tasks (2 done + 1 half done = 5/6) |
-| `WaitAny(a, b, …)`, `WaitAny(list)` | maximum of its tasks |
+| `wait all a, b, …`, `wait all list` | average of its tasks (2 done + 1 half done = 5/6) |
+| `wait any a, b, …`, `wait any list` | maximum of its tasks |
 
 **Lifetime.** A task belongs to the script run that started it. The Inspector's `■` Stop and `↺` Reset end all of its tasks. The main flow does not finish (and its run handle is not done) until all of its tasks have finished.
 
@@ -381,10 +385,10 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 - There is only one pointer per level: the main flow has its ▶, and a running `fork` block has one ▶ inside the block. Tasks are not colored or labeled.
 - Each line whose forked task is still running is marked with a hollow `▷` in the gutter instead of a pointer.
 - The value cell of a `task` variable shows its status text and a progress bar, in the same neutral running / paused colors as any other wait.
-- `WaitAll` / `WaitAny` lines show the combined progress bar.
+- `wait all` / `wait any` lines show the combined progress bar.
 
 ![Running forks](mockups/slice5.png)
-*Running forks: hollow `▷` on lines whose task is running, one ▶ inside the `fork` block, task status text and a combined `WaitAll` bar (`mockups/slice5.png`).*
+*Running forks: hollow `▷` on lines whose task is running, one ▶ inside the `fork` block, task status text and a combined `wait all` bar (`mockups/slice5.png`).*
 
 ![Forks inside loops](mockups/slice6.png)
 *Loops: forked tasks inside a `for` loop with `if` / `else if`, paused (`mockups/slice6.png`).*
@@ -404,10 +408,10 @@ The reference mockup is `Mockup.af` (Affinity) in this folder. The PNGs in `mock
 | State | Image | Described in |
 |---|---|---|
 | Before a run (`TinyMethod`) | [slice1.png](mockups/slice1.png) | 4.1, 4.2, 4.5 |
-| Running, `WaitSeconds` progress | [slice2.png](mockups/slice2.png) | 4.1, 5.1 |
+| Running, `wait Seconds` progress | [slice2.png](mockups/slice2.png) | 4.1, 5.1 |
 | Paused | [slice3.png](mockups/slice3.png) | 4.1, 5.3 |
 | Compile errors and an orphan warning | [slice4.png](mockups/slice4.png) | 4.1, 4.4 |
-| Running forks (`▷`, `WaitAll`) | [slice5.png](mockups/slice5.png) | 5.4 |
+| Running forks (`▷`, `wait all`) | [slice5.png](mockups/slice5.png) | 5.4 |
 | Forks inside loops | [slice6.png](mockups/slice6.png) | 5.4 |
 
 When the mockup changes, re-export the PNGs with the same names so these links stay valid.
@@ -428,13 +432,13 @@ What is not kept: the global enum IDs of `TinyLibrary` / `LibraryManager` (repla
 2. `TinyMethod` interpreter with `if` / `for` / `while`.
 3. The `TinyLang` class, `[Ref]`, `[In]`/`[Out]` header rows and the Inspector value column.
 4. `TinyCoroutine` waits, pause / step and the runner.
-5. `fork`, `WaitAll` / `WaitAny` and progress.
+5. `fork`, `wait all` / `wait any` and progress.
 6. Edit-while-paused pointer remapping.
 
 ## 8. Open questions (summary)
 
 1. Control flow details: `&` vs `&&`, and the guard against loops that never wait (2, 5.1).
-2. `WaitUntil` evaluation model.
+2. `wait until` evaluation model.
 3. Row names for subclassed signatures, and whether a coroutine `Run` also takes an `onFinished` callback (3, 5.2).
 4. Writable globals?
 5. Initializers of variables added above the pointer.

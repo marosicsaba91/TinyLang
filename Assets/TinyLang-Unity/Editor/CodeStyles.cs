@@ -248,7 +248,7 @@ namespace Tiny.Editor
                     tok.kind == TokenKind.Indent || tok.kind == TokenKind.Dedent) continue;
                 if (tok.span.Start > pos) AppendGap(sb, code, pos, tok.span.Start);
                 string text = code.Substring(tok.span.Start, tok.span.Length);
-                sb.Append(Colored(text, ColorOf(tok, t + 1 < tokens.Count ? tokens[t + 1] : null, schema)));
+                sb.Append(Colored(text, ColorOf(tok, t > 0 ? tokens[t - 1] : null, t + 1 < tokens.Count ? tokens[t + 1] : null, schema)));
                 pos = tok.span.End;
             }
             if (pos < code.Length) AppendGap(sb, code, pos, code.Length);
@@ -275,7 +275,7 @@ namespace Tiny.Editor
             }
         }
 
-        static string ColorOf(Token tok, Token next, LanguageSchema schema)
+        static string ColorOf(Token tok, Token previous, Token next, LanguageSchema schema)
         {
             switch (tok.kind)
             {
@@ -289,6 +289,7 @@ namespace Tiny.Editor
                 case TokenKind.Break:
                 case TokenKind.Continue:
                 case TokenKind.Return:
+                case TokenKind.Wait:
                     return KeywordHex;
                 case TokenKind.True:
                 case TokenKind.False:
@@ -300,6 +301,7 @@ namespace Tiny.Editor
                     return StringHex;
                 case TokenKind.Identifier:
                     if (tok.text == TypeChecker.ProgressName || tok.text == "in") return KeywordHex; // the built-in 'prog', for (x in list)
+                    if (previous != null && previous.kind == TokenKind.Wait && Parser.IsWaitForm(tok.text)) return KeywordHex; // wait until / all / any
                     if (LanguageSchema.IsCollectionName(tok.text)) return TypeHex;
                     if (tok.text == "Ref" && next != null && next.kind == TokenKind.CloseBracket) return RefHex; // the [Ref] tag
                     if (schema != null && schema.FindType(tok.text) != null) return TypeHex;

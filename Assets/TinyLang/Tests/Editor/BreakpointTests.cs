@@ -60,7 +60,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void DebugCoroutinePausesUntilContinued()
         {
-            Execution run = Make("[Out] int n = 0\nn += 1\nWaitFrame()\nn += 10", ScriptKind.Coroutine, 4);
+            Execution run = Make("[Out] int n = 0\nn += 1\nwait Frame()\nn += 10", ScriptKind.Coroutine, 4);
             run.StartDebug();
             run.Tick(0);
             run.Tick(0.016f);
@@ -78,7 +78,7 @@ namespace Tiny.Compiler.Tests
         public void BreakpointsCanChangeDuringTheRun()
         {
             var lines = new HashSet<int>();
-            Execution run = Make("[Out] int n = 0\nn += 1\nWaitFrame()\nn += 10", ScriptKind.Coroutine);
+            Execution run = Make("[Out] int n = 0\nn += 1\nwait Frame()\nn += 10", ScriptKind.Coroutine);
             run.Breakpoints = lines;
             run.StartDebug();
             run.Tick(0);

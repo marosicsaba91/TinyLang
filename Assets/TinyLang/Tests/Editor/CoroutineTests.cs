@@ -68,7 +68,7 @@ namespace Tiny.Compiler.Tests
         public void WaitSecondsCountsScaledTime()
         {
             Level lv = new();
-            Execution run = lv.Start("Log(\"a\")\nWaitSeconds(2)\nLog(\"b\")");
+            Execution run = lv.Start("Log(\"a\")\nwait Seconds(2)\nLog(\"b\")");
             run.Tick(0.016f);
             Assert.That(lv.log, Is.EqualTo(new[] { "a" }));
             Assert.That(run.CurrentWait.kind, Is.EqualTo(WaitKind.Seconds));
@@ -86,7 +86,7 @@ namespace Tiny.Compiler.Tests
         public void ZeroOrNegativeSecondsDoNotWait()
         {
             Level lv = new();
-            Execution run = lv.Start("WaitSeconds(0)\nWaitSeconds(-1)\nLog(\"done\")");
+            Execution run = lv.Start("wait Seconds(0)\nwait Seconds(-1)\nLog(\"done\")");
             run.Tick(0);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(lv.log, Is.EqualTo(new[] { "done" }));
@@ -96,7 +96,7 @@ namespace Tiny.Compiler.Tests
         public void WaitFrameWaitsOneTick()
         {
             Level lv = new();
-            Execution run = lv.Start("[Out] int frames = 0\nfor (int i = 0; i < 3; i += 1)\n\tframes += 1\n\tWaitFrame()");
+            Execution run = lv.Start("[Out] int frames = 0\nfor (int i = 0; i < 3; i += 1)\n\tframes += 1\n\twait Frame()");
             int ticks = 0;
             while (run.Status == ExecutionStatus.Running && ticks < 100)
             {
@@ -111,7 +111,7 @@ namespace Tiny.Compiler.Tests
         public void WaitUntilChecksEveryTick()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] IDoor door\nWaitUntil(IsOpen(door))\nLog(\"through\")");
+            Execution run = lv.Start("[In] IDoor door\nwait until IsOpen(door)\nLog(\"through\")");
             run.Tick(0.1f);
             run.Tick(0.1f);
             Assert.That(run.CurrentWait.kind, Is.EqualTo(WaitKind.Until));
@@ -127,7 +127,7 @@ namespace Tiny.Compiler.Tests
         {
             Level lv = new()
 	            { doorOpen = true };
-            Execution run = lv.Start("[In] IDoor door\nWaitUntil(IsOpen(door))\nLog(\"through\")");
+            Execution run = lv.Start("[In] IDoor door\nwait until IsOpen(door)\nLog(\"through\")");
             run.Tick(0);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
         }
@@ -136,7 +136,7 @@ namespace Tiny.Compiler.Tests
         public void WaitUntilAtTheEndOfALoopSeesTheBlocksVariables()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] IDoor door\nint n = 0\nwhile (n < 1)\n\tbool shut = false\n\tn++\n\tWaitUntil(!shut & IsOpen(door))\nLog(\"through\")");
+            Execution run = lv.Start("[In] IDoor door\nint n = 0\nwhile (n < 1)\n\tbool shut = false\n\tn++\n\twait until !shut & IsOpen(door)\nLog(\"through\")");
             run.Tick(0.1f);
             run.Tick(0.1f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Running));
@@ -150,7 +150,7 @@ namespace Tiny.Compiler.Tests
         public void BlockingCoroutineCallRunsLikeUnity()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] IDoor door\nOpenSlowly(door)\nLog(\"after\")");
+            Execution run = lv.Start("[In] IDoor door\nwait OpenSlowly(door)\nLog(\"after\")");
             run.Tick(0.016f); // runs until the coroutine's first yield
             Assert.That(lv.log, Is.EqualTo(new[] { "opening" }));
             Assert.That(run.CurrentWait.kind, Is.EqualTo(WaitKind.Coroutine));
@@ -165,7 +165,7 @@ namespace Tiny.Compiler.Tests
         public void CoroutineYieldingSecondsWaits()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] ISpawnPoint p\n[In] IEnemy e\nSpawn(p, e, 3, 1)\nLog(\"all spawned\")");
+            Execution run = lv.Start("[In] ISpawnPoint p\n[In] IEnemy e\nwait Spawn(p, e, 3, 1)\nLog(\"all spawned\")");
             run.Tick(0.1f);
             Assert.That(lv.spawned, Is.EqualTo(1));
             run.Tick(0.5f);
@@ -181,7 +181,7 @@ namespace Tiny.Compiler.Tests
         public void PauseFreezesTimeAndContinueResumes()
         {
             Level lv = new();
-            Execution run = lv.Start("WaitSeconds(1)\nLog(\"b\")");
+            Execution run = lv.Start("wait Seconds(1)\nLog(\"b\")");
             run.Tick(0.016f); // starts the wait: time counts from the next tick
             run.Tick(0.5f);
             run.Pause();
@@ -197,7 +197,7 @@ namespace Tiny.Compiler.Tests
         public void RemainingTimeCanBeEditedWhilePaused()
         {
             Level lv = new();
-            Execution run = lv.Start("WaitSeconds(10)\nLog(\"b\")");
+            Execution run = lv.Start("wait Seconds(10)\nLog(\"b\")");
             run.Tick(1f);
             run.Pause();
             run.CurrentWait.Remaining = 0.25f;
@@ -211,7 +211,7 @@ namespace Tiny.Compiler.Tests
         public void StepWhilePausedRunsOneStatementAndStepsThroughWaits()
         {
             Level lv = new();
-            Execution run = lv.Start("Log(\"a\")\nWaitSeconds(0.25)\nLog(\"b\")\nWaitFrame()\nLog(\"c\")");
+            Execution run = lv.Start("Log(\"a\")\nwait Seconds(0.25)\nLog(\"b\")\nwait Frame()\nLog(\"c\")");
             run.Pause();
             Assert.That(Line(run), Is.EqualTo(1));
             run.Step();
@@ -240,7 +240,7 @@ namespace Tiny.Compiler.Tests
         public void StepOnABlockingCoroutineAdvancesIt()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] IDoor door\nOpenSlowly(door)\nLog(\"after\")");
+            Execution run = lv.Start("[In] IDoor door\nwait OpenSlowly(door)\nLog(\"after\")");
             run.Pause();
             run.Step(); // the [In] row
             run.Step(); // starts it: runs to its first yield
@@ -274,7 +274,7 @@ namespace Tiny.Compiler.Tests
         public void TimeAndWaitsInALoop()
         {
             Level lv = new();
-            Execution run = lv.Start("[Out] float took = 0\n[Ref] ILight lamp\nfloat start = time\nfor (int i = 1; i <= 3; i += 1)\n\tFlash(lamp, i)\n\tWaitSeconds(0.5)\ntook = time - start");
+            Execution run = lv.Start("[Out] float took = 0\n[Ref] ILight lamp\nfloat start = time\nfor (int i = 1; i <= 3; i += 1)\n\tFlash(lamp, i)\n\twait Seconds(0.5)\ntook = time - start");
             int ticks = 0;
             while (run.Status == ExecutionStatus.Running && ticks < 1000)
             {
@@ -290,7 +290,7 @@ namespace Tiny.Compiler.Tests
         public void StoppingClearsTheWait()
         {
             Level lv = new();
-            Execution run = lv.Start("WaitSeconds(5)");
+            Execution run = lv.Start("wait Seconds(5)");
             run.Tick(1);
             run.Stop();
             Assert.That(run.CurrentWait, Is.Null);
@@ -302,7 +302,7 @@ namespace Tiny.Compiler.Tests
         {
             Level lv = new();
             lv.lang.FindFunctions("OpenSlowly")[0].Implement(a => Throwing());
-            Execution run = lv.Start("[In] IDoor door\nOpenSlowly(door)");
+            Execution run = lv.Start("[In] IDoor door\nwait OpenSlowly(door)");
             run.Tick(0.1f);
             run.Tick(0.1f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Failed));
@@ -320,7 +320,7 @@ namespace Tiny.Compiler.Tests
         public void WaitAllAndWaitAnyOnFinishedTasksDoNotWait()
         {
             Level lv = new();
-            Execution run = lv.Start("task a\ntask b\nWaitAll(a, b)\nWaitAny(a)\nLog(\"x\")");
+            Execution run = lv.Start("task a\ntask b\nwait all a, b\nwait any a\nLog(\"x\")");
             run.Tick(0);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
         }
@@ -329,7 +329,7 @@ namespace Tiny.Compiler.Tests
         public void WaitsThroughTheTickApiOnlyInACoroutineRun()
         {
             Level lv = new();
-            CompiledScript script = CompileOk("Log(\"a\")\nWaitSeconds(1)", lv.lang, ScriptKind.Coroutine);
+            CompiledScript script = CompileOk("Log(\"a\")\nwait Seconds(1)", lv.lang, ScriptKind.Coroutine);
             MethodResult r = MethodRunner.Run(script);
             Assert.That(r.status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(r.error.message, Does.Contain("only a TinyCoroutine can run it"));

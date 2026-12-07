@@ -66,8 +66,8 @@ namespace Tiny
     }
 
     /// <summary>
-    /// A typed script that runs over time, usable from any C# host: it may wait (WaitSeconds,
-    /// WaitFrame, WaitUntil, blocking C# coroutines) and can be paused, stepped and stopped. The host
+    /// A typed script that runs over time, usable from any C# host: it may wait ('wait Seconds(1)',
+    /// 'wait until c', C# coroutines) and can be paused, stepped and stopped. The host
     /// drives it with <see cref="Tick"/>. The source holds the [In] / [Out] rows and the code. In Unity,
     /// use the serialized TinyUnityCoroutine field, which the shared runner ticks every frame.
     /// </summary>

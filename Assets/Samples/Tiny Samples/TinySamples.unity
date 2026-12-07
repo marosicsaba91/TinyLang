@@ -620,7 +620,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.WaitsSample
   countdown:
-    code: "[In] int from = 3\nfor (int i = from; i > 0; i--)\n\tLog(\"Launch in\", i)\n\tWaitSeconds(1)\nLog(\"Lift off!\")\nWaitFrame()\nfloat launched = time\nWaitUntil(time > launched + 2)\nLog(\"In orbit after\", Round(time - launched, 1))"
+    code: "[In] int from = 3\nfor (int i = from; i > 0; i--)\n\tLog(\"Launch in\", i)\n\twait Seconds(1)\nLog(\"Lift off!\")\nwait Frame()\nfloat launched = time\nwait until time > launched + 2\nLog(\"In orbit after\", Round(time - launched, 1))"
     inputs: []
     outputs: []
     refs: []
@@ -671,7 +671,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.ForkSample
   show:
-    code: "// fork runs its indented block next to the main code\ntask blink = fork\n\twhile (true)\n\t\tLog(\"blink\")\n\t\tWaitSeconds(0.5)\ntask load = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprog = (i + WaitSeconds(0.5)) / 4\ntask timer = fork\n\tWaitSeconds(1.5)\nWaitAny(load, timer)\nLog(IsRunning(load) ? \"The timer was first\" : \"Loading was first\")\nWaitAll(load, timer)\nstop blink\nLog(\"Done, \" + blink)"
+    code: "// fork runs its indented block next to the main code\ntask blink = fork\n\twhile (true)\n\t\tLog(\"blink\")\n\t\twait Seconds(0.5)\ntask load = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprog = (i + wait Seconds(0.5)) / 4\ntask timer = fork\n\twait Seconds(1.5)\nwait any load, timer\nLog(IsRunning(load) ? \"The timer was first\" : \"Loading was first\")\nwait all load, timer\nstop blink\nLog(\"Done, \" + blink)"
     inputs: []
     outputs: []
     refs: []
@@ -781,7 +781,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.RefSample
   behaviour:
-    code: "[Ref] Transform follower\n[Ref] Transform target\nfloat speed = 1;\nwhile (true)\n\tVector3 currentP= follower.Position\n\tVector3 targetP = target.Position\n\tVector3 nextP = MoveTowards(currentP, targetP, speed * deltaTime)\n\tfollower.Position = nextP\n\tWaitFrame()"
+    code: "[Ref] Transform follower\n[Ref] Transform target\nfloat speed = 1;\nwhile (true)\n\tVector3 currentP= follower.Position\n\tVector3 targetP = target.Position\n\tVector3 nextP = MoveTowards(currentP, targetP, speed * deltaTime)\n\tfollower.Position = nextP\n\twait Frame()"
     inputs: []
     outputs: []
     refs:
@@ -897,7 +897,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.RefSample
   behaviour:
-    code: "[Ref] Transform self\nfloat smoothTime = 0.1\nfloat boundX = 5\nfloat boundY = 3\n\nVector3 velocity\nVector3 current = self.Position\n\nwhile (true)\n\tVector3 goal = (Random(-boundX, boundX), Random(-boundY, boundY), 0)\n\twhile (Distance(current, goal) > 0.01) \n\t\tcurrent = self.Position\n\t\tself.Position = SmoothDamp(current, goal, velocity, smoothTime)\n\t\tWaitFrame()\n\tfloat waitTime = Random(0.5, 2)\n\tWaitSeconds(waitTime);"
+    code: "[Ref] Transform self\nfloat smoothTime = 0.1\nfloat boundX = 5\nfloat boundY = 3\n\nVector3 velocity\nVector3 current = self.Position\n\nwhile (true)\n\tVector3 goal = (Random(-boundX, boundX), Random(-boundY, boundY), 0)\n\twhile (Distance(current, goal) > 0.01) \n\t\tcurrent = self.Position\n\t\tself.Position = SmoothDamp(current, goal, velocity, smoothTime)\n\t\twait Frame()\n\tfloat waitTime = Random(0.5, 2)\n\twait Seconds(waitTime);"
     inputs: []
     outputs: []
     refs:

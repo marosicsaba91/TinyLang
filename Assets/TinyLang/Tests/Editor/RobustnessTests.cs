@@ -64,7 +64,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("fork")]
         [TestCase("fork {")]
         [TestCase("task t = fork")]
-        [TestCase("task t = fork\n\ttask u = fork\n\t\tWaitFrame()")]
+        [TestCase("task t = fork\n\ttask u = fork\n\t\twait Frame()")]
         [TestCase("x = a ? b")]
         [TestCase("x = a ? b :")]
         [TestCase("x = ? :")]
@@ -87,9 +87,9 @@ namespace Tiny.Compiler.Tests
         [TestCase("x = !(1, 2)")]
         [TestCase("bool b = (1, 2) == (1, 2)")]
         [TestCase("Log(\"\" + (true ? (1, 2) : (3, 4)))")]
-        [TestCase("WaitAll()")]
+        [TestCase("wait all ")]
         [TestCase("stop 1, 2")]
-        [TestCase("task t = fork\n\tWaitAll(t)")]
+        [TestCase("task t = fork\n\twait all t")]
         [TestCase("\0\u0001ÿ￿")]
         [TestCase("ü = 3")]
         public void EdgeCases(string source)
@@ -129,7 +129,7 @@ namespace Tiny.Compiler.Tests
         {
             StringBuilder sb = new();
             for (int i = 0; i < 40; i++) sb.Append('\t', i).Append("if (true)\n");
-            string ifs = sb.Append('\t', 40).Append("WaitFrame()\n").ToString();
+            string ifs = sb.Append('\t', 40).Append("wait Frame()\n").ToString();
             AssertClean(Coroutine(ifs));
             string sum = "[Out] int o = 0\no = 1" + Repeat(" + 1", 100);
             AssertClean(Method(sum));

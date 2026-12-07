@@ -24,35 +24,35 @@ float startTime = time
 task fx = fork
 	while (true)
 		Flash(alarm, hardMode ? 5 : 2)
-		WaitSeconds(1.5)
+		wait Seconds(1.5)
 
 for (int wave = 1; wave <= waveCount; wave++)
 	int count = 10 + wave * (hardMode ? 8 : 4)
 	float gap = Max(0.2, 1 - wave * 0.15)
 
 	task a = fork
-		Spawn(left, grunt, count, gap)
+		wait Spawn(left, grunt, count, gap)
 	task b = fork
-		Spawn(right, grunt, count, gap)
+		wait Spawn(right, grunt, count, gap)
 	spawned += count * 2
 
 	if (wave == waveCount)
 		// Final wave: a brute race on top
 		task l = fork
-			Spawn(left, brute, 2, 1)
+			wait Spawn(left, brute, 2, 1)
 		task r = fork
-			Spawn(right, brute, 2, 1)
-		WaitAny(l, r)
+			wait Spawn(right, brute, 2, 1)
+		wait any l, r
 		Log(""Brute side first: "" + (IsRunning(l) ? ""right"" : ""left""))
 		stop l, r
 		spawned += 2
 	else if (hardMode & wave % 2 == 0)
-		Spawn(left, brute, 1, 0)      // blocks
+		wait Spawn(left, brute, 1, 0)      // blocks
 		spawned += 1
 
-	WaitAll(a, b)
+	wait all a, b
 	Log(""Wave "" + wave + "" done at "" + Round(time - startTime, 1) + "" s"")
-	WaitSeconds(wave < waveCount ? 3 : 0)
+	wait Seconds(wave < waveCount ? 3 : 0)
 
 stop fx    // ends the endless alarm loop
 waveTime = time - startTime
@@ -84,7 +84,7 @@ waveTime = time - startTime
             ExpressionStatement blocking = (ExpressionStatement)ifStmt.Branches[1].Body.Statements[0];
             Assert.That(((CallExpression)blocking.Expression).Function.Kind, Is.EqualTo(FunctionKind.Coroutine));
 
-            // WaitSeconds(wave < waveCount ? 3 : 0): an int argument converted to float
+            // wait Seconds(wave < waveCount ? 3 : 0): an int argument converted to float
             CallExpression wait = (CallExpression)((ExpressionStatement)forLoop.Body.Statements.Last()).Expression;
             Assert.That(wait.Arguments[0].Type, Is.EqualTo(TinyType.Int));
             Assert.That(wait.Arguments[0].ConvertedType, Is.EqualTo(TinyType.Float));
@@ -105,7 +105,7 @@ waveTime = time - startTime
         [Test]
         public void Waits()
         {
-            AssertClean(Coroutine("[In] IDoor door\nWaitSeconds(2)\nWaitFrame()\nWaitUntil(IsOpen(door))"));
+            AssertClean(Coroutine("[In] IDoor door\nwait Seconds(2)\nwait Frame()\nwait until IsOpen(door)"));
         }
 
         // Sections 4.2 and 2: the damage formula of a TinyMethod<TestTinyLang_Combat, (Vector2 hitDir, IStats target), float>
@@ -160,7 +160,7 @@ if (damage > 40)
         {
             LanguageSchema lang = LevelLang();
             lang.AddReferenceType("IWeapon");
-            CompileResult r = Coroutine("[Ref] IWeapon oldWeapon\nWaitFrame()", lang);
+            CompileResult r = Coroutine("[Ref] IWeapon oldWeapon\nwait Frame()", lang);
             AssertOk(r);
             Assert.That(r.Refs.Single().Name, Is.EqualTo("oldWeapon"));
         }
@@ -169,7 +169,7 @@ if (damage > 40)
         [Test]
         public void FreeFunctionCalls()
         {
-            AssertClean(Coroutine("[In] ILight alarm\n[In] ISpawnPoint left\n[In] IEnemy grunt\nFlash(alarm, 3)\nSpawn(left, grunt, 20, 0.5)"));
+            AssertClean(Coroutine("[In] ILight alarm\n[In] ISpawnPoint left\n[In] IEnemy grunt\nFlash(alarm, 3)\nwait Spawn(left, grunt, 20, 0.5)"));
         }
 
         // Section 2: Vector2 v = (5, 5.25), Vector3 p = (1, 2, 3), (5) stays a number
@@ -179,11 +179,11 @@ if (damage > 40)
             AssertClean(Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\nint five = (5)\no = v.x + five\nif (p == (1, 2, 3))\n\to += 1"));
         }
 
-        // Section 5.4: WaitUntil(fx) and WaitUntil(a & b) read naturally
+        // Section 5.4: wait until fx and wait until a & b read naturally
         [Test]
         public void TaskAsCondition()
         {
-            AssertClean(Coroutine("task fx = fork\n\tWaitSeconds(1)\ntask a = fork\n\tWaitFrame()\ntask b = fork\n\tWaitFrame()\nWaitUntil(fx)\nWaitUntil(a & b)"));
+            AssertClean(Coroutine("task fx = fork\n\twait Seconds(1)\ntask a = fork\n\twait Frame()\ntask b = fork\n\twait Frame()\nwait until fx\nwait until a & b"));
         }
     }
 }
