@@ -371,6 +371,58 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void AOneLineForkTakesItsWaitsProgressThenRunsItsBlock()
+        {
+            Level lv = new();
+            Execution run = lv.Start("task t = fork WaitSeconds(2)\n\tLog(\"after\")\n\tWaitSeconds(1)\nWaitAll(t)\nLog(\"done\")");
+            run.Tick(0);
+            ForkTask task = run.Tasks.Single();
+            Assert.That(task.UsesProgress, Is.True);
+            run.Tick(1);
+            Assert.That(task.Progress, Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(lv.log, Is.Empty);
+            run.Tick(1);
+            Assert.That(lv.log, Is.EqualTo(new[] { "after" }));
+            Assert.That(task.Progress, Is.EqualTo(1f)); // the block's own waits don't count
+            Assert.That(task.IsRunning, Is.True);
+            run.Tick(1);
+            Assert.That(lv.log, Is.EqualTo(new[] { "after", "done" }));
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
+        public void EndForkEndsTheTaskFromInsideItsLoops()
+        {
+            Level lv = new();
+            Execution run = lv.Start("int n = 0\ntask t = fork loop\n\twhile (true)\n\t\tn++\n\t\tif (n == 3)\n\t\t\tend fork\n\t\tWaitFrame()\nWaitAll(t)\nLog(\"n \" + n)");
+            lv.RunAll(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "n 3" }));
+            Assert.That(run.Tasks.Single().IsFinished, Is.True);
+            Assert.That(run.Tasks.Single().IsStopped, Is.False);
+        }
+
+        [Test]
+        public void LoopRunsUntilStopped()
+        {
+            Level lv = new();
+            Execution run = lv.Start("int n = 0\ntask fx = fork loop\n\tn++\n\tWaitFrame()\nWaitFrame()\nWaitFrame()\nStop(fx)\nLog(\"n \" + n)");
+            lv.RunAll(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "n 2" }));
+        }
+
+        [Test]
+        public void RefCollectionsComeFromTheRefs()
+        {
+            Level lv = new();
+            Execution run = lv.Start("[Ref] List<ILight> lamps\n[Ref] Map<string, ILight> named\nfor (ILight l in lamps)\n\tFlash(l, 1)\nFlash(named[\"b\"], 2)\nLog(\"\" + lamps.Count)");
+            run.refs["lamps"] = new List<object> { "x", "y" };
+            run.refs["named"] = new Dictionary<string, object> { { "b", "z" } };
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());
+            Assert.That(lv.log, Is.EqualTo(new[] { "flash 1 @0", "flash 1 @0", "flash 2 @0", "2" }));
+        }
+
+        [Test]
         public void TheWaveScriptInHardMode()
         {
             Level lv = new();

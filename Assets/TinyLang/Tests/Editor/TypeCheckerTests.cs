@@ -453,7 +453,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RefNeedsAReferenceType()
         {
-            AssertSingleError(Coroutine("[Ref] int x\nLog(\"\" + x)"), "A [Ref] row needs a reference type, but 'int' is not one");
+            AssertSingleError(Coroutine("[Ref] int x\nLog(\"\" + x)"), "A [Ref] row needs a reference type, or a List, Set or Map of one (a Map's keys string, int or an enum), but 'int' is not one");
+            AssertSingleError(Coroutine("[Ref] List<int> x\nLog(\"\" + x)"), "but 'List<int>' is not one");
+            AssertSingleError(Coroutine("[Ref] Map<ILight, IDoor> x\nLog(\"\" + x)"), "but 'Map<ILight, IDoor>' is not one");
         }
 
         [Test]
@@ -600,13 +602,38 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void NothingFollowsForkOnItsLine()
+        public void OnlyASingleWaitFollowsForkOnItsLine()
         {
-            AssertSingleError(Coroutine("task t = fork WaitSeconds(5)\nStop(t)"), "Nothing can follow 'fork' on its line: put the forked code in an indented block under it");
-            AssertSingleError(Coroutine("fork Log(\"a\")"), "Nothing can follow 'fork' on its line");
-            // A block under the line is still the fork's body: no second error for it.
-            AssertSingleError(Coroutine("task t = fork WaitSeconds(5)\n\tWaitFrame()\nStop(t)"), "Nothing can follow 'fork' on its line");
+            CompileResult r = Coroutine("task t = fork WaitSeconds(5)\nStop(t)");
+            AssertClean(r);
+            Assert.That(((ForkExpression)((VariableDeclaration)r.Script.Statements[0]).Initializer).UsesProgress, Is.True);
+            AssertClean(Coroutine("[Ref] IDoor door\ntask t = fork WaitUntil(IsOpen(door))\n\tLog(\"open\")\n\tWaitSeconds(1)\nWaitAll(t)"));
+            AssertClean(Coroutine("[In] ISpawnPoint p\n[In] IEnemy e\nfork Spawn(p, e, 3, 1)"));
+            AssertSingleError(Coroutine("fork Log(\"a\")"), "Only a wait can follow 'fork' on its line, and 'Log' doesn't wait");
+            AssertSingleError(Coroutine("task t = fork WaitSeconds(5) + 1\nStop(t)"), "Only a single wait can follow 'fork' on its line");
+            AssertSingleError(Coroutine("task t = fork WaitSeconds(5) WaitFrame()\nStop(t)"), "Nothing more can follow the wait of 'fork' on its line");
             AssertClean(Coroutine("task t = fork\n\tWaitSeconds(3)\nWaitAll(t)"));
+        }
+
+        [Test]
+        public void LoopIsWhileTrue()
+        {
+            CompileResult r = Coroutine("[Out] int n = 0\nloop\n\tn++\n\tWaitFrame()");
+            AssertClean(r);
+            var w = (WhileStatement)r.Script.Statements[1];
+            Assert.That(((LiteralExpression)w.Condition).Value, Is.EqualTo(true));
+            AssertClean(Coroutine("task fx = fork loop\n\tWaitFrame()\nStop(fx)"));
+            AssertError(Coroutine("int loop = 1"), "'loop' is a keyword");
+            AssertError(Coroutine("loop\nWaitFrame()"), "an indented block");
+        }
+
+        [Test]
+        public void EndForkOnlyInsideAFork()
+        {
+            AssertClean(Coroutine("int n = 0\ntask t = fork loop\n\tn++\n\tif (n > 3)\n\t\tend fork\n\tWaitFrame()\nWaitAll(t)"));
+            AssertClean(Coroutine("task t = fork WaitSeconds(1)\n\tend fork\nWaitAll(t)"));
+            AssertSingleError(Coroutine("loop\n\tend fork"), "'end fork' ends the fork block it is in, so it can only be inside a fork block");
+            AssertSingleError(Coroutine("task t = fork\n\tWaitFrame()\nend\nWaitAll(t)"), "'end' is only used as 'end fork'");
         }
 
         [Test]
@@ -687,6 +714,16 @@ namespace Tiny.Compiler.Tests
             AssertSingleError(Coroutine("[Ref] ILight a\n[Ref] ILight b\na = b"), "'a' is a [Ref] row: its object is set in the Inspector, and the code can't change it");
             AssertClean(Coroutine("[In] ILight a\n[Ref] ILight b\na = b\nFlash(a, 1)"));
             AssertClean(Coroutine("[Ref] ILight a\nILight b = a\nb = a\nFlash(b, 1)"));
+        }
+
+        [Test]
+        public void RefCollectionsAreReadOnly()
+        {
+            AssertClean(Coroutine("[Ref] List<ILight> lamps\n[Ref] Set<IDoor> doors\n[Ref] Map<string, ILight> named\nfor (ILight l in lamps)\n\tFlash(l, 1)\nFlash(lamps[0], 1)\nFlash(named[\"a\"], lamps.Count)\nList<ILight> copy = lamps\nWaitUntil(doors.Count > copy.Count)"));
+            AssertSingleError(Coroutine("[Ref] List<ILight> lamps\n[Ref] ILight a\nlamps.Add(a)"), "'lamps' is a [Ref] row: its items are set in the Inspector, and the code can't change them");
+            AssertSingleError(Coroutine("[Ref] List<ILight> lamps\n[Ref] ILight a\nlamps[0] = a"), "'lamps' is a [Ref] row");
+            AssertSingleError(Coroutine("[Ref] Map<int, ILight> m\nm.Remove(1)"), "'m' is a [Ref] row");
+            AssertSingleError(Coroutine("[Ref] List<ILight> a\n[Ref] List<ILight> b\na = b"), "'a' is a [Ref] row");
         }
 
         [Test]

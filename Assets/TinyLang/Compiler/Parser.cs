@@ -320,7 +320,8 @@ namespace Tiny.Compiler
 
         static bool IsKeywordToken(TokenKind k) =>
             k == TokenKind.If || k == TokenKind.Else || k == TokenKind.While || k == TokenKind.For ||
-            k == TokenKind.Fork || k == TokenKind.Return || k == TokenKind.True || k == TokenKind.False;
+            k == TokenKind.Fork || k == TokenKind.Loop || k == TokenKind.End || k == TokenKind.Return ||
+            k == TokenKind.True || k == TokenKind.False;
 
         // ---- Statements ---------------------------------------------------------------------
 
@@ -336,6 +337,8 @@ namespace Tiny.Compiler
                 {
                     case TokenKind.If: return ParseIf();
                     case TokenKind.While: return ParseWhile();
+                    case TokenKind.Loop: return ParseLoop();
+                    case TokenKind.End: return ParseEndFork();
                     case TokenKind.For: return ParseFor();
                     case TokenKind.Return: return new ReturnStatement { Span = Next().span };
                     case TokenKind.OpenBracket:
@@ -532,8 +535,9 @@ namespace Tiny.Compiler
         }
 
         /// <summary>
-        /// 'fork' ends its line; the forked code is the indented block under it. Nothing may follow it
-        /// on the same line, not even a call: "task t = fork WaitSeconds(5)" is an error.
+        /// The forked code is the indented block under 'fork'. Only a 'loop' or a single wait may follow
+        /// 'fork' on its line: "fork loop" forks the loop and its block, "task t = fork WaitSeconds(5)"
+        /// forks the wait (the task's progress is the wait's) and then the block under it, if any.
         /// </summary>
         Expression ParseFork()
         {
@@ -543,14 +547,28 @@ namespace Tiny.Compiler
                 Block body = ParseBlock();
                 return new ForkExpression { Body = body, Span = From(fork) };
             }
+            if (Current.kind == TokenKind.Loop)
+            {
+                Statement loop = ParseLoop();
+                var body = new Block { Span = loop.Span };
+                body.Statements.Add(loop);
+                return new ForkExpression { Body = body, Span = From(fork) };
+            }
             if (!AtStatementEnd)
             {
-                Token first = Current;
-                Error(first.span, "Nothing can follow 'fork' on its line: put the forked code in an indented block under it");
+                Expression first = ParseExpression();
+                var body = new Block();
+                var result = new ForkExpression { Body = body, Wait = first as CallExpression };
+                if (result.Wait != null)
+                    body.Statements.Add(new ExpressionStatement { Expression = first, Span = first.Span });
+                else if (!(first is ErrorExpression))
+                    Error(first.Span, "Only a single wait can follow 'fork' on its line, for example: task t = fork WaitSeconds(2). Put other code in an indented block under it");
+                if (!AtStatementEnd && result.Wait != null) Error(Current.span, "Nothing more can follow the wait of 'fork' on its line: put the rest in an indented block under it");
                 SkipRestOfStatement();
-                // A block under the line is still the fork's body, so it isn't reported as unexpected.
-                if (AtBlockStart) ParseBlock();
-                return new ErrorExpression { Span = From(fork) };
+                if (AtBlockStart) body.Statements.AddRange(ParseBlock().Statements);
+                body.Span = From(fork);
+                result.Span = From(fork);
+                return result;
             }
             Error(MissingSpan(), "'fork' needs an indented block under it");
             return new ErrorExpression { Span = fork.span };
@@ -559,7 +577,7 @@ namespace Tiny.Compiler
         
         /// <summary>
         /// Statements up to the end of the block (a Dedent) or of the script. An indented line that
-        /// no 'if', 'while', 'for' or 'fork' opened is reported, and its statements are kept.
+        /// no 'if', 'while', 'loop', 'for' or 'fork' opened is reported, and its statements are kept.
         /// </summary>
         void ParseStatements(List<Statement> statements, bool inBlock)
         {
@@ -576,7 +594,7 @@ namespace Tiny.Compiler
                 }
                 if (Current.kind == TokenKind.Indent)
                 {
-                    Error(Current.span, "Unexpected indentation: only the lines under 'if', 'else', 'while', 'for' or 'fork' are indented");
+                    Error(Current.span, "Unexpected indentation: only the lines under 'if', 'else', 'while', 'loop', 'for' or 'fork' are indented");
                     statements.AddRange(ParseIndentedBlock().Statements);
                     SkipSeparators();
                     continue;
@@ -617,7 +635,7 @@ namespace Tiny.Compiler
             }
         }
 
-        /// <summary>The body of 'if', 'else', 'while', 'for' or 'fork': the indented lines under it.</summary>
+        /// <summary>The body of 'if', 'else', 'while', 'loop', 'for' or 'fork': the indented lines under it.</summary>
         Block ParseBlock()
         {
             if (AtBlockStart)
@@ -722,6 +740,32 @@ namespace Tiny.Compiler
             stmt.Body = ParseBlock();
             stmt.Span = From(first);
             return stmt;
+        }
+
+        /// <summary>'loop' and an indented block: while (true).</summary>
+        Statement ParseLoop()
+        {
+            Token first = Next();
+            var stmt = new WhileStatement
+            {
+                Condition = new LiteralExpression { Kind = LiteralKind.Bool, Value = true, Span = first.span },
+                Body = ParseBlock(),
+            };
+            stmt.Span = From(first);
+            return stmt;
+        }
+
+        /// <summary>'end fork': ends the fork block it is in.</summary>
+        Statement ParseEndFork()
+        {
+            Token first = Next();
+            if (Current.kind != TokenKind.Fork)
+            {
+                Error(first.span, "'end' is only used as 'end fork'");
+                return new ErrorStatement { Span = first.span };
+            }
+            Next();
+            return new EndForkStatement { Span = From(first) };
         }
 
         Statement ParseFor()

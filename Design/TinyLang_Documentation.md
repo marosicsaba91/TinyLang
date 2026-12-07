@@ -45,9 +45,9 @@ public class CombatLang : TinyLang
 - Vector literals need no `new`: a bracketed, comma-separated list is typed from its target. `Vector2 v = (5, 5.25)` and `Vector3 p = (1, 2, 3)`. `(5)` stays an ordinary bracketed number. Vectors are not built in: any value type registered with a constructor (`b.AddValueType<Color>().Constructor((float r, float g, float b) => new Color(r, g, b))`) gets literals the same way; `TinyLibrary_Unity.AddVectors` registers Vector2 / Vector3 like that.
 - **Statements:** declarations (`int count = 10`, or `int total += gain`: a compound operator in a declaration works on the value the variable keeps from its last time in scope, or the last run, `default(T)` at first; `int n = n + 1` reads it the same way), assignments (`=`, `+=`, `-=`, `*=`, `/=`), increment and decrement (`count++`, `count--`, on `int` and `float` variables only), function calls, waits (5.1), `fork` (5.4), and control flow:
   - `if (…)` / `else if (…)` / `else`
-  - `while (…)`
+  - `while (…)`, and `loop`, which is `while (true)`
   - `for (int i = 1; i <= n; i++)`, C-style, with the loop variable scoped to the loop.
-  - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. A block can't be empty; a line holding only `;` is an empty body. The Inspector draws a tab 2 characters wide, and the Tab key inserts a tab.
+  - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `loop`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. A block can't be empty; a line holding only `;` is an empty body. The Inspector draws a tab 2 characters wide, and the Tab key inserts a tab.
   - `x++` / `x--` are statements of their own (like `x += 1`), postfix only; they have no value, so `y = x++` is an error.
   - `return` ends the whole run at once, also from inside a loop or a `fork` block; running forks stop and every variable, `[Out]` rows included, keeps its current value. Nothing can follow it on its line.
   - **[OPEN]** `break` / `continue`: not in v1 unless a real script needs them.
@@ -181,6 +181,7 @@ damage = Attack(target) * hitDir.x
 `[Ref] ILight lamp` written in the code is the object used **at runtime**. It is a row like `[In]` / `[Out]`: it has no value (`= ...` is an error), stands only at the top level, and the code can't assign it. The editor draws an Object field inline at the end of that line. Healthy references have no extra buttons, and you clear one with the Object field's "None".
 
 - Values are stored in a serialized dictionary keyed by variable name: `name → UnityEngine.Object`.
+- `[Ref] List<ILight> lamps`, `[Ref] Set<ILight>` and `[Ref] Map<string, ILight>` (keys string, int or an enum) hold several objects. Their cell shows the item count and a ▾ dropdown that lists an object field per item (a Map's key in front of it). The code can read them, not change them.
 - The declared type must be a whitelisted interface or `UnityEngine.Object` type. The Object field only accepts matching objects.
 - **Renames keep the reference.** On each recompile the old and new reference lists are compared. A reference with the same name is kept. When one name disappears and a new one of the same type appears at the same position, it counts as a rename, and the dictionary key moves with it.
 - **Deleting a reference line** removes its entry, recorded with Unity's Undo, so Ctrl+Z restores both the line and the object.
@@ -282,7 +283,20 @@ On recompile:
 
 ### 5.4 Parallel tasks
 
-A script can start work that runs next to the main flow. Parallelism is always explicit: a coroutine call **without** `fork` blocks as usual, so a reader can see at a glance what runs in parallel. The forked code is always the indented block under `fork`, and nothing can follow `fork` on its line, not even a single call: `task timer = fork WaitSeconds(5)` is a compile error, and the timer is written as `task timer = fork` with `WaitSeconds(5)` indented on the next line.
+A script can start work that runs next to the main flow. Parallelism is always explicit: a coroutine call **without** `fork` blocks as usual, so a reader can see at a glance what runs in parallel. The forked code is the indented block under `fork`. Two short forms fit on the `fork` line:
+
+- **A single wait:** `task timer = fork WaitSeconds(5)`. The task's progress is that wait's progress. An indented block under it may follow, and runs after the wait (its own waits don't count toward the progress). Nothing else can follow `fork` on its line.
+- **`fork loop`:** the loop and its block under it run as the task, until it is stopped or ends itself.
+
+`end fork` ends the fork block it is in (the task counts as finished), also from inside its loops. Outside a fork block it is a compile error.
+
+```
+task limit = fork WaitSeconds(runLimit)
+	Log("Time ran out")
+task clock = fork loop
+	message.Value = "Time: " + Round(time - start, 1)
+	WaitFrame()
+```
 
 ```
 [Ref] ISpawnPoint left

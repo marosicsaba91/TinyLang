@@ -162,6 +162,7 @@ namespace Tiny.Compiler
         public Block Else;
     }
 
+    /// <summary>while (…) with an indented block; 'loop' is the same with the condition true.</summary>
     public sealed class WhileStatement : Statement
     {
         public Expression Condition;
@@ -187,6 +188,9 @@ namespace Tiny.Compiler
 
     /// <summary>`return`: ends the whole run at once (its tasks too); the values stay.</summary>
     public sealed class ReturnStatement : Statement { }
+
+    /// <summary>`end fork`: ends the task of the innermost fork block it is in, from any loop depth (it counts as finished).</summary>
+    public sealed class EndForkStatement : Statement { }
 
     /// <summary>Placeholder for a statement that could not be parsed.</summary>
     public sealed class ErrorStatement : Statement { }
@@ -310,10 +314,16 @@ namespace Tiny.Compiler
         public Expression Index;
     }
 
-    /// <summary>'fork' with the indented block under it (nothing may follow 'fork' on its line). Its type is task.</summary>
+    /// <summary>
+    /// 'fork' with the indented block under it, or 'fork loop' with the loop's block, or 'fork WaitX(…)':
+    /// a single wait on the fork's line, then the optional block. Its type is task.
+    /// </summary>
     public sealed class ForkExpression : Expression
     {
+        /// <summary>All of the forked code: for 'fork WaitX(…)' its first statement is "prog = WaitX(…)", then the block's.</summary>
         public Block Body;
+        /// <summary>The wait of 'fork WaitX(…)', or null: the task's progress is that wait's.</summary>
+        public CallExpression Wait;
 
         // Bound
         /// <summary>The fork block uses 'prog' (its task's progress is that value).</summary>

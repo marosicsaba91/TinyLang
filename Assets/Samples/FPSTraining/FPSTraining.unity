@@ -611,7 +611,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.FPSTraining
   training:
-    code: "[Ref] IStringState instruction\n[Ref] IStringState message\n[Ref] IFloatState turned\n[Ref] IBoolState inStart\n[Ref] IBoolState inMarker\n[Ref] IEvent jumped\n[Ref] IBoolState hurdlesEnd\n[Ref] IBoolState button1\n[Ref] IBoolState button2\n[Ref] IBoolState button3\n[Ref] IBoolState button4\n[Ref] IBoolState button5\n[Ref] IBoolState parkourTop\n[Ref] IBoolState cubeA\n[Ref] IBoolState cubeB\n[Ref] IBoolState cubeC\n[Ref] IBoolState coin1\n[Ref] IBoolState coin2\n[Ref] IBoolState coin3\n[Ref] IBoolState coin4\n[Ref] IBoolState coin5\n[Ref] IBoolState coin6\n[Ref] IBoolState coin7\n[Ref] IBoolState coin8\n[Ref] IBoolState coin9\n[Ref] IBoolState coin10\n[Ref] IBoolState coin11\n[Ref] IBoolState coin12\n[Ref] IBoolState coin13\n[Ref] IBoolState coin14\n[Ref] IBoolState coin15\nList<IBoolState> buttons = [button1, button2, button3, button4, button5]\nList<IBoolState> coins = [coin1, coin2, coin3, coin4, coin5, coin6, coin7, coin8, coin9, coin10, coin11, coin12, coin13, coin14, coin15]\nint steps = 8\nfloat runLimit = 8\nfloat coinLimit = 180\n\n// Set up the playground\nturned.Value = 0\ncubeA.Value = false\ncubeB.Value = false\ncubeC.Value = false\n// The coins stay hidden (as picked up) until the coin rush\nfor (IBoolState coin in coins)\n\tcoin.Value = true\nmessage.Value = \"\"\n\n// 1. Look around, with a hint if it takes long\ninstruction.Value = \"Look around: turn a full circle with the mouse\"\ntask lookHint = fork\n\tWaitSeconds(6)\n\tmessage.Value = \"Hint: move the mouse left or right\"\nWaitUntil(turned.Value >= 360)\nStop(lookHint)\nmessage.Value = \"\"\nLog(\"Looked around\")\nprog += 1.0 / steps\n\n// 2. A timed run: too slow and you go back to the start pad\nbool inTime = false\nwhile (!inTime)\n\tinstruction.Value = \"Stand on the green start pad\"\n\tWaitUntil(inStart.Value)\n\tinstruction.Value = \"Run to the blue marker in \" + runLimit + \" seconds. The clock starts when you leave the pad\"\n\tWaitUntil(!inStart.Value)\n\tfloat start = time\n\ttask reach = fork\n\t\tWaitUntil(inMarker.Value)\n\ttask limit = fork\n\t\tWaitSeconds(runLimit)\n\ttask clock = fork\n\t\twhile (true)\n\t\t\tmessage.Value = \"Time: \" + Round(time - start, 1)\n\t\t\tWaitFrame()\n\tWaitAny(reach, limit)\n\tStop(reach, limit, clock)\n\tinTime = inMarker.Value\n\tif (inTime)\n\t\tmessage.Value = \"Made it in \" + Round(time - start, 1) + \" seconds\"\n\telse\n\t\tmessage.Value = \"Too slow! Try again\"\nLog(\"Reached the marker in time\")\nprog += 1.0 / steps\n\n// 3. The hurdle lane, counting the jumps on the way\ninstruction.Value = \"Run the hurdle lane to the north, jumping the hurdles with Space\"\nint hurdleJumps = 0\ntask countJumps = fork\n\twhile (true)\n\t\tWaitFor(jumped)\n\t\thurdleJumps++\n\t\tmessage.Value = \"Jumps: \" + hurdleJumps\nWaitUntil(hurdlesEnd.Value)\nStop(countJumps)\nmessage.Value = \"Through the lane with \" + hurdleJumps + \" jumps\"\nLog(\"Hurdles done with \" + hurdleJumps + \" jumps\")\nprog += 1.0 / steps\n\n// 4. The factory buttons in order: a wrong one starts the sequence again\ninstruction.Value = \"In the factory, step on the floor buttons in order, from 1 to \" + buttons.Count\nint next = 0\nwhile (next < buttons.Count)\n\tint pressed = -1\n\twhile (pressed < 0)\n\t\tWaitFrame()\n\t\tfor (int i = 0; i < buttons.Count; i++)\n\t\t\tif (buttons[i].Value)\n\t\t\t\tpressed = i\n\tif (pressed == next)\n\t\tnext++\n\t\tmessage.Value = \"Button \" + next + \" of \" + buttons.Count\n\telse if (pressed != next - 1)\n\t\tnext = 0\n\t\tmessage.Value = \"Wrong button! Start again from 1\"\n\tWaitUntil(!buttons[pressed].Value)\nLog(\"Buttons pressed in order\")\nprog += 1.0 / steps\n\n// 5. Climb the parkour, with a hint if it takes long\ninstruction.Value = \"Climb the parkour blocks in the west up to the flag\"\nmessage.Value = \"\"\ntask parkourHint = fork\n\tWaitSeconds(30)\n\tmessage.Value = \"Hint: take a run-up, and jump at the edge of each block\"\nWaitUntil(parkourTop.Value)\nStop(parkourHint)\nmessage.Value = \"\"\nLog(\"Reached the parkour top\")\nprog += 1.0 / steps\n\n// 6. Three cubes in parallel, in any order\ninstruction.Value = \"Pick up the 3 orange cubes: on the parkour top, on the tower and in the room\"\nint found = 0\ntask cube1 = fork\n\tWaitUntil(cubeA.Value)\n\tfound++\n\tmessage.Value = \"Cube \" + found + \" of 3\"\ntask cube2 = fork\n\tWaitUntil(cubeB.Value)\n\tfound++\n\tmessage.Value = \"Cube \" + found + \" of 3\"\ntask cube3 = fork\n\tWaitUntil(cubeC.Value)\n\tfound++\n\tmessage.Value = \"Cube \" + found + \" of 3\"\nWaitAll(cube1, cube2, cube3)\nLog(\"Picked up all 3 cubes\")\nprog += 1.0 / steps\n\n// 7. Coin rush against the clock: the coins appear, and out of time puts every coin back\nbool allCoins = false\nwhile (!allCoins)\n\tfor (IBoolState coin in coins)\n\t\tcoin.Value = false\n\tinstruction.Value = \"The coins are out! Touch all \" + coins.Count + \" in \" + coinLimit + \" seconds. Hold Shift to sprint\"\n\tfloat coinStart = time\n\tint got = 0\n\twhile (got < coins.Count & time - coinStart < coinLimit)\n\t\tWaitFrame()\n\t\tgot = 0\n\t\tfor (IBoolState coin in coins)\n\t\t\tif (coin.Value)\n\t\t\t\tgot++\n\t\tmessage.Value = \"Coins: \" + got + \" of \" + coins.Count + \", \" + Round(coinLimit - (time - coinStart), 0) + \" seconds left\"\n\tallCoins = got == coins.Count\n\tif (!allCoins)\n\t\tmessage.Value = \"Out of time! The coins are back, try again\"\n\t\tWaitSeconds(3)\nLog(\"Collected all coins\")\nprog += 1.0 / steps\n\n// 8. Back home\ninstruction.Value = \"Walk back to the green start pad\"\nmessage.Value = \"\"\nWaitUntil(inStart.Value)\nprog = 1\n\ninstruction.Value = \"Training complete. Well done!\"\nLog(\"Training complete\")"
+    code: "[Ref] IStringState instruction\n[Ref] IStringState message\n[Ref] IFloatState turned\n[Ref] IBoolState inStart\n[Ref] IBoolState inMarker\n[Ref] IEvent jumped\n[Ref] IBoolState hurdlesEnd\n[Ref] List<IBoolState> buttons\n[Ref] IBoolState parkourTop\n[Ref] IBoolState cubeA\n[Ref] IBoolState cubeB\n[Ref] IBoolState cubeC\n[Ref] List<IBoolState> coins\nint steps = 8\nfloat runLimit = 8\nfloat coinLimit = 180\n\n// Set up the playground\nturned.Value = 0\ncubeA.Value = false\ncubeB.Value = false\ncubeC.Value = false\n// The coins stay hidden (as picked up) until the coin rush\nfor (IBoolState coin in coins)\n\tcoin.Value = true\nmessage.Value = \"\"\n\n// 1. Look around, with a hint if it takes long\ninstruction.Value = \"Look around: turn a full circle with the mouse\"\ntask lookHint = fork WaitSeconds(6)\n\tmessage.Value = \"Hint: move the mouse left or right\"\nWaitUntil(turned.Value >= 360)\nStop(lookHint)\nmessage.Value = \"\"\nLog(\"Looked around\")\nprog += 1.0 / steps\n\n// 2. A timed run: too slow and you go back to the start pad\nbool inTime = false\nwhile (!inTime)\n\tinstruction.Value = \"Stand on the green start pad\"\n\tWaitUntil(inStart.Value)\n\tinstruction.Value = \"Run to the blue marker in \" + runLimit + \" seconds. The clock starts when you leave the pad\"\n\tWaitUntil(!inStart.Value)\n\tfloat start = time\n\ttask reach = fork WaitUntil(inMarker.Value)\n\ttask limit = fork WaitSeconds(runLimit)\n\ttask clock = fork loop\n\t\tmessage.Value = \"Time: \" + Round(time - start, 1)\n\t\tWaitFrame()\n\tWaitAny(reach, limit)\n\tStop(reach, limit, clock)\n\tinTime = inMarker.Value\n\tif (inTime)\n\t\tmessage.Value = \"Made it in \" + Round(time - start, 1) + \" seconds\"\n\telse\n\t\tmessage.Value = \"Too slow! Try again\"\nLog(\"Reached the marker in time\")\nprog += 1.0 / steps\n\n// 3. The hurdle lane, counting the jumps on the way\ninstruction.Value = \"Run the hurdle lane to the north, jumping the hurdles with Space\"\nint hurdleJumps = 0\ntask countJumps = fork loop\n\tWaitFor(jumped)\n\thurdleJumps++\n\tmessage.Value = \"Jumps: \" + hurdleJumps\nWaitUntil(hurdlesEnd.Value)\nStop(countJumps)\nmessage.Value = \"Through the lane with \" + hurdleJumps + \" jumps\"\nLog(\"Hurdles done with \" + hurdleJumps + \" jumps\")\nprog += 1.0 / steps\n\n// 4. The factory buttons in order: a wrong one starts the sequence again\ninstruction.Value = \"In the factory, step on the floor buttons in order, from 1 to \" + buttons.Count\nint next = 0\nwhile (next < buttons.Count)\n\tint pressed = -1\n\twhile (pressed < 0)\n\t\tWaitFrame()\n\t\tfor (int i = 0; i < buttons.Count; i++)\n\t\t\tif (buttons[i].Value)\n\t\t\t\tpressed = i\n\tif (pressed == next)\n\t\tnext++\n\t\tmessage.Value = \"Button \" + next + \" of \" + buttons.Count\n\telse if (pressed != next - 1)\n\t\tnext = 0\n\t\tmessage.Value = \"Wrong button! Start again from 1\"\n\tWaitUntil(!buttons[pressed].Value)\nLog(\"Buttons pressed in order\")\nprog += 1.0 / steps\n\n// 5. Climb the parkour, with a hint if it takes long\ninstruction.Value = \"Climb the parkour blocks in the west up to the flag\"\nmessage.Value = \"\"\ntask parkourHint = fork WaitSeconds(30)\n\tmessage.Value = \"Hint: take a run-up, and jump at the edge of each block\"\nWaitUntil(parkourTop.Value)\nStop(parkourHint)\nmessage.Value = \"\"\nLog(\"Reached the parkour top\")\nprog += 1.0 / steps\n\n// 6. Three cubes in parallel, in any order\ninstruction.Value = \"Pick up the 3 orange cubes: on the parkour top, on the tower and in the room\"\nint found = 0\ntask cube1 = fork WaitUntil(cubeA.Value)\n\tfound++\n\tmessage.Value = \"Cube \" + found + \" of 3\"\ntask cube2 = fork WaitUntil(cubeB.Value)\n\tfound++\n\tmessage.Value = \"Cube \" + found + \" of 3\"\ntask cube3 = fork WaitUntil(cubeC.Value)\n\tfound++\n\tmessage.Value = \"Cube \" + found + \" of 3\"\nWaitAll(cube1, cube2, cube3)\nLog(\"Picked up all 3 cubes\")\nprog += 1.0 / steps\n\n// 7. Coin rush against the clock: the coins appear, and out of time puts every coin back\nbool allCoins = false\nwhile (!allCoins)\n\tfor (IBoolState coin in coins)\n\t\tcoin.Value = false\n\tinstruction.Value = \"The coins are out! Touch all \" + coins.Count + \" in \" + coinLimit + \" seconds. Hold Shift to sprint\"\n\tfloat coinStart = time\n\tint got = 0\n\twhile (got < coins.Count & time - coinStart < coinLimit)\n\t\tWaitFrame()\n\t\tgot = 0\n\t\tfor (IBoolState coin in coins)\n\t\t\tif (coin.Value)\n\t\t\t\tgot++\n\t\tmessage.Value = \"Coins: \" + got + \" of \" + coins.Count + \", \" + Round(coinLimit - (time - coinStart), 0) + \" seconds left\"\n\tallCoins = got == coins.Count\n\tif (!allCoins)\n\t\tmessage.Value = \"Out of time! The coins are back, try again\"\n\t\tWaitSeconds(3)\nLog(\"Collected all coins\")\nprog += 1.0 / steps\n\n// 8. Back home\ninstruction.Value = \"Walk back to the green start pad\"\nmessage.Value = \"\"\nWaitUntil(inStart.Value)\nprog = 1\n\ninstruction.Value = \"Training complete. Well done!\"\nLog(\"Training complete\")"
     inputs: []
     outputs: []
     refs:
@@ -636,21 +636,16 @@ MonoBehaviour:
     - name: hurdlesEnd
       value: {fileID: 444}
       typeName: IBoolState
-    - name: button1
-      value: {fileID: 465}
-      typeName: IBoolState
-    - name: button2
-      value: {fileID: 476}
-      typeName: IBoolState
-    - name: button3
-      value: {fileID: 487}
-      typeName: IBoolState
-    - name: button4
-      value: {fileID: 498}
-      typeName: IBoolState
-    - name: button5
-      value: {fileID: 509}
-      typeName: IBoolState
+    - name: buttons
+      value: {fileID: 0}
+      typeName: List<IBoolState>
+      items:
+      - {fileID: 465}
+      - {fileID: 476}
+      - {fileID: 487}
+      - {fileID: 498}
+      - {fileID: 509}
+      keys: []
     - name: parkourTop
       value: {fileID: 321}
       typeName: IBoolState
@@ -663,51 +658,26 @@ MonoBehaviour:
     - name: cubeC
       value: {fileID: 132}
       typeName: IBoolState
-    - name: coin1
-      value: {fileID: 534}
-      typeName: IBoolState
-    - name: coin2
-      value: {fileID: 544}
-      typeName: IBoolState
-    - name: coin3
-      value: {fileID: 554}
-      typeName: IBoolState
-    - name: coin4
-      value: {fileID: 564}
-      typeName: IBoolState
-    - name: coin5
-      value: {fileID: 574}
-      typeName: IBoolState
-    - name: coin6
-      value: {fileID: 584}
-      typeName: IBoolState
-    - name: coin7
-      value: {fileID: 594}
-      typeName: IBoolState
-    - name: coin8
-      value: {fileID: 604}
-      typeName: IBoolState
-    - name: coin9
-      value: {fileID: 614}
-      typeName: IBoolState
-    - name: coin10
-      value: {fileID: 624}
-      typeName: IBoolState
-    - name: coin11
-      value: {fileID: 634}
-      typeName: IBoolState
-    - name: coin12
-      value: {fileID: 644}
-      typeName: IBoolState
-    - name: coin13
-      value: {fileID: 654}
-      typeName: IBoolState
-    - name: coin14
-      value: {fileID: 664}
-      typeName: IBoolState
-    - name: coin15
-      value: {fileID: 674}
-      typeName: IBoolState
+    - name: coins
+      value: {fileID: 0}
+      typeName: List<IBoolState>
+      items:
+      - {fileID: 534}
+      - {fileID: 544}
+      - {fileID: 554}
+      - {fileID: 564}
+      - {fileID: 574}
+      - {fileID: 584}
+      - {fileID: 594}
+      - {fileID: 604}
+      - {fileID: 614}
+      - {fileID: 624}
+      - {fileID: 634}
+      - {fileID: 644}
+      - {fileID: 654}
+      - {fileID: 664}
+      - {fileID: 674}
+      keys: []
     visibleLines: 40
     breakpoints:
   player: {fileID: 133}

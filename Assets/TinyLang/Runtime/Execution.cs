@@ -861,6 +861,9 @@ namespace Tiny.Runtime
                     main.Clear();
                     StopTasks();
                     break;
+                case EndForkStatement _:
+                    while (!flow.IsFinished) Leave(flow);
+                    break;
                 case ErrorStatement _:
                     break;
                 default:
@@ -884,6 +887,10 @@ namespace Tiny.Runtime
                     break;
                 case ExpressionStatement e when e.Expression != s.WaitCall:
                     Evaluate(e.Expression);
+                    break;
+                case ExpressionStatement e when Current.Task?.Fork.Wait == e.Expression:
+                    // "fork WaitX(…)": the task's progress is the wait's.
+                    Write(Program.script.Progress, Evaluate(e.Expression));
                     break;
             }
         }

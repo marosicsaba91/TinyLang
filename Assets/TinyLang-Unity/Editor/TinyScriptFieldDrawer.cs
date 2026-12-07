@@ -231,7 +231,7 @@ namespace Tiny.Editor
                 {
                     TinyRef r = refs[i];
                     if (string.IsNullOrEmpty(r.name) || declared.Contains(r.name)) continue;
-                    string obj = r.value != null ? $" ({r.value.name})" : "";
+                    string obj = r.value != null ? $" ({r.value.name})" : r.items is { Count: > 0 } ? $" ({r.items.Count} items)" : "";
                     m.Panel.Add(new()
 	                    { Kind = ItemKind.Orphan, Text = $"Orphaned [Ref] '{r.name}'{obj}: no line declares it", OrphanIndex = i });
                 }
@@ -1925,6 +1925,11 @@ namespace Tiny.Editor
 
         void DrawRefCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
         {
+            if (symbol.Type.IsCollection)
+            {
+                DrawRefCollectionCell(cell, property, m, symbol);
+                return;
+            }
             SerializedProperty list = property.FindPropertyRelative("refs");
             int index = FindRef(list, symbol.Name);
             Object current = index >= 0 ? list.GetArrayElementAtIndex(index).FindPropertyRelative("value").objectReferenceValue : null;
@@ -1953,6 +1958,181 @@ namespace Tiny.Editor
                     catch (ArgumentException) { }
                 }
             });
+        }
+
+        /// <summary>A [Ref] List, Set or Map: its item count, and a dropdown at the end that lists its objects to pick.</summary>
+        static void DrawRefCollectionCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
+        {
+            const float buttonWidth = 18;
+            SerializedProperty list = property.FindPropertyRelative("refs");
+            int index = FindRef(list, symbol.Name);
+            int count = index >= 0 ? list.GetArrayElementAtIndex(index).FindPropertyRelative("items").arraySize : 0;
+            var label = new Rect(cell.x, cell.y, cell.width - buttonWidth, cell.height);
+            var button = new Rect(label.xMax, cell.y, buttonWidth, cell.height);
+            using (new EditorGUI.DisabledScope(true))
+                EditorGUI.TextField(label, count == 0 ? "empty" : count == 1 ? "1 item" : count + " items");
+            if (GUI.Button(button, "▾", EditorStyles.miniButton))
+                PopupWindow.Show(button, new RefCollectionPopup(property.serializedObject, list.propertyPath, symbol, m.Run));
+        }
+
+        /// <summary>
+        /// The objects of a [Ref] List, Set or Map, saved with the field: an object field per item (a Map's
+        /// key in front of it), × to remove one, + to add an empty one (a Map's new key is set up first).
+        /// A run in progress uses the new items from now on.
+        /// </summary>
+        sealed class RefCollectionPopup : PopupWindowContent
+        {
+            const float RowHeight = 20, Pad = 4, ButtonWidth = 20, Gap = 2, IndexWidth = 28, Width = 320;
+            const int MaxRows = 15;
+            const float AddGap = 6;
+            readonly SerializedObject _object;
+            readonly string _listPath;
+            readonly VariableSymbol _symbol;
+            readonly Execution _run;
+            readonly bool _allowSceneObjects;
+            Vector2 _scroll;
+            object _newKey;
+
+            public RefCollectionPopup(SerializedObject serializedObject, string listPath, VariableSymbol symbol, Execution run)
+            {
+                _object = serializedObject;
+                _listPath = listPath;
+                _symbol = symbol;
+                _run = run;
+                _allowSceneObjects = !EditorUtility.IsPersistent(serializedObject.targetObject);
+                if (IsMap) _newKey = RuntimeValues.Default(symbol.Type.KeyType);
+            }
+
+            TinyType RefType => _symbol.Type;
+            bool IsMap => RefType.Kind == TypeKind.Map;
+
+            /// <summary>The field's entry for the variable, or null (with <paramref name="create"/>, a new one).</summary>
+            SerializedProperty Entry(bool create = false)
+            {
+                SerializedProperty list = _object.FindProperty(_listPath);
+                int i = FindRef(list, _symbol.Name);
+                if (i < 0 && create)
+                {
+                    i = list.arraySize;
+                    list.InsertArrayElementAtIndex(i);
+                    SerializedProperty made = list.GetArrayElementAtIndex(i);
+                    made.FindPropertyRelative("name").stringValue = _symbol.Name;
+                    made.FindPropertyRelative("value").objectReferenceValue = null;
+                    made.FindPropertyRelative("items").arraySize = 0;
+                    made.FindPropertyRelative("keys").arraySize = 0;
+                }
+                return i < 0 ? null : list.GetArrayElementAtIndex(i);
+            }
+
+            int Count => Entry()?.FindPropertyRelative("items").arraySize ?? 0;
+
+            public override Vector2 GetWindowSize()
+            {
+                _object.Update();
+                return new(Width, Pad * 2 + AddGap + RowHeight * (Mathf.Min(MaxRows, Count) + 2));
+            }
+
+            /// <summary>Changes the entry (the object picker calls back after the GUI pass, so it is found again), saves, and gives a run the new collection.</summary>
+            void Change(Action<SerializedProperty, SerializedProperty> change)
+            {
+                _object.Update();
+                SerializedProperty entry = Entry(true);
+                entry.FindPropertyRelative("typeName").stringValue = RefType.Name;
+                SerializedProperty items = entry.FindPropertyRelative("items"), keys = entry.FindPropertyRelative("keys");
+                keys.arraySize = IsMap ? items.arraySize : 0;
+                change(items, keys);
+                _object.ApplyModifiedProperties();
+                if (_run != null)
+                {
+                    var built = new TinyRef();
+                    for (int i = 0; i < items.arraySize; i++) built.items.Add(items.GetArrayElementAtIndex(i).objectReferenceValue);
+                    for (int i = 0; i < keys.arraySize; i++) built.keys.Add(keys.GetArrayElementAtIndex(i).stringValue);
+                    try { _run.SetRef(_symbol, built.Build(RefType)); }
+                    catch (ArgumentException) { }
+                }
+                editorWindow?.Repaint();
+                RepaintView();
+            }
+
+            bool HasKey(SerializedProperty keys, string key)
+            {
+                for (int i = 0; i < keys.arraySize; i++)
+                    if (keys.GetArrayElementAtIndex(i).stringValue == key) return true;
+                return false;
+            }
+
+            public override void OnGUI(Rect rect)
+            {
+                _object.Update();
+                SerializedProperty entry = Entry();
+                SerializedProperty items = entry?.FindPropertyRelative("items"), keys = entry?.FindPropertyRelative("keys");
+                int count = items?.arraySize ?? 0;
+                float width = rect.width - Pad * 2;
+                GUI.Label(new Rect(Pad, Pad, width, RowHeight), RefType.Name, EditorStyles.boldLabel);
+
+                Type objectType = RefType.ElementType.HostType as Type ?? typeof(Object);
+                var view = new Rect(Pad, Pad + RowHeight, width, RowHeight * Mathf.Min(MaxRows, count));
+                float rowWidth = count > MaxRows ? width - GUI.skin.verticalScrollbar.fixedWidth - Gap : width;
+                _scroll = GUI.BeginScrollView(view, _scroll, new Rect(0, 0, rowWidth, RowHeight * count));
+                for (int i = 0; i < count; i++)
+                {
+                    int at = i;
+                    var row = new Rect(0, i * RowHeight, rowWidth, RowHeight);
+                    var button = new Rect(row.xMax - ButtonWidth, row.y + 1, ButtonWidth, RowHeight - 2);
+                    float x = row.x;
+                    if (RefType.Kind == TypeKind.List)
+                    {
+                        GUI.Label(new Rect(x, row.y + 1, IndexWidth, RowHeight - 2), i.ToString());
+                        x += IndexWidth + Gap;
+                    }
+                    else if (IsMap)
+                    {
+                        float keyWidth = (button.x - Gap - x - Gap) / 2;
+                        string keyText = i < keys.arraySize ? keys.GetArrayElementAtIndex(i).stringValue : "";
+                        object key = TinyRef.Key(RefType.KeyType, keyText);
+                        if (TryEditValue(new Rect(x, row.y + 1, keyWidth, RowHeight - 2), RefType.KeyType, key, out object edited))
+                        {
+                            string text = TinyRef.KeyText(RefType.KeyType, edited);
+                            if (!HasKey(keys, text)) Change((_, k) => k.GetArrayElementAtIndex(at).stringValue = text);
+                        }
+                        x += keyWidth + Gap;
+                    }
+                    Object current = items.GetArrayElementAtIndex(i).objectReferenceValue;
+                    ObjectPickerField.Draw(new Rect(x, row.y + 1, button.x - Gap - x, RowHeight - 2), current, objectType, _allowSceneObjects,
+                        picked => Change((it, _) => it.GetArrayElementAtIndex(at).objectReferenceValue = picked));
+                    if (GUI.Button(button, "×", EditorStyles.miniButton))
+                        Change((it, k) =>
+                        {
+                            // Cleared first: deleting a slot that holds an object would only clear it.
+                            it.GetArrayElementAtIndex(at).objectReferenceValue = null;
+                            it.DeleteArrayElementAtIndex(at);
+                            if (IsMap) k.DeleteArrayElementAtIndex(at);
+                        });
+                }
+                GUI.EndScrollView();
+
+                var add = new Rect(Pad, view.yMax + AddGap, width, RowHeight);
+                var addButton = new Rect(add.xMax - ButtonWidth, add.y + 1, ButtonWidth, RowHeight - 2);
+                string newKey = null;
+                if (IsMap)
+                {
+                    if (TryEditValue(new Rect(add.x, add.y + 1, (addButton.x - Gap - add.x - Gap) / 2, RowHeight - 2), RefType.KeyType, _newKey, out object nk, false))
+                        _newKey = nk;
+                    newKey = TinyRef.KeyText(RefType.KeyType, _newKey);
+                }
+                bool there = newKey != null && keys != null && HasKey(keys, newKey);
+                using (new EditorGUI.DisabledScope(there))
+                    if (GUI.Button(addButton, new GUIContent("+", there ? "Already there" : "Add"), EditorStyles.miniButton))
+                        Change((it, k) =>
+                        {
+                            int i = it.arraySize;
+                            it.InsertArrayElementAtIndex(i);
+                            it.GetArrayElementAtIndex(i).objectReferenceValue = null;
+                            if (!IsMap) return;
+                            k.arraySize = i + 1;
+                            k.GetArrayElementAtIndex(i).stringValue = newKey;
+                        });
+            }
         }
 
         static int FindRef(SerializedProperty list, string name)

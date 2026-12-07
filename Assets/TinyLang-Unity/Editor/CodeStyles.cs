@@ -284,6 +284,8 @@ namespace Tiny.Editor
                 case TokenKind.While:
                 case TokenKind.For:
                 case TokenKind.Fork:
+                case TokenKind.Loop:
+                case TokenKind.End:
                 case TokenKind.Return:
                     return KeywordHex;
                 case TokenKind.True:

@@ -519,6 +519,9 @@ namespace Tiny.Compiler
                     case WhileStatement w: CheckWhile(w); break;
                     case ForStatement f: CheckFor(f); break;
                     case RowStatement r: CheckRow(r.Row); break;
+                    case EndForkStatement e:
+                        if (_forks.Count == 0) Error(e.Span, "'end fork' ends the fork block it is in, so it can only be inside a fork block");
+                        break;
                     case ReturnStatement _:
                     case ErrorStatement _: break;
                 }
@@ -611,8 +614,8 @@ namespace Tiny.Compiler
             TinyType type = ResolveType(d.TypeName);
             bool isRef = d.IsRef;
             Expression init = d.Initializer;
-            if (isRef && !type.IsError && type.Kind != TypeKind.Reference)
-                Error(d.TypeName.Span, $"A [Ref] row needs a reference type, but '{type.Name}' is not one");
+            if (isRef && !type.IsError && !IsRefType(type))
+                Error(d.TypeName.Span, $"A [Ref] row needs a reference type, or a List, Set or Map of one (a Map's keys string, int or an enum), but '{type.Name}' is not one");
             if (init is ForkExpression fork)
             {
                 CheckFork(fork);
@@ -633,10 +636,36 @@ namespace Tiny.Compiler
             if (d.Compound != null) CheckAssignment(d.Compound);
         }
 
+        /// <summary>A reference type, or a List / Set of one, or a Map from string, int or an enum to one: what the Inspector can set.</summary>
+        static bool IsRefType(TinyType t)
+        {
+            switch (t.Kind)
+            {
+                case TypeKind.Reference: return true;
+                case TypeKind.List:
+                case TypeKind.Set: return t.ElementType.Kind == TypeKind.Reference;
+                case TypeKind.Map:
+                    TypeKind key = t.KeyType.Kind;
+                    return t.ElementType.Kind == TypeKind.Reference && (key == TypeKind.String || key == TypeKind.Int || key == TypeKind.Enum);
+                default: return false;
+            }
+        }
+
+        /// <summary>A [Ref] collection is set in the Inspector: the code can read it, not change it.</summary>
+        void CheckNotRef(Expression collection, TextSpan at)
+        {
+            if (collection is NameExpression n && n.Variable != null && n.Variable.IsRef)
+                Error(at, $"'{n.Name.Text}' is a [Ref] row: its items are set in the Inspector, and the code can't change them");
+        }
+
         void CheckAssignment(Assignment a)
         {
             TinyType targetType = a.Index != null ? CheckIndex(a.Object, a.Index) : a.Object != null ? CheckPropertyTarget(a) : CheckVariableTarget(a);
-            if (a.Index != null) CheckNotIterated(a.Object, a.Index.Span);
+            if (a.Index != null)
+            {
+                CheckNotIterated(a.Object, a.Index.Span);
+                CheckNotRef(a.Object, a.Index.Span);
+            }
 
             Expression value = a.Value;
             if (value is ForkExpression fork)
@@ -895,6 +924,13 @@ namespace Tiny.Compiler
             try
             {
                 if (fork.Body != null) CheckBlock(fork.Body);
+                // "fork WaitX(…)": the task's progress is the wait's.
+                if (fork.Wait != null && IsCoroutine)
+                {
+                    fork.UsesProgress = true;
+                    if (fork.Wait.Function != null && fork.Body.Statements[0].WaitCall != fork.Wait)
+                        Error(fork.Wait.Name.Span, $"Only a wait can follow 'fork' on its line, and '{fork.Wait.Name.Text}' doesn't wait: put it in an indented block under 'fork'");
+                }
             }
             finally
             {
@@ -1108,7 +1144,11 @@ namespace Tiny.Compiler
 
             call.Function = fn;
             call.Type = call.ConvertedType = fn.ReturnType;
-            if (call.IsMethod && fn.IsIntrinsic && fn.ReturnType == TinyType.Void) CheckNotIterated(call.Arguments[0], call.Name.Span);
+            if (call.IsMethod && fn.IsIntrinsic && fn.ReturnType == TinyType.Void)
+            {
+                CheckNotIterated(call.Arguments[0], call.Name.Span);
+                CheckNotRef(call.Arguments[0], call.Name.Span);
+            }
             for (int i = 0; i < call.Arguments.Count; i++)
                 ApplyConversion(call.Arguments[i], fn.ParameterTypeAt(i));
 

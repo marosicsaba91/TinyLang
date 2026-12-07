@@ -21,6 +21,8 @@ namespace Tiny.Compiler
         While,
         For,
         Fork,
+        Loop,
+        End,
         Return,
         True,
         False,
@@ -101,6 +103,8 @@ namespace Tiny.Compiler
             { "while", TokenKind.While },
             { "for", TokenKind.For },
             { "fork", TokenKind.Fork },
+            { "loop", TokenKind.Loop },
+            { "end", TokenKind.End },
             { "return", TokenKind.Return },
             { "true", TokenKind.True },
             { "false", TokenKind.False },
@@ -208,7 +212,7 @@ namespace Tiny.Compiler
                 {
                     _pos++;
                     _diagnostics.Error(SpanFrom(start, line, column),
-                        $"'{c}' is not used in TinyLang: a block is the lines under 'if', 'while', 'for' or 'fork', indented one more tab");
+                        $"'{c}' is not used in TinyLang: a block is the lines under 'if', 'while', 'loop', 'for' or 'fork', indented one more tab");
                     continue;
                 }
 

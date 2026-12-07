@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -23,7 +24,7 @@ namespace Tiny
         public string typeName;
     }
 
-    /// <summary>A "[Ref] T name" object, matched by variable name.</summary>
+    /// <summary>A "[Ref] T name" object, or the items of a "[Ref] List&lt;T&gt; name" (Set, Map), matched by variable name.</summary>
     [Serializable]
     public sealed class TinyRef
     {
@@ -31,6 +32,42 @@ namespace Tiny
         public Object value;
         /// <summary>The declared type, kept so an orphan can be restored as a line.</summary>
         public string typeName;
+        /// <summary>A List's or Set's items, a Map's values.</summary>
+        public List<Object> items = new();
+        /// <summary>A Map's keys as text, one per item: a string, an int, or an enum value's name.</summary>
+        public List<string> keys = new();
+
+        /// <summary>The object, or a new collection of the items (a missing object is none).</summary>
+        internal object Build(TinyType type)
+        {
+            if (!type.IsCollection) return value;
+            object made = Collections.Create(type);
+            for (int i = 0; i < items.Count; i++)
+            {
+                object item = RuntimeValues.Fits(items[i] ? items[i] : null, type.ElementType, out object fitted) ? fitted : null;
+                switch (made)
+                {
+                    case IList list: list.Add(item); break;
+                    case IDictionary map: map[Key(type.KeyType, i < keys.Count ? keys[i] : null)] = item; break;
+                    default: Collections.AddToSet(made, item); break;
+                }
+            }
+            return made;
+        }
+
+        /// <summary>A Map key from its text: the string, the int (0 if it isn't one), the enum value (the first if the name is gone).</summary>
+        internal static object Key(TinyType type, string text)
+        {
+            switch (type.Kind)
+            {
+                case TypeKind.Int: return int.TryParse(text, out int i) ? i : 0;
+                case TypeKind.Enum: return type.EnumValues[Math.Max(0, Array.IndexOf(type.EnumNames, text))];
+                default: return text ?? "";
+            }
+        }
+
+        internal static string KeyText(TinyType type, object key) =>
+            type.Kind == TypeKind.Enum ? type.EnumNames[Array.IndexOf(type.EnumValues, key)] : Convert.ToString(key, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -205,8 +242,12 @@ namespace Tiny
         protected override void FillRefs(Execution run)
         {
             if (refs == null) return;
-            foreach (TinyRef r in refs)
-                if (!string.IsNullOrEmpty(r.name) && r.value != null) run.refs[r.name] = r.value;
+            foreach (VariableSymbol v in run.Program.variables)
+            {
+                if (!v.IsRef || v.Kind != VariableKind.Local) continue;
+                TinyRef r = refs.Find(x => x.name == v.Name);
+                if (r != null) run.refs[v.Name] = r.Build(v.Type);
+            }
         }
 
         internal void LogCompileProblem(Object context)
