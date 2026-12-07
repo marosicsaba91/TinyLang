@@ -171,6 +171,26 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void WaitAnyTakesAListOfTasks()
+        {
+            Level lv = new();
+            Execution run = lv.Start("[Out] int n = 0\ntask a = fork WaitSeconds(0.25)\ntask b = fork WaitSeconds(5)\nList<task> all = [a, b]\nWaitAny(all)\nn = IsRunning(b) ? 1 : 2\nstop b");
+            lv.RunAll(run);
+            Assert.That(run.GetOutputs()[0], Is.EqualTo(1));
+            Assert.That(lv.time, Is.LessThan(1));
+        }
+
+        [Test]
+        public void StopTakesListsAndTasksTogether()
+        {
+            Level lv = new();
+            Execution run = lv.Start("task a = fork WaitSeconds(5)\ntask b = fork WaitSeconds(5)\ntask c = fork WaitSeconds(5)\nList<task> some = [a, b]\nWaitFrame()\nstop some, c\nWaitAll(a, b, c)");
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
+            Assert.That(lv.time, Is.LessThan(1));
+        }
+
+        [Test]
         public void WaitAllOfAnEmptyListDoesNotWait()
         {
             Level lv = new();

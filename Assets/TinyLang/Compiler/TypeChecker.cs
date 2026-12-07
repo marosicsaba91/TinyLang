@@ -919,7 +919,8 @@ namespace Tiny.Compiler
             foreach (Expression t in s.Tasks)
             {
                 CheckExpression(t);
-                Convert(t, TinyType.Task);
+                // A task, or a List<task>: "stop a, list".
+                Convert(t, t.Type is { Kind: TypeKind.List } list && list.ElementType == TinyType.Task ? list : TinyType.Task);
             }
         }
 

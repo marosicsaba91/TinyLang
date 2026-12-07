@@ -881,7 +881,13 @@ namespace Tiny.Runtime
                     flow.Task.Stop();
                     break;
                 case StopStatement st:
-                    foreach (Expression t in st.Tasks) (Evaluate(t) as TaskHandle)?.Stop();
+                    foreach (Expression t in st.Tasks)
+                    {
+                        object stopped = Evaluate(t);
+                        if (stopped is List<TaskHandle> list)
+                            foreach (TaskHandle h in list.ToArray()) h?.Stop();
+                        else (stopped as TaskHandle)?.Stop();
+                    }
                     break;
                 case ErrorStatement _:
                     break;

@@ -640,6 +640,8 @@ namespace Tiny.Compiler.Tests
             AssertClean(Coroutine("task a = fork\n\tWaitFrame()\ntask b = fork\n\tWaitFrame()\nstop a, b\nstop a"));
             AssertError(Coroutine("task t = fork\n\tWaitFrame()\nstop\nWaitAll(t)"), "'stop' needs the tasks to stop");
             AssertSingleError(Coroutine("stop 1"), "");
+            AssertClean(Coroutine("task a = fork\n\tWaitFrame()\nList<task> all = [a]\nstop all, a\nWaitAny(all)"));
+            AssertSingleError(Coroutine("List<int> n = [1]\nstop n"), "");
             AssertError(Coroutine("Stop(1)"), "Unknown function 'Stop'");
             AssertError(Coroutine("int stop = 1"), "'stop' is a keyword");
         }

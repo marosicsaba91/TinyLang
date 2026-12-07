@@ -53,7 +53,7 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
   - `TinyLibrary_Unity.AddColor(b)` (2026-12-05, Csaba): `Color` as a value type with `(r, g, b)` / `(r, g, b, a)` literals, the settable `r g b a`, `Color + Color`, `Color * float`, `Lerp(Color, Color, float)` (unclamped). Not in `UniLang`.
   - `TinyLibrary_Unity.AddRandom(b)` (2026-12-05, Csaba): `Random(min, max)` for `float` (max inclusive) and `int` (max exclusive), from `UnityEngine.Random.Range`. Not in `UniLang`.
   - `UniLang` is the ready-made Unity language: it calls all four. `Select(bool, T, T)` is gone: `c ? a : b` does the same. No generics.
-- **Intrinsics** (always present): `WaitSeconds(float)`, `WaitFrame()`, `WaitUntil(bool)`, `WaitAll(task…)`, `WaitAll(List<task>)`, `WaitAny(task…)`, `IsRunning(task)`, `Progress(task)`. Variadic ones take at least one argument.
+- **Intrinsics** (always present): `WaitSeconds(float)`, `WaitFrame()`, `WaitUntil(bool)`, `WaitAll(task…)`, `WaitAll(List<task>)`, `WaitAny(task…)`, `WaitAny(List<task>)`, `IsRunning(task)`, `Progress(task)`. Variadic ones take at least one argument.
 
 ## Rules
 
@@ -199,7 +199,7 @@ Supersedes the `UniMethod` / `UniCoroutine`, `TinyScriptField : TinyScript`, `Ti
 - **Breakpoints are core** (`TinyScript.Breakpoints`, read live): `Run` ignores them, `RunDebug` honours them, for methods too (`TinyMethod.RunDebug` returns the method; `Continue()` runs a method on to its end or next breakpoint). Unity keeps only the gutter UI; a method's markers are dimmed except while a debug run goes.
 - **[Ref] is core** (Csaba: "an indication that the data will be injected through the platform"). The core reads each `[Ref]` line's C# value from `RefProvider` (`IRefProvider.TryGetRef(name, type, out value)`) or `Refs`, and builds collections itself (`TinyScript.RefValue`): a C# collection of the declared type is shared, any other collection is copied (an item that doesn't fit is none, a Map's text key is parsed with `Collections.KeyFromText`). The Unity field is the provider: `TinyRef.HostValue` gives the object, the items or the items by key text.
 
-- **`WaitAll(List<task>)`** (2026-12-07, Csaba): waits for the tasks the list holds when the wait starts (later changes to the list don't count); an empty list doesn't wait. It doesn't count as a join for the fork-in-a-loop rule (the checker can't see which tasks a list holds), so a fork inside a loop still needs `WaitAll(t)` / `WaitUntil` / `stop` on its own task variable in the loop body.
+- **`WaitAll(List<task>)`, `WaitAny(List<task>)`, `stop list`** (2026-12-07, Csaba): a wait takes the tasks the list holds when it starts (later changes to the list don't count); an empty list doesn't wait. `stop` takes lists and tasks together (`stop list, t`). Csaba kept the one-instance-per-fork rule, so a list can't be filled from forks in a loop, and a list doesn't count as a join for the fork-in-a-loop rule (the checker can't see which tasks a list holds), so a fork inside a loop still needs `WaitAll(t)` / `WaitUntil` / `stop` on its own task variable in the loop body.
 
 ## Still open (left as the spec's [OPEN] items)
 

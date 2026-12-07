@@ -163,7 +163,7 @@ namespace Tiny.Runtime
                         break;
                     case "WaitAll":
                     case "WaitAny":
-                        // WaitAll(List<task>): the tasks the list holds when the wait starts.
+                        // WaitAll / WaitAny(List<task>): the tasks the list holds when the wait starts.
                         object[] tasks = args.Length == 1 && args[0] is List<TaskHandle> list ? list.ToArray() : args;
                         wait = new(fn.Name == "WaitAll" ? WaitKind.All : WaitKind.Any, statement, call) { tasks = tasks };
                         if (TasksDone(wait)) return;
