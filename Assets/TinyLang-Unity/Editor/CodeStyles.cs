@@ -12,7 +12,7 @@ namespace Tiny.Editor
     static class CodeStyles
     {
         static Font _font;
-        static GUIStyle _code, _codeInput, _gutter, _cell, _summary;
+        static GUIStyle _code, _codeInput, _codeWrapped, _codeInputWrapped, _gutter, _cell, _summary;
         static bool _pro;
 
         public static bool Pro => EditorGUIUtility.isProSkin;
@@ -85,6 +85,9 @@ namespace Tiny.Editor
                 s.background = null;
             }
 
+            _codeWrapped = new(_code) { wordWrap = true };
+            _codeInputWrapped = new(_codeInput) { wordWrap = true };
+
             _gutter = new(_code) { alignment = TextAnchor.UpperRight, richText = false, padding = new(0, 6, 0, 0) };
             _gutter.normal.textColor = Muted;
 
@@ -95,6 +98,10 @@ namespace Tiny.Editor
 
         public static GUIStyle Code { get { Ensure(); return _code; } }
         public static GUIStyle CodeInput { get { Ensure(); return _codeInput; } }
+        /// <summary>The highlighted code's style, with or without word wrap.</summary>
+        public static GUIStyle CodeText(bool wrap) { Ensure(); return wrap ? _codeWrapped : _code; }
+        /// <summary>The code TextArea's style, with or without word wrap.</summary>
+        public static GUIStyle CodeEdit(bool wrap) { Ensure(); return wrap ? _codeInputWrapped : _codeInput; }
         public static GUIStyle Gutter { get { Ensure(); return _gutter; } }
         public static GUIStyle Cell { get { Ensure(); return _cell; } }
         public static GUIStyle Summary { get { Ensure(); return _summary; } }
@@ -170,6 +177,15 @@ namespace Tiny.Editor
                 EditorPrefs.SetInt(FontSizePref, Mathf.Clamp(value, MinFontSize, MaxFontSize));
                 Reload();
             }
+        }
+
+        const string WordWrapPref = "TinyLang.WordWrap";
+
+        /// <summary>Long lines wrap in the code box (display only: the code keeps its lines).</summary>
+        public static bool WordWrap
+        {
+            get => EditorPrefs.GetBool(WordWrapPref, false);
+            set => EditorPrefs.SetBool(WordWrapPref, value);
         }
 
         /// <summary>Rebuilds the font and the styles (and re-measures the line height) on next use.</summary>

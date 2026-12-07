@@ -79,6 +79,79 @@ namespace Tiny.Editor
             public bool HScrollShown;
             public float HScroll, HScrollView, HScrollContent;
             public int HScrollCaret = -1;
+            // Word wrap: the rows of each line, measured for this text, width and font size.
+            public RowMap Rows;
+            public string RowsText;
+            public float RowsWidth;
+            public int RowsFont;
+        }
+
+        /// <summary>Where each code line starts in screen rows: one row per line, more for a wrapped line.</summary>
+        sealed class RowMap
+        {
+            /// <summary>Start[i]: the first row of line i + 1; Start[LineCount]: the number of rows.</summary>
+            public readonly int[] Start;
+            public RowMap(int[] start) => Start = start;
+            public int LineCount => Start.Length - 1;
+            public int Total => Start[LineCount];
+            public float Top(int line) => Start[Mathf.Clamp(line - 1, 0, LineCount)] * CodeLine;
+
+            /// <summary>The line (1-based) that holds the row; the last line for rows below the code.</summary>
+            public int LineAtRow(int row)
+            {
+                int lo = 0, hi = LineCount - 1;
+                while (lo < hi)
+                {
+                    int mid = (lo + hi + 1) / 2;
+                    if (Start[mid] <= row) lo = mid;
+                    else hi = mid - 1;
+                }
+                return lo + 1;
+            }
+
+            /// <summary>The line (1-based) at a y in the code, 0 below the last row.</summary>
+            public int LineAt(float y)
+            {
+                int row = Mathf.FloorToInt(y / CodeLine);
+                return row < 0 || row >= Total ? 0 : LineAtRow(row);
+            }
+        }
+
+        static RowMap _plainRows;
+
+        static RowMap PlainRows(int lineCount)
+        {
+            if (_plainRows == null || _plainRows.LineCount != lineCount)
+            {
+                int[] start = new int[lineCount + 1];
+                for (int i = 0; i <= lineCount; i++) start[i] = i;
+                _plainRows = new(start);
+            }
+            return _plainRows;
+        }
+
+        /// <summary>The field's rows: measured when word wrap is on (see <see cref="MeasureRows"/>), one per line otherwise.</summary>
+        static RowMap RowsOf(State s, Model m) =>
+            CodeStyles.WordWrap && s.Rows != null && s.Rows.LineCount == m.CodeLineCount ? s.Rows : PlainRows(m.CodeLineCount);
+
+        /// <summary>The row of each line start, from the wrapped TextArea's own layout.</summary>
+        static RowMap MeasureRows(string display, int lineCount, float width, GUIStyle style)
+        {
+            int[] start = new int[lineCount + 1];
+            var content = new GUIContent(display);
+            var rect = new Rect(0, 0, width, 100000);
+            float y0 = style.GetCursorPixelPosition(rect, content, 0).y;
+            int Row(int index) => Mathf.RoundToInt((style.GetCursorPixelPosition(rect, content, index).y - y0) / CodeLine);
+            int line = 0;
+            for (int i = 0; i < display.Length && line < lineCount - 1; i++)
+            {
+                if (display[i] != '\n') continue;
+                line++;
+                start[line] = Mathf.Max(start[line - 1] + 1, Row(i + 1));
+            }
+            for (int l = line + 1; l < lineCount; l++) start[l] = start[l - 1] + 1;
+            start[lineCount] = Mathf.Max(start[lineCount - 1] + 1, Row(display.Length) + 1);
+            return new(start);
         }
 
         static readonly Dictionary<string, State> States = new();
@@ -399,32 +472,52 @@ namespace Tiny.Editor
             float right = headerRect.xMax;
             if (active)
             {
-                // The Control row's Play button in small: the state colour with the play icon.
-                float h = Mathf.Round(headerRect.height - 2), w = h + 6;
+                // The Control row's Play button in small: the state colour with the play icon, and the main
+                // code's 'prog' after it as text once it is above 0%.
+                int percent = m.Script?.script != null && m.Script.script.UsesProgress
+                    ? Mathf.FloorToInt(Mathf.Clamp01(float.IsNaN(m.Run.Progress) ? 0 : m.Run.Progress) * 100 + 1e-4f) : 0;
+                var percentText = new GUIContent(percent > 0 ? percent + "%" : "");
+                float textWidth = percent > 0 ? HeaderPercent.CalcSize(percentText).x : 0;
+                float h = Mathf.Round(headerRect.height - 2), s = Mathf.Min(16, h - 2);
+                float w = percent > 0 ? Mathf.Round(4 + s + 2 + textWidth + 5) : h + 6;
                 var mark = new Rect(Mathf.Round(right - w), Mathf.Round(headerRect.y + (headerRect.height - h) / 2), w, h);
                 if (Event.current.type == EventType.Repaint)
                 {
                     GUI.DrawTexture(mark, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0,
                         m.Paused ? CommandPaused : CommandOn, 0, CommandRadius);
                     Texture icon = Icon("PlayButton", null).image;
-                    if (icon != null)
-                    {
-                        float s = Mathf.Min(16, h - 2);
-                        GUI.DrawTexture(new(mark.x + (w - s) / 2, mark.y + (h - s) / 2, s, s), icon, ScaleMode.ScaleToFit);
-                    }
+                    float iconX = percent > 0 ? mark.x + 4 : mark.x + (w - s) / 2;
+                    if (icon != null) GUI.DrawTexture(new(iconX, mark.y + (h - s) / 2, s, s), icon, ScaleMode.ScaleToFit);
+                    if (percent > 0) HeaderPercent.Draw(new(iconX + s + 2, mark.y, textWidth, h), percentText, false, false, false, false);
                 }
-                GUI.Label(mark, new GUIContent("", m.Paused ? "Paused" : "Running"));
+                GUI.Label(mark, new GUIContent("", (m.Paused ? "Paused" : "Running") + (percent > 0 ? ", prog " + percent + "%" : "")));
                 right = mark.x - 4;
             }
             GUI.Label(new(x, headerRect.y, Mathf.Max(0, right - x), headerRect.height), new GUIContent(text, m.Field.Script.LanguageType.FullName), CodeStyles.Summary);
         }
 
+        static GUIStyle _headerPercent;
+        static bool _headerPercentPro;
+
+        /// <summary>The header mark's percentage, in the command buttons' text colour.</summary>
+        static GUIStyle HeaderPercent
+        {
+            get
+            {
+                if (_headerPercent == null || _headerPercentPro != EditorGUIUtility.isProSkin)
+                {
+                    _headerPercentPro = EditorGUIUtility.isProSkin;
+                    _headerPercent = new(CommandContent) { alignment = TextAnchor.MiddleLeft, fontSize = 11 };
+                }
+                return _headerPercent;
+            }
+        }
+
         // ---- Controls -------------------------------------------------------------------------
 
-        // One joined group of narrow buttons with the editor's built-in icons: Play / Pause (one
-        // button: Play from the pointer, or from the top when there is none; Pause while it goes),
-        // Stop (ends the run and clears the pointers, the values stay), Step. Then, apart, Reset (the
-        // values back to default too).
+        // One joined group of narrow buttons: Play / Pause (one button: Play from the pointer, or from
+        // the top when there is none; Pause while it goes), Step, Stop (ends the run and clears the
+        // pointers, the values stay), Reset (the values back to default too). Then, apart, Word wrap.
         const float CommandWidth = 30;
 
         void DrawControls(Rect r, SerializedProperty property, Model m)
@@ -472,24 +565,24 @@ namespace Tiny.Editor
                 });
             x += CommandWidth;
 
-            if (Command(new(x, y, CommandWidth, h), CommandStyle.Right, "StopButton", "Stop: end the run and clear the pointers (the values stay)", true, false))
+            if (Command(new(x, y, CommandWidth, h), CommandStyle.Mid, "StopButton", "Stop: end the run and clear the pointers (the values stay)", true, false))
                 (m.Run != null && m.Active ? m.Run : m.Broken)?.Stop();
-            x += CommandWidth + 6;
+            x += CommandWidth;
 
-            if (Command(new(x, y, CommandWidth, h), CommandStyle.Single, new("↺", "Reset: stop, clear the pointers, and put every value back to its default"), m.Run != null, false))
+            if (Command(new(x, y, CommandWidth, h), CommandStyle.Right, new("↺", "Reset: stop, clear the pointers, and put every value back to its default"), m.Run != null, false))
             {
                 m.Field.Script.Reset();
                 GUI.changed = true;
             }
-            x += CommandWidth + 8;
+            x += CommandWidth + 6;
 
-            // The main code's 'prog', while a run goes (only when the code sets it).
-            if (m.Active && m.Script?.script != null && m.Script.script.UsesProgress)
+            bool wrap = CodeStyles.WordWrap;
+            if (Command(new(x, y, CommandWidth, h), CommandStyle.Single, new("↩", "Word wrap: " + (wrap ? "on" : "off") + " (for every field; also in Preferences > TinyLang)"), true, false, toggled: wrap))
             {
-                const float barWidth = 90;
-                DrawProgressBar(new(x, y, barWidth, h), m.Run.Progress, !m.Running, "prog");
-                x += barWidth + 8;
+                CodeStyles.WordWrap = !wrap;
+                UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
             }
+            x += CommandWidth + 8;
 
             // The method signature, at the end of the row.
             bool noIn = m.InTypes != null && m.InTypes.Length == 0, noOut = m.OutTypes != null && m.OutTypes.Length == 0;
@@ -560,7 +653,8 @@ namespace Tiny.Editor
         static Rect _pressedCommand;
         static bool _commandPressed;
 
-        static bool Command(Rect r, CommandStyle side, GUIContent content, bool enabled, bool on, bool paused = false)
+        /// <param name="toggled">A setting that is on: drawn pressed.</param>
+        static bool Command(Rect r, CommandStyle side, GUIContent content, bool enabled, bool on, bool paused = false, bool toggled = false)
         {
             Event e = Event.current;
             if (e.rawType == EventType.MouseUp) _commandPressed = false;
@@ -581,7 +675,7 @@ namespace Tiny.Editor
                     ? (pressed ? CommandPausedPressed : hover ? CommandPausedHover : CommandPaused)
                     : on
                     ? (pressed ? CommandOnPressed : hover ? CommandOnHover : CommandOn)
-                    : !enabled ? CommandDisabled : pressed ? CommandPressed : hover ? CommandHover : CommandNormal;
+                    : !enabled ? CommandDisabled : pressed || toggled ? CommandPressed : hover ? CommandHover : CommandNormal;
                 GUI.DrawTexture(body, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0, color, Vector4.zero, new Vector4(left, right, right, left));
             }
             using (new EditorGUI.DisabledScope(!enabled))
@@ -604,7 +698,7 @@ namespace Tiny.Editor
         {
             float valueWidth = ValueWidth(box.width, LeftWidth(m.CodeLineCount));
             // The dark code background ends just before the value column: the values sit outside it.
-            bool scrolling = m.CodeLineCount > VisibleLines(m);
+            bool scrolling = RowsOf(StateOf(property), m).Total > VisibleLines(m);
             float codeWidth = box.width - (scrolling ? 14 : 0) - valueWidth - CodeGap;
             float y = box.y + Pad;
             float codeHeight = VisibleLines(m) * CodeLine;
@@ -752,8 +846,11 @@ namespace Tiny.Editor
 
             float lineH = CodeLine;
             int visible = VisibleLines(m);
-            bool scrolling = m.CodeLineCount > visible;
-            float contentHeight = Mathf.Max(m.CodeLineCount, visible) * lineH;
+            bool wrap = CodeStyles.WordWrap;
+            GUIStyle textStyle = CodeStyles.CodeText(wrap), inputStyle = CodeStyles.CodeEdit(wrap);
+            RowMap rows = RowsOf(state, m);
+            bool scrolling = rows.Total > visible;
+            float contentHeight = Mathf.Max(rows.Total, visible) * lineH;
             float innerWidth = area.width - (scrolling ? 14 : 0);
 
             state.Scroll = GUI.BeginScrollView(area, state.Scroll, new(0, 0, innerWidth, contentHeight));
@@ -763,14 +860,25 @@ namespace Tiny.Editor
                 float leftWidth = BreakWidth + PointerWidth + numberWidth;
                 var textRect = new Rect(leftWidth, 0, Mathf.Max(40, innerWidth - leftWidth - valueWidth - CodeGap), contentHeight);
 
-                // Lines longer than the code column: a horizontal scrollbar under the box (see DrawBox).
-                float textWidth = LongestLineWidth(m.Display) + 8;
+                // Lines longer than the code column: a horizontal scrollbar under the box (see DrawBox), or with
+                // word wrap, more rows for them.
+                float textWidth = wrap ? 0 : LongestLineWidth(m.Display) + 8;
                 // Decided only when the Inspector repaints: in the Layout event the rect is a placeholder (often
                 // 1 px wide), and Unity also runs OnGUI outside the view to find tooltips, with another width.
                 // Deciding in those passes made the box jump a line every frame. Once shown, the bar stays until
                 // the code is clearly narrower, so a width at the edge doesn't flip it either.
                 if (Event.current.type == EventType.Repaint && InEditorView)
                 {
+                    if (wrap && (state.Rows == null || state.RowsText != m.Display || state.RowsWidth != textRect.width || state.RowsFont != CodeStyles.FontSize))
+                    {
+                        RowMap measured = MeasureRows(m.Display, m.CodeLineCount, textRect.width, inputStyle);
+                        bool moved = state.Rows == null || !state.Rows.Start.SequenceEqual(measured.Start);
+                        state.Rows = measured;
+                        state.RowsText = m.Display;
+                        state.RowsWidth = textRect.width;
+                        state.RowsFont = CodeStyles.FontSize;
+                        if (moved) RepaintView();
+                    }
                     bool wide = state.HScrollShown ? textWidth > textRect.width - 16 : textWidth > textRect.width;
                     if (wide != state.HScrollShown)
                     {
@@ -785,12 +893,14 @@ namespace Tiny.Editor
                 var codeRect = new Rect(-state.HScroll, 0, state.HScrollContent, contentHeight);
                 HashSet<int> pointerLines = PointerLines(m, out HashSet<int> forkLines);
 
-                int first = Mathf.Max(0, Mathf.FloorToInt(state.Scroll.y / lineH));
-                int last = Mathf.Min(m.CodeLineCount, first + visible + 1);
+                // The lines in view, 0-based: first up to (not with) last.
+                int firstRow = Mathf.Max(0, Mathf.FloorToInt(state.Scroll.y / lineH));
+                int first = rows.LineAtRow(firstRow) - 1;
+                int last = Mathf.Min(m.CodeLineCount, rows.LineAtRow(firstRow + visible) + 1);
                 // The numbers are one label in the code's own font and layout, so they line up with the code
-                // on every line, whatever the font's metrics.
+                // on every line, whatever the font's metrics. A wrapped line's extra rows have no number.
                 if (Event.current.type == EventType.Repaint)
-                    CodeStyles.Gutter.Draw(new(BreakWidth + PointerWidth, 0, numberWidth, contentHeight), new GUIContent(LineNumbers(m.CodeLineCount)), false, false, false, false);
+                    CodeStyles.Gutter.Draw(new(BreakWidth + PointerWidth, 0, numberWidth, contentHeight), new GUIContent(LineNumbers(rows)), false, false, false, false);
                 // While paused, or with no run, the main pointer can be dragged (or clicked) to another
                 // statement (spec 5.3); with no run this sets a pointer, and Play goes on from it.
                 bool movable = m.Script != null && (m.Paused || !m.Active) && m.Broken == null;
@@ -801,7 +911,7 @@ namespace Tiny.Editor
                 if (movable)
                 {
                     int over = TrackHoverLine(gutterRect, new(gutterRect.x, state.Scroll.y, gutterRect.width, area.height),
-                        state, m.CodeLineCount, ref state.PointerHover);
+                        state, rows, ref state.PointerHover);
                     if (over > 0 && Event.current.type == EventType.Repaint && !pointerLines.Contains(over) &&
                         (m.Run != null ? m.Run.StatementAtLine(over) : Execution.MainStatementAtLine(m.Script, over)) == null)
                         over = 0; // no statement the pointer can go to
@@ -814,7 +924,7 @@ namespace Tiny.Editor
                     GUIStyle p = GutterMark();
                     for (int i = first; i < last; i++)
                     {
-                        var g = new Rect(BreakWidth, i * lineH + RowNudge, PointerWidth, lineH);
+                        var g = new Rect(BreakWidth, rows.Top(i + 1) + RowNudge, PointerWidth, lineH);
                         // One ▶ per level (the main flow, and inside each running fork block); a hollow ▷
                         // marks a line whose forked task is still running.
                         int line = i + 1;
@@ -832,7 +942,7 @@ namespace Tiny.Editor
                 // Only the part of the column inside the box counts for hover: the mouse can be below or
                 // above the box and still be over the scrolled-away content.
                 DrawBreakpoints(new(0, 0, BreakWidth, contentHeight), new(0, state.Scroll.y, BreakWidth, area.height),
-                    property, state, m, first, last);
+                    property, state, m, rows, first, last);
 
                 // The pointer drag. The id is taken even when it can't move, so the code area's id (and
                 // focus) doesn't shift.
@@ -845,11 +955,11 @@ namespace Tiny.Editor
                     {
                         case EventType.MouseDown when ev.button == 0 && gutterRect.Contains(ev.mousePosition):
                             GUIUtility.hotControl = dragId;
-                            MovePointerTo(m, ev.mousePosition.y);
+                            MovePointerTo(m, rows, ev.mousePosition.y);
                             ev.Use();
                             break;
                         case EventType.MouseDrag when GUIUtility.hotControl == dragId:
-                            MovePointerTo(m, ev.mousePosition.y);
+                            MovePointerTo(m, rows, ev.mousePosition.y);
                             ev.Use();
                             break;
                         case EventType.MouseUp when GUIUtility.hotControl == dragId:
@@ -869,7 +979,7 @@ namespace Tiny.Editor
                     try { schema = m.Field.Script.Language.Schema; }
                     catch (Exception) { }
                     if (Event.current.type == EventType.Repaint)
-                        CodeStyles.Code.Draw(codeRect, new GUIContent(ToDisplay(CodeStyles.Highlight(m.Code, schema))), false, false, false, false);
+                        textStyle.Draw(codeRect, new GUIContent(ToDisplay(CodeStyles.Highlight(m.Code, schema))), false, false, false, false);
 
                     // The TextArea edits the display text, where a tab is a pair of no-break spaces (so it is
                     // drawn two characters wide); FromDisplay turns each pair back into a real tab.
@@ -911,7 +1021,7 @@ namespace Tiny.Editor
 
                     // A double-click on indentation is handled here, before the TextArea's own word selection sees it.
                     if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 2 && focusedHere &&
-                        codeRect.Contains(e.mousePosition) && SelectTabRun(codeRect, code, e.mousePosition))
+                        codeRect.Contains(e.mousePosition) && SelectTabRun(codeRect, code, e.mousePosition, inputStyle))
                         e.Use();
 
                     // Ctrl+Z / Ctrl+Y (Cmd on macOS) are taken here, so the TextArea can't swallow them. The
@@ -930,7 +1040,7 @@ namespace Tiny.Editor
 
                     GUI.SetNextControlName(controlName);
                     EditorGUI.BeginChangeCheck();
-                    string edited = GUI.TextArea(codeRect, code, CodeStyles.CodeInput);
+                    string edited = GUI.TextArea(codeRect, code, inputStyle);
                     if (EditorGUI.EndChangeCheck() || changed)
                     {
                         string now = changed ? code : edited;
@@ -963,7 +1073,7 @@ namespace Tiny.Editor
                         }
                     }
 
-                    if (e.type == EventType.Repaint) DrawCodeSquiggles(codeRect, m);
+                    if (e.type == EventType.Repaint) DrawCodeSquiggles(codeRect, m, inputStyle);
                 }
                 finally
                 {
@@ -979,7 +1089,7 @@ namespace Tiny.Editor
                 {
                     int line = kv.Key;
                     if (line < 1 || line - 1 < first - 1 || line - 1 > last) continue;
-                    Rect cell = CellRect(cellX, cellWidth, line, lineH);
+                    Rect cell = CellRect(cellX, cellWidth, rows.Top(line), lineH);
                     VariableDeclaration d = kv.Value;
                     if (d.Symbol == null) continue;
                     if (d.IsRef) DrawRefCell(cell, property, m, d.Symbol);
@@ -990,7 +1100,7 @@ namespace Tiny.Editor
                 {
                     int line = kv.Key;
                     if (line < 1 || line - 1 < first - 1 || line - 1 > last || m.DeclarationsByLine.ContainsKey(line)) continue;
-                    Rect cell = CellRect(cellX, cellWidth, line, lineH);
+                    Rect cell = CellRect(cellX, cellWidth, rows.Top(line), lineH);
                     HeaderRow row = kv.Value;
                     DrawValueCell(cell, m, row.Symbol, row.Default ?? row.Computed, row.Symbol.Type);
                 }
@@ -1006,7 +1116,7 @@ namespace Tiny.Editor
                         if (wait?.Statement == null) continue;
                         int line = wait.Statement.Span.Line;
                         if (line >= 1 && !m.DeclarationsByLine.ContainsKey(line))
-                            DrawWaitCell(CellRect(cellX, cellWidth, line, lineH), m, wait);
+                            DrawWaitCell(CellRect(cellX, cellWidth, rows.Top(line), lineH), m, wait);
                     }
                 }
             }
@@ -1027,13 +1137,13 @@ namespace Tiny.Editor
         /// over a set one a white one (a click clears it). The control id is always taken, so the code
         /// area's id never shifts.
         /// </summary>
-        void DrawBreakpoints(Rect column, Rect visible, SerializedProperty property, State state, Model m, int first, int last)
+        void DrawBreakpoints(Rect column, Rect visible, SerializedProperty property, State state, Model m, RowMap rows, int first, int last)
         {
             int id = GUIUtility.GetControlID(FocusType.Passive);
             float lineH = CodeLine;
             Event e = Event.current;
             IReadOnlyList<int> lines = m.Field.Breakpoints;
-            int hover = TrackHoverLine(column, visible, state, m.CodeLineCount, ref state.BreakHover);
+            int hover = TrackHoverLine(column, visible, state, rows, ref state.BreakHover);
 
             switch (e.GetTypeForControl(id))
             {
@@ -1056,7 +1166,7 @@ namespace Tiny.Editor
                         bool hovered = line == hover;
                         if (!on && !hovered) continue;
                         style.normal.textColor = on ? (hovered ? Color.white : live ? BreakColor : Dimmed(BreakColor)) : Dimmed(BreakColor);
-                        style.Draw(new(column.x, i * lineH + RowNudge, column.width, lineH), content, false, false, false, false);
+                        style.Draw(new(column.x, rows.Top(line) + RowNudge, column.width, lineH), content, false, false, false, false);
                     }
                     break;
                 }
@@ -1078,7 +1188,7 @@ namespace Tiny.Editor
         /// scrolled-away content). On every mouse event the view repaints when the line changed from
         /// <paramref name="last"/>, also when the mouse leaves the column or the window.
         /// </summary>
-        static int TrackHoverLine(Rect column, Rect visible, State state, int lineCount, ref int last)
+        static int TrackHoverLine(Rect column, Rect visible, State state, RowMap rows, ref int last)
         {
             Event e = Event.current;
             // Hover needs mouse-move events; the Inspector doesn't always get them.
@@ -1095,10 +1205,7 @@ namespace Tiny.Editor
 
             int hover = 0;
             if (!state.MouseOut && column.Contains(e.mousePosition) && visible.Contains(e.mousePosition))
-            {
-                hover = Mathf.FloorToInt(e.mousePosition.y / CodeLine) + 1;
-                if (hover > lineCount) hover = 0;
-            }
+                hover = rows.LineAt(e.mousePosition.y);
 
             switch (e.type)
             {
@@ -1391,10 +1498,10 @@ namespace Tiny.Editor
         /// would also take the line break and the end of the line above. Returns false when the click is
         /// not on a tab (the TextEditor then selects the word as usual).
         /// </summary>
-        static bool SelectTabRun(Rect textRect, string text, Vector2 clickAt)
+        static bool SelectTabRun(Rect textRect, string text, Vector2 clickAt, GUIStyle style)
         {
             if (!(FocusedTextEditor() is TextEditor te)) return false;
-            int index = CodeStyles.CodeInput.GetCursorStringIndex(textRect, new(text), clickAt);
+            int index = style.GetCursorStringIndex(textRect, new(text), clickAt);
             // The click may land just before or just after a tab's space.
             if ((index >= text.Length || text[index] != Nbsp) && index > 0 && index - 1 < text.Length && text[index - 1] == Nbsp) index--;
             if (index < 0 || index >= text.Length || text[index] != Nbsp) return false;
@@ -1482,25 +1589,25 @@ namespace Tiny.Editor
         }
 
         static string _numbers = "";
-        static int _numbersCount;
+        static RowMap _numbersFor;
 
-        /// <summary>The numbers 1 to <paramref name="count"/>, one per line (cached).</summary>
-        static string LineNumbers(int count)
+        /// <summary>The line numbers, each on its line's first row (cached for the last row map).</summary>
+        static string LineNumbers(RowMap rows)
         {
-            if (count == _numbersCount) return _numbers;
+            if (rows == _numbersFor) return _numbers;
             var sb = new System.Text.StringBuilder();
-            for (int i = 1; i <= count; i++)
+            for (int i = 1; i <= rows.LineCount; i++)
             {
-                if (i > 1) sb.Append('\n');
+                if (i > 1) sb.Append('\n', rows.Start[i - 1] - rows.Start[i - 2]);
                 sb.Append(i.ToString(CultureInfo.InvariantCulture));
             }
-            _numbersCount = count;
+            _numbersFor = rows;
             return _numbers = sb.ToString();
         }
 
-        static void MovePointerTo(Model m, float y)
+        static void MovePointerTo(Model m, RowMap rows, float y)
         {
-            int line = Mathf.FloorToInt(y / CodeLine) + 1;
+            int line = rows.LineAt(y);
             Execution run = RunOf(m);
             if (run == null) return;
             // The main pointer, or the pointer of a running fork whose block holds the line. With no run,
@@ -1516,11 +1623,10 @@ namespace Tiny.Editor
             return m.Run;
         }
 
-        void DrawCodeSquiggles(Rect textRect, Model m)
+        void DrawCodeSquiggles(Rect textRect, Model m, GUIStyle style)
         {
             if (m.Result == null) return;
             var content = new GUIContent(m.Display);
-            GUIStyle style = CodeStyles.CodeInput;
             foreach (Diagnostic d in m.Result.Diagnostics)
             {
                 int codeStart = Mathf.Clamp(d.Span.Start, 0, m.Code.Length);
@@ -1530,7 +1636,9 @@ namespace Tiny.Editor
                 if (lineEnd < 0) lineEnd = m.Display.Length;
                 int end = Mathf.Min(ToDisplayIndex(m.Code, codeEnd), lineEnd);
                 Vector2 a = style.GetCursorPixelPosition(textRect, content, start);
-                float x1 = d.Span.Length == 0 || end <= start ? a.x + 8 : style.GetCursorPixelPosition(textRect, content, end).x;
+                Vector2 b = style.GetCursorPixelPosition(textRect, content, end);
+                // A span that wraps onto the next row is underlined to the end of its first row.
+                float x1 = d.Span.Length == 0 || end <= start ? a.x + 8 : b.y > a.y + 1 ? textRect.xMax - 4 : b.x;
                 float x0 = d.Span.Length == 0 ? a.x + 1 : a.x;
                 Squiggle(x0, Mathf.Max(x1, x0 + 4), a.y + CodeLine - 2, d.IsError ? CodeStyles.ErrorColor : CodeStyles.WarningColor);
             }
@@ -1577,10 +1685,10 @@ namespace Tiny.Editor
         /// <summary>The height of every value field, whatever the code's line height.</summary>
         const float FieldHeight = 18;
 
-        static Rect CellRect(float x, float width, int line, float lineH)
+        static Rect CellRect(float x, float width, float lineTop, float lineH)
         {
             // Always FieldHeight tall, centered on the text (as the earlier line-high field was), on whole pixels.
-            float top = Mathf.Round((line - 1) * lineH + (lineH - FieldHeight) / 2 + (RowNudge + 0.5f));
+            float top = Mathf.Round(lineTop + (lineH - FieldHeight) / 2 + (RowNudge + 0.5f));
             float bottom = top + FieldHeight;
             if (top < 0) top = 0;
             return new(x, top, width, bottom - top);
