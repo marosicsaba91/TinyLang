@@ -107,7 +107,7 @@ namespace Tiny
         /// </summary>
         public static IEnumerator Adapt(IEnumerator routine) => routine == null ? null : new UnityYields(routine);
 
-        sealed class UnityYields : IEnumerator
+        sealed class UnityYields : IEnumerator, IDisposable
         {
             readonly IEnumerator _inner;
             object _current;
@@ -124,6 +124,8 @@ namespace Tiny
             }
 
             public void Reset() => _inner.Reset();
+
+            public void Dispose() => (_inner as IDisposable)?.Dispose();
 
             static object Translate(object y)
             {

@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using SharedState;
 using UnityEngine;
 
@@ -7,6 +9,7 @@ namespace Tiny.Samples;
 /// <summary>
 /// The TinyLang bridge to the shared states: [Ref] IFloatState speed, then speed.Value to read and set (events fire only
 /// on a change), speed.ForceSet(x) to always fire them and WaitForChange(speed) to wait for the next change.
+/// WaitForAnyChange(states) waits for the next change of any state of a List or Set.
 /// The shared events: [Ref] IEvent start, then WaitFor(start) to wait for the next raise and start.Raise() to raise it.
 /// </summary>
 public static class SharedStateLibrary
@@ -32,6 +35,8 @@ public static class SharedStateLibrary
 		b.AddProperty("Value", (TState s) => s.Value, (TState s, T v) => s.Value = v);
 		b.AddMethod("ForceSet", (TState s, T v) => s.SetValueWithForcedInvoke(v));
 		b.AddCoroutine("WaitForChange", (TState s) => WaitForChange(s));
+		b.AddCoroutine("WaitForAnyChange", (List<TState> states) => WaitForAnyChange<T>(states));
+		b.AddCoroutine("WaitForAnyChange", (HashSet<TState> states) => WaitForAnyChange<T>(states));
 		return b;
 	}
 
@@ -71,6 +76,22 @@ public static class SharedStateLibrary
 		finally
 		{
 			state.Changed -= OnChanged;
+		}
+	}
+
+	static IEnumerator WaitForAnyChange<T>(IEnumerable<IState<T>> states)
+	{
+		bool changed = false;
+		void OnChanged() => changed = true;
+		List<IState<T>> watched = new(states.Where(s => s != null));
+		foreach (IState<T> state in watched) state.Changed += OnChanged;
+		try
+		{
+			while (!changed) yield return null;
+		}
+		finally
+		{
+			foreach (IState<T> state in watched) state.Changed -= OnChanged;
 		}
 	}
 }

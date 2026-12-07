@@ -39,6 +39,12 @@ namespace Tiny.Runtime
         public bool LastCondition { get; internal set; }
 
         internal readonly Stack<IEnumerator> coroutine = new();
+
+        /// <summary>Disposes a C# coroutine that hasn't finished, so its finally blocks run (unsubscribing, for example).</summary>
+        internal void End()
+        {
+            while (coroutine.Count > 0) (coroutine.Pop() as IDisposable)?.Dispose();
+        }
         internal float coroutineDelay;
         /// <summary>A C# coroutine's own progress report (yield return a <see cref="ProgressReport"/>), 0 until it reports.</summary>
         public float ReportedProgress { get; internal set; }

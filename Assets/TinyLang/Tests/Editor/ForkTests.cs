@@ -239,6 +239,31 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void StoppingAWaitEndsItsCSharpCoroutine()
+        {
+            Level lv = new();
+            bool cleaned = false;
+            lv.lang.FindFunctions("Spawn")[0].Implement(a => Endless(() => cleaned = true));
+            Execution run = lv.Start(spawners + "task t = fork\n\tSpawn(p, e, 1, 0)\nWaitFrame()\nstop t");
+            run.Tick(0);
+            Assert.That(cleaned, Is.False);
+            lv.RunAll(run);
+            Assert.That(cleaned, Is.True);
+        }
+
+        static IEnumerator Endless(System.Action cleanUp)
+        {
+            try
+            {
+                while (true) yield return null;
+            }
+            finally
+            {
+                cleanUp();
+            }
+        }
+
+        [Test]
         public void AcSharpCoroutineCanReportItsProgress()
         {
             Level lv = new();

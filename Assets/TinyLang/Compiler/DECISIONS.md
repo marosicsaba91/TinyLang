@@ -201,6 +201,8 @@ Supersedes the `UniMethod` / `UniCoroutine`, `TinyScriptField : TinyScript`, `Ti
 
 - **`WaitAll(List<task>)`, `WaitAny(List<task>)`, `stop list`** (2026-12-07, Csaba): a wait takes the tasks the list holds when it starts (later changes to the list don't count); an empty list doesn't wait. `stop` takes lists and tasks together (`stop list, t`). Csaba kept the one-instance-per-fork rule, so a list can't be filled from forks in a loop, and a list doesn't count as a join for the fork-in-a-loop rule (the checker can't see which tasks a list holds), so a fork inside a loop still needs `WaitAll(t)` / `WaitUntil` / `stop` on its own task variable in the loop body.
 
+- **A left wait ends its C# coroutine** (2026-12-07): when a blocking C# coroutine's wait is left before it is over (`stop`, Stop, Reset, a moved pointer, an edited wait line), its enumerators are disposed, so their `finally` blocks run (for example to unsubscribe from events). Unity's yield wrapper forwards the dispose.
+
 ## Still open (left as the spec's [OPEN] items)
 
 - A warning when the main flow ends while an endless task is still running, and a limit on the number of tasks.
