@@ -33,6 +33,34 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void BreakLeavesTheInnermostLoop()
+        {
+            Assert.That(Outputs("[Out] int o = 0\nwhile (true)\n\to++\n\tif (o == 4)\n\t\tbreak")[0], Is.EqualTo(4));
+            Assert.That(Outputs("[Out] int o = 0\nfor (int i = 0; i < 10; i++)\n\tif (i == 3) break\n\to += 10")[0], Is.EqualTo(30));
+            Assert.That(Outputs("[Out] int o = 0\nList<int> l = [5, 6, 7]\nfor (int x in l)\n\tif (x == 7) break\n\to += x")[0], Is.EqualTo(11));
+            // Only the inner loop ends: the outer one goes on.
+            Assert.That(Outputs("[Out] int o = 0\nfor (int i = 0; i < 3; i++)\n\tfor (int j = 0; j < 10; j++)\n\t\tif (j == 2) break\n\t\to++")[0], Is.EqualTo(6));
+        }
+
+        [Test]
+        public void ContinueGoesToTheNextRound()
+        {
+            // A for runs its step after continue.
+            Assert.That(Outputs("[Out] int o = 0\nfor (int i = 0; i < 6; i++)\n\tif (i % 2 == 0) continue\n\to += i")[0], Is.EqualTo(9));
+            Assert.That(Outputs("[Out] int o = 0\nint i = 0\nwhile (i < 6)\n\ti++\n\tif (i == 2)\n\t\tcontinue\n\to += i")[0], Is.EqualTo(19));
+            Assert.That(Outputs("[Out] int o = 0\nList<int> l = [1, 2, 3]\nfor (int x in l)\n\tif (x == 2)\n\t\tcontinue\n\to += x")[0], Is.EqualTo(4));
+        }
+
+        [Test]
+        public void OneLineIfWithReturnBreakOrContinue()
+        {
+            const string src = "[In] int n = 0\n[Out] int o = 0\nif (n < 0) return\nelse if (n == 0) return\no = n";
+            Assert.That(Outputs(src, -1)[0], Is.EqualTo(0));
+            Assert.That(Outputs(src, 5)[0], Is.EqualTo(5));
+            Assert.That(Outputs("[Out] int o = 0\nloop\n\to++\n\tif (o < 3) continue\n\telse break")[0], Is.EqualTo(3));
+        }
+
+        [Test]
         public void IfWithoutElseDoesNothingWhenFalse()
         {
             Assert.That(Outputs("[Out] int o = 1\nif (false)\n\to = 2")[0], Is.EqualTo(1));

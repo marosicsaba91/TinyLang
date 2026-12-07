@@ -635,6 +635,32 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void BreakAndContinueOnlyInsideALoop()
+        {
+            AssertClean(Method("[Out] int n = 0\nwhile (n < 5)\n\tn++\n\tif (n == 2)\n\t\tcontinue\n\tif (n == 3) break"));
+            AssertSingleError(Method("break"), "'break' can only be inside a loop");
+            AssertSingleError(Method("[In] bool b = false\nif (b) continue"), "'continue' can only be inside a loop");
+            AssertError(Method("int break = 1"), "'break' is a keyword");
+            AssertError(Method("int continue = 1"), "'continue' is a keyword");
+        }
+
+        [Test]
+        public void BreakCantLeaveAForkBlock()
+        {
+            AssertClean(Coroutine("task t = fork\n\tloop\n\t\tWaitFrame()\n\t\tbreak\nWaitAll(t)"));
+            AssertError(Coroutine("loop\n\ttask t = fork\n\t\tbreak\n\tWaitAll(t)"), "'break' can't leave a fork block");
+        }
+
+        [Test]
+        public void BreakOrContinueCantSkipTheJoinOfAForkInTheLoop()
+        {
+            AssertError(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork WaitSeconds(1)\n\tif (n > 3) break\n\tWaitAll(t)"), "'break' would leave the loop's round while the fork of 't' may still run");
+            AssertError(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork WaitSeconds(1)\n\tif (n > 3)\n\t\tif (n > 4)\n\t\t\tcontinue\n\tWaitAll(t)"), "'continue' would leave");
+            AssertClean(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork WaitSeconds(1)\n\tif (n > 3)\n\t\tstop t\n\t\tbreak\n\tWaitAll(t)"));
+            AssertClean(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork WaitSeconds(1)\n\tWaitAll(t)\n\tif (n > 3) break"));
+        }
+
+        [Test]
         public void StopTakesTasks()
         {
             AssertClean(Coroutine("task a = fork\n\tWaitFrame()\ntask b = fork\n\tWaitFrame()\nstop a, b\nstop a"));

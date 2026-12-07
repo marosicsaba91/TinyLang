@@ -284,6 +284,8 @@ namespace Tiny.Compiler.Tests
         public void AnIndentedBlockIsRequired()
         {
             Diagnostic d = SingleError("if (a) x = 1");
+            Assert.That(d.Message, Does.Contain("Only 'break', 'continue' or 'return' can follow on the line of 'if' or 'else'"));
+            d = SingleError("if (a)\nx = 1");
             Assert.That(d.Message, Does.Contain("Expected an indented block on the next line"));
             d = SingleError("while (a)\nx = 1");
             Assert.That(d.Message, Does.Contain("Expected an indented block on the next line"));

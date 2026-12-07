@@ -470,6 +470,16 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void BreakInAForkEndsOnlyItsLoop()
+        {
+            Level lv = new();
+            Execution run = lv.Start("int n = 0\ntask t = fork\n\tloop\n\t\tn++\n\t\tif (n == 3) break\n\t\tWaitFrame()\n\tLog(\"after loop \" + n)\nWaitAll(t)\nLog(\"done\")");
+            lv.RunAll(run);
+            Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());
+            Assert.That(lv.log, Is.EqualTo(new[] { "after loop 3", "done" }));
+        }
+
+        [Test]
         public void StoppingItsOwnTaskIsStopFork()
         {
             Level lv = new();

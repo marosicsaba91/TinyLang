@@ -50,7 +50,8 @@ public class CombatLang : TinyLang
   - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `loop`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. A block can't be empty; a line holding only `;` is an empty body. The Inspector draws a tab 2 characters wide, and the Tab key inserts a tab.
   - `x++` / `x--` are statements of their own (like `x += 1`), postfix only; they have no value, so `y = x++` is an error.
   - `return` ends the whole run at once, also from inside a loop or a `fork` block; running forks stop and every variable, `[Out]` rows included, keeps its current value. Nothing can follow it on its line.
-  - **[OPEN]** `break` / `continue`: not in v1 unless a real script needs them.
+  - `break` leaves the innermost loop (`while`, `loop`, `for`, `for … in`); `continue` ends its round (a `for` runs its step, then the condition is checked again). Outside a loop they are compile errors, and they can't leave a `fork` block (use `stop fork`).
+  - One-line `if`: only `break`, `continue` or `return` can stand on the line of an `if`, `else if` or `else`: `if (done) break`. Any other statement goes in an indented block.
 
   ```
   for (int i = 1; i <= n; i++)
@@ -432,7 +433,7 @@ What is not kept: the global enum IDs of `TinyLibrary` / `LibraryManager` (repla
 
 ## 8. Open questions (summary)
 
-1. Control flow details: `break` / `continue` / `return`, `&` vs `&&`, and the guard against loops that never wait (2, 5.1).
+1. Control flow details: `&` vs `&&`, and the guard against loops that never wait (2, 5.1).
 2. `WaitUntil` evaluation model.
 3. Row names for subclassed signatures, and whether a coroutine `Run` also takes an `onFinished` callback (3, 5.2).
 4. Writable globals?

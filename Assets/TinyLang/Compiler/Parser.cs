@@ -321,6 +321,7 @@ namespace Tiny.Compiler
         static bool IsKeywordToken(TokenKind k) =>
             k == TokenKind.If || k == TokenKind.Else || k == TokenKind.While || k == TokenKind.For ||
             k == TokenKind.Fork || k == TokenKind.Loop || k == TokenKind.Stop || k == TokenKind.Return ||
+            k == TokenKind.Break || k == TokenKind.Continue ||
             k == TokenKind.True || k == TokenKind.False;
 
         // ---- Statements ---------------------------------------------------------------------
@@ -341,6 +342,8 @@ namespace Tiny.Compiler
                     case TokenKind.Stop: return ParseStop();
                     case TokenKind.For: return ParseFor();
                     case TokenKind.Return: return new ReturnStatement { Span = Next().span };
+                    case TokenKind.Break: return new BreakStatement { Span = Next().span };
+                    case TokenKind.Continue: return new ContinueStatement { Span = Next().span };
                     case TokenKind.OpenBracket:
                         Error(first.span, "[In], [Out] and [Ref] rows can't be inside a block: write them with no indentation");
                         if (IsRefRow) ParseRefRow();
@@ -703,7 +706,7 @@ namespace Tiny.Compiler
             var stmt = new IfStatement();
             Token kw = Next();
             stmt.Branches.Add(new()
-	            { KeywordSpan = kw.span, Condition = ParseCondition("if"), Body = ParseBlock() });
+	            { KeywordSpan = kw.span, Condition = ParseCondition("if"), Body = ParseBranchBody() });
 
             while (true)
             {
@@ -722,15 +725,40 @@ namespace Tiny.Compiler
                     {
                         KeywordSpan = TextSpan.Cover(elseTok.span, ifTok.span),
                         Condition = ParseCondition("if"),
-                        Body = ParseBlock(),
+                        Body = ParseBranchBody(),
                     });
                     continue;
                 }
-                stmt.Else = ParseBlock();
+                stmt.Else = ParseBranchBody();
                 break;
             }
             stmt.Span = From(first);
             return stmt;
+        }
+
+        /// <summary>
+        /// A branch of if / else if / else: an indented block, or on the same line one of 'break',
+        /// 'continue' or 'return' (if (done) break). No other statement can follow on the line.
+        /// </summary>
+        Block ParseBranchBody()
+        {
+            TokenKind k = Current.kind;
+            if (!AtStatementEnd && (k == TokenKind.Break || k == TokenKind.Continue || k == TokenKind.Return))
+            {
+                Statement s = ParseStatement();
+                return new Block { Statements = { s }, Span = s.Span };
+            }
+            if (!AtBlockStart && !AtStatementEnd && k != TokenKind.Else)
+            {
+                Token at = Current;
+                Error(at.span, "Only 'break', 'continue' or 'return' can follow on the line of 'if' or 'else': put other code in an indented block under it");
+                var block = new Block();
+                Statement s = ParseStatement();
+                if (s != null) block.Statements.Add(s);
+                block.Span = From(at);
+                return block;
+            }
+            return ParseBlock();
         }
 
         Statement ParseWhile()

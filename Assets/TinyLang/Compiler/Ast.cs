@@ -189,6 +189,12 @@ namespace Tiny.Compiler
     /// <summary>`return`: ends the whole run at once (its tasks too); the values stay.</summary>
     public sealed class ReturnStatement : Statement { }
 
+    /// <summary>`break`: leaves the innermost loop (while, loop, for, for … in) at once.</summary>
+    public sealed class BreakStatement : Statement { }
+
+    /// <summary>`continue`: ends this round of the innermost loop; a for runs its step, then the condition is checked again.</summary>
+    public sealed class ContinueStatement : Statement { }
+
     /// <summary>
     /// `stop fork`: ends the task of the innermost fork block it is in, from any loop depth. `stop a, b`: ends
     /// those tasks (one that already ended is left as it is). A stopped task has finished, and so have the forks it started.

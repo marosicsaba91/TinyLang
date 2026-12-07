@@ -827,6 +827,13 @@ namespace Tiny.Runtime
             PushBlock(flow, f.loop.Body);
         }
 
+        /// <summary>Leaves the blocks of the innermost loop's body (their variables keep their last values), so the loop frame is on top.</summary>
+        void LeaveToLoop(Flow flow, TextSpan at)
+        {
+            while (!flow.IsFinished && !(flow.Top is WhileFrame) && !(flow.Top is ForFrame)) Leave(flow);
+            if (flow.IsFinished) throw new TinyRuntimeException(at, "'break' or 'continue' outside a loop");
+        }
+
         /// <summary>The whole if / else if / else decision is one step; then the chosen block runs.</summary>
         void ExecuteIf(Flow flow, IfStatement s)
         {
@@ -876,6 +883,13 @@ namespace Tiny.Runtime
                     ParkValues();
                     main.Clear();
                     StopTasks();
+                    break;
+                case BreakStatement _:
+                    LeaveToLoop(flow, s.Span);
+                    Leave(flow); // the loop itself
+                    break;
+                case ContinueStatement _:
+                    LeaveToLoop(flow, s.Span); // the loop's phase is Body: settling runs its step (for), then its condition
                     break;
                 case StopStatement st when st.IsFork:
                     flow.Task.Stop();

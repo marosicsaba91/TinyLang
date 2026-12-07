@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Tiny.Compiler
@@ -68,6 +69,10 @@ namespace Tiny.Compiler
         Script _script;
         /// <summary>The collections of the 'for … in' loops being checked: their bodies can't change them.</summary>
         readonly List<Expression> _iterated = new();
+        /// <summary>The loops around the statement being checked, inside the innermost fork block (a fork block starts at 0).</summary>
+        int _loops;
+        /// <summary>The loop counts outside the fork blocks being checked, innermost last.</summary>
+        readonly List<int> _loopsOutsideForks = new();
 
         /// <summary>The built-in float each flow (the main code and every fork) reports its progress in.</summary>
         public const string ProgressName = "prog";
@@ -116,9 +121,13 @@ namespace Tiny.Compiler
         /// enclosing one) a WaitAll / WaitUntil / stop must name its task variable. Returns the forks of
         /// <paramref name="statements"/> that are not joined yet (each with its task variable or null).
         /// </summary>
-        List<(ForkExpression fork, VariableSymbol task)> CheckForkJoins(List<Statement> statements)
+        /// <param name="enclosing">Forks of the same loop body that enclosing blocks (an if's) started and haven't joined yet.</param>
+        List<(ForkExpression fork, VariableSymbol task)> CheckForkJoins(List<Statement> statements,
+            List<(ForkExpression fork, VariableSymbol task)> enclosing = null)
         {
             var pending = new List<(ForkExpression fork, VariableSymbol task)>();
+            // A join or stop in this block also ends the wait for an enclosing block's fork, here.
+            var outer = enclosing == null ? new List<(ForkExpression fork, VariableSymbol task)>() : new(enclosing);
             foreach (Statement s in statements)
             {
                 switch (s)
@@ -133,18 +142,29 @@ namespace Tiny.Compiler
                         AddFork(pending, f, null);
                         break;
                     case ExpressionStatement e when e.Expression is CallExpression call:
-                        pending.RemoveAll(p => p.task != null && Joins(call, p.task));
+                        Unpend(p => p.task != null && Joins(call, p.task));
                         break;
                     case StopStatement st:
-                        pending.RemoveAll(p => p.task != null && st.Tasks.Exists(t => t is NameExpression n && n.Variable == p.task));
+                        Unpend(p => p.task != null && st.Tasks.Exists(t => t is NameExpression n && n.Variable == p.task));
                         break;
                     case Statement w when w.WaitCall != null: // "prog = WaitAll(t)"
-                        pending.RemoveAll(p => p.task != null && Joins(w.WaitCall, p.task));
+                        Unpend(p => p.task != null && Joins(w.WaitCall, p.task));
                         break;
                     case IfStatement i:
+                    {
+                        var open = new List<(ForkExpression fork, VariableSymbol task)>(pending);
+                        open.AddRange(outer);
                         foreach (IfBranch b in i.Branches)
-                            if (b.Body != null) pending.AddRange(CheckForkJoins(b.Body.Statements));
-                        if (i.Else != null) pending.AddRange(CheckForkJoins(i.Else.Statements));
+                            if (b.Body != null) pending.AddRange(CheckForkJoins(b.Body.Statements, open));
+                        if (i.Else != null) pending.AddRange(CheckForkJoins(i.Else.Statements, open));
+                        break;
+                    }
+                    case BreakStatement _:
+                    case ContinueStatement _:
+                        // Leaving the round here would skip the joins below it.
+                        foreach ((ForkExpression _, VariableSymbol task) in pending.Concat(outer))
+                            if (task != null)
+                                Error(s.Span, $"'{(s is BreakStatement ? "break" : "continue")}' would leave the loop's round while the fork of '{task.Name}' may still run: wait for it (WaitAll) or stop it before this line");
                         break;
                     case WhileStatement w:
                         if (w.Body != null) LoopBody(w.Body);
@@ -155,6 +175,12 @@ namespace Tiny.Compiler
                 }
             }
             return pending;
+
+            void Unpend(System.Predicate<(ForkExpression fork, VariableSymbol task)> joined)
+            {
+                pending.RemoveAll(joined);
+                outer.RemoveAll(joined);
+            }
 
             void LoopBody(Block body)
             {
@@ -522,6 +548,8 @@ namespace Tiny.Compiler
                     case ForStatement f: CheckFor(f); break;
                     case RowStatement r: CheckRow(r.Row); break;
                     case StopStatement st: CheckStop(st); break;
+                    case BreakStatement _: CheckLoopJump(statement, "break"); break;
+                    case ContinueStatement _: CheckLoopJump(statement, "continue"); break;
                     case ReturnStatement _:
                     case ErrorStatement _: break;
                 }
@@ -859,7 +887,9 @@ namespace Tiny.Compiler
         void CheckWhile(WhileStatement s)
         {
             CheckCondition(s.Condition, "while");
+            _loops++;
             CheckBlock(s.Body);
+            _loops--;
         }
 
         void CheckFor(ForStatement s)
@@ -873,7 +903,9 @@ namespace Tiny.Compiler
                 if (s.Step != null) CheckStatement(s.Step, true);
             }
             if (s.Collection != null) _iterated.Add(s.Collection);
+            _loops++;
             CheckBlock(s.Body);
+            _loops--;
             if (s.Collection != null) _iterated.RemoveAt(_iterated.Count - 1);
             PopScope();
         }
@@ -912,6 +944,16 @@ namespace Tiny.Compiler
                 Error(d.TypeName.Span, $"{Article(collection)} gives {given.Name} values here, so declare '{d.Name.Text}' as {given.Name}");
         }
 
+        /// <summary>'break' and 'continue' act on the innermost loop, which must be in the same fork block (a fork block is its own flow).</summary>
+        void CheckLoopJump(Statement s, string keyword)
+        {
+            if (_loops > 0) return;
+            if (_loopsOutsideForks.Exists(n => n > 0))
+                Error(s.Span, $"'{keyword}' can't leave a fork block: it only acts on a loop inside the same fork block. Use 'stop fork' to end the fork block");
+            else
+                Error(s.Span, $"'{keyword}' can only be inside a loop (while, loop or for)");
+        }
+
         void CheckStop(StopStatement s)
         {
             if (s.IsFork && _forks.Count == 0)
@@ -936,6 +978,8 @@ namespace Tiny.Compiler
             }
             if (reported) _suppressCoroutineErrors++;
             _forks.Add(fork);
+            _loopsOutsideForks.Add(_loops);
+            _loops = 0;
             try
             {
                 if (fork.Body != null) CheckBlock(fork.Body);
@@ -950,6 +994,8 @@ namespace Tiny.Compiler
             finally
             {
                 _forks.RemoveAt(_forks.Count - 1);
+                _loops = _loopsOutsideForks[_loopsOutsideForks.Count - 1];
+                _loopsOutsideForks.RemoveAt(_loopsOutsideForks.Count - 1);
                 if (reported) _suppressCoroutineErrors--;
             }
         }
