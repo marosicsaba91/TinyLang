@@ -216,10 +216,10 @@ namespace Tiny.Compiler.Tests
         public void TasksFollowTheEdit()
         {
             Level lv = new();
-            Execution run = lv.Start("[Ref] ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 1)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nStop(fx)");
+            Execution run = lv.Start("[Ref] ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 1)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nstop fx");
             run.Tick(0.1f);
             run.Pause();
-            lv.Edit(run, "[Ref] ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 2)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nStop(fx)");
+            lv.Edit(run, "[Ref] ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 2)\n\t\tWaitFrame()\nWaitSeconds(0.25)\nstop fx");
             Assert.That(run.Tasks[0].IsRunning, Is.True);
             lv.Finish(run);
             Assert.That(lv.log.First(), Is.EqualTo("flash 1"));
@@ -236,7 +236,7 @@ namespace Tiny.Compiler.Tests
             run.Pause();
             lv.Edit(run, "WaitFrame()\nLog(\"end\")");
             lv.Finish(run);
-            Assert.That(run.Tasks[0].IsStopped, Is.True);
+            Assert.That(run.Tasks[0].IsFinished, Is.True);
         }
 
         [Test]

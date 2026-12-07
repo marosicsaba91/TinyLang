@@ -401,7 +401,6 @@ namespace Tiny.Compiler.Tests
         public void WrongArgumentCount()
         {
             AssertSingleError(Method("[Out] float o = 0\no = Attack()"), "'Attack' takes 1 argument, but 0 were given");
-            AssertSingleError(Method("Stop()"), "'Stop' takes at least 1 arguments, but 0 were given");
         }
 
         [Test]
@@ -554,7 +553,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("WaitFrame()", "'WaitFrame' is only allowed in a TinyCoroutine")]
         [TestCase("WaitUntil(true)", "'WaitUntil' is only allowed in a TinyCoroutine")]
         [TestCase("[In] ISpawnPoint p\n[In] IEnemy e\nSpawn(p, e, 1, 0)", "'Spawn' is a coroutine, so it can only be called in a TinyCoroutine")]
-        [TestCase("task t = fork\n\tWaitFrame()\nStop(t)", "'fork' is only allowed in a TinyCoroutine")]
+        [TestCase("task t = fork\n\tWaitFrame()\nstop t", "'fork' is only allowed in a TinyCoroutine")]
         public void CoroutineOnlyFeaturesInAMethod(string source, string error)
         {
             AssertSingleError(Method(source, LevelLang()), error);
@@ -604,14 +603,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void OnlyASingleWaitFollowsForkOnItsLine()
         {
-            CompileResult r = Coroutine("task t = fork WaitSeconds(5)\nStop(t)");
+            CompileResult r = Coroutine("task t = fork WaitSeconds(5)\nstop t");
             AssertClean(r);
             Assert.That(((ForkExpression)((VariableDeclaration)r.Script.Statements[0]).Initializer).UsesProgress, Is.True);
             AssertClean(Coroutine("[Ref] IDoor door\ntask t = fork WaitUntil(IsOpen(door))\n\tLog(\"open\")\n\tWaitSeconds(1)\nWaitAll(t)"));
             AssertClean(Coroutine("[In] ISpawnPoint p\n[In] IEnemy e\nfork Spawn(p, e, 3, 1)"));
             AssertSingleError(Coroutine("fork Log(\"a\")"), "Only a wait can follow 'fork' on its line, and 'Log' doesn't wait");
-            AssertSingleError(Coroutine("task t = fork WaitSeconds(5) + 1\nStop(t)"), "Only a single wait can follow 'fork' on its line");
-            AssertSingleError(Coroutine("task t = fork WaitSeconds(5) WaitFrame()\nStop(t)"), "Nothing more can follow the wait of 'fork' on its line");
+            AssertSingleError(Coroutine("task t = fork WaitSeconds(5) + 1\nstop t"), "Only a single wait can follow 'fork' on its line");
+            AssertSingleError(Coroutine("task t = fork WaitSeconds(5) WaitFrame()\nstop t"), "Nothing more can follow the wait of 'fork' on its line");
             AssertClean(Coroutine("task t = fork\n\tWaitSeconds(3)\nWaitAll(t)"));
         }
 
@@ -622,18 +621,27 @@ namespace Tiny.Compiler.Tests
             AssertClean(r);
             var w = (WhileStatement)r.Script.Statements[1];
             Assert.That(((LiteralExpression)w.Condition).Value, Is.EqualTo(true));
-            AssertClean(Coroutine("task fx = fork loop\n\tWaitFrame()\nStop(fx)"));
+            AssertClean(Coroutine("task fx = fork loop\n\tWaitFrame()\nstop fx"));
             AssertError(Coroutine("int loop = 1"), "'loop' is a keyword");
             AssertError(Coroutine("loop\nWaitFrame()"), "an indented block");
         }
 
         [Test]
-        public void EndForkOnlyInsideAFork()
+        public void StopForkOnlyInsideAFork()
         {
-            AssertClean(Coroutine("int n = 0\ntask t = fork loop\n\tn++\n\tif (n > 3)\n\t\tend fork\n\tWaitFrame()\nWaitAll(t)"));
-            AssertClean(Coroutine("task t = fork WaitSeconds(1)\n\tend fork\nWaitAll(t)"));
-            AssertSingleError(Coroutine("loop\n\tend fork"), "'end fork' ends the fork block it is in, so it can only be inside a fork block");
-            AssertSingleError(Coroutine("task t = fork\n\tWaitFrame()\nend\nWaitAll(t)"), "'end' is only used as 'end fork'");
+            AssertClean(Coroutine("int n = 0\ntask t = fork loop\n\tn++\n\tif (n > 3)\n\t\tstop fork\n\tWaitFrame()\nWaitAll(t)"));
+            AssertClean(Coroutine("task t = fork WaitSeconds(1)\n\tstop fork\nWaitAll(t)"));
+            AssertSingleError(Coroutine("loop\n\tstop fork"), "'stop fork' stops the fork block it is in, so it can only be inside a fork block");
+        }
+
+        [Test]
+        public void StopTakesTasks()
+        {
+            AssertClean(Coroutine("task a = fork\n\tWaitFrame()\ntask b = fork\n\tWaitFrame()\nstop a, b\nstop a"));
+            AssertError(Coroutine("task t = fork\n\tWaitFrame()\nstop\nWaitAll(t)"), "'stop' needs the tasks to stop");
+            AssertSingleError(Coroutine("stop 1"), "");
+            AssertError(Coroutine("Stop(1)"), "Unknown function 'Stop'");
+            AssertError(Coroutine("int stop = 1"), "'stop' is a keyword");
         }
 
         [Test]
@@ -641,13 +649,13 @@ namespace Tiny.Compiler.Tests
         {
             AssertSingleError(Coroutine("float t = fork\n\tWaitSeconds(1)\nLog(\"\" + t)"), "'fork' gives a task, so 't' must be declared as 'task'");
             AssertSingleError(Coroutine("[Out] int n = 0\nn = fork\n\tWaitSeconds(1)"), "'fork' gives a task, but 'n' is an int");
-            AssertSingleError(Coroutine("task t\nt += fork\n\tWaitSeconds(1)\nStop(t)"), "A fork can only be assigned with '='");
+            AssertSingleError(Coroutine("task t\nt += fork\n\tWaitSeconds(1)\nstop t"), "A fork can only be assigned with '='");
         }
 
         [Test]
         public void TaskConvertsToBoolAndString()
         {
-            CompileResult r = Coroutine("task a = fork\n\tWaitSeconds(1)\ntask b = fork\n\tWaitSeconds(2)\nWaitUntil(a & b)\nWaitUntil(a)\nLog(\"a: \" + a)\nif (!b)\n\tStop(a, b)\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1)\n\tWaitAny(a, b)");
+            CompileResult r = Coroutine("task a = fork\n\tWaitSeconds(1)\ntask b = fork\n\tWaitSeconds(2)\nWaitUntil(a & b)\nWaitUntil(a)\nLog(\"a: \" + a)\nif (!b)\n\tstop a, b\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1)\n\tWaitAny(a, b)");
             AssertClean(r);
         }
 
@@ -690,7 +698,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("for (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()", "must end before the next iteration: wait for 't'")]
         [TestCase("while (true)\n\ttask t = fork\n\t\tWaitFrame()\n\tWaitAny(t)", "must end before the next iteration")]
         [TestCase("task t = fork\n\tWaitFrame()\nwhile (true)\n\tt = fork\n\t\tWaitFrame()\n\tWaitFrame()", "must end before the next iteration")]
-        [TestCase("[In] bool b = true\nfor (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()\n\tif (b)\n\t\tStop(t)", "must end before the next iteration")]
+        [TestCase("[In] bool b = true\nfor (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()\n\tif (b)\n\t\tstop t", "must end before the next iteration")]
         [TestCase("task outer = fork\n\tfor (int i = 0; i < 3; i++)\n\t\tfork\n\t\t\tWaitFrame()\nWaitAll(outer)", "A fork inside a loop needs a task variable")]
         public void AForkInALoopMustEndInTheSameIteration(string source, string error)
         {
@@ -698,11 +706,11 @@ namespace Tiny.Compiler.Tests
         }
 
         [TestCase("for (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()\n\tWaitAll(t)")]
-        [TestCase("for (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()\n\tStop(t)")]
+        [TestCase("for (int i = 0; i < 3; i++)\n\ttask t = fork\n\t\tWaitFrame()\n\tstop t")]
         [TestCase("for (int i = 0; i < 3; i++)\n\ttask a = fork\n\t\tWaitFrame()\n\ttask b = fork\n\t\tWaitFrame()\n\tWaitUntil(a & b)")]
         [TestCase("[In] bool b = true\nfor (int i = 0; i < 3; i++)\n\tif (b)\n\t\ttask t = fork\n\t\t\tWaitFrame()\n\t\tWaitAll(t)")]
         [TestCase("[In] bool b = true\ntask t = fork\n\tWaitFrame()\nfor (int i = 0; i < 3; i++)\n\tif (b)\n\t\tt = fork\n\t\t\tWaitFrame()\n\tWaitAll(t)")]
-        [TestCase("fork\n\tWaitFrame()\ntask fx = fork\n\twhile (true)\n\t\tWaitFrame()\nStop(fx)")]
+        [TestCase("fork\n\tWaitFrame()\ntask fx = fork\n\twhile (true)\n\t\tWaitFrame()\nstop fx")]
         public void AJoinedForkInALoopIsFine(string source)
         {
             AssertClean(Coroutine(source));

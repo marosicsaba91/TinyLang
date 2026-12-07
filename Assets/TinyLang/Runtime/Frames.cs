@@ -158,7 +158,6 @@ namespace Tiny.Runtime
         // copies of the enclosing block variables taken when it was forked.
         internal Dictionary<Tiny.Compiler.VariableSymbol, object> vars;
         internal Dictionary<Tiny.Compiler.VariableSymbol, object> captured;
-        internal bool stopped;
 
         /// <summary>The statement the innermost level points at, or null when the flow has finished.</summary>
         public Statement CurrentStatement => Wait != null ? Wait.Statement : _frames.Count == 0 ? null : Top.Current;

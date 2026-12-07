@@ -288,7 +288,7 @@ A script can start work that runs next to the main flow. Parallelism is always e
 - **A single wait:** `task timer = fork WaitSeconds(5)`. The task's progress is that wait's progress. An indented block under it may follow, and runs after the wait (its own waits don't count toward the progress). Nothing else can follow `fork` on its line.
 - **`fork loop`:** the loop and its block under it run as the task, until it is stopped or ends itself.
 
-`end fork` ends the fork block it is in (the task counts as finished), also from inside its loops. Outside a fork block it is a compile error.
+`stop fork` ends the fork block it is in, also from inside its loops; outside a fork block it is a compile error. `stop a, b` ends those tasks from anywhere (`stop a` inside a's own block is `stop fork`). Stopping a task that already ended does nothing, and stopping a task also stops the forks it started. A stopped task has finished like any other: its progress is 1.
 
 ```
 task limit = fork WaitSeconds(runLimit)
@@ -335,7 +335,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 			Spawn(right, brute, 2, 1)
 		WaitAny(l, r)
 		Log("Brute side first: " + (IsRunning(l) ? "right" : "left"))
-		Stop(l, r)
+		stop l, r
 		spawned += 2
 	else if (hardMode & wave % 2 == 0)
 		Spawn(left, brute, 1, 0)      // blocks
@@ -345,7 +345,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 	Log("Wave " + wave + " done at " + Round(time - startTime, 1) + " s")
 	WaitSeconds(wave < waveCount ? 3 : 0)
 
-Stop(fx)    // ends the endless alarm loop
+stop fx    // ends the endless alarm loop
 waveTime = time - startTime
 ```
 
@@ -356,7 +356,7 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 **The `task` type.**
 
 - It converts to `bool` as "finished", so `WaitUntil(fx)` and `WaitUntil(a & b)` read naturally.
-- Built-in functions, like everything else (section 2): `Stop(a, b, …)` stops any number of tasks, and stopping a finished task does nothing. `IsRunning(a)`. `Progress(a)`, from 0 to 1.
+- `stop a, b, …` (a statement) stops any number of tasks. Built-in functions, like everything else (section 2): `IsRunning(a)`. `Progress(a)`, from 0 to 1.
 - Converting a task to a string (`"… " + l`) gives its status text, for example `fx: 2/3 · WaitSeconds 0.4/1.5 s`. The Inspector shows this same text, so the UI and logs never disagree.
 
 **Progress** for each kind of work:
@@ -370,7 +370,7 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 | `WaitAll(a, b, …)` | average of its tasks (2 done + 1 half done = 5/6) |
 | `WaitAny(a, b, …)` | maximum of its tasks |
 
-**Lifetime.** A task belongs to the script run that started it. `Stop` and `↺` Reset end all of its tasks. The main flow does not finish (and its run handle is not done) until all of its tasks have finished.
+**Lifetime.** A task belongs to the script run that started it. The Inspector's `■` Stop and `↺` Reset end all of its tasks. The main flow does not finish (and its run handle is not done) until all of its tasks have finished.
 
 **Scope.** A `fork` block can read the outer variables declared before it. Anything it declares stays local to the block. A task's lifetime does not follow the scope of its variable: `a` and `b` in the loop above keep running after their loop body ends, until they finish or are stopped. **[OPEN]** If a `fork` block reads a block-scoped variable of a loop (`count`) after that iteration ended, it sees the value from its own iteration. The proposal is that a fork captures the enclosing block variables at fork time, so each iteration's tasks keep their own `count`.
 
@@ -395,7 +395,7 @@ The keyword is `fork`: `run` did not signal parallelism (it reads like an ordina
 **[OPEN]**
 
 - Is there a limit on how many tasks one script can run at once?
-- The main flow waits for all tasks before it ends, so an endless `fork` block with a `while (true)` loop must be stopped explicitly (`Stop(fx)` above). Should a forgotten endless task log a warning when the main flow reaches its end?
+- The main flow waits for all tasks before it ends, so an endless `fork` block with a `while (true)` loop must be stopped explicitly (`stop fx` above). Should a forgotten endless task log a warning when the main flow reaches its end?
 
 ## 6. Inspector mockups
 

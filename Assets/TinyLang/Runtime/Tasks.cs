@@ -18,6 +18,8 @@ namespace Tiny.Runtime
         /// <summary>The statement with the fork (the Inspector marks its line with ▷ while the task runs).</summary>
         public Statement ForkStatement { get; internal set; }
         public ForkExpression Fork { get; internal set; }
+        /// <summary>The task whose fork block started this one, or null for the main code: stopping it stops this too.</summary>
+        public ForkTask Parent { get; internal set; }
         readonly int _runId;
 
         internal ForkTask(Execution run, Flow flow, string name, Statement statement, ForkExpression fork)
@@ -32,14 +34,14 @@ namespace Tiny.Runtime
 
         bool Alive => _run.RunId == _runId && _run.Status == ExecutionStatus.Running;
 
-        public bool IsStopped => flow.stopped;
-        public bool IsFinished => flow.IsFinished && flow.Wait == null && !flow.stopped;
+        /// <summary>It has ended: it ran to its end, or it was stopped.</summary>
+        public bool IsFinished => flow.IsFinished && flow.Wait == null;
 
-        public override bool IsRunning => Alive && !flow.stopped && !(flow.IsFinished && flow.Wait == null);
+        public override bool IsRunning => Alive && !IsFinished;
 
         /// <summary>
-        /// 0..1: what the fork block set its 'prog' to (clamped), 1 once it has finished. A block that
-        /// doesn't use 'prog' (<see cref="UsesProgress"/>) is 0 until it finishes.
+        /// 0..1: what the fork block set its 'prog' to (clamped), 1 once it has finished (also when stopped).
+        /// A block that doesn't use 'prog' (<see cref="UsesProgress"/>) is 0 until it finishes.
         /// </summary>
         public override float Progress => IsFinished ? 1 : Execution.Clamp01(flow.Progress);
 
@@ -48,9 +50,10 @@ namespace Tiny.Runtime
 
         public override void Stop()
         {
-            if (flow.stopped || IsFinished) return;
+            if (IsFinished) return;
             flow.Clear();
-            flow.stopped = true;
+            foreach (ForkTask t in _run.Tasks)
+                if (t.Parent == this) t.Stop();
         }
 
         /// <summary>"fx: 2/3 · WaitSeconds 0.4/1.5 s" — the same text in logs and in the Inspector.</summary>
@@ -58,7 +61,6 @@ namespace Tiny.Runtime
         {
             get
             {
-                if (flow.stopped) return name + ": stopped";
                 if (IsFinished) return name + ": done";
                 string text = name + ":";
                 bool steps = Fork.Body != null && Fork.Body.Statements.Count > 1 && flow.Frames.Count > 0;
@@ -138,8 +140,10 @@ namespace Tiny.Runtime
         /// block variable visible where it was forked (taken now: each loop iteration's task keeps its
         /// own values).
         /// </summary>
-        ForkTask StartFork(ForkExpression fork, Statement statement, string name)
+        /// <param name="variable">The task variable, or null: the fork block's own copy of it already holds the new task.</param>
+        ForkTask StartFork(ForkExpression fork, Statement statement, VariableSymbol variable)
         {
+            string name = variable?.Name ?? "fork";
             // One pointer per fork block: a fork can't start again while its previous instance runs.
             foreach (ForkTask t in _tasks)
                 if (t.Fork == fork && t.IsRunning)
@@ -163,7 +167,8 @@ namespace Tiny.Runtime
                     if (kv.Key.ScopeDepth > 0) flow.captured[kv.Key] = kv.Value;
             }
 
-            var task = new ForkTask(this, flow, name, statement, fork);
+            var task = new ForkTask(this, flow, name, statement, fork) { Parent = parent.Task };
+            if (variable != null && flow.captured.ContainsKey(variable)) flow.captured[variable] = task;
             flow.Task = task;
             _tasks.Add(task);
 

@@ -113,7 +113,7 @@ namespace Tiny.Compiler
         /// <summary>
         /// Every fork has at most one running instance (one pointer per fork block), so a fork inside a loop
         /// must have ended before the next iteration: later in the loop body (in the fork's block or an
-        /// enclosing one) a WaitAll / WaitUntil / Stop must name its task variable. Returns the forks of
+        /// enclosing one) a WaitAll / WaitUntil / stop must name its task variable. Returns the forks of
         /// <paramref name="statements"/> that are not joined yet (each with its task variable or null).
         /// </summary>
         List<(ForkExpression fork, VariableSymbol task)> CheckForkJoins(List<Statement> statements)
@@ -134,6 +134,9 @@ namespace Tiny.Compiler
                         break;
                     case ExpressionStatement e when e.Expression is CallExpression call:
                         pending.RemoveAll(p => p.task != null && Joins(call, p.task));
+                        break;
+                    case StopStatement st:
+                        pending.RemoveAll(p => p.task != null && st.Tasks.Exists(t => t is NameExpression n && n.Variable == p.task));
                         break;
                     case Statement w when w.WaitCall != null: // "prog = WaitAll(t)"
                         pending.RemoveAll(p => p.task != null && Joins(w.WaitCall, p.task));
@@ -159,9 +162,9 @@ namespace Tiny.Compiler
                 {
                     var at = new TextSpan(fork.Span.Start, 4, fork.Span.Line, fork.Span.Column);
                     if (task == null)
-                        Error(at, "A fork inside a loop needs a task variable, so the loop body can wait for it (WaitAll) or Stop it before the next iteration: a fork runs only once at a time");
+                        Error(at, "A fork inside a loop needs a task variable, so the loop body can wait for it (WaitAll) or stop it before the next iteration: a fork runs only once at a time");
                     else
-                        Error(at, $"A fork inside a loop must end before the next iteration: wait for '{task.Name}' (WaitAll or WaitUntil) or Stop it later in the loop body");
+                        Error(at, $"A fork inside a loop must end before the next iteration: wait for '{task.Name}' (WaitAll or WaitUntil) or stop it later in the loop body");
                 }
             }
         }
@@ -173,7 +176,7 @@ namespace Tiny.Compiler
             pending.Add((fork, task));
         }
 
-        /// <summary>WaitAll(.., t, ..), Stop(.., t, ..), or WaitUntil(t) / WaitUntil(t &amp; ...): the task has ended after this call.</summary>
+        /// <summary>WaitAll(.., t, ..), or WaitUntil(t) / WaitUntil(t &amp; ...): the task has ended after this call.</summary>
         static bool Joins(CallExpression call, VariableSymbol task)
         {
             FunctionSymbol fn = call.Function;
@@ -181,7 +184,6 @@ namespace Tiny.Compiler
             switch (fn.Name)
             {
                 case "WaitAll":
-                case "Stop":
                     foreach (Expression arg in call.Arguments)
                         if (arg is NameExpression n && n.Variable == task) return true;
                     return false;
@@ -519,9 +521,7 @@ namespace Tiny.Compiler
                     case WhileStatement w: CheckWhile(w); break;
                     case ForStatement f: CheckFor(f); break;
                     case RowStatement r: CheckRow(r.Row); break;
-                    case EndForkStatement e:
-                        if (_forks.Count == 0) Error(e.Span, "'end fork' ends the fork block it is in, so it can only be inside a fork block");
-                        break;
+                    case StopStatement st: CheckStop(st); break;
                     case ReturnStatement _:
                     case ErrorStatement _: break;
                 }
@@ -618,9 +618,12 @@ namespace Tiny.Compiler
                 Error(d.TypeName.Span, $"A [Ref] row needs a reference type, or a List, Set or Map of one (a Map's keys string, int or an enum), but '{type.Name}' is not one");
             if (init is ForkExpression fork)
             {
+                // Declared first, so the fork block can stop its own task: "task t = fork" … "stop t".
+                d.Symbol = Declare(d.Name, type, VariableKind.Local, isRef);
                 CheckFork(fork);
                 if (!type.IsError && type != TinyType.Task)
                     Error(d.TypeName.Span, $"'fork' gives a task, so '{d.Name.Text}' must be declared as 'task', not '{type.Name}'");
+                return;
             }
             else if (init != null)
             {
@@ -907,6 +910,17 @@ namespace Tiny.Compiler
         {
             if (!declared.IsError && declared != given)
                 Error(d.TypeName.Span, $"{Article(collection)} gives {given.Name} values here, so declare '{d.Name.Text}' as {given.Name}");
+        }
+
+        void CheckStop(StopStatement s)
+        {
+            if (s.IsFork && _forks.Count == 0)
+                Error(s.Span, "'stop fork' stops the fork block it is in, so it can only be inside a fork block");
+            foreach (Expression t in s.Tasks)
+            {
+                CheckExpression(t);
+                Convert(t, TinyType.Task);
+            }
         }
 
         void CheckFork(ForkExpression fork)

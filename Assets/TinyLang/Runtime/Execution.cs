@@ -340,7 +340,7 @@ namespace Tiny.Runtime
             return Status == ExecutionStatus.Running;
         }
 
-        static bool CanRun(Flow flow) => !flow.IsFinished && flow.Wait == null && !flow.stopped;
+        static bool CanRun(Flow flow) => !flow.IsFinished && flow.Wait == null;
 
         /// <summary>One unit of one flow.</summary>
         void StepFlow(Flow flow)
@@ -414,7 +414,7 @@ namespace Tiny.Runtime
             //    (WaitAll / WaitAny) are checked last, so a task that ends in this frame releases them at once.
             foreach (Flow flow in StableJoinOrder(Flows()))
             {
-                if (flow.Wait == null || flow.stopped) continue;
+                if (flow.Wait == null) continue;
                 Statement at = flow.Wait.Statement;
                 Current = flow;
                 try
@@ -848,7 +848,7 @@ namespace Tiny.Runtime
                 case ExpressionStatement e:
                     if (e.Expression is ForkExpression fork)
                     {
-                        StartFork(fork, s, "fork");
+                        StartFork(fork, s, null);
                         break;
                     }
                     Evaluate(e.Expression);
@@ -861,8 +861,11 @@ namespace Tiny.Runtime
                     main.Clear();
                     StopTasks();
                     break;
-                case EndForkStatement _:
-                    while (!flow.IsFinished) Leave(flow);
+                case StopStatement st when st.IsFork:
+                    flow.Task.Stop();
+                    break;
+                case StopStatement st:
+                    foreach (Expression t in st.Tasks) (Evaluate(t) as TaskHandle)?.Stop();
                     break;
                 case ErrorStatement _:
                     break;
@@ -940,7 +943,7 @@ namespace Tiny.Runtime
                     if (!TryRead(v, out value)) value = RuntimeValues.Default(v.Type);
                     break;
                 case ForkExpression fork:
-                    value = StartFork(fork, d, v.Name);
+                    value = StartFork(fork, d, v);
                     break;
                 default:
                     value = Evaluate(d.Initializer);
@@ -954,7 +957,7 @@ namespace Tiny.Runtime
             VariableSymbol v = a.Symbol;
             if (a.Value is ForkExpression fork)
             {
-                Write(v, StartFork(fork, a, v.Name));
+                Write(v, StartFork(fork, a, v));
                 return;
             }
             PropertySymbol p = a.Property;
