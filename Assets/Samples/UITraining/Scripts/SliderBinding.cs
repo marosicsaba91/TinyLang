@@ -9,13 +9,17 @@ namespace Tiny.Samples;
 public class SliderBinding : MonoBehaviour
 {
 	[SerializeField] UniRef<IFloatState> state;
+	Slider slider;
 
 	void Awake()
 	{
-		Slider slider = GetComponent<Slider>();
-		IFloatState state = this.state.Interface;
-		state.Value = slider.value;
-		slider.onValueChanged.AddListener(v => state.Value = v);
-		state.Changed += () => slider.SetValueWithoutNotify(state.Value);
+		slider = GetComponent<Slider>();
+		state.Interface.Value = slider.value;
+		slider.onValueChanged.AddListener(v => state.Interface.Value = v);
+		state.Interface.Changed += Show;
 	}
+
+	void OnDestroy() => state.Interface.Changed -= Show;
+
+	void Show() => slider.SetValueWithoutNotify(state.Interface.Value);
 }

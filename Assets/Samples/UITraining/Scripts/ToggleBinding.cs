@@ -9,13 +9,17 @@ namespace Tiny.Samples;
 public class ToggleBinding : MonoBehaviour
 {
 	[SerializeField] UniRef<IBoolState> state;
+	Toggle toggle;
 
 	void Awake()
 	{
-		Toggle toggle = GetComponent<Toggle>();
-		IBoolState state = this.state.Interface;
-		state.Value = toggle.isOn;
-		toggle.onValueChanged.AddListener(on => state.Value = on);
-		state.Changed += () => toggle.SetIsOnWithoutNotify(state.Value);
+		toggle = GetComponent<Toggle>();
+		state.Interface.Value = toggle.isOn;
+		toggle.onValueChanged.AddListener(on => state.Interface.Value = on);
+		state.Interface.Changed += Show;
 	}
+
+	void OnDestroy() => state.Interface.Changed -= Show;
+
+	void Show() => toggle.SetIsOnWithoutNotify(state.Interface.Value);
 }

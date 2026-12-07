@@ -19,11 +19,14 @@ public class RadioBinding : MonoBehaviour
 			options[i].onValueChanged.AddListener(on => state.Interface.Value = on ? index : -1);
 		}
 		state.Interface.Value = Array.FindIndex(options, o => o.isOn);
-		state.Interface.Changed += () => Show(state.Interface.Value);
+		state.Interface.Changed += Show;
 	}
 
-	void Show(int selected)
+	void OnDestroy() => state.Interface.Changed -= Show;
+
+	void Show()
 	{
+		int selected = state.Interface.Value;
 		for (int i = 0; i < options.Length; i++) options[i].SetIsOnWithoutNotify(i == selected);
 	}
 }

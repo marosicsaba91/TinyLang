@@ -9,12 +9,16 @@ namespace Tiny.Samples;
 public class TextBinding : MonoBehaviour
 {
 	[SerializeField] UniRef<IStringState> state;
+	Text text;
 
 	void Awake()
 	{
-		Text text = GetComponent<Text>();
-		IStringState state = this.state.Interface;
-		text.text = state.Value;
-		state.Changed += () => text.text = state.Value;
+		text = GetComponent<Text>();
+		Show();
+		state.Interface.Changed += Show;
 	}
+
+	void OnDestroy() => state.Interface.Changed -= Show;
+
+	void Show() => text.text = state.Interface.Value;
 }
