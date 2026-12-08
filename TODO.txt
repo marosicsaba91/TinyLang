@@ -1,7 +1,6 @@
 
 ^operator
 Support for /**/ comments
-Log(anything)
 
 ---
 
