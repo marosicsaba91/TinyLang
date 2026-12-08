@@ -115,6 +115,7 @@ namespace Tiny.Compiler
         Subtract,
         Multiply,
         Divide,
+        Power,
         Increment,  // x++ (Value is the implied int 1)
         Decrement,  // x--
     }

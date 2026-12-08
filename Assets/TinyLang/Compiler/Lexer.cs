@@ -47,6 +47,7 @@ namespace Tiny.Compiler
         Star,
         Slash,
         Percent,
+        Caret,          // ^ (power)
         Bang,
         And,            // & or &&
         Or,             // | or ||
@@ -56,6 +57,7 @@ namespace Tiny.Compiler
         MinusAssign,    // -=
         StarAssign,     // *=
         SlashAssign,    // /=
+        CaretAssign,    // ^=
 
         Equal,          // ==
         NotEqual,       // !=
@@ -91,6 +93,9 @@ namespace Tiny.Compiler
     /// after the line's NewLine. Blank and comment-only lines don't change the level. A space at the
     /// start of a line (before its first non-blank character) is an error. Inside ( ) or [ ] the
     /// tabs of a continuation line don't count.
+    ///
+    /// Comments are // to the end of the line, or /* */ (nesting, may span lines). A block comment
+    /// is whitespace: the code after its '*/' continues the line where the comment started.
     ///
     /// A line inside ( ) or [ ] continues the brackets only when the line before ends with a
     /// comma, an operator or an open bracket, or the line starts with a closing bracket or an
@@ -272,6 +277,15 @@ namespace Tiny.Compiler
                 _diagnostics.Error(new(_pos, i - _pos, _line, 1),
                     "A line can't start with spaces: indent with tabs");
 
+            // Block comments before the code are whitespace: the code after them is this line's.
+            while (first == '/' && i + 1 < _text.Length && _text[i + 1] == '*')
+            {
+                int end = BlockCommentEnd(_text, i);
+                i = end < 0 ? _text.Length : end;
+                while (i < _text.Length && (_text[i] == ' ' || _text[i] == '\t')) i++;
+                first = i < _text.Length ? _text[i] : '\0';
+            }
+            if (first == '\0' || first == '\n' || first == '\r') return; // comment-only line
             if (first == '/' && i + 1 < _text.Length && _text[i + 1] == '/') return; // comment-only line
 
             if (_groupDepth > 0)
@@ -298,7 +312,7 @@ namespace Tiny.Compiler
         /// <summary>Inside ( ) or [ ]: does the line starting with <paramref name="first"/> continue them?</summary>
         bool ContinuesBrackets(char first)
         {
-            if (")],+-*/%&|=<>?:;".IndexOf(first) >= 0) return true;
+            if (")],+-*/%^&|=<>?:;".IndexOf(first) >= 0) return true;
             switch (LastKind)
             {
                 case TokenKind.OpenParen:
@@ -312,6 +326,7 @@ namespace Tiny.Compiler
                 case TokenKind.Star:
                 case TokenKind.Slash:
                 case TokenKind.Percent:
+                case TokenKind.Caret:
                 case TokenKind.Bang:
                 case TokenKind.And:
                 case TokenKind.Or:
@@ -320,6 +335,7 @@ namespace Tiny.Compiler
                 case TokenKind.MinusAssign:
                 case TokenKind.StarAssign:
                 case TokenKind.SlashAssign:
+                case TokenKind.CaretAssign:
                 case TokenKind.Equal:
                 case TokenKind.NotEqual:
                 case TokenKind.Less:
@@ -359,8 +375,36 @@ namespace Tiny.Compiler
                 {
                     while (_pos < _text.Length && Current != '\n' && Current != '\r') _pos++;
                 }
+                else if (c == '/' && Peek(1) == '*')
+                {
+                    int end = BlockCommentEnd(_text, _pos);
+                    if (end < 0)
+                    {
+                        _diagnostics.Error(new(_pos, 2, _line, _pos - _lineStart + 1), "Unclosed comment: missing '*/'");
+                        end = _text.Length;
+                    }
+                    while (_pos < end)
+                    {
+                        if (Current == '\n' || Current == '\r') ConsumeNewLine();
+                        else _pos++;
+                    }
+                }
                 else break;
             }
+        }
+
+        /// <summary>Just after the '*/' that closes the block comment at <paramref name="start"/> (comments nest), or -1 when it is never closed.</summary>
+        public static int BlockCommentEnd(string text, int start)
+        {
+            int depth = 0;
+            int i = start;
+            while (i + 1 < text.Length)
+            {
+                if (text[i] == '/' && text[i + 1] == '*') { depth++; i += 2; }
+                else if (text[i] == '*' && text[i + 1] == '/') { i += 2; if (--depth == 0) return i; }
+                else i++;
+            }
+            return -1;
         }
 
         static bool IsIdentStart(char c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
@@ -493,6 +537,9 @@ namespace Tiny.Compiler
                 case '/':
                     if (n == '=') { _pos += 2; return TokenKind.SlashAssign; }
                     _pos++; return TokenKind.Slash;
+                case '^':
+                    if (n == '=') { _pos += 2; return TokenKind.CaretAssign; }
+                    _pos++; return TokenKind.Caret;
                 case '!':
                     if (n == '=') { _pos += 2; return TokenKind.NotEqual; }
                     _pos++; return TokenKind.Bang;

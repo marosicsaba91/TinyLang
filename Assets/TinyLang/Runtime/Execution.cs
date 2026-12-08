@@ -1044,6 +1044,7 @@ namespace Tiny.Runtime
                     case AssignmentOperator.Subtract:
                     case AssignmentOperator.Decrement: op = BinaryOperator.Subtract; break;
                     case AssignmentOperator.Multiply: op = BinaryOperator.Multiply; break;
+                    case AssignmentOperator.Power: op = BinaryOperator.Power; break;
                     default: op = BinaryOperator.Divide; break;
                 }
                 bool asInt = type == TinyType.Int && rightType == TinyType.Int;

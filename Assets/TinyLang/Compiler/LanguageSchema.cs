@@ -10,6 +10,7 @@ namespace Tiny.Compiler
         Multiply,
         Divide,
         Modulo,
+        Power,
         Equal,
         NotEqual,
         Less,
@@ -312,6 +313,7 @@ namespace Tiny.Compiler
                 case BinaryOperator.Multiply: return "*";
                 case BinaryOperator.Divide: return "/";
                 case BinaryOperator.Modulo: return "%";
+                case BinaryOperator.Power: return "^";
                 case BinaryOperator.Equal: return "==";
                 case BinaryOperator.NotEqual: return "!=";
                 case BinaryOperator.Less: return "<";

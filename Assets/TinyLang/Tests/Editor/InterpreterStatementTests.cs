@@ -87,6 +87,13 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void PowerAssignment()
+        {
+            Assert.That(Outputs("[Out] int a = 2\na ^= 10")[0], Is.EqualTo(1024));
+            Assert.That(Outputs("[Out] float f = 2\nf ^= -1")[0], Is.EqualTo(0.5f));
+        }
+
+        [Test]
         public void NestedLoops()
         {
             const string src = "[Out] int pairs = 0\n[Out] string s = \"\"\nfor (int a = 0; a < 3; a += 1)\n\tfor (int b = 0; b < 3; b += 1)\n\t\tif (a < b)\n\t\t\tpairs += 1\n\t\t\ts += \"\" + a + b + \" \"";

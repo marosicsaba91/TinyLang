@@ -252,6 +252,11 @@ namespace Tiny.Runtime
                     if (b == 0) throw new TinyRuntimeException(span, "Division by zero (in %)");
                     if (b == -1) return 0;
                     return a % b;
+                case BinaryOperator.Power:
+                    int result = 1;
+                    for (; b > 0; b >>= 1, a = unchecked(a * a))
+                        if ((b & 1) == 1) result = unchecked(result * a);
+                    return result;
                 default:
                     throw new TinyRuntimeException(span, $"'{LanguageSchema.OperatorText(op)}' is not arithmetic");
             }
@@ -266,6 +271,7 @@ namespace Tiny.Runtime
                 case BinaryOperator.Subtract: return a - b;
                 case BinaryOperator.Multiply: return a * b;
                 case BinaryOperator.Divide: return a / b;
+                case BinaryOperator.Power: return (float)Math.Pow(a, b);
                 default: return a % b;
             }
         }

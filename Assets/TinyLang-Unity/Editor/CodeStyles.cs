@@ -277,14 +277,15 @@ namespace Tiny.Editor
             int i = from;
             while (i < to)
             {
-                int comment = code.IndexOf("//", i, to - i, System.StringComparison.Ordinal);
-                if (comment < 0)
+                int comment = i;
+                while (comment + 1 < to && !(code[comment] == '/' && (code[comment + 1] == '/' || code[comment + 1] == '*'))) comment++;
+                if (comment + 1 >= to)
                 {
                     sb.Append(Colored(code.Substring(i, to - i), PlainHex));
                     return;
                 }
                 if (comment > i) sb.Append(Colored(code.Substring(i, comment - i), PlainHex));
-                int end = code.IndexOf('\n', comment);
+                int end = code[comment + 1] == '/' ? code.IndexOf('\n', comment) : Lexer.BlockCommentEnd(code, comment);
                 if (end < 0 || end > to) end = to;
                 sb.Append(Colored(code.Substring(comment, end - comment), CommentHex));
                 i = end;

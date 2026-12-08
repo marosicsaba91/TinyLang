@@ -838,6 +838,7 @@ namespace Tiny.Compiler
                 case AssignmentOperator.Add: return BinaryOperator.Add;
                 case AssignmentOperator.Subtract: return BinaryOperator.Subtract;
                 case AssignmentOperator.Multiply: return BinaryOperator.Multiply;
+                case AssignmentOperator.Power: return BinaryOperator.Power;
                 default: return BinaryOperator.Divide;
             }
         }
@@ -1427,6 +1428,14 @@ namespace Tiny.Compiler
                 case BinaryOperator.Divide:
                 case BinaryOperator.Modulo:
                     if (!numeric) return null;
+                    ApplyConversion(l, common);
+                    ApplyConversion(r, common);
+                    return common;
+
+                // int ^ int stays int only when the exponent is a literal that is not negative: 2^-1 is 0.5.
+                case BinaryOperator.Power:
+                    if (!numeric) return null;
+                    if (common == TinyType.Int && !(r is LiteralExpression { Value: int e } && e >= 0)) common = TinyType.Float;
                     ApplyConversion(l, common);
                     ApplyConversion(r, common);
                     return common;

@@ -30,6 +30,13 @@ namespace Tiny.Compiler.Tests
         [TestCase("yes ? i3 : i7", 3)]
         [TestCase("no ? 1 : no ? 2 : 3", 3)]
         [TestCase("10 + i3 * (yes ? 8 : 4)", 34)]
+        [TestCase("2 ^ 10", 1024)]
+        [TestCase("i3 ^ 2", 9)]
+        [TestCase("-2 ^ 2", 4)]
+        [TestCase("-i3 ^ 3", -27)]
+        [TestCase("2 * 3 ^ 2", 18)]
+        [TestCase("i7 ^ 0", 1)]
+        [TestCase("2 ^ 32", 0)]
         public void IntExpressions(string expression, int expected)
         {
             Assert.That(Eval("int", expression), Is.EqualTo(expected));
@@ -60,6 +67,12 @@ namespace Tiny.Compiler.Tests
         [TestCase("Tan(PI / 4)", 1f)]
         [TestCase("Pow(2, i3)", 8f)]
         [TestCase("Sqrt(16)", 4f)]
+        [TestCase("2 ^ -1", 0.5f)]
+        [TestCase("2 ^ (-2)", 0.25f)]
+        [TestCase("2 ^ i3", 8f)]
+        [TestCase("2 ^ 3 ^ 2", 512f)]
+        [TestCase("f2 ^ 2", 6.25f)]
+        [TestCase("16 ^ 0.5", 4f)]
         [TestCase("Lerp(0, 10, 0.25)", 2.5f)]
         [TestCase("Lerp(0, 10, 1.5)", 15f)]
         [TestCase("Remap(f2, 0, 5, 10, 20)", 15f)]

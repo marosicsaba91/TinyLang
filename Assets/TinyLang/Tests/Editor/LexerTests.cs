@@ -107,10 +107,10 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void Operators()
         {
-            Assert.That(Kinds("+ += ++ - -= -- * *= / /= % ! != = == < <= > >= & && | || ? :"), Is.EqualTo(new[]
+            Assert.That(Kinds("+ += ++ - -= -- * *= / /= ^ ^= % ! != = == < <= > >= & && | || ? :"), Is.EqualTo(new[]
             {
                 TokenKind.Plus, TokenKind.PlusAssign, TokenKind.PlusPlus, TokenKind.Minus, TokenKind.MinusAssign, TokenKind.MinusMinus,
-                TokenKind.Star, TokenKind.StarAssign, TokenKind.Slash, TokenKind.SlashAssign,
+                TokenKind.Star, TokenKind.StarAssign, TokenKind.Slash, TokenKind.SlashAssign, TokenKind.Caret, TokenKind.CaretAssign,
                 TokenKind.Percent, TokenKind.Bang, TokenKind.NotEqual, TokenKind.Assign, TokenKind.Equal,
                 TokenKind.Less, TokenKind.LessEqual, TokenKind.Greater, TokenKind.GreaterEqual,
                 TokenKind.And, TokenKind.And, TokenKind.Or, TokenKind.Or, TokenKind.Question, TokenKind.Colon,
@@ -125,6 +125,46 @@ namespace Tiny.Compiler.Tests
             {
                 TokenKind.Identifier, TokenKind.NewLine, TokenKind.Identifier, TokenKind.EndOfFile,
             }));
+        }
+
+        [Test]
+        public void BlockCommentsAreWhitespace()
+        {
+            Assert.That(Kinds("a /* ( { */ + b"), Is.EqualTo(new[]
+            {
+                TokenKind.Identifier, TokenKind.Plus, TokenKind.Identifier, TokenKind.EndOfFile,
+            }));
+            // Spanning lines: no NewLine, and the code after '*/' continues the line.
+            Assert.That(Kinds("a /* one\ntwo\n\t\tthree */ b\nc"), Is.EqualTo(new[]
+            {
+                TokenKind.Identifier, TokenKind.Identifier, TokenKind.NewLine, TokenKind.Identifier, TokenKind.EndOfFile,
+            }));
+        }
+
+        [Test]
+        public void BlockCommentsNest()
+        {
+            Assert.That(Kinds("/* a /* b */ c */ x"), Is.EqualTo(new[] { TokenKind.Identifier, TokenKind.EndOfFile }));
+        }
+
+        [Test]
+        public void BlockCommentLinesKeepTheIndentation()
+        {
+            Assert.That(Kinds("if (a)\n\tx\n/* note\n*/\n\ty\n\t/* c */ z"), Is.EqualTo(new[]
+            {
+                TokenKind.If, TokenKind.OpenParen, TokenKind.Identifier, TokenKind.CloseParen, TokenKind.NewLine,
+                TokenKind.Indent, TokenKind.Identifier, TokenKind.NewLine, TokenKind.Identifier, TokenKind.NewLine,
+                TokenKind.Identifier, TokenKind.NewLine, TokenKind.Dedent, TokenKind.EndOfFile,
+            }));
+        }
+
+        [Test]
+        public void UnclosedBlockCommentIsAnError()
+        {
+            List<Token> tokens = Lex("a\n/* x /* y */\nb", out DiagnosticBag d);
+            Assert.That(d.Items.Single().Message, Does.Contain("Unclosed comment"));
+            Assert.That(d.Items.Single().Line, Is.EqualTo(2));
+            Assert.That(tokens.Select(t => t.kind), Is.EqualTo(new[] { TokenKind.Identifier, TokenKind.EndOfFile }));
         }
 
         [Test]

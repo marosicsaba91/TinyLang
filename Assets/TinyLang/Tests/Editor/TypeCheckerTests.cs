@@ -261,6 +261,15 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void PowerIsIntOnlyForAnIntBaseAndANonNegativeLiteralExponent()
+        {
+            AssertClean(Method("[In] int n = 2\n[Out] int o = 0\no = n ^ 3 + 2 ^ (0)"));
+            AssertClean(Method("[In] int n = 2\n[Out] float o = 0\no = 2 ^ n + 2 ^ -1 + 1.5 ^ 2"));
+            AssertSingleError(Method("[In] int n = 2\n[Out] int o = 0\no = 2 ^ n"), "Cannot convert float to int");
+            AssertSingleError(Method("[Out] bool b = false\nb = b ^ 2 > 1"), "Operator '^' can't be applied to bool and int");
+        }
+
+        [Test]
         public void Conditional()
         {
             AssertClean(Method("[In] bool h = false\n[Out] int o = 0\no = 10 + (h ? 8 : 4)"));
@@ -273,8 +282,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void CompoundAssignment()
         {
-            AssertClean(Method("[Out] float f = 0\nf += 1\nf -= 0.5\nf *= 2\nf /= 3"));
-            AssertClean(Method("[Out] int i = 0\ni += 1\ni -= 2\ni *= 3\ni /= 4"));
+            AssertClean(Method("[Out] float f = 0\nf += 1\nf -= 0.5\nf *= 2\nf /= 3\nf ^= -2"));
+            AssertClean(Method("[Out] int i = 0\ni += 1\ni -= 2\ni *= 3\ni /= 4\ni ^= 2"));
+            AssertSingleError(Method("[Out] int i = 0\ni ^= -1"), "gives a float, which can't be stored in an int");
             AssertSingleError(Method("[Out] int i = 0\ni += 1.5"), "gives a float, which can't be stored in an int");
             AssertSingleError(Method("[Out] bool b = false\nb += 1"), "Operator '+=' can't be applied to bool and int");
         }

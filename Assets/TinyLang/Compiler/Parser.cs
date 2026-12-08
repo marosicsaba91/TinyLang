@@ -7,7 +7,7 @@ namespace Tiny.Compiler
     /// reported, the parser resynchronizes at the end of the statement, and placeholders
     /// (<see cref="ErrorStatement"/>, <see cref="ErrorExpression"/>) fill the gaps.
     ///
-    /// Precedence, lowest first (same order as C#):
+    /// Precedence, lowest first (C#'s order, plus power):
     ///   ?:  (right-associative)
     ///   |   ||
     ///   &amp;   &amp;&amp;
@@ -15,7 +15,8 @@ namespace Tiny.Compiler
     ///   &lt;  &lt;=  &gt;  &gt;=
     ///   +  -
     ///   *  /  %
-    ///   unary !  -
+    ///   ^   (power, right-associative)
+    ///   unary !  -   (so -2^2 is 4)
     /// </summary>
     public sealed class Parser
     {
@@ -368,7 +369,7 @@ namespace Tiny.Compiler
 
         static bool IsAssignmentOperator(TokenKind k) =>
             k == TokenKind.Assign || k == TokenKind.PlusAssign || k == TokenKind.MinusAssign ||
-            k == TokenKind.StarAssign || k == TokenKind.SlashAssign;
+            k == TokenKind.StarAssign || k == TokenKind.SlashAssign || k == TokenKind.CaretAssign;
 
         /// <summary>A declaration, an assignment, a call or a fork.</summary>
         Statement ParseSimpleStatement(bool allowDeclaration)
@@ -499,6 +500,7 @@ namespace Tiny.Compiler
                 case TokenKind.MinusAssign: return AssignmentOperator.Subtract;
                 case TokenKind.StarAssign: return AssignmentOperator.Multiply;
                 case TokenKind.SlashAssign: return AssignmentOperator.Divide;
+                case TokenKind.CaretAssign: return AssignmentOperator.Power;
                 default: return AssignmentOperator.Assign;
             }
         }
@@ -923,11 +925,12 @@ namespace Tiny.Compiler
                 case TokenKind.Star: op = BinaryOperator.Multiply; return 6;
                 case TokenKind.Slash: op = BinaryOperator.Divide; return 6;
                 case TokenKind.Percent: op = BinaryOperator.Modulo; return 6;
+                case TokenKind.Caret: op = BinaryOperator.Power; return 7;
                 default: op = default; return 0;
             }
         }
 
-        /// <summary>Precedence climbing: every operator is left-associative.</summary>
+        /// <summary>Precedence climbing: every operator is left-associative but '^'.</summary>
         Expression ParseBinary(int minPrecedence)
         {
             Expression left = ParseUnary();
@@ -936,7 +939,7 @@ namespace Tiny.Compiler
                 int prec = Precedence(Current.kind, out BinaryOperator op);
                 if (prec == 0 || prec < minPrecedence) return left;
                 Token opTok = Next();
-                Expression right = ParseBinary(prec + 1);
+                Expression right = ParseBinary(op == BinaryOperator.Power ? prec : prec + 1);
                 var b = new BinaryExpression
                 {
                     Operator = op,

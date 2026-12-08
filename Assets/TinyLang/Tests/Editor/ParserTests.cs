@@ -53,6 +53,11 @@ namespace Tiny.Compiler.Tests
         [TestCase("-5 + 2", "(-5 + 2)")]
         [TestCase("a - 5", "(a - 5)")]
         [TestCase("a -5", "(a - 5)")]
+        [TestCase("2 * 3 ^ 2", "(2 * (3 ^ 2))")]
+        [TestCase("2 ^ 3 ^ 2", "(2 ^ (3 ^ 2))")]
+        [TestCase("-a ^ 2", "((-a) ^ 2)")]
+        [TestCase("2 ^ -a", "(2 ^ (-a))")]
+        [TestCase("a ^ b % c", "((a ^ b) % c)")]
         public void Precedence(string source, string expected)
         {
             Assert.That(Expr(source), Is.EqualTo(expected));
@@ -110,6 +115,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("x -= 1", AssignmentOperator.Subtract)]
         [TestCase("x *= 1", AssignmentOperator.Multiply)]
         [TestCase("x /= 1", AssignmentOperator.Divide)]
+        [TestCase("x ^= 1", AssignmentOperator.Power)]
         public void Assignments(string source, AssignmentOperator op)
         {
             Assignment a = (Assignment)ParseClean(source).Statements.Single();
@@ -159,7 +165,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void BlankAndCommentLinesDontEndABlock()
         {
-            Script s = ParseClean("if (a)\n\tx = 1\n\n// note\n\t// indented note\n\ty = 2\nz = 3");
+            Script s = ParseClean("if (a)\n\tx = 1\n\n// note\n\t// indented note\n/* block\n   note */\n\ty = 2 /* still\nthe same line */ + 1\nz = 3");
             Assert.That(s.Statements.Count, Is.EqualTo(2));
             Assert.That(((IfStatement)s.Statements[0]).Branches[0].Body.Statements.Count, Is.EqualTo(2));
         }
