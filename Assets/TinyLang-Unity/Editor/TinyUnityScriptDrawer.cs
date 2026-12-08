@@ -866,8 +866,19 @@ namespace Tiny.Editor
             bool scrolling = rows.Total > visible;
             float contentHeight = Mathf.Max(rows.Total, visible) * lineH;
             float innerWidth = area.width - (scrolling ? 14 : 0);
+            float maxScroll = Mathf.Max(0, contentHeight - area.height);
 
+            // The code scrolls by whole rows: the wheel moves a row per notch step (at least one), and the
+            // scrollbar's value is snapped, so no half row shows at the top or bottom.
+            if (wheel.type == EventType.ScrollWheel && wheel.delta.y != 0 && maxScroll > 0 && area.Contains(wheel.mousePosition))
+            {
+                int step = Mathf.RoundToInt(wheel.delta.y);
+                if (step == 0) step = wheel.delta.y > 0 ? 1 : -1;
+                state.Scroll.y = Mathf.Clamp(state.Scroll.y + step * lineH, 0, maxScroll);
+                wheel.Use();
+            }
             state.Scroll = GUI.BeginScrollView(area, state.Scroll, new(0, 0, innerWidth, contentHeight));
+            state.Scroll.y = Mathf.Min(Mathf.Round(state.Scroll.y / lineH) * lineH, maxScroll);
             try
             {
                 float numberWidth = NumberWidth(m.CodeLineCount);
