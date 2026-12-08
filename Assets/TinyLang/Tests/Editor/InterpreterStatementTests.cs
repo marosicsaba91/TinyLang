@@ -91,6 +91,7 @@ namespace Tiny.Compiler.Tests
         {
             Assert.That(Outputs("[Out] int a = 2\na ^= 10")[0], Is.EqualTo(1024));
             Assert.That(Outputs("[Out] float f = 2\nf ^= -1")[0], Is.EqualTo(0.5f));
+            Assert.That(Outputs("[Out] int a = 2\na ^= -1")[0], Is.EqualTo(0));
         }
 
         [Test]

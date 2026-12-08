@@ -956,11 +956,26 @@ namespace Tiny.Compiler
         {
             Token t = Current;
             if (t.kind == TokenKind.Wait) return ParseWait();
-            if (t.kind != TokenKind.Bang && t.kind != TokenKind.Minus) return ParseMembers(ParsePrimary());
+            bool cast = IsCast();
+            if (!cast && t.kind != TokenKind.Bang && t.kind != TokenKind.Minus) return ParseMembers(ParsePrimary());
             if (!EnterDepth()) return new ErrorExpression { Span = t.span };
             try
             {
                 Next();
+                if (cast)
+                {
+                    string typeName = Next().text;
+                    Token close = Next();
+                    Expression castOperand = ParseUnary();
+                    var c = new UnaryExpression
+                    {
+                        Operator = typeName == "int" ? UnaryOperator.ToInt : UnaryOperator.ToFloat,
+                        OperatorSpan = TextSpan.Cover(t.span, close.span),
+                        Operand = castOperand,
+                        Span = TextSpan.Cover(t.span, castOperand.Span),
+                    };
+                    return CheckHeight(WithHeight(c, castOperand));
+                }
                 Expression operand = ParseUnary();
                 // Fold "-literal" so that header defaults like -1 stay literals.
                 if (t.kind == TokenKind.Minus && operand is LiteralExpression lit && t.span.End == operand.Span.Start)
@@ -980,6 +995,28 @@ namespace Tiny.Compiler
             finally
             {
                 _depth--;
+            }
+        }
+
+        /// <summary>(int) or (float) followed by the start of an operand: a cast, which binds like unary minus.</summary>
+        bool IsCast()
+        {
+            if (Current.kind != TokenKind.OpenParen || Peek(1).kind != TokenKind.Identifier || Peek(2).kind != TokenKind.CloseParen) return false;
+            if (Peek(1).text != "int" && Peek(1).text != "float") return false;
+            switch (Peek(3).kind)
+            {
+                case TokenKind.Identifier:
+                case TokenKind.IntLiteral:
+                case TokenKind.FloatLiteral:
+                case TokenKind.StringLiteral:
+                case TokenKind.True:
+                case TokenKind.False:
+                case TokenKind.OpenParen:
+                case TokenKind.Minus:
+                case TokenKind.Bang:
+                    return true;
+                default:
+                    return false;
             }
         }
 

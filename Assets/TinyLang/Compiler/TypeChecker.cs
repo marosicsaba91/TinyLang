@@ -1332,7 +1332,12 @@ namespace Tiny.Compiler
                 return TinyType.Error;
             }
 
-            if (t.IsNumeric) return t;
+            if (t.IsNumeric)
+            {
+                if (u.Operator == UnaryOperator.ToInt) return TinyType.Int;
+                if (u.Operator == UnaryOperator.ToFloat) return TinyType.Float;
+                return t;
+            }
             IReadOnlyList<FunctionSymbol> ops = _schema.FindOperators(u.Operator);
             if (ops.Count > 0)
             {
@@ -1427,15 +1432,8 @@ namespace Tiny.Compiler
                 case BinaryOperator.Multiply:
                 case BinaryOperator.Divide:
                 case BinaryOperator.Modulo:
-                    if (!numeric) return null;
-                    ApplyConversion(l, common);
-                    ApplyConversion(r, common);
-                    return common;
-
-                // int ^ int stays int only when the exponent is a literal that is not negative: 2^-1 is 0.5.
                 case BinaryOperator.Power:
                     if (!numeric) return null;
-                    if (common == TinyType.Int && !(r is LiteralExpression { Value: int e } && e >= 0)) common = TinyType.Float;
                     ApplyConversion(l, common);
                     ApplyConversion(r, common);
                     return common;
@@ -1679,7 +1677,7 @@ namespace Tiny.Compiler
                 return;
             }
             if (e.Type == TinyType.Float && target == TinyType.Int)
-                Error(e.Span, "Cannot convert float to int: there is no automatic rounding (use Round)");
+                Error(e.Span, "Cannot convert float to int: there is no automatic rounding (use (int) or Round)");
             else
                 Error(e.Span, $"Cannot convert {e.Type.Name} to {target.Name}");
         }

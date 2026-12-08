@@ -183,6 +183,8 @@ namespace Tiny.Runtime
             object v = Evaluate(u.Operand);
             if (u.OperatorFunction != null) return CallHost(u.OperatorFunction, [v], u.OperatorSpan);
             if (u.Operator == UnaryOperator.Not) return !(bool)v;
+            if (u.Operator == UnaryOperator.ToInt) return v is int n ? n : unchecked((int)(float)v);
+            if (u.Operator == UnaryOperator.ToFloat) return ToFloat(v);
             if (v is int i) return unchecked(-i);
             return -(float)v;
         }
@@ -253,6 +255,14 @@ namespace Tiny.Runtime
                     if (b == -1) return 0;
                     return a % b;
                 case BinaryOperator.Power:
+                    if (b < 0)
+                    {
+                        // 1 / a^|b|, truncated like int division.
+                        if (a == 0) throw new TinyRuntimeException(span, "Division by zero (0 ^ negative)");
+                        if (a == 1) return 1;
+                        if (a == -1) return (b & 1) == 0 ? 1 : -1;
+                        return 0;
+                    }
                     int result = 1;
                     for (; b > 0; b >>= 1, a = unchecked(a * a))
                         if ((b & 1) == 1) result = unchecked(result * a);

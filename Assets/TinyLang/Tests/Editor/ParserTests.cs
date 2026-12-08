@@ -58,6 +58,11 @@ namespace Tiny.Compiler.Tests
         [TestCase("-a ^ 2", "((-a) ^ 2)")]
         [TestCase("2 ^ -a", "(2 ^ (-a))")]
         [TestCase("a ^ b % c", "((a ^ b) % c)")]
+        [TestCase("(float)2 ^ -1", "(((float)2) ^ -1)")]
+        [TestCase("(float)(2 ^ -1)", "((float)(2 ^ -1))")]
+        [TestCase("(int) -a * b", "(((int)(-a)) * b)")]
+        [TestCase("(int)a.b", "((int)a.b)")]
+        [TestCase("(a) - b", "(a - b)")]
         public void Precedence(string source, string expected)
         {
             Assert.That(Expr(source), Is.EqualTo(expected));

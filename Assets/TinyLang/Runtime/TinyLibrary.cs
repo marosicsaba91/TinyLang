@@ -12,7 +12,7 @@ namespace Tiny
     public static class TinyLibrary
     {
         /// <summary>
-        /// Abs, Sign, Min, Max, Clamp (int and float), Clamp01, Round(x, digits), Sin, Cos, Tan, Pow, Sqrt,
+        /// Abs, Sign, Min, Max, Clamp (int and float), Clamp01, Round(x) / Floor / Ceil (to int), Round(x, digits), Sin, Cos, Tan, Pow, Sqrt,
         /// Lerp, Remap (float) and the global PI.
         /// </summary>
         public static TinyLangBuilder AddMathBasics(TinyLangBuilder b)
@@ -38,6 +38,9 @@ namespace Tiny
             s.AddFunction("Clamp", f, f, f, f).Implement(a => ClampFloat((float)a[0], (float)a[1], (float)a[2]));
             s.AddFunction("Clamp01", f, f).Implement(a => ClampFloat((float)a[0], 0, 1));
             s.AddFunction("Round", f, f, i).Implement(a => Round((float)a[0], (int)a[1]));
+            s.AddFunction("Round", i, f).Implement(a => unchecked((int)Math.Round((float)a[0], MidpointRounding.AwayFromZero)));
+            s.AddFunction("Floor", i, f).Implement(a => unchecked((int)Math.Floor((float)a[0])));
+            s.AddFunction("Ceil", i, f).Implement(a => unchecked((int)Math.Ceiling((float)a[0])));
 
             s.AddFunction("Sin", f, f).Implement(a => (float)Math.Sin((float)a[0]));
             s.AddFunction("Cos", f, f).Implement(a => (float)Math.Cos((float)a[0]));

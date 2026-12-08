@@ -25,6 +25,8 @@ namespace Tiny.Compiler
     {
         Negate,
         Not,
+        ToInt,      // (int) x: truncates toward zero
+        ToFloat,    // (float) x
     }
 
     /// <summary>
@@ -326,6 +328,15 @@ namespace Tiny.Compiler
             }
         }
 
-        public static string OperatorText(UnaryOperator op) => op == UnaryOperator.Negate ? "-" : "!";
+        public static string OperatorText(UnaryOperator op)
+        {
+            switch (op)
+            {
+                case UnaryOperator.Negate: return "-";
+                case UnaryOperator.Not: return "!";
+                case UnaryOperator.ToInt: return "(int)";
+                default: return "(float)";
+            }
+        }
     }
 }
