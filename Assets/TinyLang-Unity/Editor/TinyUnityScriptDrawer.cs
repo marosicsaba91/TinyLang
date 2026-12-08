@@ -2050,11 +2050,14 @@ namespace Tiny.Editor
             int tabs = 0, at = 0;
             foreach (Token t in Lexer.Tokenize(m.Code, new()))
             {
-                if (t.kind != TokenKind.Identifier) continue;
+                // Every word: names, types and keywords (if, while, wait, true ...) alike.
+                if (t.span.Length == 0 || t.span.End > m.Code.Length) continue;
+                char first = m.Code[t.span.Start];
+                if (!char.IsLetter(first) && first != '_') continue;
                 for (; at < t.span.Start; at++)
                     if (m.Code[at] == '\t') tabs++;
                 int start = t.span.Start + tabs * (CodeStyles.TabWidth - 1);
-                list.Add(new() { Name = t.text, Start = start, End = start + t.span.Length, Line = t.span.Line });
+                list.Add(new() { Name = m.Code.Substring(t.span.Start, t.span.Length), Start = start, End = start + t.span.Length, Line = t.span.Line });
             }
             s.Identifiers = list;
             s.IdentifiersOf = m.Code;
