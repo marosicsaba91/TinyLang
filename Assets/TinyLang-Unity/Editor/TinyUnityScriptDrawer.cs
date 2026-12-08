@@ -1105,7 +1105,11 @@ namespace Tiny.Editor
                     {
                         state.VScrollCaret = rowEditor.cursorIndex;
                         state.VScrollText = code;
-                        float cy = Mathf.Floor(inputStyle.GetCursorPixelPosition(codeRect, new(code), rowEditor.cursorIndex).y / lineH) * lineH;
+                        // The caret's row, from its offset to the first caret position (as in MeasureRows): the
+                        // position alone is a row low.
+                        var content = new GUIContent(code);
+                        float y0 = inputStyle.GetCursorPixelPosition(codeRect, content, 0).y;
+                        float cy = Mathf.Round((inputStyle.GetCursorPixelPosition(codeRect, content, rowEditor.cursorIndex).y - y0) / lineH) * lineH;
                         float target = state.Scroll.y;
                         if (cy < target) target = cy;
                         else if (cy + lineH > target + area.height) target = cy + lineH - area.height;
