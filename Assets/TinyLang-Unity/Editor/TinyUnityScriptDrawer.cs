@@ -131,8 +131,19 @@ namespace Tiny.Editor
         }
 
         /// <summary>The field's rows: measured when word wrap is on (see <see cref="MeasureRows"/>), one per line otherwise.</summary>
-        static RowMap RowsOf(State s, Model m) =>
-            CodeStyles.WordWrap && s.Rows != null && s.Rows.LineCount == m.CodeLineCount ? s.Rows : PlainRows(m.CodeLineCount);
+        static RowMap RowsOf(State s, Model m)
+        {
+            if (!CodeStyles.WordWrap || s.Rows == null) return PlainRows(m.CodeLineCount);
+            // The code changed (an edit in the last pass): measured again at once, at the last measured width. Falling
+            // back to one row per line until the next Repaint made the content shorter for a pass, and the scroll
+            // view clamped the scroll to it: near the end of a long script the view jumped up with every new line.
+            if (s.RowsText != m.Display)
+            {
+                s.Rows = MeasureRows(m.Display, m.CodeLineCount, s.RowsWidth, CodeStyles.CodeEdit(true));
+                s.RowsText = m.Display;
+            }
+            return s.Rows;
+        }
 
         /// <summary>The row of each line start, from the wrapped TextArea's own layout.</summary>
         static RowMap MeasureRows(string display, int lineCount, float width, GUIStyle style)
