@@ -82,10 +82,10 @@ namespace Tiny.Editor
             // The caret and text the vertical scroll last followed (see DrawCode).
             public int VScrollCaret = -1;
             public string VScrollText;
-            // The identifiers of the code (see IdentifiersOf), and the one under the mouse (null: none).
+            // The identifiers of the code (see IdentifiersOf), and the one the caret is in (null: none).
             public List<Occurrence> Identifiers;
             public string IdentifiersOf;
-            public string HoverName;
+            public string CaretName;
             // Find / replace (Ctrl+F / Ctrl+H): the bar above the code box, and its current match.
             public bool FindOpen, ReplaceOpen, MatchCase, WholeWord;
             public string FindText = "", ReplaceText = "";
@@ -1040,7 +1040,6 @@ namespace Tiny.Editor
                     try { schema = m.Field.Script.Language.Schema; }
                     catch (Exception) { }
                     var codeView = new Rect(0, state.Scroll.y, textRect.width, area.height);
-                    TrackHoverName(codeRect, codeView, state, m, inputStyle);
                     if (Event.current.type == EventType.Repaint)
                     {
                         DrawFindMatches(codeRect, codeView, state, m, rows, inputStyle);
@@ -1155,6 +1154,7 @@ namespace Tiny.Editor
                         RepaintView();
                     }
                     TrackCaret(state, controlName);
+                    if (e.type == EventType.Repaint) TrackCaretName(state, m, focusedHere);
                     // The current match scrolled into view (to the middle) when it changed.
                     if (state.FindReveal && e.type == EventType.Repaint)
                     {
@@ -1269,13 +1269,13 @@ namespace Tiny.Editor
 
         // ---- Marker strip ---------------------------------------------------------------------------
         // Right of the code, by the scrollbar: the whole script in the box's height, with a tick where the
-        // pointers, breakpoints, errors, warnings, find matches and the hovered name's occurrences are.
+        // pointers, breakpoints, errors, warnings, find matches and the occurrences of the name at the caret are.
         // A click scrolls there.
 
         const float MarkWidth = 6;
 
         static Color SearchMarkColor => new(0.35f, 0.85f, 0.35f);
-        static Color HoverMarkColor => EditorGUIUtility.isProSkin ? new(0.75f, 0.75f, 0.75f) : new(0.4f, 0.4f, 0.4f);
+        static Color NameMarkColor => EditorGUIUtility.isProSkin ? new(0.75f, 0.75f, 0.75f) : new(0.4f, 0.4f, 0.4f);
 
         static void DrawMarks(Rect strip, float contentHeight, State state, Model m, RowMap rows)
         {
@@ -1300,9 +1300,9 @@ namespace Tiny.Editor
             }
 
             // The least important first: later marks paint over earlier ones on the same pixels.
-            if (state.HoverName != null)
+            if (state.CaretName != null)
                 foreach (Occurrence o in IdentifiersOf(state, m))
-                    if (o.Name == state.HoverName) Mark(o.Line, HoverMarkColor);
+                    if (o.Name == state.CaretName) Mark(o.Line, NameMarkColor);
             foreach (Occurrence o in FindMatches(state, m)) Mark(o.Line, SearchMarkColor);
             if (m.Result != null)
                 foreach (Diagnostic d in m.Result.Diagnostics)
@@ -2037,8 +2037,8 @@ namespace Tiny.Editor
             }
         }
 
-        // ---- Hovered identifier ---------------------------------------------------------------------
-        // The mouse over a variable or method name puts a faint box behind every occurrence of the name.
+        // ---- Identifier at the caret ----------------------------------------------------------------
+        // The caret in a variable or method name puts a faint box behind every occurrence of the name.
 
         static Color OccurrenceColor => EditorGUIUtility.isProSkin ? new(1, 1, 1, 0.1f) : new(0, 0, 0, 0.1f);
 
@@ -2061,54 +2061,32 @@ namespace Tiny.Editor
             return list;
         }
 
-        /// <summary>On mouse events: the identifier under the mouse into state.HoverName, repainting when it changes.</summary>
-        static void TrackHoverName(Rect codeRect, Rect view, State state, Model m, GUIStyle style)
+        /// <summary>The identifier the caret is in (or at either end of) while the code has focus, into state.CaretName.</summary>
+        static void TrackCaretName(State state, Model m, bool focused)
         {
-            Event e = Event.current;
-            // Hover needs mouse-move events; the Inspector doesn't always get them.
-            EditorWindow over = EditorWindow.mouseOverWindow;
-            if (over != null && view.Contains(e.mousePosition))
-            {
-                over.wantsMouseMove = true;
-                over.wantsMouseEnterLeaveWindow = true;
-            }
-            if (e.type != EventType.MouseMove && e.type != EventType.MouseDrag && e.type != EventType.MouseUp &&
-                e.type != EventType.MouseEnterWindow && e.type != EventType.MouseLeaveWindow) return;
-
             string name = null;
-            if (e.type != EventType.MouseLeaveWindow && GUIUtility.hotControl == 0 && view.Contains(e.mousePosition))
-            {
-                var content = new GUIContent(m.Display);
-                int index = style.GetCursorStringIndex(codeRect, content, e.mousePosition);
+            if (focused)
                 foreach (Occurrence o in IdentifiersOf(state, m))
                 {
-                    if (o.End < index) continue;
-                    if (o.Start <= index)
-                    {
-                        // The caret index is the nearest gap: the mouse must also be over the name itself.
-                        Vector2 a = style.GetCursorPixelPosition(codeRect, content, o.Start);
-                        Vector2 b = style.GetCursorPixelPosition(codeRect, content, o.End);
-                        Vector2 p = e.mousePosition;
-                        if (p.x >= a.x && p.x <= b.x && p.y >= a.y && p.y < a.y + CodeLine) name = o.Name;
-                    }
+                    if (o.End < state.Cursor) continue;
+                    if (o.Start <= state.Cursor) name = o.Name;
                     break;
                 }
-            }
-            if (name != state.HoverName)
+            if (name != state.CaretName)
             {
-                state.HoverName = name;
+                state.CaretName = name;
                 RepaintView();
             }
         }
 
         static void DrawOccurrences(Rect codeRect, Rect view, State state, Model m, RowMap rows, GUIStyle style)
         {
-            if (state.HoverName == null) return;
+            if (state.CaretName == null) return;
             var content = new GUIContent(m.Display);
             Color color = OccurrenceColor;
             foreach (Occurrence o in IdentifiersOf(state, m))
             {
-                if (o.Name != state.HoverName) continue;
+                if (o.Name != state.CaretName) continue;
                 float top = rows.Top(o.Line);
                 if (top + CodeLine * 2 < view.y || top > view.yMax) continue; // a wrapped line's later rows count too
                 Vector2 a = style.GetCursorPixelPosition(codeRect, content, o.Start);
