@@ -261,6 +261,29 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void RegisteredCasts()
+        {
+            LanguageSchema lang = new CombatRuntime().lang;
+            TinyType v2 = lang.FindType("Vector2"), v3 = lang.FindType("Vector3");
+            lang.AddCast(v3, v2, false).Implement(a => new TinyVector2(((TinyVector3)a[0]).x, ((TinyVector3)a[0]).y));
+            lang.AddCast(v2, v3, true).Implement(a => new TinyVector3(((TinyVector2)a[0]).x, ((TinyVector2)a[0]).y, 0));
+            lang.AddOperator(UnaryOperator.Negate, v2, v2).Implement(a => new TinyVector2(-((TinyVector2)a[0]).x, -((TinyVector2)a[0]).y));
+
+            MethodResult r = RunOk("[Out] Vector2 o = (0, 0)\n[Out] Vector3 p = (0, 0, 0)\nVector3 a = (1, 2, 3)\no = (Vector2) a\np = o\np = (Vector3) -(Vector2)(5, 6)", lang);
+            Assert.That(r.outputs[0], Is.EqualTo(new TinyVector2(1, 2)));
+            Assert.That(r.outputs[1], Is.EqualTo(new TinyVector3(-5, -6, 0)));
+
+            Assert.That(CompileErrors("[Out] Vector2 o = (0, 0)\nVector3 a = (1, 2, 3)\no = a", lang), Does.Contain("Cannot convert Vector3 to Vector2"));
+            Assert.That(CompileErrors("[Out] int o = 0\nVector3 a = (1, 2, 3)\no = (int) a", lang), Does.Contain("Can't cast a Vector3 to int"));
+        }
+
+        static string CompileErrors(string source, LanguageSchema lang)
+        {
+            CompiledScript.Compile(source, lang, new() { WarnUnusedVariables = false }, out CompileResult r);
+            return TestUtil.Dump(r);
+        }
+
+        [Test]
         public void RegisteredEqualityWinsOverTheBuiltIn()
         {
             LanguageSchema lang = new CombatRuntime().lang;

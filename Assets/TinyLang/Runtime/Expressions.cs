@@ -22,6 +22,8 @@ namespace Tiny.Runtime
             if (from == to || to == null) return value;
             if (from == TinyType.Int && to == TinyType.Float) return (float)(int)value;
             if (from == TinyType.Task && to == TinyType.Bool) return !(value is TaskHandle t) || !t.IsRunning;
+            FunctionSymbol cast = from.FindCast(to, true);
+            if (cast != null) return CallHost(cast, [value], default);
             return value; // vector literals are built as their target type already
         }
 
@@ -183,8 +185,7 @@ namespace Tiny.Runtime
             object v = Evaluate(u.Operand);
             if (u.OperatorFunction != null) return CallHost(u.OperatorFunction, [v], u.OperatorSpan);
             if (u.Operator == UnaryOperator.Not) return !(bool)v;
-            if (u.Operator == UnaryOperator.ToInt) return v is int n ? n : unchecked((int)(float)v);
-            if (u.Operator == UnaryOperator.ToFloat) return ToFloat(v);
+            if (u.Operator == UnaryOperator.Cast) return u.Type == TinyType.Int && v is float f ? unchecked((int)f) : v;
             if (v is int i) return unchecked(-i);
             return -(float)v;
         }

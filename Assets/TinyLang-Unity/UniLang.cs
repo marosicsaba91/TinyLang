@@ -6,7 +6,7 @@ namespace Tiny
 {
     /// <summary>
     /// The ready-made TinyLang for Unity: every library set (TinyLibrary.AddMathBasics,
-    /// TinyLibrary_Unity.AddVectors, AddUnityTime and AddLogging), plus the conversions a Unity language
+    /// TinyLibrary_Unity.AddVectors, AddIntVectors, AddUnityTime and AddLogging), plus the conversions a Unity language
     /// needs: UnityEngine.Object references (a destroyed one is none) and Unity yield
     /// instructions in coroutines. Derive from it to add your own types and functions (register
     /// UnityEngine.Object types with AddClass or AddObjectType); a derived language that doesn't call
@@ -18,6 +18,7 @@ namespace Tiny
         {
             TinyLibrary.AddMathBasics(b);
             TinyLibrary_Unity.AddVectors(b);
+            TinyLibrary_Unity.AddIntVectors(b);
             TinyLibrary_Unity.AddUnityTime(b);
             TinyLibrary_Unity.AddLogging(b);
         }

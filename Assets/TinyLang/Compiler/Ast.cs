@@ -277,8 +277,10 @@ namespace Tiny.Compiler
         public UnaryOperator Operator;
         public TextSpan OperatorSpan;
         public Expression Operand;
+        /// <summary>The T of a cast (T) x.</summary>
+        public NameToken CastTypeName;
 
-        // Bound: a registered operator, or null for the built-in numeric / bool meaning.
+        // Bound: a registered operator or cast, or null for the built-in meaning.
         public FunctionSymbol OperatorFunction;
     }
 

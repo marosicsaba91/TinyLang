@@ -25,8 +25,7 @@ namespace Tiny.Compiler
     {
         Negate,
         Not,
-        ToInt,      // (int) x: truncates toward zero
-        ToFloat,    // (float) x
+        Cast,       // (T) x: (int) truncates toward zero; other casts are registered with AddCast
     }
 
     /// <summary>
@@ -238,6 +237,7 @@ namespace Tiny.Compiler
         public FunctionSymbol AddOperator(UnaryOperator op, TinyType operand, TinyType result)
         {
             if (op == UnaryOperator.Not) throw new ArgumentException("! works on bool only");
+            if (op == UnaryOperator.Cast) throw new ArgumentException("Register a cast with AddCast");
             CheckValueType(operand);
             CheckValueType(result);
             if (!_unaryOperators.TryGetValue(op, out List<FunctionSymbol> list))
@@ -247,6 +247,18 @@ namespace Tiny.Compiler
                     throw new ArgumentException($"Operator {op} ({operand}) is already registered");
             var fn = new FunctionSymbol(OperatorText(op), result, new[] { operand }, FunctionKind.Normal, false, false);
             list.Add(fn);
+            return fn;
+        }
+
+        /// <summary>A conversion scripts write as (to) x; an implicit one also applies wherever a 'to' is expected.</summary>
+        public FunctionSymbol AddCast(TinyType from, TinyType to, bool isImplicit)
+        {
+            CheckValueType(from);
+            CheckValueType(to);
+            if (from == to || (from.IsNumeric && to.IsNumeric)) throw new ArgumentException($"A cast from {from} to {to} is built in");
+            if (from.FindCast(to, false) != null) throw new ArgumentException($"A cast from {from} to {to} is already registered");
+            var fn = new FunctionSymbol("(" + to.Name + ")", to, new[] { from }, FunctionKind.Normal, false, false);
+            from.AddCast(fn, isImplicit);
             return fn;
         }
 
@@ -334,8 +346,7 @@ namespace Tiny.Compiler
             {
                 case UnaryOperator.Negate: return "-";
                 case UnaryOperator.Not: return "!";
-                case UnaryOperator.ToInt: return "(int)";
-                default: return "(float)";
+                default: return "(cast)";
             }
         }
     }

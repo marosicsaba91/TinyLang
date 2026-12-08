@@ -274,7 +274,7 @@ namespace Tiny.Compiler.Tests
             AssertClean(Method("[In] float f = 2.5\n[Out] int o = 0\no = (int)f + (int) -f + (int)(f * 2) + Round(f) + Floor(f) + Ceil(f)"));
             AssertClean(Method("[In] int n = 2\n[Out] float o = 0\no = (float)n / 3"));
             AssertSingleError(Method("[In] float f = 2.5\n[Out] int o = 0\no = (float)f"), "Cannot convert float to int");
-            AssertSingleError(Method("[Out] int o = 0\no = (int)\"3\""), "can't be applied to a string");
+            AssertSingleError(Method("[Out] int o = 0\no = (int)\"3\""), "Can't cast a string to int");
         }
 
         [Test]

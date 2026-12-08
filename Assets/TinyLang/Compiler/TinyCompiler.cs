@@ -48,7 +48,7 @@ namespace Tiny.Compiler
             };
             try
             {
-                Script script = Parser.Parse(source ?? "", diagnostics);
+                Script script = Parser.Parse(source ?? "", diagnostics, schema);
                 result.Script = script;
                 var checker = new TypeChecker(schema, options, diagnostics);
                 checker.Check(script);

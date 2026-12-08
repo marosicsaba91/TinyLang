@@ -139,6 +139,14 @@ namespace Tiny.Compiler
             return fn;
         }
 
+        readonly Dictionary<TinyType, (FunctionSymbol function, bool isImplicit)> _casts = new();
+
+        /// <summary>The registered cast from this type to 'to' (only an implicit one when implicitOnly), or null.</summary>
+        public FunctionSymbol FindCast(TinyType to, bool implicitOnly) =>
+            _casts.TryGetValue(to, out (FunctionSymbol function, bool isImplicit) c) && (c.isImplicit || !implicitOnly) ? c.function : null;
+
+        internal void AddCast(FunctionSymbol fn, bool isImplicit) => _casts.Add(fn.ReturnType, (fn, isImplicit));
+
         internal static bool SameTypes(IReadOnlyList<TinyType> a, IReadOnlyList<TinyType> b)
         {
             if (a.Count != b.Count) return false;

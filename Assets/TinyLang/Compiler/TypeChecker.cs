@@ -1332,12 +1332,8 @@ namespace Tiny.Compiler
                 return TinyType.Error;
             }
 
-            if (t.IsNumeric)
-            {
-                if (u.Operator == UnaryOperator.ToInt) return TinyType.Int;
-                if (u.Operator == UnaryOperator.ToFloat) return TinyType.Float;
-                return t;
-            }
+            if (u.Operator == UnaryOperator.Cast) return CheckCast(u);
+            if (t.IsNumeric) return t;
             IReadOnlyList<FunctionSymbol> ops = _schema.FindOperators(u.Operator);
             if (ops.Count > 0)
             {
@@ -1352,6 +1348,28 @@ namespace Tiny.Compiler
             }
             if (t.IsUntyped) { RequireTyped(u.Operand); return TinyType.Error; }
             Error(u.OperatorSpan, $"Operator '{op}' can't be applied to {Article(t)}");
+            return TinyType.Error;
+        }
+
+        /// <summary>(T) x: an implicit conversion, int ↔ float, or a cast registered with AddCast.</summary>
+        TinyType CheckCast(UnaryExpression u)
+        {
+            TinyType target = _schema.FindType(u.CastTypeName.Text);
+            TinyType t = u.Operand.Type;
+            if (ConversionCost(u.Operand, target) >= 0)
+            {
+                ApplyConversion(u.Operand, target);
+                return target;
+            }
+            if (t.IsNumeric && target.IsNumeric) return target;
+            FunctionSymbol cast = t.FindCast(target, false);
+            if (cast != null)
+            {
+                u.OperatorFunction = cast;
+                return target;
+            }
+            if (t.IsUntyped) { RequireTyped(u.Operand); return TinyType.Error; }
+            Error(u.OperatorSpan, $"Can't cast {Article(t)} to {target.Name}");
             return TinyType.Error;
         }
 
@@ -1552,6 +1570,7 @@ namespace Tiny.Compiler
             if (to == TinyType.Any) return from.IsStorable ? 2 : -1;
             if (from == TinyType.Int && to == TinyType.Float) return 1;
             if (from == TinyType.Task && to == TinyType.Bool) return 1;
+            if (from.FindCast(to, true) != null) return 2;
             return -1;
         }
 

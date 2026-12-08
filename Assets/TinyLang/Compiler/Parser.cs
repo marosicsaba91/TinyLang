@@ -35,16 +35,21 @@ namespace Tiny.Compiler
         /// <summary>The script being parsed: [In] / [Out] rows found among the top-level lines go to its header.</summary>
         Script _script;
 
-        Parser(List<Token> tokens, DiagnosticBag diagnostics)
+        static readonly LanguageSchema BuiltInTypes = new();
+        readonly LanguageSchema _schema;
+
+        Parser(List<Token> tokens, DiagnosticBag diagnostics, LanguageSchema schema)
         {
             _tokens = tokens;
             _diagnostics = diagnostics;
+            _schema = schema ?? BuiltInTypes;
         }
 
-        public static Script Parse(string text, DiagnosticBag diagnostics)
+        /// <summary>The schema tells casts from brackets: (Vector2) -v is a cast, (a) - b a subtraction.</summary>
+        public static Script Parse(string text, DiagnosticBag diagnostics, LanguageSchema schema = null)
         {
             List<Token> tokens = Lexer.Tokenize(text, diagnostics);
-            return new Parser(tokens, diagnostics).ParseScript();
+            return new Parser(tokens, diagnostics, schema).ParseScript();
         }
 
         // ---- Token helpers ------------------------------------------------------------------
@@ -964,12 +969,13 @@ namespace Tiny.Compiler
                 Next();
                 if (cast)
                 {
-                    string typeName = Next().text;
+                    Token typeName = Next();
                     Token close = Next();
                     Expression castOperand = ParseUnary();
                     var c = new UnaryExpression
                     {
-                        Operator = typeName == "int" ? UnaryOperator.ToInt : UnaryOperator.ToFloat,
+                        Operator = UnaryOperator.Cast,
+                        CastTypeName = new(typeName.text, typeName.span),
                         OperatorSpan = TextSpan.Cover(t.span, close.span),
                         Operand = castOperand,
                         Span = TextSpan.Cover(t.span, castOperand.Span),
@@ -998,11 +1004,11 @@ namespace Tiny.Compiler
             }
         }
 
-        /// <summary>(int) or (float) followed by the start of an operand: a cast, which binds like unary minus.</summary>
+        /// <summary>(TypeName) followed by the start of an operand: a cast, which binds like unary minus.</summary>
         bool IsCast()
         {
             if (Current.kind != TokenKind.OpenParen || Peek(1).kind != TokenKind.Identifier || Peek(2).kind != TokenKind.CloseParen) return false;
-            if (Peek(1).text != "int" && Peek(1).text != "float") return false;
+            if (_schema.FindType(Peek(1).text) == null) return false;
             switch (Peek(3).kind)
             {
                 case TokenKind.Identifier:

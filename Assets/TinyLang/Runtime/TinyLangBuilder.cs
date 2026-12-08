@@ -295,6 +295,16 @@ namespace Tiny
             Schema.AddOperator(op, T(typeof(TA)), T(typeof(TR))).Implement(a => Ret(f(Arg<TA>(a, 0))));
             return this;
         }
+
+        /// <summary>
+        /// A conversion scripts write as (TR) x, for example b.AddCast((Vector3 v) => (Vector2)v).
+        /// An implicit one also applies without the cast, wherever a TR is expected.
+        /// </summary>
+        public TinyLangBuilder AddCast<TA, TR>(Func<TA, TR> f, bool isImplicit = false)
+        {
+            Schema.AddCast(T(typeof(TA)), T(typeof(TR)), isImplicit).Implement(a => Ret(f(Arg<TA>(a, 0))));
+            return this;
+        }
     }
 
     public sealed class TypeBuilder<T>

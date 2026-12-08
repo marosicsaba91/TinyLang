@@ -163,6 +163,19 @@ namespace Tiny.Unity.Tests
         }
 
         [Test]
+        public void VectorCastsAndIntVectors()
+        {
+            Dictionary<string, object> vars = new()
+	            { ["v"] = new Vector3(1.5f, -2.5f, 3) };
+            TinyLang.Run<UniLang>("[In] Vector3 v = (0, 0, 0)\n[Out] Vector2 flat = (0, 0)\n[Out] Vector2Int cell = (0, 0)\n[Out] Vector3Int r = (0, 0, 0)\n[Out] Vector3 sum = (0, 0, 0)\n" +
+                "flat = (Vector2) v\ncell = (Vector2Int) flat + (1, 1) * 2\nr = Round(v) + (Vector3Int) cell\nsum = v + r", vars);
+            Assert.That(vars["flat"], Is.EqualTo(new Vector2(1.5f, -2.5f)));
+            Assert.That(vars["cell"], Is.EqualTo(new Vector2Int(3, 0)));
+            Assert.That(vars["r"], Is.EqualTo(new Vector3Int(5, -3, 3)));
+            Assert.That(vars["sum"], Is.EqualTo(new Vector3(6.5f, -5.5f, 6)));
+        }
+
+        [Test]
         public void UsingATypeBeforeRegisteringItIsReported()
         {
             InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => { LanguageSchema unused = TinyLang.Get<BrokenLang>().Schema; });

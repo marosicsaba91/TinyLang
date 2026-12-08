@@ -53,7 +53,7 @@ namespace Tiny.Compiler
                     sb.Append('.').Append(m.Name.Text);
                     break;
                 case UnaryExpression u:
-                    sb.Append('(').Append(LanguageSchema.OperatorText(u.Operator));
+                    sb.Append('(').Append(u.Operator == UnaryOperator.Cast ? "(" + u.CastTypeName.Text + ")" : LanguageSchema.OperatorText(u.Operator));
                     Print(u.Operand, sb);
                     sb.Append(')');
                     break;
