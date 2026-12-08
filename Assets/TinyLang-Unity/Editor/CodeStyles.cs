@@ -205,13 +205,17 @@ namespace Tiny.Editor
         {
             float p = MeasurePitch(code);
             if (p <= 0) p = code.lineHeight;
-            _pitch = Mathf.Abs(p - Mathf.Round(p)) < 0.02f ? Mathf.Round(p) : p;
+            _pitch = Mathf.Abs(p - Mathf.Round(p)) < 0.001f ? Mathf.Round(p) : p;
         }
 
-        /// <summary>The distance between two line starts, from the caret positions of a 41-line text.</summary>
+        /// <summary>
+        /// The distance between two line starts, from the caret positions of a 401-line text. Measured over many
+        /// lines and rounded only when that close to whole: a pitch off by 0.02 px moved the code ~4 px away from
+        /// its rows over a 165-line script.
+        /// </summary>
         static float MeasurePitch(GUIStyle style)
         {
-            const int n = 40;
+            const int n = 400;
             string text = string.Join("\n", System.Linq.Enumerable.Repeat("0", n + 1));
             var content = new GUIContent(text);
             var rect = new Rect(0, 0, 10000, 10000);
