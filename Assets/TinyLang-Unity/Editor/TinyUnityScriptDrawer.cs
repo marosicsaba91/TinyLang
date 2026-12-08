@@ -748,7 +748,7 @@ namespace Tiny.Editor
             float valueWidth = ValueWidth(box.width, LeftWidth(m.CodeLineCount));
             // The dark code background ends just before the value column: the values sit outside it.
             bool scrolling = RowsOf(StateOf(property), m).Total > VisibleLines(m);
-            float codeWidth = box.width - (scrolling ? 14 : 0) - valueWidth - CodeGap;
+            float codeWidth = box.width - (scrolling ? 14 : 0) - MarkWidth - valueWidth - CodeGap;
             float y = box.y + Pad;
             float codeHeight = VisibleLines(m) * CodeLine;
             // It takes the whole box height (the corner grip sits in its bottom-right corner).
@@ -900,7 +900,8 @@ namespace Tiny.Editor
             RowMap rows = RowsOf(state, m);
             bool scrolling = rows.Total > visible;
             float contentHeight = Mathf.Max(rows.Total, visible) * lineH;
-            float innerWidth = area.width - (scrolling ? 14 : 0);
+            // The marker strip sits between the content and the scrollbar.
+            float innerWidth = area.width - (scrolling ? 14 : 0) - MarkWidth;
             float maxScroll = Mathf.Max(0, contentHeight - area.height);
 
             // The code scrolls by whole rows: the wheel moves a row per notch step (at least one), and the
@@ -1254,6 +1255,63 @@ namespace Tiny.Editor
             {
                 GUI.EndScrollView();
             }
+            DrawMarks(new(area.x + innerWidth, area.y, MarkWidth, area.height), contentHeight, state, m, rows);
+        }
+
+        // ---- Marker strip ---------------------------------------------------------------------------
+        // Right of the code, by the scrollbar: the whole script in the box's height, with a tick where the
+        // pointers, breakpoints, errors, warnings, find matches and the hovered name's occurrences are.
+        // A click scrolls there.
+
+        const float MarkWidth = 6;
+
+        static Color SearchMarkColor => new(0.35f, 0.85f, 0.35f);
+        static Color HoverMarkColor => EditorGUIUtility.isProSkin ? new(0.75f, 0.75f, 0.75f) : new(0.4f, 0.4f, 0.4f);
+
+        static void DrawMarks(Rect strip, float contentHeight, State state, Model m, RowMap rows)
+        {
+            Event e = Event.current;
+            if (e.type == EventType.MouseDown && e.button == 0 && strip.Contains(e.mousePosition))
+            {
+                float y = (e.mousePosition.y - strip.y) / strip.height * contentHeight;
+                state.Scroll.y = Mathf.Clamp(Mathf.Round((y - strip.height / 2) / CodeLine) * CodeLine, 0, Mathf.Max(0, contentHeight - strip.height));
+                e.Use();
+                RepaintView();
+                return;
+            }
+            if (e.type != EventType.Repaint) return;
+
+            EditorGUI.DrawRect(strip, EditorGUIUtility.isProSkin ? new(0, 0, 0, 0.2f) : new(0, 0, 0, 0.08f));
+            float h = Mathf.Max(2, Mathf.Round(CodeLine / contentHeight * strip.height));
+            void Mark(int line, Color color)
+            {
+                if (line < 1 || line > m.CodeLineCount) return;
+                float y = Mathf.Min(strip.y + Mathf.Floor(rows.Top(line) / contentHeight * strip.height), strip.yMax - h);
+                EditorGUI.DrawRect(new(strip.x, y, strip.width, h), color);
+            }
+
+            // The least important first: later marks paint over earlier ones on the same pixels.
+            if (state.HoverName != null)
+                foreach (Occurrence o in IdentifiersOf(state, m))
+                    if (o.Name == state.HoverName) Mark(o.Line, HoverMarkColor);
+            foreach (Occurrence o in FindMatches(state, m)) Mark(o.Line, SearchMarkColor);
+            if (m.Result != null)
+                foreach (Diagnostic d in m.Result.Diagnostics)
+                    if (!d.IsError) Mark(d.Line, CodeStyles.WarningColor);
+            foreach (int line in m.Field.Breakpoints) Mark(line, BreakColor);
+            if (m.Active)
+            {
+                // The main pointer in the state's color (yellow paused, blue running), the forks' paler.
+                Color tint = CodeStyles.StateTint(!m.Running);
+                Color fork = Color.Lerp(tint, Color.white, 0.5f);
+                foreach (ForkTask t in m.Run.Tasks)
+                    if (t.IsRunning && t.Fork.Body != null && t.flow.CurrentStatement != null) Mark(t.flow.CurrentStatement.Span.Line, fork);
+                if (m.Run.CurrentStatement != null) Mark(m.Run.CurrentStatement.Span.Line, tint);
+            }
+            if (m.Result != null)
+                foreach (Diagnostic d in m.Result.Diagnostics)
+                    if (d.IsError) Mark(d.Line, CodeStyles.ErrorColor);
+            if (m.Run != null && m.Run.Status == ExecutionStatus.Failed && m.Run.Error != null) Mark(m.Run.Error.Line, CodeStyles.ErrorColor);
         }
 
         // ---- Breakpoints --------------------------------------------------------------------------
@@ -1765,8 +1823,9 @@ namespace Tiny.Editor
 
         static float FindHeight(State s) => s.FindOpen ? (s.ReplaceOpen ? 2 : 1) * (Line + Spacing) : 0;
 
-        static Color MatchColor => new(1f, 0.75f, 0.2f, 0.22f);
-        static Color CurrentMatchColor => new(1f, 0.75f, 0.2f, 0.5f);
+        // Green: amber would read as a warning in the marker strip.
+        static Color MatchColor => new(0.35f, 0.85f, 0.35f, 0.22f);
+        static Color CurrentMatchColor => new(0.35f, 0.85f, 0.35f, 0.5f);
 
         static void OpenFind(State s, bool replace, string selected)
         {
