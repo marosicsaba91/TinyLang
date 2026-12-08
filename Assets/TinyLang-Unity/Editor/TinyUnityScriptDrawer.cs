@@ -82,11 +82,22 @@ namespace Tiny.Editor
             // The caret and text the vertical scroll last followed (see DrawCode).
             public int VScrollCaret = -1;
             public string VScrollText;
+            // The identifiers of the code (see IdentifiersOf), and the one under the mouse (null: none).
+            public List<Occurrence> Identifiers;
+            public string IdentifiersOf;
+            public string HoverName;
             // Word wrap: the rows of each line, measured for this text, width and font size.
             public RowMap Rows;
             public string RowsText;
             public float RowsWidth;
             public int RowsFont;
+        }
+
+        /// <summary>An identifier in the code: its name, its span in the display text and its line (1-based).</summary>
+        struct Occurrence
+        {
+            public string Name;
+            public int Start, End, Line;
         }
 
         /// <summary>Where each code line starts in screen rows: one row per line, more for a wrapped line.</summary>
@@ -1013,6 +1024,9 @@ namespace Tiny.Editor
                     LanguageSchema schema = null;
                     try { schema = m.Field.Script.Language.Schema; }
                     catch (Exception) { }
+                    var codeView = new Rect(0, state.Scroll.y, textRect.width, area.height);
+                    TrackHoverName(codeRect, codeView, state, m, inputStyle);
+                    if (Event.current.type == EventType.Repaint) DrawOccurrences(codeRect, codeView, state, m, rows, inputStyle);
                     if (Event.current.type == EventType.Repaint)
                         textStyle.Draw(codeRect, new GUIContent(ToDisplay(CodeStyles.Highlight(m.Code, schema))), false, false, false, false);
 
@@ -1687,6 +1701,88 @@ namespace Tiny.Editor
         {
             if (m.Run == null && m.Script != null) m.Run = m.Field.Script.GetExecution(m.Script);
             return m.Run;
+        }
+
+        // ---- Hovered identifier ---------------------------------------------------------------------
+        // The mouse over a variable or method name puts a faint box behind every occurrence of the name.
+
+        static Color OccurrenceColor => EditorGUIUtility.isProSkin ? new(1, 1, 1, 0.1f) : new(0, 0, 0, 0.1f);
+
+        /// <summary>The identifier tokens of the code, with their spans in the display text; measured once per text.</summary>
+        static List<Occurrence> IdentifiersOf(State s, Model m)
+        {
+            if (s.IdentifiersOf == m.Code) return s.Identifiers;
+            var list = new List<Occurrence>();
+            int tabs = 0, at = 0;
+            foreach (Token t in Lexer.Tokenize(m.Code, new()))
+            {
+                if (t.kind != TokenKind.Identifier) continue;
+                for (; at < t.span.Start; at++)
+                    if (m.Code[at] == '\t') tabs++;
+                int start = t.span.Start + tabs * (CodeStyles.TabWidth - 1);
+                list.Add(new() { Name = t.text, Start = start, End = start + t.span.Length, Line = t.span.Line });
+            }
+            s.Identifiers = list;
+            s.IdentifiersOf = m.Code;
+            return list;
+        }
+
+        /// <summary>On mouse events: the identifier under the mouse into state.HoverName, repainting when it changes.</summary>
+        static void TrackHoverName(Rect codeRect, Rect view, State state, Model m, GUIStyle style)
+        {
+            Event e = Event.current;
+            // Hover needs mouse-move events; the Inspector doesn't always get them.
+            EditorWindow over = EditorWindow.mouseOverWindow;
+            if (over != null && view.Contains(e.mousePosition))
+            {
+                over.wantsMouseMove = true;
+                over.wantsMouseEnterLeaveWindow = true;
+            }
+            if (e.type != EventType.MouseMove && e.type != EventType.MouseDrag && e.type != EventType.MouseUp &&
+                e.type != EventType.MouseEnterWindow && e.type != EventType.MouseLeaveWindow) return;
+
+            string name = null;
+            if (e.type != EventType.MouseLeaveWindow && GUIUtility.hotControl == 0 && view.Contains(e.mousePosition))
+            {
+                var content = new GUIContent(m.Display);
+                int index = style.GetCursorStringIndex(codeRect, content, e.mousePosition);
+                foreach (Occurrence o in IdentifiersOf(state, m))
+                {
+                    if (o.End < index) continue;
+                    if (o.Start <= index)
+                    {
+                        // The caret index is the nearest gap: the mouse must also be over the name itself.
+                        Vector2 a = style.GetCursorPixelPosition(codeRect, content, o.Start);
+                        Vector2 b = style.GetCursorPixelPosition(codeRect, content, o.End);
+                        Vector2 p = e.mousePosition;
+                        if (p.x >= a.x && p.x <= b.x && p.y >= a.y && p.y < a.y + CodeLine) name = o.Name;
+                    }
+                    break;
+                }
+            }
+            if (name != state.HoverName)
+            {
+                state.HoverName = name;
+                RepaintView();
+            }
+        }
+
+        static void DrawOccurrences(Rect codeRect, Rect view, State state, Model m, RowMap rows, GUIStyle style)
+        {
+            if (state.HoverName == null) return;
+            var content = new GUIContent(m.Display);
+            Color color = OccurrenceColor;
+            foreach (Occurrence o in IdentifiersOf(state, m))
+            {
+                if (o.Name != state.HoverName) continue;
+                float top = rows.Top(o.Line);
+                if (top + CodeLine * 2 < view.y || top > view.yMax) continue; // a wrapped line's later rows count too
+                Vector2 a = style.GetCursorPixelPosition(codeRect, content, o.Start);
+                Vector2 b = style.GetCursorPixelPosition(codeRect, content, o.End);
+                // A name split by word wrap is boxed to the end of its first row.
+                float x1 = b.y > a.y + 1 ? codeRect.xMax : b.x;
+                EditorGUI.DrawRect(new(a.x, a.y, x1 - a.x, CodeLine), color);
+            }
         }
 
         void DrawCodeSquiggles(Rect textRect, Model m, GUIStyle style)
