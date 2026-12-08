@@ -79,6 +79,9 @@ namespace Tiny.Editor
             public bool HScrollShown;
             public float HScroll, HScrollView, HScrollContent;
             public int HScrollCaret = -1;
+            // The caret and text the vertical scroll last followed (see DrawCode).
+            public int VScrollCaret = -1;
+            public string VScrollText;
             // Word wrap: the rows of each line, measured for this text, width and font size.
             public RowMap Rows;
             public string RowsText;
@@ -1080,6 +1083,25 @@ namespace Tiny.Editor
                         if (!Mathf.Approximately(target, state.HScroll))
                         {
                             state.HScroll = target;
+                            RepaintView();
+                        }
+                    }
+
+                    // Keep the caret in view vertically when it moves or the text changes (a new line, arrows past
+                    // the edge). Only then: the wheel can still scroll the caret away.
+                    if (focusedHere && e.type == EventType.Repaint && FocusedTextEditor() is TextEditor rowEditor &&
+                        (rowEditor.cursorIndex != state.VScrollCaret || code != state.VScrollText))
+                    {
+                        state.VScrollCaret = rowEditor.cursorIndex;
+                        state.VScrollText = code;
+                        float cy = Mathf.Floor(inputStyle.GetCursorPixelPosition(codeRect, new(code), rowEditor.cursorIndex).y / lineH) * lineH;
+                        float target = state.Scroll.y;
+                        if (cy < target) target = cy;
+                        else if (cy + lineH > target + area.height) target = cy + lineH - area.height;
+                        target = Mathf.Clamp(target, 0, Mathf.Max(0, contentHeight - area.height));
+                        if (!Mathf.Approximately(target, state.Scroll.y))
+                        {
+                            state.Scroll.y = target;
                             RepaintView();
                         }
                     }
