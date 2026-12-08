@@ -1061,6 +1061,14 @@ namespace Tiny.Editor
                         else Undo.PerformUndo();
                         GUIUtility.ExitGUI();
                     }
+                    // Ctrl+S (Cmd+S) too: GUI.TextArea uses up every key without a character, so the Save shortcut
+                    // never saw it while the caret was in the code.
+                    if (focusedHere && e.type == EventType.KeyDown && e.keyCode == KeyCode.S && !e.shift && !e.alt &&
+                        (Application.platform == RuntimePlatform.OSXEditor ? e.command : e.control))
+                    {
+                        e.Use();
+                        EditorApplication.delayCall += () => EditorApplication.ExecuteMenuItem("File/Save");
+                    }
                     if (focusedHere) FollowUndo(state, code);
 
                     GUI.SetNextControlName(controlName);
