@@ -86,6 +86,14 @@ namespace Tiny.Editor
             public List<Occurrence> Identifiers;
             public string IdentifiersOf;
             public string HoverName;
+            // Find / replace (Ctrl+F / Ctrl+H): the bar above the code box, and its current match.
+            public bool FindOpen, ReplaceOpen, MatchCase, WholeWord;
+            public string FindText = "", ReplaceText = "";
+            public int FindCurrent;
+            // Pick the current match from the caret; scroll it into view; focus the find field (all in the next pass).
+            public bool FindFromCaret, FindReveal, FocusFind;
+            // A selection to put in the code once it has focus again (after the bar closes); -1: none.
+            public int SelectStart = -1, SelectEnd;
             // Word wrap: the rows of each line, measured for this text, width and font size.
             public RowMap Rows;
             public string RowsText;
@@ -98,6 +106,8 @@ namespace Tiny.Editor
         {
             public string Name;
             public int Start, End, Line;
+            /// <summary>The start in the code (where a tab is one character).</summary>
+            public int CodeStart;
         }
 
         /// <summary>Where each code line starts in screen rows: one row per line, more for a wrapped line.</summary>
@@ -348,7 +358,8 @@ namespace Tiny.Editor
             if (m == null) return Line;
             // The errors (not the warnings) stay visible when the field is folded.
             if (!property.isExpanded) return Line + (MessageBoxHeight(m, true) > 0 ? Spacing + MessageBoxHeight(m, true) + Spacing : 0);
-            return Line + Spacing + ButtonHeight + Spacing + BoxHeight(m, StateOf(property)) + PanelHeight(m) + Spacing;
+            State s = StateOf(property);
+            return Line + Spacing + ButtonHeight + Spacing + FindHeight(s) + BoxHeight(m, s) + PanelHeight(m) + Spacing;
         }
 
         static int VisibleLines(Model m) => Mathf.Clamp(m.Field.VisibleLines, MinLines, MaxLines);
@@ -446,6 +457,9 @@ namespace Tiny.Editor
                     float y = body.y;
                     DrawControls(new(body.x, y, body.width, ButtonHeight), property, m);
                     y += ButtonHeight + Spacing;
+                    float findHeight = FindHeight(StateOf(property));
+                    DrawFind(new(body.x, y, body.width, findHeight), property, m);
+                    y += findHeight;
                     float boxHeight = BoxHeight(m, StateOf(property));
                     DrawBox(new(body.x, y, body.width, boxHeight), property, m);
                     y += boxHeight + Spacing;
@@ -1026,13 +1040,17 @@ namespace Tiny.Editor
                     catch (Exception) { }
                     var codeView = new Rect(0, state.Scroll.y, textRect.width, area.height);
                     TrackHoverName(codeRect, codeView, state, m, inputStyle);
-                    if (Event.current.type == EventType.Repaint) DrawOccurrences(codeRect, codeView, state, m, rows, inputStyle);
+                    if (Event.current.type == EventType.Repaint)
+                    {
+                        DrawFindMatches(codeRect, codeView, state, m, rows, inputStyle);
+                        DrawOccurrences(codeRect, codeView, state, m, rows, inputStyle);
+                    }
                     if (Event.current.type == EventType.Repaint)
                         textStyle.Draw(codeRect, new GUIContent(ToDisplay(CodeStyles.Highlight(m.Code, schema))), false, false, false, false);
 
                     // The TextArea edits the display text, where a tab is a pair of no-break spaces (so it is
                     // drawn two characters wide); FromDisplay turns each pair back into a real tab.
-                    string controlName = "TinyCode_" + property.serializedObject.targetObject.GetEntityId() + "_" + property.propertyPath;
+                    string controlName = "TinyCode_" + FieldKey(property);
                     string code = m.Display;
                     bool changed = false;
                     Event e = Event.current;
@@ -1087,11 +1105,17 @@ namespace Tiny.Editor
                     }
                     // Ctrl+S (Cmd+S) too: GUI.TextArea uses up every key without a character, so the Save shortcut
                     // never saw it while the caret was in the code.
-                    if (focusedHere && e.type == EventType.KeyDown && e.keyCode == KeyCode.S && !e.shift && !e.alt &&
-                        (Application.platform == RuntimePlatform.OSXEditor ? e.command : e.control))
+                    if (focusedHere && e.type == EventType.KeyDown && e.keyCode == KeyCode.S && !e.shift && !e.alt && ActionKey(e))
                     {
                         e.Use();
                         EditorApplication.delayCall += () => EditorApplication.ExecuteMenuItem("File/Save");
+                    }
+                    // Ctrl+F / Ctrl+H open the find bar (with replace), filled with the selected text.
+                    if (focusedHere && e.type == EventType.KeyDown && (e.keyCode == KeyCode.F || e.keyCode == KeyCode.H) && !e.alt && ActionKey(e))
+                    {
+                        e.Use();
+                        string selected = FocusedTextEditor() is TextEditor selEditor ? FromDisplay(selEditor.SelectedText) : "";
+                        OpenFind(state, e.keyCode == KeyCode.H, selected);
                     }
                     if (focusedHere) FollowUndo(state, code);
 
@@ -1111,7 +1135,33 @@ namespace Tiny.Editor
                         EndCodeEdit(state, joins, after);
                     }
                     if (focusedHere) KeepCaretOutOfTabs(state);
+                    // The find bar closed on a match: the code gets the focus back with the match selected.
+                    if (focusedHere && state.SelectStart >= 0 && e.type == EventType.Repaint && FocusedTextEditor() is TextEditor pickEditor &&
+                        pickEditor.text == code)
+                    {
+                        pickEditor.selectIndex = Mathf.Min(state.SelectStart, code.Length);
+                        pickEditor.cursorIndex = Mathf.Min(state.SelectEnd, code.Length);
+                        state.SelectStart = -1;
+                        RepaintView();
+                    }
                     TrackCaret(state, controlName);
+                    // The current match scrolled into view (to the middle) when it changed.
+                    if (state.FindReveal && e.type == EventType.Repaint)
+                    {
+                        state.FindReveal = false;
+                        List<Occurrence> found = FindMatches(state, m);
+                        if (found.Count > 0)
+                        {
+                            var content = new GUIContent(code);
+                            float y0 = inputStyle.GetCursorPixelPosition(codeRect, content, 0).y;
+                            float my = Mathf.Round((inputStyle.GetCursorPixelPosition(codeRect, content, found[state.FindCurrent].Start).y - y0) / lineH) * lineH;
+                            if (my < state.Scroll.y || my + lineH > state.Scroll.y + area.height)
+                            {
+                                state.Scroll.y = Mathf.Clamp(Mathf.Round((my - area.height / 2) / lineH) * lineH, 0, Mathf.Max(0, contentHeight - area.height));
+                                RepaintView();
+                            }
+                        }
+                    }
 
                     // Keep the caret in view sideways when it moves (typing at the end of a long line).
                     if (focusedHere && state.HScrollShown && e.type == EventType.Repaint && FocusedTextEditor() is TextEditor caretEditor &&
@@ -1701,6 +1751,222 @@ namespace Tiny.Editor
         {
             if (m.Run == null && m.Script != null) m.Run = m.Field.Script.GetExecution(m.Script);
             return m.Run;
+        }
+
+        // ---- Find / replace -------------------------------------------------------------------------
+        // Ctrl+F in the code opens a bar above the code box: the find text, match case, whole word, the
+        // count, previous / next and close. Ctrl+H adds a row with the replace text, Replace and All. Enter
+        // goes to the next match (Shift+Enter the previous one), Esc closes the bar and selects the match.
+
+        static string FieldKey(SerializedProperty p) => p.serializedObject.targetObject.GetEntityId() + "_" + p.propertyPath;
+
+        /// <summary>Ctrl on Windows and Linux, Cmd on macOS.</summary>
+        static bool ActionKey(Event e) => Application.platform == RuntimePlatform.OSXEditor ? e.command : e.control;
+
+        static float FindHeight(State s) => s.FindOpen ? (s.ReplaceOpen ? 2 : 1) * (Line + Spacing) : 0;
+
+        static Color MatchColor => new(1f, 0.75f, 0.2f, 0.22f);
+        static Color CurrentMatchColor => new(1f, 0.75f, 0.2f, 0.5f);
+
+        static void OpenFind(State s, bool replace, string selected)
+        {
+            s.FindOpen = true;
+            s.ReplaceOpen = replace;
+            if (!string.IsNullOrEmpty(selected) && selected.IndexOf('\n') < 0) s.FindText = selected;
+            s.FocusFind = s.FindFromCaret = true;
+            RepaintView();
+        }
+
+        static bool WordChar(string text, int i) => i >= 0 && i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_');
+
+        /// <summary>The find text's matches in the code, with their spans in the display text; none while the bar is closed.</summary>
+        static List<Occurrence> FindMatches(State s, Model m)
+        {
+            var list = new List<Occurrence>();
+            string find = s.FindText, code = m.Code;
+            if (!s.FindOpen || string.IsNullOrEmpty(find)) return list;
+            StringComparison comparison = s.MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            int tabs = 0, lines = 1, at = 0;
+            for (int i = code.IndexOf(find, comparison); i >= 0; i = code.IndexOf(find, i + find.Length, comparison))
+            {
+                if (s.WholeWord && (WordChar(code, i - 1) || WordChar(code, i + find.Length))) continue;
+                for (; at < i; at++)
+                {
+                    if (code[at] == '\t') tabs++;
+                    else if (code[at] == '\n') lines++;
+                }
+                int start = i + tabs * (CodeStyles.TabWidth - 1);
+                int end = ToDisplayIndex(code, i + find.Length);
+                list.Add(new() { Start = start, End = end, Line = lines, CodeStart = i });
+            }
+            return list;
+        }
+
+        void DrawFind(Rect r, SerializedProperty property, Model m)
+        {
+            State s = StateOf(property);
+            if (!s.FindOpen) return;
+            string key = FieldKey(property), findName = "TinyFind_" + key, replaceName = "TinyReplace_" + key;
+            Event e = Event.current;
+            string focused = GUI.GetNameOfFocusedControl();
+            List<Occurrence> matches = FindMatches(s, m);
+
+            if (e.type == EventType.KeyDown && (focused == findName || focused == replaceName))
+            {
+                if (e.keyCode == KeyCode.Escape)
+                {
+                    e.Use();
+                    CloseFind(s, property, matches);
+                    return;
+                }
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
+                {
+                    e.Use();
+                    if (focused == replaceName) ReplaceCurrent(property, m, s, matches);
+                    else StepMatch(s, matches.Count, e.shift ? -1 : 1);
+                }
+                // Enter's character event too: the text field would end its editing on it.
+                else if (e.character == '\n' || e.character == '\r') e.Use();
+                else if (e.keyCode == KeyCode.H && ActionKey(e))
+                {
+                    e.Use();
+                    s.ReplaceOpen = !s.ReplaceOpen;
+                }
+            }
+
+            const float small = 26, gap = 2;
+            float h = Line, right = r.xMax;
+            Rect Take(float width)
+            {
+                right -= width;
+                var rect = new Rect(right, r.y, width, h);
+                right -= gap;
+                return rect;
+            }
+            Rect close = Take(20), next = Take(small), previous = Take(small), count = Take(72), word = Take(small), matchCase = Take(small);
+
+            EditorGUI.BeginChangeCheck();
+            GUI.SetNextControlName(findName);
+            s.FindText = EditorGUI.TextField(new(r.x, r.y, right - r.x, h), s.FindText);
+            s.MatchCase = GUI.Toggle(matchCase, s.MatchCase, new GUIContent("Aa", "Match case"), EditorStyles.miniButton);
+            s.WholeWord = GUI.Toggle(word, s.WholeWord, new GUIContent("ab", "Whole word"), EditorStyles.miniButton);
+            if (EditorGUI.EndChangeCheck())
+            {
+                s.FindFromCaret = true;
+                matches = FindMatches(s, m);
+            }
+            if (s.FocusFind)
+            {
+                s.FocusFind = false;
+                EditorGUI.FocusTextInControl(findName);
+            }
+            if (s.FindFromCaret)
+            {
+                // The first match from the caret (or the selection's start) on.
+                s.FindFromCaret = false;
+                int caret = Mathf.Min(s.Cursor, s.Select);
+                s.FindCurrent = Mathf.Max(0, matches.FindIndex(o => o.Start >= caret));
+                s.FindReveal = true;
+            }
+            s.FindCurrent = matches.Count == 0 ? 0 : Mathf.Clamp(s.FindCurrent, 0, matches.Count - 1);
+
+            string counted = matches.Count > 0 ? (s.FindCurrent + 1) + " of " + matches.Count : s.FindText.Length > 0 ? "No results" : "";
+            GUI.Label(count, counted, CodeStyles.Summary);
+            using (new EditorGUI.DisabledScope(matches.Count == 0))
+            {
+                if (GUI.Button(previous, new GUIContent("↑", "Previous match (Shift+Enter)"), EditorStyles.miniButton)) StepMatch(s, matches.Count, -1);
+                if (GUI.Button(next, new GUIContent("↓", "Next match (Enter)"), EditorStyles.miniButton)) StepMatch(s, matches.Count, 1);
+            }
+            if (GUI.Button(close, new GUIContent("×", "Close (Esc)"), EditorStyles.miniButton))
+            {
+                CloseFind(s, property, matches);
+                return;
+            }
+
+            if (!s.ReplaceOpen) return;
+            float y = r.y + h + Spacing;
+            right = r.xMax - 20 - gap;
+            var all = new Rect(right - 40, y, 40, h);
+            var one = new Rect(all.x - gap - 60, y, 60, h);
+            GUI.SetNextControlName(replaceName);
+            s.ReplaceText = EditorGUI.TextField(new(r.x, y, one.x - gap - r.x, h), s.ReplaceText);
+            using (new EditorGUI.DisabledScope(matches.Count == 0))
+            {
+                if (GUI.Button(one, new GUIContent("Replace", "Replace this match (Enter in the replace field)"), EditorStyles.miniButton))
+                    ReplaceCurrent(property, m, s, matches);
+                if (GUI.Button(all, new GUIContent("All", "Replace every match"), EditorStyles.miniButton))
+                    ReplaceAll(property, m, s, matches);
+            }
+        }
+
+        static void StepMatch(State s, int count, int direction)
+        {
+            if (count == 0) return;
+            s.FindCurrent = (s.FindCurrent + direction + count) % count;
+            s.FindReveal = true;
+            RepaintView();
+        }
+
+        /// <summary>Closes the bar; the code gets the focus back with the current match selected.</summary>
+        static void CloseFind(State s, SerializedProperty property, List<Occurrence> matches)
+        {
+            s.FindOpen = s.ReplaceOpen = false;
+            if (matches.Count > 0)
+            {
+                Occurrence o = matches[Mathf.Clamp(s.FindCurrent, 0, matches.Count - 1)];
+                s.SelectStart = o.Start;
+                s.SelectEnd = o.End;
+            }
+            GUI.FocusControl("TinyCode_" + FieldKey(property));
+            RepaintView();
+        }
+
+        void ReplaceCurrent(SerializedProperty property, Model m, State s, List<Occurrence> matches)
+        {
+            if (matches.Count == 0) return;
+            Occurrence o = matches[Mathf.Clamp(s.FindCurrent, 0, matches.Count - 1)];
+            // The next match takes the replaced one's index (or the first one, after the last).
+            SetCode(property, m, m.Code.Substring(0, o.CodeStart) + s.ReplaceText + m.Code.Substring(o.CodeStart + s.FindText.Length), "Replace");
+            if (s.FindCurrent >= matches.Count - 1) s.FindCurrent = 0;
+            s.FindReveal = true;
+        }
+
+        void ReplaceAll(SerializedProperty property, Model m, State s, List<Occurrence> matches)
+        {
+            var sb = new System.Text.StringBuilder(m.Code);
+            for (int i = matches.Count - 1; i >= 0; i--)
+                sb.Remove(matches[i].CodeStart, s.FindText.Length).Insert(matches[i].CodeStart, s.ReplaceText);
+            SetCode(property, m, sb.ToString(), "Replace All");
+            s.FindCurrent = 0;
+        }
+
+        /// <summary>A code change made outside the TextArea, one undo step.</summary>
+        void SetCode(SerializedProperty property, Model m, string code, string undoName)
+        {
+            SerializedProperty codeProp = property.FindPropertyRelative("code");
+            codeProp.stringValue = code;
+            ShiftBreakpoints(property, m.Code, code);
+            StateOf(property).EditedHere = true;
+            ApplyAndStop(property, m);
+            Undo.SetCurrentGroupName(undoName);
+            GUI.changed = true;
+        }
+
+        static void DrawFindMatches(Rect codeRect, Rect view, State state, Model m, RowMap rows, GUIStyle style)
+        {
+            List<Occurrence> matches = FindMatches(state, m);
+            if (matches.Count == 0) return;
+            var content = new GUIContent(m.Display);
+            for (int i = 0; i < matches.Count; i++)
+            {
+                Occurrence o = matches[i];
+                float top = rows.Top(o.Line);
+                if (top + CodeLine * 2 < view.y || top > view.yMax) continue;
+                Vector2 a = style.GetCursorPixelPosition(codeRect, content, o.Start);
+                Vector2 b = style.GetCursorPixelPosition(codeRect, content, o.End);
+                float x1 = b.y > a.y + 1 ? codeRect.xMax : b.x;
+                EditorGUI.DrawRect(new(a.x, a.y, Mathf.Max(2, x1 - a.x), CodeLine), i == state.FindCurrent ? CurrentMatchColor : MatchColor);
+            }
         }
 
         // ---- Hovered identifier ---------------------------------------------------------------------
