@@ -368,11 +368,21 @@ namespace Tiny.Editor
         static int MessageCount(Model m, bool errorsOnly = false) => m.Panel.Count(i => Shown(i, errorsOnly));
         static int OrphanCount(Model m) => m.Panel.Count(i => i.Kind == ItemKind.Orphan);
 
-        /// <summary>The errors and warnings box: one line (in the default editor font) per message.</summary>
+        const string MessagesCollapsedPref = "TinyLang.MessagesCollapsed";
+
+        /// <summary>The errors and warnings box shows one summary line (for every field, kept between sessions).</summary>
+        static bool MessagesCollapsed
+        {
+            get => EditorPrefs.GetBool(MessagesCollapsedPref, false);
+            set => EditorPrefs.SetBool(MessagesCollapsedPref, value);
+        }
+
+        /// <summary>The errors and warnings box: one line (in the default editor font) per message, one when collapsed.</summary>
         static float MessageBoxHeight(Model m, bool errorsOnly = false)
         {
             int n = MessageCount(m, errorsOnly);
-            return n == 0 ? 0 : n * CodeStyles.MessageLineHeight + Pad * 2;
+            int lines = n > 1 && MessagesCollapsed ? 1 : n;
+            return n == 0 ? 0 : lines * CodeStyles.MessageLineHeight + Pad * 2;
         }
 
         static float PanelHeight(Model m)
@@ -2399,13 +2409,41 @@ namespace Tiny.Editor
         /// <summary>
         /// The errors and warnings, one per line, in a read-only box like the code box: the colored
         /// text is drawn behind a selectable (not editable) text area, so the messages can be copied.
+        /// With more than one message a foldout collapses the box to their counts.
         /// </summary>
         static void DrawMessages(Rect r, Model m, bool errorsOnly = false)
         {
             EditorGUI.DrawRect(r, CodeStyles.BoxBackground);
             var plain = new System.Text.StringBuilder();
             var rich = new System.Text.StringBuilder();
-            foreach (PanelItem item in m.Panel)
+            int errors = m.Panel.Count(i => Shown(i, errorsOnly) && i.Kind == ItemKind.Error);
+            int warnings = MessageCount(m, errorsOnly) - errors;
+            float left = 0;
+            if (errors + warnings > 1)
+            {
+                const float arrow = 14;
+                bool open = EditorGUI.Foldout(new(r.x + 2, r.y + Pad, arrow, CodeStyles.MessageLineHeight), !MessagesCollapsed, GUIContent.none, true);
+                if (open == MessagesCollapsed) MessagesCollapsed = !open;
+                left = arrow;
+            }
+            if (errors + warnings > 1 && MessagesCollapsed)
+            {
+                void Count(int n, string noun, Color color)
+                {
+                    if (n == 0) return;
+                    string s = n + " " + noun + (n == 1 ? "" : "s");
+                    if (plain.Length > 0)
+                    {
+                        plain.Append(", ");
+                        rich.Append(", ");
+                    }
+                    plain.Append(s);
+                    rich.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(color)).Append('>').Append(s).Append("</color>");
+                }
+                Count(errors, "error", CodeStyles.ErrorColor);
+                Count(warnings, "warning", CodeStyles.WarningColor);
+            }
+            else foreach (PanelItem item in m.Panel)
             {
                 if (!Shown(item, errorsOnly)) continue;
                 if (plain.Length > 0)
@@ -2417,7 +2455,7 @@ namespace Tiny.Editor
                 string color = "#" + ColorUtility.ToHtmlStringRGB(item.Kind == ItemKind.Error ? CodeStyles.ErrorColor : CodeStyles.WarningColor);
                 rich.Append("<color=").Append(color).Append("><noparse>").Append(item.Text).Append("</noparse></color>");
             }
-            var text = new Rect(r.x + Pad, r.y + Pad, r.width - Pad * 2, r.height - Pad * 2);
+            var text = new Rect(r.x + Pad + left, r.y + Pad, r.width - Pad * 2 - left, r.height - Pad * 2);
             if (Event.current.type == EventType.Repaint)
                 CodeStyles.Message.Draw(text, new GUIContent(rich.ToString()), false, false, false, false);
             EditorGUI.SelectableLabel(text, plain.ToString(), CodeStyles.MessageInput);
