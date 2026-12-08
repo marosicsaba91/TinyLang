@@ -1115,8 +1115,17 @@ namespace Tiny.Editor
                     if (focusedHere && e.type == EventType.KeyDown && (e.keyCode == KeyCode.F || e.keyCode == KeyCode.H) && !e.alt && ActionKey(e))
                     {
                         e.Use();
-                        string selected = FocusedTextEditor() is TextEditor selEditor ? FromDisplay(selEditor.SelectedText) : "";
-                        OpenFind(state, e.keyCode == KeyCode.H, selected);
+                        if (e.keyCode == KeyCode.F && state.FindOpen)
+                        {
+                            // Ctrl+F toggles: it closes an open bar.
+                            state.FindOpen = state.ReplaceOpen = false;
+                            RepaintView();
+                        }
+                        else
+                        {
+                            string selected = FocusedTextEditor() is TextEditor selEditor ? FromDisplay(selEditor.SelectedText) : "";
+                            OpenFind(state, e.keyCode == KeyCode.H, selected);
+                        }
                     }
                     if (focusedHere) FollowUndo(state, code);
 
@@ -1872,7 +1881,7 @@ namespace Tiny.Editor
 
             if (e.type == EventType.KeyDown && (focused == findName || focused == replaceName))
             {
-                if (e.keyCode == KeyCode.Escape)
+                if (e.keyCode == KeyCode.Escape || (e.keyCode == KeyCode.F && ActionKey(e)))
                 {
                     e.Use();
                     CloseFind(s, property, matches);
