@@ -2302,7 +2302,7 @@ namespace Tiny.Editor
 				if (e.keyCode == KeyCode.Escape || (e.keyCode == KeyCode.F && ActionKey(e)))
 				{
 					e.Use();
-					CloseFind(s, property);
+					CloseFind(s, property, true);
 					return;
 				}
 
@@ -2374,7 +2374,7 @@ namespace Tiny.Editor
 
 			if (Command(close, CommandStyle.Single, new GUIContent("×", "Close (Esc)"), true, false))
 			{
-				CloseFind(s, property);
+				CloseFind(s, property, focused == findName || focused == replaceName);
 				return;
 			}
 
@@ -2400,12 +2400,17 @@ namespace Tiny.Editor
 		}
 
 		/// <summary>
-		/// Closes the bar; the code gets the focus back with the caret (and selection) where it was before the
-		/// search, scrolled into view.
+		/// Closes the bar. When the find or replace field had the focus, the code gets it back with the caret
+		/// (and selection) where it was before the search, scrolled into view; otherwise the focus stays.
 		/// </summary>
-		static void CloseFind(State s, SerializedProperty property)
+		static void CloseFind(State s, SerializedProperty property, bool restore)
 		{
 			s.findOpen = s.replaceOpen = false;
+			if (!restore)
+			{
+				RepaintView();
+				return;
+			}
 			s.selectStart = s.select;
 			s.selectEnd = s.cursor;
 			s.vScrollCaret = -1;
