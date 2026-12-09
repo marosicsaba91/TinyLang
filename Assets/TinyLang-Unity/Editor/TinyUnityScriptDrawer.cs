@@ -942,10 +942,7 @@ namespace Tiny.Editor
 			// Code only: no value column, the code takes its place.
 			float valueWidth = view == CodeView.Code ? 0 : ValueWidth(box.width, LeftWidth(m.codeLineCount));
 			// The dark code background ends just before the value column: the values sit outside it.
-			bool scrolling = RowsOf(StateOf(property), m).Total > VisibleLines(m);
-			if (view == CodeView.Variables) scrolling = VariableRows(m).Count > VisibleLines(m);
-			float codeWidth = box.width - (scrolling ? 14 : 0) - (view == CodeView.Variables ? 0 : _markWidth) - valueWidth -
-			                  (view == CodeView.Code ? 0 : _codeGap);
+			float codeWidth = box.width - _barWidth - valueWidth - (view == CodeView.Code ? 0 : _codeGap);
 			float y = box.y + _pad;
 			float codeHeight = VisibleLines(m) * CodeLine;
 			// It takes the whole box height (the corner grip sits in its bottom-right corner).
@@ -953,7 +950,7 @@ namespace Tiny.Editor
 			// The value column has the same background, from just after the code to the box's scrollbar.
 			float valueX = Mathf.Max(0, codeWidth) + 2;
 			EditorGUI.DrawRect(
-				new Rect(box.x + valueX, box.y, Mathf.Max(0, box.width - (scrolling ? 14 : 0) - valueX), box.height),
+				new Rect(box.x + valueX, box.y, Mathf.Max(0, box.width - _barWidth - valueX), box.height),
 				CodeStyles.ValueBackground);
 			// One resize handle, in the code box's bottom-right corner: sideways the value column's width,
 			// up and down the number of lines shown. Handled before the code, so the text area under it
@@ -1119,10 +1116,9 @@ namespace Tiny.Editor
 			bool wrap = CodeStyles.WordWrap;
 			GUIStyle textStyle = CodeStyles.CodeText(wrap), inputStyle = CodeStyles.CodeEdit(wrap);
 			RowMap rows = RowsOf(state, m);
-			bool scrolling = rows.Total > visible;
 			float contentHeight = Mathf.Max(rows.Total, visible) * lineH;
-			// The marker strip sits between the content and the scrollbar.
-			float innerWidth = area.width - (scrolling ? 14 : 0) - _markWidth;
+			// The scroll bar, with the marks in it, takes the right edge (see DrawScrollBar).
+			float innerWidth = area.width - _barWidth;
 			float maxScroll = Mathf.Max(0, contentHeight - area.height);
 
 			// The code scrolls by whole rows: the wheel moves a row per notch step (at least one), and the
@@ -1136,7 +1132,9 @@ namespace Tiny.Editor
 				wheel.Use();
 			}
 
-			state.scroll = GUI.BeginScrollView(area, state.scroll, new Rect(0, 0, innerWidth, contentHeight));
+			// No scrollbars of its own: the custom bar beside it scrolls it.
+			state.scroll = GUI.BeginScrollView(area, state.scroll, new Rect(0, 0, innerWidth, contentHeight), false, false,
+				GUIStyle.none, GUIStyle.none);
 			state.scroll.y = Mathf.Min(Mathf.Round(state.scroll.y / lineH) * lineH, maxScroll);
 			try
 			{
@@ -1484,7 +1482,8 @@ namespace Tiny.Editor
 				GUI.EndScrollView();
 			}
 
-			DrawMarks(new Rect(area.x + innerWidth, area.y, _markWidth, area.height), contentHeight, state, m, rows);
+			DrawScrollBar(new Rect(area.x + innerWidth, area.y, _barWidth, area.height), ref state.scroll.y, contentHeight,
+				strip => DrawMarks(strip, contentHeight, state, m, rows));
 		}
 
 		/// <summary>The value cells beside the code: declarations, [In] / [Out] rows and waits, on their lines. The fields reach the box's right edge.</summary>
@@ -1587,9 +1586,8 @@ namespace Tiny.Editor
 			List<VariableRow> list = VariableRows(m);
 			float lineH = CodeLine;
 			int visible = VisibleLines(m);
-			bool scrolling = list.Count > visible;
 			float contentHeight = Mathf.Max(list.Count, visible) * lineH;
-			float innerWidth = area.width - (scrolling ? 14 : 0);
+			float innerWidth = area.width - _barWidth;
 			float maxScroll = Mathf.Max(0, contentHeight - area.height);
 
 			// Whole rows, like the code.
@@ -1602,7 +1600,8 @@ namespace Tiny.Editor
 				wheel.Use();
 			}
 
-			state.varScroll = GUI.BeginScrollView(area, state.varScroll, new Rect(0, 0, innerWidth, contentHeight));
+			state.varScroll = GUI.BeginScrollView(area, state.varScroll, new Rect(0, 0, innerWidth, contentHeight), false, false,
+				GUIStyle.none, GUIStyle.none);
 			state.varScroll.y = Mathf.Min(Mathf.Round(state.varScroll.y / lineH) * lineH, maxScroll);
 			try
 			{
@@ -1640,34 +1639,82 @@ namespace Tiny.Editor
 			{
 				GUI.EndScrollView();
 			}
+
+			DrawScrollBar(new Rect(area.x + innerWidth, area.y, _barWidth, area.height), ref state.varScroll.y, contentHeight, null);
 		}
 
-		// ---- Marker strip ---------------------------------------------------------------------------
-		// Right of the code, by the scrollbar: the whole script in the box's height, with a tick where the
-		// pointers, breakpoints, errors, warnings, find matches and the occurrences of the name at the caret are.
-		// A click scrolls there.
+		// ---- Scroll bar -----------------------------------------------------------------------------
+		// One bar right of the code (and of the variables table) for scrolling and for the marks: the whole
+		// content in the box's height, a line down its middle as the track, a tick where the pointers,
+		// breakpoints, errors, warnings, find matches and the occurrences of the name at the caret are, and a
+		// see-through thumb over the lines in view. Dragging the thumb scrolls by whole lines; a click beside it
+		// centers that spot (and the drag goes on from there). Always shown, even when everything fits.
 
-		const float _markWidth = 6;
+		const float _barWidth = 14;
+		const float _minThumb = 12;
+		static float _thumbGrab;
+
+		static void DrawScrollBar(Rect bar, ref float scrollY, float contentHeight, Action<Rect> marks)
+		{
+			int id = GUIUtility.GetControlID(FocusType.Passive);
+			Event e = Event.current;
+			float lineH = CodeLine, view = bar.height, max = Mathf.Max(0, contentHeight - view);
+			float thumbH = Mathf.Min(bar.height, Mathf.Max(_minThumb, view / contentHeight * bar.height));
+			float track = bar.height - thumbH;
+			Rect thumb = new(bar.x + 1, bar.y + (max > 0 ? scrollY / max * track : 0), bar.width - 2, thumbH);
+
+			float ScrollFor(float thumbTop) =>
+				track <= 0 ? 0 : Mathf.Clamp(Mathf.Round(thumbTop / track * max / lineH) * lineH, 0, max);
+
+			switch (e.GetTypeForControl(id))
+			{
+				case EventType.MouseDown when e.button == 0 && bar.Contains(e.mousePosition):
+					if (thumb.Contains(e.mousePosition))
+					{
+						_thumbGrab = e.mousePosition.y - thumb.y;
+					}
+					else
+					{
+						float y = (e.mousePosition.y - bar.y) / bar.height * contentHeight;
+						scrollY = Mathf.Clamp(Mathf.Round((y - view / 2) / lineH) * lineH, 0, max);
+						_thumbGrab = thumbH / 2;
+					}
+
+					GUIUtility.hotControl = id;
+					e.Use();
+					RepaintView();
+					break;
+				case EventType.MouseDrag when GUIUtility.hotControl == id:
+					scrollY = ScrollFor(e.mousePosition.y - _thumbGrab - bar.y);
+					e.Use();
+					RepaintView();
+					break;
+				case EventType.MouseUp when GUIUtility.hotControl == id:
+					GUIUtility.hotControl = 0;
+					e.Use();
+					break;
+				case EventType.Repaint:
+				{
+					bool pro = EditorGUIUtility.isProSkin;
+					EditorGUI.DrawRect(bar, pro ? new Color(0, 0, 0, 0.2f) : new Color(0, 0, 0, 0.08f));
+					EditorGUI.DrawRect(new Rect(bar.x + Mathf.Floor(bar.width / 2), bar.y, 1, bar.height),
+						pro ? new Color(1, 1, 1, 0.12f) : new Color(0, 0, 0, 0.15f));
+					marks?.Invoke(bar);
+					bool active = GUIUtility.hotControl == id, hover = bar.Contains(e.mousePosition);
+					float alpha = active ? 0.3f : hover ? 0.22f : 0.14f;
+					Color tint = pro ? Color.white : Color.black;
+					EditorGUI.DrawRect(thumb, new Color(tint.r, tint.g, tint.b, alpha * (pro ? 1 : 0.6f)));
+					break;
+				}
+			}
+		}
 
 		static Color SearchMarkColor => new(0.35f, 0.85f, 0.35f);
 		static Color NameMarkColor => EditorGUIUtility.isProSkin ? new Color(0.75f, 0.75f, 0.75f) : new Color(0.4f, 0.4f, 0.4f);
 
+		/// <summary>The bar's ticks, painted under its thumb.</summary>
 		static void DrawMarks(Rect strip, float contentHeight, State state, Model m, RowMap rows)
 		{
-			Event e = Event.current;
-			if (e.type == EventType.MouseDown && e.button == 0 && strip.Contains(e.mousePosition))
-			{
-				float y = (e.mousePosition.y - strip.y) / strip.height * contentHeight;
-				state.scroll.y = Mathf.Clamp(Mathf.Round((y - strip.height / 2) / CodeLine) * CodeLine, 0,
-					Mathf.Max(0, contentHeight - strip.height));
-				e.Use();
-				RepaintView();
-				return;
-			}
-
-			if (e.type != EventType.Repaint) return;
-
-			EditorGUI.DrawRect(strip, EditorGUIUtility.isProSkin ? new Color(0, 0, 0, 0.2f) : new Color(0, 0, 0, 0.08f));
 			float h = Mathf.Max(2, Mathf.Round(CodeLine / contentHeight * strip.height));
 
 			void Mark(int line, Color color)
