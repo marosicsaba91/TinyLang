@@ -24,7 +24,10 @@ namespace Tiny.Editor
 
         // Palette (dark skin / light skin), close to the mockups.
         public static string KeywordHex => Pro ? "#C586C0" : "#AF00DB";
+        /// <summary>Reference types: objects, list / set / map, task.</summary>
         public static string TypeHex => Pro ? "#4EC9B0" : "#267F99";
+        /// <summary>Value (data) types: bool, int, float, string, registered values (Vector2...), enums, pair.</summary>
+        public static string ValueTypeHex => Pro ? "#86C691" : "#2E7D32";
         public static string FunctionHex => Pro ? "#DCDCAA" : "#795E26";
         public static string VariableHex => Pro ? "#9CDCFE" : "#001080";
         public static string NumberHex => Pro ? "#B5CEA8" : "#098658";
@@ -297,6 +300,18 @@ namespace Tiny.Editor
         }
 
         /// <summary>Whitespace, comments and characters the lexer skipped.</summary>
+        public static string TypeHexOf(TinyType t) =>
+            t.Kind is TypeKind.Reference or TypeKind.List or TypeKind.Set or TypeKind.Map or TypeKind.Task ? TypeHex : ValueTypeHex;
+
+        /// <summary>A type's name in the code's colors: map&lt;string, list&lt;int&gt;&gt; colors each part.</summary>
+        public static string ColoredType(TinyType t)
+        {
+            if (!t.IsCollection && t.Kind != TypeKind.Pair) return Colored(t.Name, TypeHexOf(t));
+            var sb = new StringBuilder(Colored(t.Name.Substring(0, t.Name.IndexOf('<')), TypeHexOf(t))).Append(Colored("<", PlainHex));
+            if (t.KeyType != null) sb.Append(ColoredType(t.KeyType)).Append(Colored(", ", PlainHex));
+            return sb.Append(ColoredType(t.ElementType)).Append(Colored(">", PlainHex)).ToString();
+        }
+
         static void AppendGap(StringBuilder sb, string code, int from, int to)
         {
             int i = from;
@@ -344,9 +359,15 @@ namespace Tiny.Editor
                 case TokenKind.Identifier:
                     if (tok.text == TypeChecker.ProgressName || tok.text == "in") return KeywordHex; // the built-in 'prog', for (x in list)
                     if (previous != null && previous.kind == TokenKind.Wait && Parser.IsWaitForm(tok.text)) return KeywordHex; // wait until / all / any
-                    if (LanguageSchema.IsGenericName(tok.text)) return TypeHex;
-                    if (tok.text == "Ref" && next != null && next.kind == TokenKind.CloseBracket) return RefHex; // the [Ref] tag
-                    if (schema != null && schema.FindType(tok.text) != null) return TypeHex;
+                    if (LanguageSchema.IsGenericName(tok.text)) return tok.text == "pair" ? ValueTypeHex : TypeHex;
+                    if (next != null && next.kind == TokenKind.CloseBracket && previous != null && previous.kind == TokenKind.OpenBracket)
+                    {
+                        // The [In] / [Out] / [Ref] tags, in the Vars view's role colors.
+                        if (tok.text == "Ref") return RefHex;
+                        if (tok.text == "In") return NumberHex;
+                        if (tok.text == "Out") return StringHex;
+                    }
+                    if (schema != null && schema.FindType(tok.text) is TinyType type) return TypeHexOf(type);
                     if (next != null && next.kind == TokenKind.OpenParen) return FunctionHex;
                     return VariableHex;
                 default:

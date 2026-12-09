@@ -1578,12 +1578,6 @@ namespace Tiny.Editor
 			_ => CodeStyles.PlainHex,
 		};
 
-		/// <summary>Value types (bool, numbers, text, registered values and enums) in one color, references (objects, collections, tasks) in another.</summary>
-		static string TypeKindHex(TinyType type) =>
-			type.Kind is TypeKind.Reference or TypeKind.List or TypeKind.Set or TypeKind.Map or TypeKind.Task
-				? CodeStyles.SideHex
-				: CodeStyles.TypeHex;
-
 		static string VarText(VariableRow row) =>
 			(row.role.Length > 0 ? $"[{row.role}] " : "") + row.symbol.Type.Name + " " + row.symbol.Name;
 
@@ -1604,8 +1598,11 @@ namespace Tiny.Editor
 			{
 				VariableRow row = list[i];
 				if (i > 0) sb.Append('\n');
-				if (row.role.Length > 0) sb.Append(CodeStyles.Colored($"[{row.role}] ", RoleHex(row.role)));
-				sb.Append(CodeStyles.Colored(row.symbol.Type.Name, TypeKindHex(row.symbol.Type))).Append(' ')
+				// The code's colors: plain brackets around the tag, the type's parts, the name.
+				if (row.role.Length > 0)
+					sb.Append(CodeStyles.Colored("[", CodeStyles.PlainHex)).Append(CodeStyles.Colored(row.role, RoleHex(row.role)))
+						.Append(CodeStyles.Colored("] ", CodeStyles.PlainHex));
+				sb.Append(CodeStyles.ColoredType(row.symbol.Type)).Append(' ')
 					.Append(CodeStyles.Colored(row.symbol.Name, CodeStyles.VariableHex));
 			}
 
