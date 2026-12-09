@@ -1,20 +1,25 @@
 
-^operator
-Support for /**/ comments
+---
+
+Test projects with UI's
 
 ---
 
-Test projects with ui's
-
----
-
+Auto Save after exiting play mode
+Scrits in separate files
+3 king of view
+	- Code only tab
+	- Variables tab
+	- Split tab (the current version) (default)
 Collapsable error bar
-Marking pointers on the editor windows
+
+---
+
+Following the controlol flow pointers on the editor window - Toggleable button
 Intelisense
 Code hower
 	- Errors
-	- Function signitures
-Search and Replace
+	- Function signitures 
 On item options
 	- Rename
 	- Find Usages
