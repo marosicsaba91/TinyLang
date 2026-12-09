@@ -72,10 +72,10 @@ namespace Tiny.Runtime
         public readonly ForStatement loop;
         public LoopPhase phase;
         /// <summary>
-        /// A 'for … in' loop: the items (a map's keys) taken when it started, its values, and the next
+        /// A 'for … in' loop: the items (a map's keys or pairs) taken when it started, and the next
         /// position. Null in a frame rebuilt after an edit or a pointer move: it takes them again then.
         /// </summary>
-        internal object[] items, values;
+        internal object[] items;
         internal int position;
 
         public ForFrame(ForStatement loop, VariableSymbol[] locals) : base(locals)

@@ -841,31 +841,79 @@ namespace Tiny.Compiler
             return stmt;
         }
 
-        /// <summary>for (T x in …) or for (K k, V v in …)</summary>
+        /// <summary>for (T x in …), for (pair&lt;K k, V v&gt; p in …) or for (K k, V v in …)</summary>
         bool IsForIn()
         {
             int end = TypeEnd(_pos);
+            if (end < 0) end = NamedPairEnd(_pos);
             if (end < 0 || Peek(end - _pos).kind != TokenKind.Identifier) return false;
             Token after = Peek(end + 1 - _pos);
             return after.kind == TokenKind.Comma || (after.kind == TokenKind.Identifier && after.text == "in");
         }
 
+        /// <summary>The index after pair&lt;K k, V v&gt; (each name optional) that starts at <paramref name="i"/>, or -1.</summary>
+        int NamedPairEnd(int i)
+        {
+            if (Peek(i - _pos).text != "pair" || Peek(i + 1 - _pos).kind != TokenKind.Less) return -1;
+            i += 2;
+            for (int part = 0; part < 2; part++)
+            {
+                i = TypeEnd(i);
+                if (i < 0) return -1;
+                if (Peek(i - _pos).kind == TokenKind.Identifier) i++;
+                if (Peek(i - _pos).kind != (part == 0 ? TokenKind.Comma : TokenKind.Greater)) return -1;
+                i++;
+            }
+            return i;
+        }
+
         void ParseForIn(ForStatement stmt)
         {
-            stmt.Initializer = ParseLoopVariable();
-            if (Match(TokenKind.Comma) && Current.kind == TokenKind.Identifier) stmt.Value = ParseLoopVariable();
+            var item = ParseLoopVariable(stmt);
+            stmt.Initializer = item;
+            if (Match(TokenKind.Comma) && Current.kind == TokenKind.Identifier)
+            {
+                // for (K k, V v in map): one hidden pair<K, V> variable, k and v name its parts.
+                VariableDeclaration value = ParseLoopVariable(stmt);
+                TextSpan span = TextSpan.Cover(item.Span, value.Span);
+                stmt.KeyName = item.Name;
+                stmt.ValueName = value.Name;
+                item.TypeName = new($"pair<{item.TypeName.Text}, {value.TypeName.Text}>", span, [item.TypeName, value.TypeName]);
+                item.Name = new($"({item.Name.Text}, {value.Name.Text})", span);
+                item.Span = span;
+            }
             if (Current.kind == TokenKind.Identifier && Current.text == "in") Next();
             else ReportExpected("'in'");
             stmt.Collection = ParseExpression();
             if (Expect(TokenKind.CloseParen, "')'") == null) SkipUntilBlock();
         }
 
-        VariableDeclaration ParseLoopVariable()
+        VariableDeclaration ParseLoopVariable(ForStatement loop)
         {
             Token start = Current;
-            NameToken type = ParseTypeName();
+            NameToken type = NamedPairEnd(_pos) > TypeEnd(_pos) ? ParseNamedPair(loop) : ParseTypeName();
             Token name = ExpectName() ?? start;
             return new VariableDeclaration { TypeName = type, Name = new(name.text, name.span), Span = From(start) };
+        }
+
+        /// <summary>pair&lt;K k, V v&gt;: the type pair&lt;K, V&gt;, and k and v as the loop's names for its parts.</summary>
+        NameToken ParseNamedPair(ForStatement loop)
+        {
+            Token start = Next();
+            Next();
+            var args = new NameToken[2];
+            for (int part = 0; part < 2; part++)
+            {
+                args[part] = ParseTypeName();
+                if (Current.kind == TokenKind.Identifier)
+                {
+                    Token name = Next();
+                    if (part == 0) loop.KeyName = new(name.text, name.span);
+                    else loop.ValueName = new(name.text, name.span);
+                }
+                Next(); // the ',' or the '>', checked by NamedPairEnd
+            }
+            return new($"pair<{args[0].Text}, {args[1].Text}>", From(start), args);
         }
 
         void SkipForPart()

@@ -31,6 +31,8 @@ namespace Tiny.Compiler
         Set,
         /// <summary>Map&lt;K, V&gt;: a reference, like C#'s Dictionary.</summary>
         Map,
+        /// <summary>pair&lt;K, V&gt;: a read-only value with .key and .value, made by pair(k, v) or (k, v), and given by a for … in over a Map.</summary>
+        Pair,
         /// <summary>Any value, for a C# function's object parameter (Log(object)). Never a variable's or a return type.</summary>
         Any,
     }
@@ -55,9 +57,9 @@ namespace Tiny.Compiler
         public string[] EnumNames { get; internal set; }
         /// <summary>The runtime values of an Enum type (set by the engine layer); the first is its default.</summary>
         public object[] EnumValues;
-        /// <summary>The item type of a List or Set, the value type of a Map.</summary>
+        /// <summary>The item type of a List or Set, the value type of a Map or a pair.</summary>
         public TinyType ElementType { get; private set; }
-        /// <summary>The key type of a Map.</summary>
+        /// <summary>The key type of a Map or a pair.</summary>
         public TinyType KeyType { get; private set; }
 
         readonly List<ConstructorSymbol> _constructors = new();
@@ -73,7 +75,7 @@ namespace Tiny.Compiler
 
         internal static TinyType CreateCollection(TypeKind kind, TinyType key, TinyType element)
         {
-            string name = kind == TypeKind.Map ? $"Map<{key.Name}, {element.Name}>" : $"{kind}<{element.Name}>";
+            string name = kind == TypeKind.Map ? $"Map<{key.Name}, {element.Name}>" : kind == TypeKind.Pair ? $"pair<{key.Name}, {element.Name}>" : $"{kind}<{element.Name}>";
             return new(name, kind) { KeyType = key, ElementType = element };
         }
 
@@ -314,6 +316,8 @@ namespace Tiny.Compiler
         /// <summary>0 for header rows and top-level code variables, deeper for block variables.</summary>
         public readonly int ScopeDepth;
         public bool IsRead { get; internal set; }
+        /// <summary>A name for a part of a loop's pair (for (string k, int v in map)): the code can't change it.</summary>
+        public bool IsReadOnly { get; internal set; }
 
         internal VariableSymbol(string name, TinyType type, VariableKind kind, TextSpan span, bool isRef, int scopeDepth)
         {

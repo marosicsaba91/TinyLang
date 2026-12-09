@@ -369,7 +369,6 @@ namespace Tiny.Editor
 					break;
 				case ForStatement fo:
 					if (fo.Initializer is VariableDeclaration counter) m.loopDeclarations.Add(counter);
-					if (fo.Value != null) m.loopDeclarations.Add(fo.Value);
 					if (fo.Initializer != null) CollectDeclarations(fo.Initializer, m);
 					if (fo.Body != null) CollectDeclarations(fo.Body.Statements, m);
 					break;
@@ -2731,6 +2730,13 @@ namespace Tiny.Editor
 				return;
 			}
 
+			if (type.Kind == TypeKind.Pair)
+			{
+				using (new EditorGUI.DisabledScope(true))
+					EditorGUI.TextField(cell, ValueText.Of(value, type));
+				return;
+			}
+
 			if (DrawField(cell, type, value, ValueText.Of(value, type), true, false, out object edited))
 			{
 				try { RunOf(m)?.SetValue(symbol, edited); }
@@ -2793,8 +2799,14 @@ namespace Tiny.Editor
 
 			public override void OnGUI(Rect rect)
 			{
-				Collections.Snapshot(_collection, out object[] items, out object[] values);
 				bool map = _type.Kind == TypeKind.Map, list = _type.Kind == TypeKind.List;
+				object[] items = Collections.Snapshot(_collection, map), values = new object[items.Length];
+				if (map)
+					for (int i = 0; i < items.Length; i++)
+					{
+						values[i] = ((TinyPair)items[i]).Value;
+						items[i] = ((TinyPair)items[i]).Key;
+					}
 				TinyType itemType = map ? _type.KeyType : _type.ElementType;
 				float width = rect.width - _pad * 2;
 				GUI.Label(new Rect(_pad, _pad, width, _rowHeight), _type.Name, EditorStyles.boldLabel);

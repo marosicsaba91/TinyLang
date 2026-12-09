@@ -27,6 +27,7 @@ namespace Tiny.Runtime
                 case TypeKind.List: return typeof(List<>).MakeGenericType(ClrType(t.ElementType));
                 case TypeKind.Set: return typeof(HashSet<>).MakeGenericType(ClrType(t.ElementType));
                 case TypeKind.Map: return typeof(Dictionary<,>).MakeGenericType(ClrType(t.KeyType), ClrType(t.ElementType));
+                case TypeKind.Pair: return typeof(TinyPair);
                 default: return t.HostType as Type ?? typeof(object);
             }
         }
@@ -149,24 +150,14 @@ namespace Tiny.Runtime
         }
 
         /// <summary>A copy of the items (a map's keys and values), for a 'for … in' loop: changing the collection doesn't change the loop.</summary>
-        public static void Snapshot(object c, out object[] items, out object[] values)
+        public static object[] Snapshot(object c, bool pairs)
         {
-            values = null;
-            if (c is IDictionary map)
-            {
-                items = new object[map.Count];
-                values = new object[map.Count];
-                int i = 0;
-                foreach (DictionaryEntry e in map)
-                {
-                    items[i] = e.Key;
-                    values[i++] = e.Value;
-                }
-                return;
-            }
             var all = new List<object>();
-            foreach (object item in (IEnumerable)c) all.Add(item);
-            items = all.ToArray();
+            if (c is IDictionary map)
+                foreach (DictionaryEntry e in map) all.Add(pairs ? new TinyPair(e.Key, e.Value) : e.Key);
+            else
+                foreach (object item in (IEnumerable)c) all.Add(item);
+            return all.ToArray();
         }
 
         /// <summary>[1, 2, 3] or ["a": 1, "b": 2]: strings in quotes, like the literals.</summary>
@@ -192,7 +183,7 @@ namespace Tiny.Runtime
             return sb.Append(']').ToString();
         }
 
-        static string Item(object value, TinyType type) =>
+        internal static string Item(object value, TinyType type) =>
             type.Kind == TypeKind.String ? "\"" + value + "\"" : ValueText.Of(value, type);
 
         // HashSet<T> has no non-generic interface: one small typed helper per item type.

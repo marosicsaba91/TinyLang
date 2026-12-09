@@ -67,9 +67,13 @@ namespace Tiny.Compiler
         /// <summary>The generic collection types: List&lt;T&gt;, Set&lt;T&gt; and Map&lt;K, V&gt;.</summary>
         public static bool IsCollectionName(string name) => name == "List" || name == "Set" || name == "Map";
 
+        /// <summary>The built-in generic types: the collections and pair&lt;K, V&gt;.</summary>
+        public static bool IsGenericName(string name) => IsCollectionName(name) || name == "pair";
+
         public TinyType ListOf(TinyType item) => CollectionOf(TypeKind.List, null, item);
         public TinyType SetOf(TinyType item) => CollectionOf(TypeKind.Set, null, item);
         public TinyType MapOf(TinyType key, TinyType value) => CollectionOf(TypeKind.Map, key, value);
+        public TinyType PairOf(TinyType key, TinyType value) => CollectionOf(TypeKind.Pair, key, value);
 
         /// <summary>One type per element types, made on first use with its members; afterwards found by name like any type.</summary>
         TinyType CollectionOf(TypeKind kind, TinyType key, TinyType element)
@@ -79,6 +83,13 @@ namespace Tiny.Compiler
             TinyType made = TinyType.CreateCollection(kind, key, element);
             if (_types.TryGetValue(made.Name, out TinyType t)) return t;
             _types.Add(made.Name, made);
+            if (kind == TypeKind.Pair)
+            {
+                made.AddProperty("key", key, false, true);
+                made.AddProperty("value", element, false, true);
+                made.AddConstructor(new[] { key, element });
+                return made;
+            }
             made.AddProperty("Count", TinyType.Int, false, true);
             made.AddMethod("Clear", TinyType.Void, Array.Empty<TinyType>(), true);
             switch (kind)
@@ -146,7 +157,7 @@ namespace Tiny.Compiler
         TinyType AddType(string name, TypeKind kind, object hostType)
         {
             CheckName(name);
-            if (_types.ContainsKey(name) || IsCollectionName(name)) throw new ArgumentException($"Type '{name}' is already registered");
+            if (_types.ContainsKey(name) || IsGenericName(name)) throw new ArgumentException($"Type '{name}' is already registered");
             if (_globals.ContainsKey(name)) throw new ArgumentException($"'{name}' is already a global");
             TinyType t = TinyType.Create(name, kind);
             t.HostType = hostType;

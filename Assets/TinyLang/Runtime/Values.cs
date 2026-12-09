@@ -13,6 +13,22 @@ namespace Tiny.Runtime
     /// <summary>A registered function, operator or constructor. Arguments arrive already converted to the parameter types. Returns null for void.</summary>
     public delegate object HostFunction(object[] args);
 
+    /// <summary>A pair&lt;K, V&gt;: a key and a value that can't change. Equal when both parts are.</summary>
+    public readonly struct TinyPair : IEquatable<TinyPair>
+    {
+        public readonly object Key, Value;
+
+        public TinyPair(object key, object value)
+        {
+            Key = key;
+            Value = value;
+        }
+
+        public bool Equals(TinyPair other) => Equals(Key, other.Key) && Equals(Value, other.Value);
+        public override bool Equals(object obj) => obj is TinyPair p && Equals(p);
+        public override int GetHashCode() => (Key?.GetHashCode() ?? 0) * 31 + (Value?.GetHashCode() ?? 0);
+    }
+
     /// <summary>Reads a global's current value.</summary>
     public delegate object HostGetter();
 
@@ -44,6 +60,7 @@ namespace Tiny.Runtime
                 case TypeKind.List:
                 case TypeKind.Set:
                 case TypeKind.Map: return Collections.Create(t); // a new empty one: never null
+                case TypeKind.Pair: return new TinyPair(Default(t.KeyType), Default(t.ElementType));
                 default: return null; // task (finished), reference (none), void
             }
         }
@@ -76,6 +93,7 @@ namespace Tiny.Runtime
                 case TypeKind.Map:
                     if (value == null) { converted = Collections.Create(t); return true; }
                     return Collections.ClrType(t).IsInstanceOfType(value);
+                case TypeKind.Pair: return value is TinyPair;
                 default: return false;
             }
         }
@@ -121,6 +139,9 @@ namespace Tiny.Runtime
                 case TypeKind.List:
                 case TypeKind.Set:
                 case TypeKind.Map: return Collections.Text(value, type);
+                case TypeKind.Pair:
+                    var p = (TinyPair)value;
+                    return Collections.Item(p.Key, type.KeyType) + ": " + Collections.Item(p.Value, type.ElementType);
                 default:
                     if (value == null) return "none";
                     return type.Format != null ? type.Format(value) : value.ToString();

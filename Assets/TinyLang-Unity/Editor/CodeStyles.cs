@@ -344,7 +344,7 @@ namespace Tiny.Editor
                 case TokenKind.Identifier:
                     if (tok.text == TypeChecker.ProgressName || tok.text == "in") return KeywordHex; // the built-in 'prog', for (x in list)
                     if (previous != null && previous.kind == TokenKind.Wait && Parser.IsWaitForm(tok.text)) return KeywordHex; // wait until / all / any
-                    if (LanguageSchema.IsCollectionName(tok.text)) return TypeHex;
+                    if (LanguageSchema.IsGenericName(tok.text)) return TypeHex;
                     if (tok.text == "Ref" && next != null && next.kind == TokenKind.CloseBracket) return RefHex; // the [Ref] tag
                     if (schema != null && schema.FindType(tok.text) != null) return TypeHex;
                     if (next != null && next.kind == TokenKind.OpenParen) return FunctionHex;

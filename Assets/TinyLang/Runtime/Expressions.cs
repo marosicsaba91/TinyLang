@@ -98,12 +98,17 @@ namespace Tiny.Runtime
 
         object Construct(VectorExpression v)
         {
-            ConstructorSymbol ctor = v.Constructor;
             var args = new object[v.Elements.Count];
             for (int i = 0; i < args.Length; i++) args[i] = Evaluate(v.Elements[i]);
-            if (ctor == null) throw new TinyRuntimeException(v.Span, "This vector literal has no type");
+            if (v.Constructor == null) throw new TinyRuntimeException(v.Span, "This vector literal has no type");
+            return Construct(v.Constructor, args, v.Span);
+        }
+
+        static object Construct(ConstructorSymbol ctor, object[] args, TextSpan span)
+        {
+            if (ctor.Type.Kind == TypeKind.Pair) return new TinyPair(args[0], args[1]);
             if (!(ctor.HostData is HostFunction f))
-                throw new TinyRuntimeException(v.Span, $"The constructor {ctor} has no implementation");
+                throw new TinyRuntimeException(span, $"The constructor {ctor} has no implementation");
             object result;
             try
             {
@@ -111,7 +116,7 @@ namespace Tiny.Runtime
             }
             catch (Exception ex)
             {
-                throw new TinyRuntimeException(v.Span, $"Making {ctor.Type.Name} failed: {ex.Message}");
+                throw new TinyRuntimeException(span, $"Making {ctor.Type.Name} failed: {ex.Message}");
             }
             return result;
         }
@@ -133,8 +138,8 @@ namespace Tiny.Runtime
         object EvaluateCall(CallExpression call)
         {
             FunctionSymbol fn = call.Function;
-            if (fn == null) throw new TinyRuntimeException(call.Span, $"'{call.Name.Text}' is not bound");
-            if (fn.Kind != FunctionKind.Normal)
+            if (fn == null && call.Constructor == null) throw new TinyRuntimeException(call.Span, $"'{call.Name.Text}' is not bound");
+            if (fn != null && fn.Kind != FunctionKind.Normal)
             {
                 // A wait gives its progress: the flow's wait while it goes on, 1 once it is over.
                 ActiveWait w = Current.Wait;
@@ -143,6 +148,7 @@ namespace Tiny.Runtime
 
             var args = new object[call.Arguments.Count];
             for (int i = 0; i < args.Length; i++) args[i] = Evaluate(call.Arguments[i]);
+            if (call.Constructor != null) return Construct(call.Constructor, args, call.Name.Span);
 
             if (fn.HostData == null && call.IsMethod && fn.IsIntrinsic) return Collections.Call(fn, args, call.Name.Span);
             if (fn.HostData == null && BuiltIns.TryInvoke(fn, args, out object builtIn)) return builtIn;
@@ -155,7 +161,7 @@ namespace Tiny.Runtime
 
         static object Get(PropertySymbol p, object obj, TextSpan span)
         {
-            if (p.Getter.IsIntrinsic) return Collections.Count(obj);
+            if (p.Getter.IsIntrinsic) return obj is TinyPair pair ? (p.Name == "key" ? pair.Key : pair.Value) : Collections.Count(obj);
             object result = CallHost(p.Getter, [obj], span);
             if (!RuntimeValues.Fits(result, p.Type, out object converted))
                 throw new TinyRuntimeException(span, $"'{p.Name}' gave {Describe(result)} instead of {p.Type.Name}");

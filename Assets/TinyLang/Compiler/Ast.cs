@@ -183,8 +183,12 @@ namespace Tiny.Compiler
         public Block Body;
         /// <summary>The collection after 'in', or null for a counting loop.</summary>
         public Expression Collection;
-        /// <summary>for (K k, V v in map): the value's declaration.</summary>
-        public VariableDeclaration Value;
+        /// <summary>
+        /// for (pair&lt;K k, V v&gt; p in map) or for (K k, V v in map): read-only names for the pair's key and value
+        /// (either may be null). The loop still declares one variable, the pair: in the second form it has no name of its own.
+        /// </summary>
+        public NameToken KeyName, ValueName;
+        public VariableSymbol KeySymbol, ValueSymbol;
     }
 
     /// <summary>`return`: ends the whole run at once (its tasks too); the values stay.</summary>
@@ -260,6 +264,8 @@ namespace Tiny.Compiler
 
         // Bound
         public FunctionSymbol Function;
+        /// <summary>A constructor call, Vector2(1, 2) or pair(k, v), instead of a function.</summary>
+        public ConstructorSymbol Constructor;
     }
 
     /// <summary>v.x: a property of an object.</summary>

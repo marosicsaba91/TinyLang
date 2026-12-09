@@ -807,7 +807,7 @@ namespace Tiny.Runtime
             VariableSymbol item = ((VariableDeclaration)f.loop.Initializer).Symbol;
             if (f.phase == LoopPhase.Initializer || f.items == null)
             {
-                Collections.Snapshot(Evaluate(f.loop.Collection), out f.items, out f.values);
+                f.items = Collections.Snapshot(Evaluate(f.loop.Collection), item.Type.Kind == TypeKind.Pair);
                 f.position = 0;
                 if (f.phase != LoopPhase.Initializer && TryRead(item, out object at))
                     for (int i = 0; i < f.items.Length; i++)
@@ -821,7 +821,8 @@ namespace Tiny.Runtime
                 return;
             }
             Write(item, f.items[f.position]);
-            if (f.values != null) Write(f.loop.Value.Symbol, f.values[f.position]);
+            if (f.loop.KeySymbol != null) Write(f.loop.KeySymbol, ((TinyPair)f.items[f.position]).Key);
+            if (f.loop.ValueSymbol != null) Write(f.loop.ValueSymbol, ((TinyPair)f.items[f.position]).Value);
             f.position++;
             f.phase = LoopPhase.Body;
             PushBlock(flow, f.loop.Body);

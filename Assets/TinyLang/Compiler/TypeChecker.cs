@@ -256,7 +256,8 @@ namespace Tiny.Compiler
                     break;
                 case ForStatement f:
                     if (f.Initializer != null) CollectDeclaredNames(f.Initializer);
-                    if (f.Value != null) CollectDeclaredNames(f.Value);
+                    if (f.KeyName != null) _allDeclaredNames.Add(f.KeyName.Text);
+                    if (f.ValueName != null) _allDeclaredNames.Add(f.ValueName.Text);
                     if (f.Body != null) CollectDeclaredNames(f.Body.Statements);
                     break;
             }
@@ -403,7 +404,7 @@ namespace Tiny.Compiler
 
         TinyType ResolveType(NameToken name)
         {
-            if (name.Arguments != null || LanguageSchema.IsCollectionName(name.Text)) return ResolveCollectionType(name);
+            if (name.Arguments != null || LanguageSchema.IsGenericName(name.Text)) return ResolveCollectionType(name);
             TinyType t = _schema.FindType(name.Text);
             if (t != null) return t;
             if (name.Text == "void")
@@ -417,20 +418,20 @@ namespace Tiny.Compiler
             return TinyType.Error;
         }
 
-        /// <summary>List&lt;T&gt;, Set&lt;T&gt; or Map&lt;K, V&gt;.</summary>
+        /// <summary>List&lt;T&gt;, Set&lt;T&gt;, Map&lt;K, V&gt; or pair&lt;K, V&gt;.</summary>
         TinyType ResolveCollectionType(NameToken name)
         {
             int open = name.Text.IndexOf('<');
             string kind = open < 0 ? name.Text : name.Text.Substring(0, open);
-            if (!LanguageSchema.IsCollectionName(kind))
+            if (!LanguageSchema.IsGenericName(kind))
             {
-                Error(name.Span, $"'{kind}' has no type arguments: only List<T>, Set<T> and Map<K, V> have");
+                Error(name.Span, $"'{kind}' has no type arguments: only List<T>, Set<T>, Map<K, V> and pair<K, V> have");
                 return TinyType.Error;
             }
-            int want = kind == "Map" ? 2 : 1;
+            int want = kind == "Map" || kind == "pair" ? 2 : 1;
             if ((name.Arguments?.Length ?? 0) != want)
             {
-                Error(name.Span, want == 2 ? "A Map needs its key and value types, for example Map<string, int>" : $"A {kind} needs its item type, for example {kind}<int>");
+                Error(name.Span, want == 2 ? $"A {kind} needs its key and value types, for example {kind}<string, int>" : $"A {kind} needs its item type, for example {kind}<int>");
                 return TinyType.Error;
             }
             var args = new TinyType[want];
@@ -443,15 +444,21 @@ namespace Tiny.Compiler
             {
                 case "List": return _schema.ListOf(args[0]);
                 case "Set": return _schema.SetOf(args[0]);
+                case "pair": return _schema.PairOf(args[0], args[1]);
                 default: return _schema.MapOf(args[0], args[1]);
             }
         }
 
-        VariableSymbol Declare(NameToken name, TinyType type, VariableKind kind, bool isRef)
+        /// <param name="check">False for a name the code can't write, such as the hidden pair of for (K k, V v in map).</param>
+        VariableSymbol Declare(NameToken name, TinyType type, VariableKind kind, bool isRef, bool check = true)
         {
             var v = new VariableSymbol(name.Text, type, kind, name.Span, isRef, _scope.Depth);
             bool ok = true;
-            if (Lexer.IsKeyword(name.Text))
+            if (!check)
+            {
+                // no name rules: the code can't write it, so it can't clash
+            }
+            else if (Lexer.IsKeyword(name.Text))
             {
                 ok = false; // already reported by the parser
             }
@@ -460,7 +467,7 @@ namespace Tiny.Compiler
                 Error(name.Span, "'prog' is built in: the main code and every fork have their own, to report how far they are (0..1)");
                 ok = false;
             }
-            else if (_schema.FindType(name.Text) != null || LanguageSchema.IsCollectionName(name.Text))
+            else if (_schema.FindType(name.Text) != null || LanguageSchema.IsGenericName(name.Text))
             {
                 Error(name.Span, $"'{name.Text}' is a type name and can't be used as a variable name");
                 ok = false;
@@ -768,6 +775,8 @@ namespace Tiny.Compiler
             if (target == _progress) UseProgress(a.Target.Span);
             if (target.IsRef)
                 Error(a.Target.Span, $"'{a.Target.Text}' is a [Ref] row: its object is set in the Inspector, and the code can't change it");
+            if (target.IsReadOnly)
+                Error(a.Target.Span, $"'{a.Target.Text}' names a part of the loop's pair, and the code can't change it");
             return target.Type;
         }
 
@@ -911,32 +920,43 @@ namespace Tiny.Compiler
             PopScope();
         }
 
-        /// <summary>for (T x in list or set) / for (K k, V v in map): the loop variables have the item (key, value) types exactly.</summary>
+        /// <summary>
+        /// for (T x in list or set), for (K key in map) or for (pair&lt;K, V&gt; p in map): the loop variable has the item
+        /// (key, pair) type exactly. pair&lt;K k, V v&gt; p and (K k, V v) also give the pair's parts read-only names.
+        /// </summary>
         void CheckForIn(ForStatement s)
         {
             var item = (VariableDeclaration)s.Initializer;
             TinyType itemType = ResolveType(item.TypeName);
-            TinyType valueType = s.Value != null ? ResolveType(s.Value.TypeName) : null;
             Expression c = s.Collection;
             TinyType t = CheckExpression(c);
-            if (t.IsUntyped && !itemType.IsError && valueType?.IsError != true)
-                t = ConvertTo(c, valueType != null ? _schema.MapOf(itemType, valueType) : _schema.ListOf(itemType));
+            if (t.IsUntyped && !itemType.IsError)
+                t = ConvertTo(c, c is CollectionExpression { Keys: not null } && itemType.Kind == TypeKind.Pair
+                    ? _schema.MapOf(itemType.KeyType, itemType.ElementType) : _schema.ListOf(itemType));
             if (!t.IsError && RequireValue(c) && RequireTyped(c))
             {
                 if (!t.IsCollection)
                     Error(c.Span, $"'for … in' goes over a List, a Set or a Map, not {Article(t)}");
-                else if (t.Kind == TypeKind.Map && valueType == null)
-                    Error(item.Span, $"A Map gives a key and a value each round: for ({t.KeyType} key, {t.ElementType} value in …)");
-                else if (t.Kind != TypeKind.Map && valueType != null)
-                    Error(s.Value.Span, $"{Article(t)} gives one item each round: for ({t.ElementType} item in …)");
+                else if (t.Kind != TypeKind.Map)
+                    LoopVariableType(item, itemType, t.ElementType, t);
+                else if (!itemType.IsError && itemType != t.KeyType && itemType.Kind != TypeKind.Pair)
+                    Error(item.TypeName.Span, $"{Article(t)} gives its keys or its pairs: for ({t.KeyType.Name} key in …) or for (pair<{t.KeyType.Name}, {t.ElementType.Name}> p in …)");
                 else
-                {
-                    LoopVariableType(item, itemType, t.Kind == TypeKind.Map ? t.KeyType : t.ElementType, t);
-                    if (valueType != null) LoopVariableType(s.Value, valueType, t.ElementType, t);
-                }
+                    LoopVariableType(item, itemType, itemType.Kind == TypeKind.Pair ? _schema.PairOf(t.KeyType, t.ElementType) : t.KeyType, t);
             }
-            item.Symbol = Declare(item.Name, itemType, VariableKind.Local, false);
-            if (s.Value != null) s.Value.Symbol = Declare(s.Value.Name, valueType, VariableKind.Local, false);
+            bool hidden = s.KeyName != null && s.ValueName != null && item.Name.Text.StartsWith("(");
+            item.Symbol = Declare(item.Name, itemType, VariableKind.Local, false, !hidden);
+            if (s.KeyName == null && s.ValueName == null) return;
+            item.Symbol.IsRead = true; // read through its parts' names
+            if (s.KeyName != null) s.KeySymbol = DeclarePart(s.KeyName, itemType.IsError ? TinyType.Error : itemType.KeyType);
+            if (s.ValueName != null) s.ValueSymbol = DeclarePart(s.ValueName, itemType.IsError ? TinyType.Error : itemType.ElementType);
+        }
+
+        VariableSymbol DeclarePart(NameToken name, TinyType type)
+        {
+            VariableSymbol v = Declare(name, type, VariableKind.Local, false);
+            v.IsReadOnly = true;
+            return v;
         }
 
         void LoopVariableType(VariableDeclaration d, TinyType declared, TinyType given, TinyType collection)
@@ -1180,8 +1200,8 @@ namespace Tiny.Compiler
             {
                 if (FindVariable(name) != null || _schema.FindGlobal(name) != null)
                     Error(call.Name.Span, $"'{name}' is a variable, not a function");
-                else if (_schema.FindType(name) != null && _schema.FindType(name).Constructors.Count > 0)
-                    Error(call.Name.Span, $"'{name}' is a type. Write a vector literal instead, for example {name} v = (1, 2)");
+                else if (!call.IsMethod && (name == "pair" || _schema.FindType(name)?.Constructors.Count > 0))
+                    CheckConstructorCall(call);
                 else if (_schema.FindType(name) != null)
                     Error(call.Name.Span, $"'{name}' is a type, not a function");
                 else
@@ -1236,6 +1256,34 @@ namespace Tiny.Compiler
             {
                 _waitHost.WaitCall = call;
             }
+        }
+
+        /// <summary>
+        /// Vector2(1, 2): the constructor that fits the arguments best, as for a function. pair(k, v) takes its
+        /// types from its arguments, so they must have their own types.
+        /// </summary>
+        void CheckConstructorCall(CallExpression call)
+        {
+            TinyType type = _schema.FindType(call.Name.Text);
+            if (type == null)
+            {
+                if (call.Arguments.Count != 2)
+                {
+                    Error(call.Name.Span, "pair(key, value) takes 2 values");
+                    return;
+                }
+                foreach (Expression a in call.Arguments)
+                    if (a.Type.IsError || !RequireValue(a) || !RequireTyped(a)) return;
+                type = _schema.PairOf(call.Arguments[0].Type, call.Arguments[1].Type);
+            }
+            var candidates = new List<FunctionSymbol>();
+            foreach (ConstructorSymbol c in type.Constructors)
+                candidates.Add(new FunctionSymbol(type.Name, type, c.Parameters, FunctionKind.Normal, false, false));
+            FunctionSymbol fn = ResolveOverload(candidates, call.Arguments, call.Name, $"'{type.Name}'", 0);
+            if (fn == null) return;
+            call.Constructor = type.Constructors[candidates.IndexOf(fn)];
+            call.Type = call.ConvertedType = type;
+            for (int i = 0; i < call.Arguments.Count; i++) ApplyConversion(call.Arguments[i], fn.Parameters[i]);
         }
 
         /// <summary>

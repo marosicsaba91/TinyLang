@@ -446,10 +446,11 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void CallingAVariableOrType()
+        public void CallingAVariableOrAConstructor()
         {
             AssertSingleError(Method("[In] float a = 1\na(2)"), "'a' is a variable, not a function");
-            AssertSingleError(Method("[Out] Vector2 o = (0, 0)\no = Vector2(1, 2)"), "Write a vector literal instead");
+            AssertOk(Method("[Out] Vector2 o = (0, 0)\no = Vector2(1, 2)"));
+            AssertSingleError(Method("[Out] Vector2 o = (0, 0)\no = Vector2(1, 2, 3)"), "'Vector2' takes 2 arguments");
         }
 
         [Test]

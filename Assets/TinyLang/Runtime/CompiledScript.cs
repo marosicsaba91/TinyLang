@@ -106,7 +106,8 @@ namespace Tiny.Runtime
                 case ForStatement f:
                     var forLocals = new List<VariableSymbol>();
                     if (f.Initializer is VariableDeclaration d && d.Symbol != null) forLocals.Add(d.Symbol);
-                    if (f.Value?.Symbol != null) forLocals.Add(f.Value.Symbol);
+                    if (f.KeySymbol != null) forLocals.Add(f.KeySymbol);
+                    if (f.ValueSymbol != null) forLocals.Add(f.ValueSymbol);
                     _forLocals[f] = [.. forLocals];
                     VisitBlock(f.Body);
                     break;

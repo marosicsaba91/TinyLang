@@ -131,10 +131,25 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void ForInOverAMap()
+        [TestCase("for (string k in m)\n\to += k", "ab")]
+        [TestCase("for (pair<string, int> p in m)\n\to += p.key + p.value", "a1b2")]
+        [TestCase("for (pair<string k, int v> p in m)\n\to += k + v + p.value", "a11b22")]
+        [TestCase("for (pair<string k, int> p in m)\n\to += k + p.value", "a1b2")]
+        [TestCase("for (string k, int v in m)\n\to += k + v", "a1b2")]
+        public void ForInOverAMap(string loop, string expected)
         {
-            const string src = "[Out] string o\nMap<string, int> m = [\"a\": 1, \"b\": 2]\nfor (string k, int v in m)\n\to += k + v";
-            Assert.That(Out(src), Is.EqualTo("a1b2"));
+            string src = "[Out] string o\nMap<string, int> m = [\"a\": 1, \"b\": 2]\n" + loop;
+            Assert.That(Out(src), Is.EqualTo(expected));
+        }
+
+        // ---- pair ---------------------------------------------------------------------------
+
+        [Test]
+        public void PairsAreMadeLikeVectors()
+        {
+            const string src = "[Out] string o\npair<string, int> p = (\"x\", 3)\nList<pair<string, int>> l = [p, pair(\"y\", 4)]\n" +
+                               "for (pair<string, int> q in l)\n\to += q.key + q.value\no += \" \" + p";
+            Assert.That(Out(src), Is.EqualTo("x3y4 \"x\": 3"));
         }
 
         // ---- Set ----------------------------------------------------------------------------
@@ -179,7 +194,13 @@ namespace Tiny.Compiler.Tests
         [TestCase("Set<int> s = [1]\nint n = s[0]", "A Set has no order")]
         [TestCase("List<int> l = []\nint n = l[\"a\"]", "Cannot convert string to int")]
         [TestCase("List<int> l = []\nfor (float x in l)\n\tl.Add(1)", "so declare 'x' as int")]
-        [TestCase("Map<string, int> m = []\nfor (string k in m)\n\tm.Clear()", "A Map gives a key and a value")]
+        [TestCase("Map<string, int> m = []\nfor (int x in m)\n\tm.Clear()", "gives its keys or its pairs")]
+        [TestCase("Map<string, int> m = []\nfor (pair<int, int> p in m)\n\tm.Clear()", "so declare 'p' as pair<string, int>")]
+        [TestCase("Map<string, int> m = []\nfor (string k, int v in m)\n\tk = \"x\"", "names a part of the loop's pair")]
+        [TestCase("Map<string, int> m = []\nfor (pair<string k, int v> p in m)\n\tv += 1", "names a part of the loop's pair")]
+        [TestCase("pair<int> p", "A pair needs its key and value types")]
+        [TestCase("int a = 1\npair<int, int> p = pair(a)", "pair(key, value) takes 2 values")]
+        [TestCase("int pair = 1", "is a type name")]
         [TestCase("List<int> l = []\nl.Count = 3", "is read-only")]
         [TestCase("int List = 3", "is a type name")]
         [TestCase("List<int> l = []\nfor (int x in l)\n\tl.Add(x)", "'l' can't change inside a 'for … in' loop over it")]
