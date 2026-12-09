@@ -118,9 +118,33 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MapLiteralReadWriteAndMethods()
         {
-            const string src = "[Out] string o\nmap<string, int> m = [\"a\": 1, \"b\": 2]\nm[\"c\"] = 3\nm[\"a\"] += 10\nm.Remove(\"b\")\n" +
+            const string src = "[Out] string o\nmap<string, int> m = [\"a\": 1, \"b\": 2]\nm.Add(\"c\", 3)\nm[\"a\"] += 10\n" +
+                               "m.Merge(\"d\": 4)\nm.Merge([\"d\": 5, \"e\": 6])\nm.Add([\"f\": 7])\nm[\"c\"] = 30\nm.Remove(\"b\")\n" +
                                "o = m + \" \" + m.Count + \" \" + m.ContainsKey(\"b\")";
-            Assert.That(Out(src), Is.EqualTo("[\"a\": 11, \"c\": 3] 2 false"));
+            Assert.That(Out(src), Is.EqualTo("[\"a\": 11, \"c\": 30, \"d\": 5, \"e\": 6, \"f\": 7] 5 false"));
+        }
+
+        [Test]
+        public void IndexingAMissingKeyOnlyChanges()
+        {
+            MethodResult r = Fails("[Out] int o\nmap<string, int> m = []\nm[\"x\"] = 1");
+            Assert.That(r.error.message, Does.Contain("The map has no key \"x\": add it with Add or Merge"));
+        }
+
+        [Test]
+        public void AddingAKeyTwiceIsARuntimeError()
+        {
+            MethodResult r = Fails("[Out] int o\nmap<string, int> m = [\"x\": 1]\nm.Add(\"x\", 2)");
+            Assert.That(r.error.message, Does.Contain("The map already has the key \"x\""));
+        }
+
+        [Test]
+        public void AddingSeveralIsAllOrNothing()
+        {
+            MethodResult r = Fails("[Out] int o\nmap<string, int> m = [\"x\": 1]\nm.Add([\"y\": 2, \"x\": 3])");
+            Assert.That(r.error.message, Does.Contain("nothing was added"));
+            Assert.That(Out("[Out] string o\nmap<string, int> m = [\"x\": 1]\nmap<string, int> n = [\"x\": 2, \"y\": 3]\nm.Merge(n)\no = \"\" + m"),
+                Is.EqualTo("[\"x\": 2, \"y\": 3]"));
         }
 
         [Test]
@@ -169,7 +193,7 @@ namespace Tiny.Compiler.Tests
                                      "set<int> seen = []\nfor (int s in scores)\n\tif (seen.Contains(s))\n\t\tLog(\"again\", s)\n\tseen.Add(s)\n" +
                                      "\tif (s > best)\n\t\tbest = s\n\tif (s >= 50)\n\t\tpassed.Add(s)\n" +
                                      "\tstring g = s >= 90 ? \"A\" : s >= 70 ? \"B\" : s >= 50 ? \"C\" : \"F\"\n" +
-                                     "\tif (grades.ContainsKey(g))\n\t\tgrades[g] += 1\n\telse\n\t\tgrades[g] = 1";
+                                     "\tif (grades.ContainsKey(g))\n\t\tgrades[g] += 1\n\telse\n\t\tgrades.Add(g, 1)";
 
         [Test]
         public void GradesSample()

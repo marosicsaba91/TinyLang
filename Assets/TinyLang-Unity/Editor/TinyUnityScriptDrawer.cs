@@ -3058,7 +3058,7 @@ namespace Tiny.Editor
 							change = () =>
 							{
 								Call("Remove", item);
-								Collections.Set(_collection, edited, values[at], default);
+								((System.Collections.IDictionary)_collection)[edited] = values[at];
 							};
 						else
 							change = () =>
@@ -3069,9 +3069,9 @@ namespace Tiny.Editor
 					}
 
 					if (list && Edit(cols[1], itemType, item, out object li))
-						change = () => Collections.Set(_collection, at, li, default);
+						change = () => Collections.Set(_collection, at, li, _type, default);
 					if (map && Edit(cols[1], _type.ElementType, values[i], out object v))
-						change = () => Collections.Set(_collection, item, v, default);
+						change = () => Collections.Set(_collection, item, v, _type, default);
 					if (GUI.Button(cols[cols.Length - 1], "×", EditorStyles.miniButton))
 						change = () => Call(list ? "RemoveAt" : "Remove", list ? at : item);
 				}
@@ -3095,7 +3095,7 @@ namespace Tiny.Editor
 						change = () =>
 						{
 							if (list) Call("Add", RuntimeValues.Default(itemType));
-							else if (map) Collections.Set(_collection, _newItem, _newValue, default);
+							else if (map) ((System.Collections.IDictionary)_collection)[_newItem] = _newValue;
 							else Call("Add", _newItem);
 							_focusNew = true;
 						};

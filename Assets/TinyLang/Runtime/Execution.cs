@@ -1062,7 +1062,7 @@ namespace Tiny.Runtime
         {
             if (a.Index != null)
             {
-                Collections.Set(obj, index, value, a.Index.Span);
+                Collections.Set(obj, index, value, a.Object.Type, a.Index.Span);
                 return;
             }
             if (a.Property == null)

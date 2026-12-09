@@ -1163,6 +1163,20 @@ namespace Tiny.Compiler
             }
         }
 
+        /// <summary>
+        /// A call's argument. key: value is a one-item map literal, the same as [key: value]: grades.Merge("F": 23).
+        /// </summary>
+        Expression ParseArgument()
+        {
+            Expression e = ParseExpression();
+            if (Current.kind != TokenKind.Colon) return e;
+            Next();
+            var map = new CollectionExpression { Keys = new() { e } };
+            map.Elements.Add(ParseExpression());
+            map.Span = TextSpan.Cover(e.Span, Previous.span);
+            return map;
+        }
+
         /// <summary>v.x, v.Method(…) and list[i], chained.</summary>
         Expression ParseMembers(Expression e)
         {
@@ -1198,7 +1212,7 @@ namespace Tiny.Compiler
             {
                 do
                 {
-                    call.Arguments.Add(ParseExpression());
+                    call.Arguments.Add(ParseArgument());
                 } while (Match(TokenKind.Comma));
             }
             Expect(TokenKind.CloseParen, "')'");

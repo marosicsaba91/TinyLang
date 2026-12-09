@@ -951,7 +951,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.CollectionsSample
   rate:
-    code: "[In] list<int> scores = [1,10,10,10]\n[Out] int best = 0\n[Out] list<int> passed = [1,2,3,3,3,3]\n[Out] map<string, int> grades  = [\"a\":1, \"b\":2, \"c\":3]\nset<int> seen = [1,2,3,4,4,4]\nfor (int s in scores)\n\tif (seen.Contains(s))\n\t\tLog(\"again\", s)\n\tseen.Add(s)\n\tif (s > best)\n\t\tbest = s\n\tif (s >= 50)\n\t\tpassed.Add(s)\n\tstring g = s >= 90 ? \"A\" : s >= 70 ? \"B\" : s >= 50 ? \"C\" : \"F\"\n\tif (grades.ContainsKey(g))\n\t\tgrades[g] += 1\n\telse\n\t\tgrades[g] = 1\nLog(\"END\")"
+    code: "[In] list<int> scores = [1,10,10,10]\n[Out] int best = 0\n[Out] list<int> passed = [1,2,3,3,3,3]\n[Out] map<string, int> grades  = [\"a\":1, \"b\":2, \"c\":3]\nset<int> seen = [1,2,3,4,4,4]\nfor (int s in scores)\n\tif (seen.Contains(s))\n\t\tLog(\"again\", s)\n\tseen.Add(s)\n\tif (s > best)\n\t\tbest = s\n\tif (s >= 50)\n\t\tpassed.Add(s)\n\tstring g = s >= 90 ? \"A\" : s >= 70 ? \"B\" : s >= 50 ? \"C\" : \"F\"\n\tif (grades.ContainsKey(g))\n\t\tgrades[g] += 1\n\telse\n\t\tgrades.Add(g, 1)\nLog(\"END\")"
     inputs: []
     outputs: []
     refs: []

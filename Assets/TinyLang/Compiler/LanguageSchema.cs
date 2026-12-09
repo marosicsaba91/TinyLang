@@ -112,6 +112,11 @@ namespace Tiny.Compiler
                     break;
                 default:
                     made.AddMethod("ContainsKey", TinyType.Bool, new[] { key }, true);
+                    // map[key] = v only changes a key that is there; Add only adds (all the items of a map, or none);
+                    // Merge adds or overwrites. Merge("F": 23) is Merge(["F": 23]) (see Parser.ParseArgument).
+                    made.AddMethod("Add", TinyType.Void, new[] { key, element }, true);
+                    made.AddMethod("Add", TinyType.Void, new[] { made }, true);
+                    made.AddMethod("Merge", TinyType.Void, new[] { made }, true);
                     made.AddMethod("Remove", TinyType.Void, new[] { key }, true);
                     break;
             }

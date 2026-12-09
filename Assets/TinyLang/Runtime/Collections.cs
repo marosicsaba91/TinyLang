@@ -65,7 +65,16 @@ namespace Tiny.Runtime
         }
 
         /// <summary>list[i] = value (i must exist) or map[key] = value (adds or replaces).</summary>
-        public static void Set(object c, object index, object value, TextSpan span)
+        /// <summary>A map's items taken first, so m.Merge(m) doesn't change what it goes over.</summary>
+        static List<DictionaryEntry> Copy(IDictionary map)
+        {
+            var list = new List<DictionaryEntry>();
+            foreach (DictionaryEntry e in map) list.Add(e);
+            return list;
+        }
+
+        /// <summary>list[i] = v or map[key] = v: only an index or a key that is there (a map adds with Add or Merge).</summary>
+        public static void Set(object c, object index, object value, TinyType type, TextSpan span)
         {
             if (c is IList list)
             {
@@ -74,7 +83,10 @@ namespace Tiny.Runtime
                 list[i] = value;
                 return;
             }
-            ((IDictionary)c)[index] = value;
+            var map = (IDictionary)c;
+            if (!map.Contains(index))
+                throw new TinyRuntimeException(span, $"The map has no key {Item(index, type.KeyType)}: add it with Add or Merge");
+            map[index] = value;
         }
 
         static void CheckIndex(IList list, int i, TextSpan span)
@@ -131,6 +143,24 @@ namespace Tiny.Runtime
                     switch (fn.Name)
                     {
                         case "ContainsKey": return map.Contains(a);
+                        case "Add" when args.Length == 2:
+                        {
+                            // All or nothing: no key may be there yet.
+                            var items = (IDictionary)a;
+                            foreach (object k in items.Keys)
+                                if (map.Contains(k))
+                                    throw new TinyRuntimeException(span, $"The map already has the key {Item(k, fn.Parameters[0].KeyType)}: nothing was added. Change it with [ ] or Merge");
+                            foreach (DictionaryEntry item in Copy(items)) map[item.Key] = item.Value;
+                            return null;
+                        }
+                        case "Add":
+                            if (map.Contains(a))
+                                throw new TinyRuntimeException(span, $"The map already has the key {Item(a, fn.Parameters[1])}: change it with [ ] or Merge");
+                            map[a] = args[2];
+                            return null;
+                        case "Merge":
+                            foreach (DictionaryEntry item in Copy((IDictionary)a)) map[item.Key] = item.Value;
+                            return null;
                         case "Remove": map.Remove(a); return null;
                         case "Clear": map.Clear(); return null;
                     }
