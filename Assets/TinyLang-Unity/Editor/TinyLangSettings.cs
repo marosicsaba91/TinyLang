@@ -6,7 +6,7 @@ namespace Tiny.Editor
 {
     /// <summary>
     /// Preferences > TinyLang: the code box's font size (12-18; Ctrl + mouse wheel over a code box changes
-    /// it too) and word wrap (also a button on each field). The font is always the bundled JetBrains Mono. Kept in EditorPrefs, so it is per user, for every project.
+    /// it too), word wrap, the view and keeping play mode edits (those three also buttons on each field). The font is always the bundled JetBrains Mono. Kept in EditorPrefs, so it is per user, for every project.
     /// </summary>
     static class TinyLangSettings
     {
@@ -17,7 +17,7 @@ namespace Tiny.Editor
         {
             label = "TinyLang",
             guiHandler = _ => Draw(),
-            keywords = new[] { "TinyLang", "font", "code", "size", "wrap" },
+            keywords = new[] { "TinyLang", "font", "code", "size", "wrap", "view", "variables", "play mode", "save" },
         };
 
         static void Draw()
@@ -44,6 +44,24 @@ namespace Tiny.Editor
                 InternalEditorUtility.RepaintAllViews();
             }
 
+            EditorGUI.BeginChangeCheck();
+            CodeView view = (CodeView)EditorGUILayout.EnumPopup(new GUIContent("View", "Split: the code and its values; Code: the code only; Variables: a table of the variables and their values"), CodeStyles.View);
+            if (EditorGUI.EndChangeCheck())
+            {
+                CodeStyles.View = view;
+                InternalEditorUtility.RepaintAllViews();
+            }
+
+            EditorGUI.BeginChangeCheck();
+            bool keep = EditorGUILayout.Toggle(new GUIContent("Keep play mode edits",
+                "The code and [Ref] objects of TinyLang fields on scene MonoBehaviours, changed in play mode, are written back when play mode ends (the scene is marked changed, not saved)"),
+                CodeStyles.KeepPlayModeEdits);
+            if (EditorGUI.EndChangeCheck())
+            {
+                CodeStyles.KeepPlayModeEdits = keep;
+                InternalEditorUtility.RepaintAllViews();
+            }
+
             EditorGUILayout.Space();
             if (GUILayout.Button("Reset", GUILayout.Width(80))) ResetAll();
         }
@@ -53,6 +71,8 @@ namespace Tiny.Editor
         {
             CodeStyles.FontSize = CodeStyles.DefaultFontSize;
             CodeStyles.WordWrap = false;
+            CodeStyles.View = CodeView.Split;
+            CodeStyles.KeepPlayModeEdits = true;
             InternalEditorUtility.RepaintAllViews();
         }
     }

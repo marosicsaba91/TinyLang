@@ -7,6 +7,9 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace Tiny.Editor
 {
+    /// <summary>The code box's views: the code with a value column beside it, the code only, or the variables table.</summary>
+    enum CodeView { Split, Code, Variables }
+
     /// <summary>Fonts, colors and syntax highlighting of the TinyLang code box.</summary>
     [NoAutoStaticsCleanup]
     static class CodeStyles
@@ -186,6 +189,24 @@ namespace Tiny.Editor
         {
             get => EditorPrefs.GetBool(WordWrapPref, false);
             set => EditorPrefs.SetBool(WordWrapPref, value);
+        }
+
+        const string ViewPref = "TinyLang.View";
+
+        /// <summary>What the code box shows, for every field: code and values, code only, or the variables table.</summary>
+        public static CodeView View
+        {
+            get => (CodeView)Mathf.Clamp(EditorPrefs.GetInt(ViewPref, 0), 0, 2);
+            set => EditorPrefs.SetInt(ViewPref, (int)value);
+        }
+
+        const string KeepPlayModeEditsPref = "TinyLang.KeepPlayModeEdits";
+
+        /// <summary>The code and [Ref] objects of fields on scene MonoBehaviours, changed in play mode, are kept when it ends.</summary>
+        public static bool KeepPlayModeEdits
+        {
+            get => EditorPrefs.GetBool(KeepPlayModeEditsPref, true);
+            set => EditorPrefs.SetBool(KeepPlayModeEditsPref, value);
         }
 
         /// <summary>Rebuilds the font and the styles (and re-measures the line height) on next use.</summary>
