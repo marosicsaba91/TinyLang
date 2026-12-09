@@ -62,6 +62,8 @@ namespace Tiny.Editor
 
 			// The variables table's own scroll.
 			public Vector2 varScroll;
+			/// <summary>The caret and selection end in the variables table's text (see VarsText).</summary>
+			public int varCursor, varSelect;
 			public List<KeyValuePair<string, string>> lastRefs; // (name, type) of the last good compile
 			public bool editedHere;
 			public int dragStartLines;
@@ -276,6 +278,7 @@ namespace Tiny.Editor
 
 			/// <summary>The variables table's rows (see <see cref="VariableRows"/>), made on first use.</summary>
 			public List<VariableRow> variableRows;
+			public string varsText;
 
 			public bool HasErrors => signatureError != null || (result != null && !result.Success);
 
@@ -1581,24 +1584,104 @@ namespace Tiny.Editor
 				? CodeStyles.SideHex
 				: CodeStyles.TypeHex;
 
+		static string VarText(VariableRow row) =>
+			(row.role.Length > 0 ? $"[{row.role}] " : "") + row.symbol.Type.Name + " " + row.symbol.Name;
+
+		/// <summary>The rows' "[Role] type name" texts, one line each: what the table shows, selects and searches.</summary>
+		static string VarsText(Model m)
+		{
+			if (m.varsText != null) return m.varsText;
+			List<VariableRow> list = VariableRows(m);
+			var sb = new StringBuilder();
+			for (int i = 0; i < list.Count; i++) sb.Append(i > 0 ? "\n" : "").Append(VarText(list[i]));
+			return m.varsText = sb.ToString();
+		}
+
+		static string VarsRichText(List<VariableRow> list)
+		{
+			var sb = new StringBuilder();
+			for (int i = 0; i < list.Count; i++)
+			{
+				VariableRow row = list[i];
+				if (i > 0) sb.Append('\n');
+				if (row.role.Length > 0) sb.Append(CodeStyles.Colored($"[{row.role}] ", RoleHex(row.role)));
+				sb.Append(CodeStyles.Colored(row.symbol.Type.Name, TypeKindHex(row.symbol.Type))).Append(' ')
+					.Append(CodeStyles.Colored(row.symbol.Name, CodeStyles.VariableHex));
+			}
+
+			return sb.ToString();
+		}
+
+		static int RowAt(string text, int index)
+		{
+			int row = 0;
+			for (int i = 0; i < index && i < text.Length; i++)
+				if (text[i] == '\n')
+					row++;
+			return row;
+		}
+
 		void DrawVariables(Rect area, float valueWidth, SerializedProperty property, Model m)
 		{
 			State state = StateOf(property);
 			List<VariableRow> list = VariableRows(m);
+			string text = VarsText(m), varsName = "TinyVars_" + FieldKey(property);
 			float lineH = CodeLine;
 			int visible = VisibleLines(m);
 			float contentHeight = Mathf.Max(list.Count, visible) * lineH;
 			float innerWidth = area.width - _barWidth;
 			float maxScroll = Mathf.Max(0, contentHeight - area.height);
+			Event e = Event.current;
+			bool focused = GUI.GetNameOfFocusedControl() == varsName;
+			List<Occurrence> matches = FindMatches(state, m);
+			int caretRow = RowAt(text, state.varCursor);
 
 			// Whole rows, like the code.
-			Event wheel = Event.current;
-			if (wheel.type == EventType.ScrollWheel && wheel.delta.y != 0 && maxScroll > 0 && area.Contains(wheel.mousePosition))
+			if (e.type == EventType.ScrollWheel && e.delta.y != 0 && maxScroll > 0 && area.Contains(e.mousePosition))
 			{
-				int step = Mathf.RoundToInt(wheel.delta.y);
-				if (step == 0) step = wheel.delta.y > 0 ? 1 : -1;
+				int step = Mathf.RoundToInt(e.delta.y);
+				if (step == 0) step = e.delta.y > 0 ? 1 : -1;
 				state.varScroll.y = Mathf.Clamp(state.varScroll.y + step * lineH, 0, maxScroll);
-				wheel.Use();
+				e.Use();
+			}
+
+			if (focused)
+			{
+				// Ctrl+F / Ctrl+H open the find bar (no replace here), filled with the selected text; Ctrl+F closes it.
+				if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.F || e.keyCode == KeyCode.H) && !e.alt && ActionKey(e))
+				{
+					e.Use();
+					if (e.keyCode == KeyCode.F && state.findOpen)
+					{
+						state.findOpen = state.replaceOpen = false;
+						RepaintView();
+					}
+					else OpenFind(state, false, FocusedTextEditor() is TextEditor te ? te.SelectedText : "");
+				}
+				// The text can be selected and copied, not changed: typing, deleting, cutting and pasting are eaten.
+				else if (e.type == EventType.KeyDown && !ActionKey(e) && (e.character != 0 || e.keyCode is KeyCode.Backspace
+					         or KeyCode.Delete or KeyCode.Return or KeyCode.KeypadEnter or KeyCode.Tab))
+					e.Use();
+				else if (e.type == EventType.KeyDown && ActionKey(e) && e.keyCode is KeyCode.V or KeyCode.X or KeyCode.Z or KeyCode.Y)
+					e.Use();
+				else if ((e.type == EventType.ValidateCommand || e.type == EventType.ExecuteCommand) &&
+				         e.commandName is "Cut" or "Paste" or "Delete" or "SoftDelete" or "Duplicate" or "UndoRedoPerformed")
+					e.Use();
+			}
+
+			// The current match scrolled into view (to the middle) when it changed.
+			if (state.findReveal && e.type == EventType.Repaint)
+			{
+				state.findReveal = false;
+				if (matches.Count > 0)
+				{
+					float my = matches[Mathf.Clamp(state.findCurrent, 0, matches.Count - 1)].line * lineH;
+					if (my < state.varScroll.y || my + lineH > state.varScroll.y + area.height)
+					{
+						state.varScroll.y = Mathf.Clamp(Mathf.Round((my - area.height / 2) / lineH) * lineH, 0, maxScroll);
+						RepaintView();
+					}
+				}
 			}
 
 			state.varScroll = GUI.BeginScrollView(area, state.varScroll, new Rect(0, 0, innerWidth, contentHeight), false, false,
@@ -1612,25 +1695,52 @@ namespace Tiny.Editor
 				float cellWidth = innerWidth - cellX;
 				int first = Mathf.FloorToInt(state.varScroll.y / lineH);
 				int last = Mathf.Min(list.Count, first + visible + 1);
+				// All rows' "[Role] type name" as one text, like the code box: drawn in color, with the same text
+				// see-through on top to select (across rows too) and copy.
+				Rect textRect = new(nameX, 0, Mathf.Max(0, cellX - _codeGap - nameX), Mathf.Max(lineH, list.Count * lineH));
+				GUIStyle inputStyle = CodeStyles.CodeEdit(false);
+				if (e.type == EventType.Repaint)
+				{
+					for (int i = first; i < last; i++)
+						CodeStyles.Gutter.Draw(new Rect(_breakWidth + _pointerWidth, i * lineH, numberWidth, lineH),
+							new GUIContent(list[i].line.ToString(CultureInfo.InvariantCulture)), false, false, false, false);
+					if (focused && caretRow < list.Count)
+						EditorGUI.DrawRect(new Rect(textRect.x, caretRow * lineH, textRect.width, lineH), OccurrenceColor);
+					GUIContent plain = new(text);
+					for (int i = 0; i < matches.Count; i++)
+					{
+						Occurrence o = matches[i];
+						if (o.line < first - 1 || o.line > last) continue;
+						Vector2 a = inputStyle.GetCursorPixelPosition(textRect, plain, o.start);
+						Vector2 b = inputStyle.GetCursorPixelPosition(textRect, plain, o.end);
+						EditorGUI.DrawRect(new Rect(a.x, a.y, Mathf.Max(2, b.x - a.x), lineH),
+							i == state.findCurrent ? CurrentMatchColor : MatchColor);
+					}
+
+					CodeStyles.CodeText(false).Draw(textRect, new GUIContent(VarsRichText(list)), false, false, false, false);
+				}
+
+				GUI.SetNextControlName(varsName);
+				GUI.TextArea(textRect, text, inputStyle); // edits are eaten above, and the text is passed again every time
+				if (focused && e.type == EventType.Repaint && FocusedTextEditor() is TextEditor editor && editor.text == text)
+				{
+					// The find bar closed: the caret and selection from before the search come back.
+					if (state.selectStart >= 0)
+					{
+						editor.selectIndex = Mathf.Min(state.selectStart, text.Length);
+						editor.cursorIndex = Mathf.Min(state.selectEnd, text.Length);
+						state.selectStart = -1;
+						RepaintView();
+					}
+
+					state.varCursor = editor.cursorIndex;
+					state.varSelect = editor.selectIndex;
+				}
+
 				for (int i = first; i < last; i++)
 				{
 					VariableRow row = list[i];
-					float top = i * lineH;
-					Rect nameRect = new(nameX, top, Mathf.Max(0, cellX - _codeGap - nameX), lineH);
-					string role = row.role.Length > 0 ? $"[{row.role}] " : "";
-					if (Event.current.type == EventType.Repaint)
-					{
-						CodeStyles.Gutter.Draw(new Rect(_breakWidth + _pointerWidth, top, numberWidth, lineH),
-							new GUIContent(row.line.ToString(CultureInfo.InvariantCulture)), false, false, false, false);
-						string text = (role.Length > 0 ? CodeStyles.Colored(role, RoleHex(row.role)) : "") +
-						              CodeStyles.Colored(row.symbol.Type.Name, TypeKindHex(row.symbol.Type)) + " " +
-						              CodeStyles.Colored(row.symbol.Name, CodeStyles.VariableHex);
-						CodeStyles.Code.Draw(nameRect, new GUIContent(text), false, false, false, false);
-					}
-					// The same text, see-through and selectable on top, like the code box.
-					EditorGUI.SelectableLabel(nameRect, role + row.symbol.Type.Name + " " + row.symbol.Name, CodeStyles.CodeInput);
-
-					Rect cell = CellRect(cellX, cellWidth, top, lineH);
+					Rect cell = CellRect(cellX, cellWidth, i * lineH, lineH);
 					if (row.header != null) DrawValueCell(cell, m, row.symbol, row.header.Default ?? row.header.Computed, row.symbol.Type);
 					else if (row.declaration.IsRef) DrawRefCell(cell, property, m, row.symbol);
 					else DrawValueCell(cell, m, row.symbol, row.declaration.Initializer, row.symbol.Type);
@@ -1641,8 +1751,24 @@ namespace Tiny.Editor
 				GUI.EndScrollView();
 			}
 
-			DrawScrollBar(new Rect(area.x + innerWidth, area.y, _barWidth, area.height), ref state.varScroll.y, contentHeight, null);
+			// Marks: the find matches, and the row of the caret on top.
+			DrawScrollBar(new Rect(area.x + innerWidth, area.y, _barWidth, area.height), ref state.varScroll.y, contentHeight,
+				strip =>
+				{
+					float h = Mathf.Max(2, Mathf.Round(lineH / contentHeight * strip.height));
+
+					void Mark(int row, Color color)
+					{
+						if (row < 0 || row >= list.Count) return;
+						float y = Mathf.Min(strip.y + Mathf.Floor(row * lineH / contentHeight * strip.height), strip.yMax - h);
+						EditorGUI.DrawRect(new Rect(strip.x, y, strip.width, h), color);
+					}
+
+					foreach (Occurrence o in matches) Mark(o.line, SearchMarkColor);
+					Mark(caretRow, NameMarkColor);
+				});
 		}
+
 
 		// ---- Scroll bar -----------------------------------------------------------------------------
 		// One bar right of the code (and of the variables table) for scrolling and for the marks: the whole
@@ -2291,7 +2417,7 @@ namespace Tiny.Editor
 		static bool ActionKey(Event e) => Application.platform == RuntimePlatform.OSXEditor ? e.command : e.control;
 
 		static float FindHeight(State s) =>
-			s.findOpen && CodeStyles.View != CodeView.Variables ? (s.replaceOpen ? 2 : 1) * (Line + _spacing) : 0;
+			s.findOpen ? (s.replaceOpen && CodeStyles.View != CodeView.Variables ? 2 : 1) * (Line + _spacing) : 0;
 
 		// Green: amber would read as a warning in the marker strip.
 		static Color MatchColor => new(0.35f, 0.85f, 0.35f, 0.22f);
@@ -2316,6 +2442,23 @@ namespace Tiny.Editor
 			string find = s.findText, code = m.code;
 			if (!s.findOpen || string.IsNullOrEmpty(find)) return list;
 			StringComparison comparison = s.matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+			if (CodeStyles.View == CodeView.Variables)
+			{
+				// The table's text: line is the row (from 0), start and end are in the text.
+				string text = VarsText(m);
+				int row = 0, next = 0;
+				for (int i = text.IndexOf(find, comparison); i >= 0; i = text.IndexOf(find, i + find.Length, comparison))
+				{
+					if (s.wholeWord && (WordChar(text, i - 1) || WordChar(text, i + find.Length))) continue;
+					for (; next < i; next++)
+						if (text[next] == '\n')
+							row++;
+					list.Add(new Occurrence { start = i, end = i + find.Length, line = row, codeStart = i });
+				}
+
+				return list;
+			}
+
 			int tabs = 0, lines = 1, at = 0;
 			for (int i = code.IndexOf(find, comparison); i >= 0; i = code.IndexOf(find, i + find.Length, comparison))
 			{
@@ -2403,7 +2546,7 @@ namespace Tiny.Editor
 			{
 				// The first match from the caret (or the selection's start) on.
 				s.findFromCaret = false;
-				int caret = Mathf.Min(s.cursor, s.select);
+				int caret = CodeStyles.View == CodeView.Variables ? Mathf.Min(s.varCursor, s.varSelect) : Mathf.Min(s.cursor, s.select);
 				s.findCurrent = Mathf.Max(0, matches.FindIndex(o => o.start >= caret));
 				s.findReveal = true;
 			}
@@ -2427,7 +2570,7 @@ namespace Tiny.Editor
 				return;
 			}
 
-			if (!s.replaceOpen) return;
+			if (!s.replaceOpen || CodeStyles.View == CodeView.Variables) return; // nothing to replace in the table
 			float y = r.y + h + _spacing;
 			Rect one = new(left, y, block - 44, h), all = new(one.xMax, y, 44, h);
 			GUI.SetNextControlName(replaceName);
@@ -2460,10 +2603,11 @@ namespace Tiny.Editor
 				RepaintView();
 				return;
 			}
-			s.selectStart = s.select;
-			s.selectEnd = s.cursor;
+			bool vars = CodeStyles.View == CodeView.Variables;
+			s.selectStart = vars ? s.varSelect : s.select;
+			s.selectEnd = vars ? s.varCursor : s.cursor;
 			s.vScrollCaret = -1;
-			GUI.FocusControl("TinyCode_" + FieldKey(property));
+			GUI.FocusControl((vars ? "TinyVars_" : "TinyCode_") + FieldKey(property));
 			RepaintView();
 		}
 
