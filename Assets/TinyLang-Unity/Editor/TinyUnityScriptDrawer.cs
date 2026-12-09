@@ -1546,7 +1546,6 @@ namespace Tiny.Editor
 			public HeaderRow header;
 		}
 
-		const float _roleWidth = 40;
 
 		static List<VariableRow> VariableRows(Model m)
 		{
@@ -1608,8 +1607,7 @@ namespace Tiny.Editor
 			try
 			{
 				float numberWidth = NumberWidth(m.codeLineCount);
-				float roleX = _breakWidth + _pointerWidth + numberWidth;
-				float nameX = roleX + _roleWidth;
+				float nameX = _breakWidth + _pointerWidth + numberWidth;
 				float cellX = innerWidth - valueWidth - 4;
 				float cellWidth = innerWidth - cellX;
 				int first = Mathf.FloorToInt(state.varScroll.y / lineH);
@@ -1622,9 +1620,8 @@ namespace Tiny.Editor
 					{
 						CodeStyles.Gutter.Draw(new Rect(_breakWidth + _pointerWidth, top, numberWidth, lineH),
 							new GUIContent(row.line.ToString(CultureInfo.InvariantCulture)), false, false, false, false);
-						CodeStyles.Code.Draw(new Rect(roleX, top, _roleWidth, lineH),
-							new GUIContent(CodeStyles.Colored(row.role, RoleHex(row.role))), false, false, false, false);
-						string text = CodeStyles.Colored(row.symbol.Type.Name, TypeKindHex(row.symbol.Type)) + " " +
+						string role = row.role.Length > 0 ? CodeStyles.Colored($"[{row.role}]", RoleHex(row.role)) + " " : "";
+						string text = role + CodeStyles.Colored(row.symbol.Type.Name, TypeKindHex(row.symbol.Type)) + " " +
 						              CodeStyles.Colored(row.symbol.Name, CodeStyles.VariableHex);
 						CodeStyles.Code.Draw(new Rect(nameX, top, Mathf.Max(0, cellX - _codeGap - nameX), lineH), new GUIContent(text),
 							false, false, false, false);
