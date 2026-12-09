@@ -493,6 +493,12 @@ namespace Tiny.Compiler
             }
         }
 
+        /// <summary>
+        /// A string may span lines (Csaba, 2026-12-09): the line break is in the text as '\n', and the tabs and spaces
+        /// that start each next line are not (indent them freely; \t puts one in the text). It goes on over a line
+        /// break only when an odd number of quotes follows (its closing one, then whole strings): so a string missing
+        /// its '"' is only its line, and doesn't swallow the rest of the script up to the next string's quote.
+        /// </summary>
         void LexString(int start, int line, int column)
         {
             _pos++; // opening quote
@@ -500,10 +506,17 @@ namespace Tiny.Compiler
             while (true)
             {
                 char c = Current;
-                if (_pos >= _text.Length || c == '\n' || c == '\r')
+                if (_pos >= _text.Length || ((c == '\n' || c == '\r') && !StringCloses(_pos)))
                 {
-                    _diagnostics.Error(SpanFrom(start, line, column), "Unterminated string: missing closing '\"'");
+                    _diagnostics.Error(new(start, 1, line, column), "Unterminated string: missing closing '\"'");
                     break;
+                }
+                if (c == '\n' || c == '\r')
+                {
+                    ConsumeNewLine();
+                    sb.Append('\n');
+                    while (Current == '\t' || Current == ' ') _pos++;
+                    continue;
                 }
                 if (c == '"')
                 {
@@ -537,6 +550,18 @@ namespace Tiny.Compiler
             }
             Add(new(TokenKind.StringLiteral, _text.Substring(start, _pos - start),
                 SpanFrom(start, line, column), sb.ToString()));
+        }
+
+        /// <summary>Inside a string at a line break at <paramref name="i"/>: is an odd number of quotes after it (so one closes this string)?</summary>
+        bool StringCloses(int i)
+        {
+            bool odd = false;
+            for (; i < _text.Length; i++)
+            {
+                if (_text[i] == '\\') i++;
+                else if (_text[i] == '"') odd = !odd;
+            }
+            return odd;
         }
 
         TokenKind? LexOperator(char c)

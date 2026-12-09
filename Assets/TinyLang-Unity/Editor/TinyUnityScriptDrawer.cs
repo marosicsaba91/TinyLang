@@ -2077,8 +2077,13 @@ namespace Tiny.Editor
 				}
 				if (last == TokenKind.NewLine || last == TokenKind.Indent || last == TokenKind.Dedent) first = t.span.Line;
 				last = t.kind;
-				if (t.span.Line == line) return first;
 				if (t.span.Line > line) break;
+				// A string over several lines holds the lines it spans.
+				int end = t.span.Line;
+				for (int i = t.span.Start; i < t.span.End && i < code.Length; i++)
+					if (code[i] == '\n')
+						end++;
+				if (line <= end) return first;
 			}
 
 			return line;
