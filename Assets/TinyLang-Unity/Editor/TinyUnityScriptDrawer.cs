@@ -1919,16 +1919,18 @@ namespace Tiny.Editor
 			if (m.result != null)
 				foreach (Diagnostic d in m.result.Diagnostics)
 					if (d.IsError)
-						Mark(d.Line, CodeStyles.ErrorColor);
+						Mark(d.Line, ErrorMarkColor);
 			if (m.run != null && m.run.Status == ExecutionStatus.Failed && m.run.Error != null)
-				Mark(m.run.Error.Line, CodeStyles.ErrorColor);
+				Mark(m.run.Error.Line, ErrorMarkColor);
 		}
 
 		// ---- Breakpoints --------------------------------------------------------------------------
 		// A click in the column left of the line numbers toggles a line's breakpoint (a red dot). They
 		// are saved with the field; only a run started in debug mode stops at them.
 
-		static readonly Color _breakColor = new(0.85f, 0.2f, 0.2f);
+		// A breakpoint leans purple and an error mark orange, so the two reds tell apart in the bar.
+		static readonly Color _breakColor = new(0.8f, 0.2f, 0.45f);
+		static Color ErrorMarkColor => EditorGUIUtility.isProSkin ? new Color(1f, 0.42f, 0.22f) : new Color(0.85f, 0.25f, 0.05f);
 
 		/// <summary>
 		/// A set breakpoint is a red ●; the mouse over an empty line shows a dimmed one (a click sets it),
