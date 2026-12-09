@@ -105,6 +105,9 @@ namespace Tiny.Editor
 			// The caret and text the vertical scroll last followed (see DrawCode).
 			public int vScrollCaret = -1;
 
+			// The main pointer's line the code last followed (-1: none; see CodeStyles.FollowPointer).
+			public int followLine = -1;
+
 			public string vScrollText;
 
 			// The identifiers of the code (see IdentifiersOf), and the one the caret is in (null: none).
@@ -740,6 +743,14 @@ namespace Tiny.Editor
 				UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
 			}
 
+				x += _commandWidth;
+
+			bool follow = CodeStyles.FollowPointer;
+			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid,
+				    new GUIContent("↕▶", "Follow pointer: " + (follow ? "ON" : "OFF") +
+				                       " (during a debug run of a method and any run of a coroutine, the code scrolls to the pointer when it moves out of view)"),
+				    true, false, toggled: follow))
+				CodeStyles.FollowPointer = !follow;
 			x += _commandWidth;
 
 			// Keeping play mode edits: only for fields on MonoBehaviours (scene objects); one setting for every field.
@@ -1135,6 +1146,21 @@ namespace Tiny.Editor
 				state.scroll.y = Mathf.Clamp(state.scroll.y + step * lineH, 0, maxScroll);
 				wheel.Use();
 			}
+
+			// Following the run: when the main pointer moves to a line out of view, that line is centered. Only
+			// when it moves, so scrolling away by hand stays until the next step.
+			if (CodeStyles.FollowPointer && m.Active && (m.run.IsDebug || m.field.Script.Kind == ScriptKind.Coroutine))
+			{
+				int line = m.run.CurrentStatement != null ? m.run.CurrentStatement.Span.Line : -1;
+				if (line != state.followLine)
+				{
+					state.followLine = line;
+					float top = rows.Top(line), bottom = rows.Top(line + 1);
+					if (line > 0 && (top < state.scroll.y || bottom > state.scroll.y + area.height))
+						state.scroll.y = Mathf.Clamp(Mathf.Round((top - (area.height - (bottom - top)) / 2) / lineH) * lineH, 0, maxScroll);
+				}
+			}
+			else state.followLine = -1;
 
 			// No scrollbars of its own: the custom bar beside it scrolls it.
 			state.scroll = GUI.BeginScrollView(area, state.scroll, new Rect(0, 0, innerWidth, contentHeight), false, false,

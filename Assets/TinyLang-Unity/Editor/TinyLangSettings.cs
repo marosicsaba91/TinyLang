@@ -58,6 +58,16 @@ namespace Tiny.Editor
             }
 
             EditorGUI.BeginChangeCheck();
+            bool follow = EditorGUILayout.Toggle(new GUIContent("Follow pointer",
+                "During a debug run of a method and any run of a coroutine, the code box scrolls to the pointer when it moves out of view"),
+                CodeStyles.FollowPointer);
+            if (EditorGUI.EndChangeCheck())
+            {
+                CodeStyles.FollowPointer = follow;
+                InternalEditorUtility.RepaintAllViews();
+            }
+
+            EditorGUI.BeginChangeCheck();
             bool keep = EditorGUILayout.Toggle(new GUIContent("Keep play mode edits",
                 "The code and [Ref] objects of TinyLang fields on scene MonoBehaviours, changed in play mode, are written back when play mode ends (the scene is marked changed, not saved)"),
                 CodeStyles.KeepPlayModeEdits);
@@ -78,6 +88,7 @@ namespace Tiny.Editor
             CodeStyles.WordWrap = false;
             CodeStyles.View = CodeView.Split;
             CodeStyles.KeepPlayModeEdits = true;
+            CodeStyles.FollowPointer = true;
             InternalEditorUtility.RepaintAllViews();
         }
     }

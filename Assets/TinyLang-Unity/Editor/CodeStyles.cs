@@ -203,6 +203,18 @@ namespace Tiny.Editor
             set => EditorPrefs.SetInt(ViewPref, (int)value);
         }
 
+        const string FollowPointerPref = "TinyLang.FollowPointer";
+
+        /// <summary>
+        /// The code box scrolls to the main pointer when it moves to a line out of view: during a debug run of
+        /// a method, and any run of a coroutine. Scrolling away by hand stays until the pointer moves again.
+        /// </summary>
+        public static bool FollowPointer
+        {
+            get => EditorPrefs.GetBool(FollowPointerPref, true);
+            set => EditorPrefs.SetBool(FollowPointerPref, value);
+        }
+
         const string KeepPlayModeEditsPref = "TinyLang.KeepPlayModeEdits";
 
         /// <summary>The code and [Ref] objects of fields on scene MonoBehaviours, changed in play mode, are kept when it ends.</summary>
