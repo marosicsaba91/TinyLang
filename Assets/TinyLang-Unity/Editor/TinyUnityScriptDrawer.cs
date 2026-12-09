@@ -2390,10 +2390,13 @@ namespace Tiny.Editor
 				matches = FindMatches(s, m);
 			}
 
-			if (s.focusFind)
+			// Not in the event that opened it: the code box has used that key event, and in a used event the
+			// field has no id to focus (the next event, a layout, has).
+			if (s.focusFind && e.type != EventType.Used)
 			{
 				s.focusFind = false;
 				EditorGUI.FocusTextInControl(findName);
+				RepaintView();
 			}
 
 			if (s.findFromCaret)
