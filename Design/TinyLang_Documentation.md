@@ -1,6 +1,6 @@
 # TinyLang redesign
 
-Status: draft, revised 2026-11-24 (tenth review: mockup PNGs linked into the text, section 6 updated, section 7 rewritten for the from-scratch rewrite; ninth review: warnings and orphans in the error panel with Select / Restore / Delete, gutter ▶ also while paused, `▷` for running forks; eighth review: error panel, one pointer per level; seventh review: `fork` replaces `run`, control flow and expressions in section 2, new example in 5.4). Open questions are marked **[OPEN]**.
+Status: implemented; the language part revised 2026-12-09 (collections, pairs, `for … in`, multi-line statements and strings; the decided [OPEN] items now say what was decided; `Assets/TinyLang/Compiler/DECISIONS.md` has the details). Earlier: draft, revised 2026-11-24 (tenth review: mockup PNGs linked into the text, section 6 updated, section 7 rewritten for the from-scratch rewrite; ninth review: warnings and orphans in the error panel with Select / Restore / Delete, gutter ▶ also while paused, `▷` for running forks; eighth review: error panel, one pointer per level; seventh review: `fork` replaces `run`, control flow and expressions in section 2, new example in 5.4). Open questions are marked **[OPEN]**.
 
 ## 1. Goal
 
@@ -42,12 +42,22 @@ public class CombatLang : TinyLang
 - **Functions, properties and methods, all registered.** A script calls only what the language registered: functions (`Flash(alarm, 3)`), properties (`v.x`, `v.x = 10`) and methods (`t.LookAt(p)`). A member is a function whose first argument is the object: `b.AddProperty("x", (Vector2 v) => v.x, (Vector2 v, float x) => { v.x = x; return v; })` (a struct's setter returns the changed copy; a class's is an `Action`), `b.AddMethod("LookAt", (Transform t, Vector3 p) => t.LookAt(p))`. Nothing is reflected, so a C# refactor only changes the registration.
   - Setting a property of a value type (`v.x = 10`, also `+=` and `++`) changes a copy and stores it back, so the object must be a variable or row: `GetDir().x = 1` is a compile error. A reference type's property can be set on any expression (`mainCamera.FieldOfView = 60`).
   - There are no methods that change a value type in place: `v.Normalized` gives a new vector.
+- **Collections** are built in: `list<T>`, `set<T>` and `map<K, V>` (lowercase, like `int`; any storable type can be an item, collections too). One literal form for all three, typed from its target: `[1, 2, 3]` for a list or set, `["a": 1, "b": 2]` for a map, `[]` for an empty one. They are references like in C# (assignment shares, `==` compares identity) and are C#'s own `List<T>`, `HashSet<T>` and `Dictionary<K, V>` at run time, so `[In]` / `[Out]` rows and registered functions pass them across directly. Reads: `list[i]`, `map[key]`, `.Count`; methods: list `Add Insert RemoveAt Remove Clear Contains IndexOf`, set `Add Remove Contains Clear`, map `Add Merge ContainsKey Remove Clear`. A map changes, adds and merges in three separate ways: `m[k] = v` only changes a key that is there; `m.Add("c": 3)` or `m.Add(["c": 3, "d": 4])` only adds (all or nothing); `m.Merge("c": 3)`, `m.Merge([…])` or `m.Merge(other)` adds or overwrites. An index out of range, a missing key or a key added twice is a runtime error.
+- **Pairs:** `pair<K, V>` is a built-in read-only value type with `.key` and `.value`, written only `key: value` (`pair<string, int> p = "a": 1`; there is no `(a, b)` or `pair(a, b)` form). The colon binds loosest, so `c ? ("a": 1) : ("b": 2)` needs the parentheses. A `["a": 1]` literal is a list or set of pairs when its target is one.
+- **Strings:** `"..."` with the escapes `\" \\ \n \t \r \0`; a string can span lines (see the statements below).
 - Vector literals need no `new`: a bracketed, comma-separated list is typed from its target. `Vector2 v = (5, 5.25)` and `Vector3 p = (1, 2, 3)`. `(5)` stays an ordinary bracketed number. Vectors are not built in: any value type registered with a constructor (`b.AddValueType<Color>().Constructor((float r, float g, float b) => new Color(r, g, b))`) gets literals the same way; `TinyLibrary_Unity.AddVectors` registers Vector2 / Vector3 like that.
 - **Statements:** declarations (`int count = 10`, or `int total += gain`: a compound operator in a declaration works on the value the variable keeps from its last time in scope, or the last run, `default(T)` at first; `int n = n + 1` reads it the same way), assignments (`=`, `+=`, `-=`, `*=`, `/=`, `^=`), increment and decrement (`count++`, `count--`, on `int` and `float` variables only), function calls, waits (5.1), `fork` (5.4), and control flow:
   - `if (…)` / `else if (…)` / `else`
   - `while (…)`, and `loop`, which is `while (true)`
   - `for (int i = 1; i <= n; i++)`, C-style, with the loop variable scoped to the loop.
+  - `for (int x in list)` goes over a list's or set's items, `for (string k in map)` over a map's keys and `for (pair<string, int> p in map)` over its pairs. Two shorthands still declare one variable, the pair: `for (pair<string k, int v> p in map)` and `for (string k, int v in map)`, where `k` and `v` are read-only names for its key and value. The loop goes over a copy taken when it starts; changing the looped collection itself in the body is a compile error.
   - **Blocks are indented, with tabs** (like Python, no braces). The body of an `if`, `else`, `while`, `loop`, `for` or `fork` is the lines under it, indented one tab more; the block ends at the first line indented less. Indentation must be tabs only: a line that starts with spaces is a compile error. Blank and comment-only lines don't end a block. Comments are `// …` to the end of the line or `/* … */`, which nest, may sit mid-line and may span lines without affecting indentation. A block can't be empty; a line holding only `;` is an empty body. The Inspector draws a tab 2 characters wide, and the Tab key inserts a tab.
+  - **A statement can go on over several lines.** Its next lines are indented exactly one tab deeper than its first line, all at that level; no other depth is allowed, inside brackets either, so code keeps one look. Under a line that opens a block, a deeper line is the block, except inside that line's still open `(` (`if (a &&` / `\tb)` / `\tbody`). A string literal can go on over lines the same way: the line break is part of the text, the indenting tabs are not. In the editor a statement's breakpoint, pointer and value are on its first line.
+
+    ```
+    instruction.Value = "Run to the blue marker in " +
+    	runLimit + " seconds"
+    ```
   - `x++` / `x--` are statements of their own (like `x += 1`), postfix only; they have no value, so `y = x++` is an error.
   - `return` ends the whole run at once, also from inside a loop or a `fork` block; running forks stop and every variable, `[Out]` rows included, keeps its current value. Nothing can follow it on its line.
   - `break` leaves the innermost loop (`while`, `loop`, `for`, `for … in`); `continue` ends its round (a `for` runs its step, then the condition is checked again). Outside a loop they are compile errors, and they can't leave a `fork` block (use `stop fork`).
@@ -60,10 +70,10 @@ public class CombatLang : TinyLang
   	else
   		odds++
   ```
-- **Expressions:** arithmetic `+ - * / %` and power `^` (binds tighter than `* / %`, right-associative, unary minus binds tighter still: `-2^2` is 4; int `^` int is an int, so `2^-1` is 0 like `1/2`, while `2^-1.0` is 0.5), casts `(int) x` (truncates), `(float) x` and `(T) x` for casts a language registers with `b.AddCast` (bind like unary minus; `float → int` is never implicit), comparison `== != < <= > >=`, logic `&` `|` `!` (always evaluated on `bool`), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`"Wave " + wave`). Library functions (opt-in, see section 2) include `Min`, `Max`, `Clamp`, `Abs`, `Round(x)` / `Floor(x)` / `Ceil(x)` (to `int`), `Round(x, digits)`, `Sin`, `Lerp` and `Remap`. **[OPEN]** `&` / `|` vs C#'s `&&` / `||`: the doc uses `&` so far. Short-circuiting doesn't matter much without side effects, but `&&` is what C# users will type.
+- **Expressions:** arithmetic `+ - * / %` and power `^` (binds tighter than `* / %`, right-associative, unary minus binds tighter still: `-2^2` is 4; int `^` int is an int, so `2^-1` is 0 like `1/2`, while `2^-1.0` is 0.5), casts `(int) x` (truncates), `(float) x` and `(T) x` for casts a language registers with `b.AddCast` (bind like unary minus; `float → int` is never implicit), comparison `== != < <= > >=`, logic `&` `|` `!` on `bool`, with `&&` / `||` accepted as exact synonyms (both short-circuit), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`"Wave " + wave`). Library functions (opt-in, see section 2) include `Min`, `Max`, `Clamp`, `Abs`, `Round(x)` / `Floor(x)` / `Ceil(x)` (to `int`), `Round(x, digits)`, `Sin`, `Lerp` and `Remap`.
 - **Scoping:** using a variable before its declaration is a compile error, and so is declaring a variable with the same name as a global (e.g. `[Ref] ITimeSetting time` when the language defines `time`). Variables declared inside an `if`, loop or `fork` body are **block-scoped**: they are not visible after the block, and they keep their value when the block is entered again (each loop iteration, and the next run): only an explicit `= value` (or Reset) resets a variable. Shadowing an outer variable inside a block is also a compile error, so a name always means one variable.
-- **[OPEN]** Can globals be writable (shared game state), or read-only only? Read-only is the safer start.
-- **[OPEN]** How the language is instantiated: one shared static instance per `TinyLang` type is the simplest choice.
+- **Globals are read-only.** Writable globals (shared game state) may come later.
+- **One shared instance per language type** (`TinyLang.Get<T>()`), built on first use.
 
 ## 3. Entry points
 
@@ -117,7 +127,7 @@ public class EnemyCombat : MonoBehaviour
 - Inline definition: use the generic type directly as a field, like above.
 - Reusable definition: subclass to lock the signature and the rules, then reuse it in many places:
   `[Serializable] public class DamageFormula : TinyMethod<CombatLang, (Vector2 dir, bool crit), float> { }`
-  **[OPEN]** Tuple names on a base class's type arguments are not visible through the field's attribute, so a subclass may need to repeat them (for example in an attribute) to name its rows.
+  C# doesn't keep a subclass's tuple names, so its rows get default names (`in1`, `out1`, …) and are renamed in the Inspector.
 
 **Rejected alternatives.**
 
@@ -235,9 +245,9 @@ wait Spawn(left, grunt, 10, 0.5)   // a C# coroutine
 - Every expression runs atomically. Waits happen only **between** statements, so the value stack is always empty at a wait point.
 - There are no user-defined functions, so there is no call stack. The full execution state is just **pointer (a statement, possibly inside nested blocks) + variable values + current wait**. Loops add no hidden state: a `for` loop's counter is an ordinary variable, and a `while` loop re-checks its condition each time.
 - The pointer can stop on a loop or `if` header: evaluating its condition counts as one statement for `⏭` Step.
-- **[OPEN]** A loop without a wait in a `TinyMethod` (or a coroutine loop that never waits) would freeze the game. Proposal: an iteration limit per call (for example 100 000 statements) that stops the run with an error, and in a coroutine, a forced yield to the next frame after N statements without a wait.
+- A loop without a wait can't freeze the game: a `TinyMethod` run stops with an error after 100 000 statements ("Is there an endless loop?"), and a coroutine yields to the next frame after 10 000 statements without a wait.
 - `wait Seconds` counts scaled time and freezes while paused.
-- **[OPEN]** `wait until` condition: re-evaluate the expression every frame (simple), or support event-style waits later. Every frame is the proposal for v1.
+- `wait until` checks its condition when the statement runs, then once per frame. Event-style waits may come later.
 
 ### 5.2 Runner and API
 
@@ -256,10 +266,10 @@ if (f.IsDone) Debug.Log(f.Result);
 
 - `Run` while a run is in progress restarts from the beginning. There is no queuing. `RunDebug` instead plays on from an existing pointer (a paused run, or one set in the Inspector) with the new inputs. `Reset()` puts every variable back to default; `ResetAndRun(...)` resets, then runs.
 - Each script instance is its run: there is no separate run handle. A new `Run` stops the current one and resets only the control state (pointers, tasks, status, error, progress); the variables keep their values. Each field instance has its own pointer and state. The same subclass used on two GameObjects runs independently.
-- Reading the outputs before the run is done throws, the same way as reading a result that doesn't exist yet. An optional `onFinished` callback is **[OPEN]**: `yield return` plus `ProgressChanged` may be enough.
+- Reading the outputs before the run is done throws, the same way as reading a result that doesn't exist yet. There is no `onFinished` callback: `yield return` plus `ProgressChanged` cover it for now.
 - A `TinyMethod` has no runner state. The inline values show its last `Run`.
 - Running several copies of one field in parallel is **later** (inside a script, use tasks, 5.4).
-- **[OPEN]** Behavior when the owning object is destroyed or disabled: proposal is to stop it when destroyed and pause it when disabled.
+- A destroyed owner stops the run; a disabled one holds it without ticking until it is enabled again.
 
 ### 5.3 Live editing
 
@@ -280,7 +290,7 @@ On recompile:
 - **Inside a loop**, the pointer stays at the same statement in the same iteration. Loop counters are ordinary variables, so they keep their values, and the loop continues with the edited code. If the edit removes the loop or `if` around the pointer, the pointer moves to its statement, if it survived, or else to the next surviving statement after the old block. Block variables that are no longer in scope are dropped. **[OPEN]** whether that fallback is good enough, or whether removing the enclosing block should move the pointer to the next statement after the block.
 - **Continue** and **Step** are disabled while the code does not compile. **Stop** always works.
 
-**[OPEN]** If you declare a new variable *above* the pointer, its initializer never runs. The proposal is to evaluate the initializer immediately during the recompile, and fall back to `default(T)` if it fails.
+A new variable declared *above* the pointer gets its initializer evaluated during the recompile, or `default(T)` if that fails.
 
 ![TinyCoroutine paused](mockups/slice3.png)
 *Paused: ❚❚ highlighted, the pointer still ▶, and editable values in the value column (`mockups/slice3.png`).*
@@ -426,7 +436,7 @@ The core is rewritten from scratch in this project (`TinyLang TestProject`). The
 
 What is not kept: the global enum IDs of `TinyLibrary` / `LibraryManager` (replaced by per-`TinyLang` registration), untyped instructions, `permanentVariables` and the old `.asset` test format. The old tests can be ported later as `TinyMethod` tests.
 
-**Build order.** Each step is usable and tested before the next one starts.
+**Build order.** Each step is usable and tested before the next one starts. All six steps are done (December 2026).
 
 1. Lexer, parser and type checker, with tests.
 2. `TinyMethod` interpreter with `if` / `for` / `while`.
@@ -437,12 +447,11 @@ What is not kept: the global enum IDs of `TinyLibrary` / `LibraryManager` (repla
 
 ## 8. Open questions (summary)
 
-1. Control flow details: `&` vs `&&`, and the guard against loops that never wait (2, 5.1).
-2. `wait until` evaluation model.
-3. Row names for subclassed signatures, and whether a coroutine `Run` also takes an `onFinished` callback (3, 5.2).
-4. Writable globals?
-5. Initializers of variables added above the pointer.
-6. Lifecycle of runs on disabled or destroyed owners.
-7. Nameless inline references, deferred.
-8. Parallel tasks: a task limit, a warning for forgotten endless tasks, and how a `fork` captures loop variables (5.4).
-9. Pointer remapping when an edit removes the loop or `if` around the pointer (5.3).
+The rest of the earlier list is decided and described in its section (and in `Assets/TinyLang/Compiler/DECISIONS.md`).
+
+1. Writable globals (globals are read-only for now).
+2. An `onFinished` callback on a coroutine run (`yield return` plus `ProgressChanged` cover it for now).
+3. Parallel tasks: a limit on the number of tasks, and a warning for a forgotten endless task (5.4).
+4. Event-style waits (`wait until` is a per-frame check).
+5. Nameless inline references (an object picked inside an expression).
+6. A field on a prefab or ScriptableObject that would reference scene objects (4.3).

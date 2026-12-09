@@ -168,7 +168,7 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void NewLinesInsideParenthesesAreIgnored()
+        public void ALineOneTabDeeperContinuesInsideParentheses()
         {
             Assert.That(Kinds("F(1,\n\t2)\nx"), Is.EqualTo(new[]
             {

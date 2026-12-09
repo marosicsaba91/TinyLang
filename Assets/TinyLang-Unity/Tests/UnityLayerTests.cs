@@ -115,24 +115,6 @@ namespace Tiny.Unity.Tests
             Assert.That(f.Code, Is.EqualTo("[In] Vector2 in1 = (0, 0)\n[In] bool in2 = false\n[Out] float result = 0\nresult = 1"));
         }
 
-        [Test]
-        public void RowsSavedApartFromTheCodeMoveIntoIt()
-        {
-            TinyUnityMethod<TinyLangTestCombat, (Vector2 dir, IStats target), float> f = new()
-                { Code = "result = dir.x + Attack(target)" };
-            f.inputs.Add(new()
-	            { name = "dir", typeName = "Vector2", value = "(2, 0)" });
-            f.inputs.Add(new()
-	            { name = "target", typeName = "IStats", value = "@Ref" });
-            f.outputs.Add(new()
-	            { name = "result", typeName = "float", value = "0" });
-            f.MoveSavedRowsIntoCode();
-            Assert.That(f.Code, Is.EqualTo("[In] Vector2 dir = (2, 0)\n[In] IStats target\n[Out] float result = 0\nresult = dir.x + Attack(target)"));
-            Assert.That(f.inputs, Is.Empty);
-            Assert.That(f.outputs, Is.Empty);
-            Assert.That(f.Script.GetCompiled(), Is.Not.Null);
-        }
-
         // ---- Language -----------------------------------------------------------------------
 
         [Test]

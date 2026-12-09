@@ -6,23 +6,10 @@ using System.Text;
 using Tiny.Compiler;
 using Tiny.Runtime;
 using UnityEngine;
-using UnityEngine.Serialization;
 using Object = UnityEngine.Object;
 
 namespace Tiny
 {
-    /// <summary>
-    /// An [In] / [Out] row as older versions saved it, apart from the code. Only read once, when such a
-    /// field is loaded: its rows become lines at the start of the code (see <see cref="TinyUnityScript"/>).
-    /// </summary>
-    [Serializable]
-    public sealed class TinyRow
-    {
-        public string name;
-        public string value;
-        public string typeName;
-    }
-
     /// <summary>A "[Ref] T name" object, or the items of a "[Ref] list&lt;T&gt; name" (set, map), matched by variable name.</summary>
     [Serializable]
     public sealed class TinyRef
@@ -59,11 +46,8 @@ namespace Tiny
     public abstract class TinyUnityScript : IRefProvider, ISerializationCallbackReceiver
     {
         [SerializeField, TextArea] internal string code = "";
-        /// <summary>Rows saved apart from the code by older versions; moved into the code on load, then empty.</summary>
-        [SerializeField, HideInInspector] internal List<TinyRow> inputs = new();
-        [SerializeField, HideInInspector] internal List<TinyRow> outputs = new();
         /// <summary>The objects of the code's "[Ref] T name" rows, by name.</summary>
-        [SerializeField, FormerlySerializedAs("uniRefs")] internal List<TinyRef> refs = new();
+        [SerializeField] internal List<TinyRef> refs = new();
         /// <summary>How many code lines the Inspector's code box shows.</summary>
         [SerializeField] internal int visibleLines = 8;
         /// <summary>The breakpoint lines (1-based): a run started in debug mode (RunDebug, the Inspector's ▶) pauses there.</summary>
@@ -206,26 +190,8 @@ namespace Tiny
 
         void ISerializationCallbackReceiver.OnAfterDeserialize()
         {
-            MoveSavedRowsIntoCode();
             // Loading may replace the list: a run in progress reads the current one.
             if (_core != null) _core.Breakpoints = breakpoints ??= new();
-        }
-
-        /// <summary>
-        /// Older versions saved the rows apart from the code. Their rows become lines at the start of the
-        /// code ([In] rows first, then [Out]); an [In] row's old "@Ref" value is dropped (such inputs come from C# only).
-        /// </summary>
-        internal void MoveSavedRowsIntoCode()
-        {
-            if ((inputs == null || inputs.Count == 0) && (outputs == null || outputs.Count == 0)) return;
-            StringBuilder sb = new StringBuilder();
-            if (inputs != null)
-                foreach (TinyRow r in inputs) AppendRow(sb, "[In]", r.typeName, r.name, r.value == "@Ref" ? "" : r.value);
-            if (outputs != null)
-                foreach (TinyRow r in outputs) AppendRow(sb, "[Out]", r.typeName, r.name, r.value);
-            code = sb + (code ?? "");
-            inputs?.Clear();
-            outputs?.Clear();
         }
 
         // ---- Running ------------------------------------------------------------------------
