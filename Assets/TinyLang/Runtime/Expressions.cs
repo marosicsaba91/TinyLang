@@ -67,6 +67,9 @@ namespace Tiny.Runtime
                 case CollectionExpression col:
                     return Build(col);
 
+                case PairExpression p:
+                    return new TinyPair(Evaluate(p.Key), Evaluate(p.Value));
+
                 case IndexExpression ix:
                     return Collections.Get(Evaluate(ix.Object), Evaluate(ix.Index), ix.Object.Type, ix.Index.Span);
 
@@ -106,7 +109,6 @@ namespace Tiny.Runtime
 
         static object Construct(ConstructorSymbol ctor, object[] args, TextSpan span)
         {
-            if (ctor.Type.Kind == TypeKind.Pair) return new TinyPair(args[0], args[1]);
             if (!(ctor.HostData is HostFunction f))
                 throw new TinyRuntimeException(span, $"The constructor {ctor} has no implementation");
             object result;
@@ -129,6 +131,8 @@ namespace Tiny.Runtime
             {
                 object item = Evaluate(c.Elements[i]);
                 if (made is IDictionary map) map[Evaluate(c.Keys[i])] = item;
+                else if (c.Keys != null && made is IList pairs) pairs.Add(new TinyPair(Evaluate(c.Keys[i]), item));
+                else if (c.Keys != null) Collections.AddToSet(made, new TinyPair(Evaluate(c.Keys[i]), item));
                 else if (made is IList list) list.Add(item);
                 else Collections.AddToSet(made, item);
             }

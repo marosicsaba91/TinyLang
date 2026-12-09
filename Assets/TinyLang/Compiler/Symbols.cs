@@ -14,6 +14,7 @@ namespace Tiny.Compiler
         UntypedVector,
         /// <summary>A collection literal such as [1, 2] or ["a": 1] before it gets its type from its target.</summary>
         UntypedCollection,
+        UntypedPair,
         Bool,
         Int,
         Float,
@@ -160,10 +161,10 @@ namespace Tiny.Compiler
         public bool IsNumeric => Kind == TypeKind.Int || Kind == TypeKind.Float;
         public bool IsError => Kind == TypeKind.Error;
         /// <summary>A type a variable can have.</summary>
-        public bool IsStorable => Kind != TypeKind.Error && Kind != TypeKind.Void && Kind != TypeKind.UntypedVector && Kind != TypeKind.UntypedCollection && Kind != TypeKind.Any;
+        public bool IsStorable => Kind != TypeKind.Error && Kind != TypeKind.Void && Kind != TypeKind.UntypedVector && Kind != TypeKind.UntypedCollection && Kind != TypeKind.UntypedPair && Kind != TypeKind.Any;
         public bool IsCollection => Kind == TypeKind.List || Kind == TypeKind.Set || Kind == TypeKind.Map;
         /// <summary>A literal waiting for its type from its target: a vector or a collection literal.</summary>
-        public bool IsUntyped => Kind == TypeKind.UntypedVector || Kind == TypeKind.UntypedCollection;
+        public bool IsUntyped => Kind == TypeKind.UntypedVector || Kind == TypeKind.UntypedCollection || Kind == TypeKind.UntypedPair;
 
         public override string ToString() => Name;
 
@@ -172,6 +173,7 @@ namespace Tiny.Compiler
         public static readonly TinyType Void = new("void", TypeKind.Void);
         public static readonly TinyType UntypedVector = new("vector literal", TypeKind.UntypedVector);
         public static readonly TinyType UntypedCollection = new("collection literal", TypeKind.UntypedCollection);
+        public static readonly TinyType UntypedPair = new("pair literal", TypeKind.UntypedPair);
         public static readonly TinyType Bool = new("bool", TypeKind.Bool);
         public static readonly TinyType Int = new("int", TypeKind.Int);
         public static readonly TinyType Float = new("float", TypeKind.Float);

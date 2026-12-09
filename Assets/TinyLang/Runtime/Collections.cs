@@ -143,7 +143,12 @@ namespace Tiny.Runtime
                     switch (fn.Name)
                     {
                         case "ContainsKey": return map.Contains(a);
-                        case "Add" when args.Length == 2:
+                        case "Add" when a is TinyPair pair:
+                            if (map.Contains(pair.Key))
+                                throw new TinyRuntimeException(span, $"The map already has the key {Item(pair.Key, fn.Parameters[0].KeyType)}: change it with [ ] or Merge");
+                            map[pair.Key] = pair.Value;
+                            return null;
+                        case "Add":
                         {
                             // All or nothing: no key may be there yet.
                             var items = (IDictionary)a;
@@ -153,10 +158,8 @@ namespace Tiny.Runtime
                             foreach (DictionaryEntry item in Copy(items)) map[item.Key] = item.Value;
                             return null;
                         }
-                        case "Add":
-                            if (map.Contains(a))
-                                throw new TinyRuntimeException(span, $"The map already has the key {Item(a, fn.Parameters[1])}: change it with [ ] or Merge");
-                            map[a] = args[2];
+                        case "Merge" when a is TinyPair pair:
+                            map[pair.Key] = pair.Value;
                             return null;
                         case "Merge":
                             foreach (DictionaryEntry item in Copy((IDictionary)a)) map[item.Key] = item.Value;

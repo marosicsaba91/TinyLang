@@ -118,7 +118,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MapLiteralReadWriteAndMethods()
         {
-            const string src = "[Out] string o\nmap<string, int> m = [\"a\": 1, \"b\": 2]\nm.Add(\"c\", 3)\nm[\"a\"] += 10\n" +
+            const string src = "[Out] string o\nmap<string, int> m = [\"a\": 1, \"b\": 2]\nm.Add(\"c\": 3)\nm[\"a\"] += 10\n" +
                                "m.Merge(\"d\": 4)\nm.Merge([\"d\": 5, \"e\": 6])\nm.Add([\"f\": 7])\nm[\"c\"] = 30\nm.Remove(\"b\")\n" +
                                "o = m + \" \" + m.Count + \" \" + m.ContainsKey(\"b\")";
             Assert.That(Out(src), Is.EqualTo("[\"a\": 11, \"c\": 30, \"d\": 5, \"e\": 6, \"f\": 7] 5 false"));
@@ -134,7 +134,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AddingAKeyTwiceIsARuntimeError()
         {
-            MethodResult r = Fails("[Out] int o\nmap<string, int> m = [\"x\": 1]\nm.Add(\"x\", 2)");
+            MethodResult r = Fails("[Out] int o\nmap<string, int> m = [\"x\": 1]\nm.Add(\"x\": 2)");
             Assert.That(r.error.message, Does.Contain("The map already has the key \"x\""));
         }
 
@@ -169,11 +169,21 @@ namespace Tiny.Compiler.Tests
         // ---- pair ---------------------------------------------------------------------------
 
         [Test]
-        public void PairsAreMadeLikeVectors()
+        public void PairsAreWrittenKeyColonValue()
         {
-            const string src = "[Out] string o\npair<string, int> p = (\"x\", 3)\nlist<pair<string, int>> l = [p, pair(\"y\", 4)]\n" +
+            const string src = "[Out] string o\npair<string, int> p = \"x\": 3\nlist<pair<string, int>> l = [p, (\"y\": 4)]\n" +
                                "for (pair<string, int> q in l)\n\to += q.key + q.value\no += \" \" + p";
             Assert.That(Out(src), Is.EqualTo("x3y4 \"x\": 3"));
+        }
+
+        [TestCase("pair<string, float> p = \"a\": 4\no = \"\" + p.value", "4")]
+        [TestCase("bool c = true\npair<string, int> p = \"a\": c ? 1 : 2\no = \"\" + p.value", "1")]
+        [TestCase("bool c = false\npair<string, int> p = c ? (\"a\": 1) : (\"b\": 2)\no = p.key", "b")]
+        [TestCase("list<pair<string, int>> l = [\"a\": 1, \"b\": 2]\no = \"\" + l.Count + l[1].key", "2b")]
+        [TestCase("pair<string, int> p = \"a\": 1\nmap<string, int> m = []\nm.Add(p)\nm.Merge(\"a\": 5)\no = \"\" + m", "[\"a\": 5]")]
+        public void PairLiterals(string body, string expected)
+        {
+            Assert.That(Out("[Out] string o\n" + body), Is.EqualTo(expected));
         }
 
         // ---- Set ----------------------------------------------------------------------------
@@ -193,7 +203,7 @@ namespace Tiny.Compiler.Tests
                                      "set<int> seen = []\nfor (int s in scores)\n\tif (seen.Contains(s))\n\t\tLog(\"again\", s)\n\tseen.Add(s)\n" +
                                      "\tif (s > best)\n\t\tbest = s\n\tif (s >= 50)\n\t\tpassed.Add(s)\n" +
                                      "\tstring g = s >= 90 ? \"A\" : s >= 70 ? \"B\" : s >= 50 ? \"C\" : \"F\"\n" +
-                                     "\tif (grades.ContainsKey(g))\n\t\tgrades[g] += 1\n\telse\n\t\tgrades.Add(g, 1)";
+                                     "\tif (grades.ContainsKey(g))\n\t\tgrades[g] += 1\n\telse\n\t\tgrades.Add(g: 1)";
 
         [Test]
         public void GradesSample()
@@ -225,7 +235,10 @@ namespace Tiny.Compiler.Tests
         [TestCase("map<string, int> m = []\nfor (string k, int v in m)\n\tk = \"x\"", "names a part of the loop's pair")]
         [TestCase("map<string, int> m = []\nfor (pair<string k, int v> p in m)\n\tv += 1", "names a part of the loop's pair")]
         [TestCase("pair<int> p", "A pair needs its key and value types")]
-        [TestCase("int a = 1\npair<int, int> p = pair(a)", "pair(key, value) takes 2 values")]
+        [TestCase("pair<int, int> p = pair(1, 2)", "A pair is written key: value")]
+        [TestCase("pair<int, int> p = (1, 2)", "A pair is written key: value")]
+        [TestCase("map<string, int> m = []\nm.Add(\"a\", 1)", "Add")]
+        [TestCase("Vector2 v = 1: 2", "A pair literal (key: value) can't be a Vector2")]
         [TestCase("int pair = 1", "is a type name")]
         [TestCase("list<int> l = []\nl.Count = 3", "is read-only")]
         [TestCase("int list = 3", "is a type name")]

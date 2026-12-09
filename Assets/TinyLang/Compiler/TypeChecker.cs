@@ -294,6 +294,7 @@ namespace Tiny.Compiler
         {
             if (e is MemberExpression m && m.Object is NameExpression n)
                 return FindVariable(n.Name.Text) == null && _schema.FindGlobal(n.Name.Text) == null && _schema.FindType(n.Name.Text)?.Kind == TypeKind.Enum;
+            if (e is PairExpression p) return IsDefaultLiteral(p.Key) && IsDefaultLiteral(p.Value);
             if (!(e is CollectionExpression c)) return IsLiteral(e);
             foreach (Expression el in c.Elements)
                 if (!IsDefaultLiteral(el)) return false;
@@ -306,6 +307,7 @@ namespace Tiny.Compiler
         internal static bool IsLiteral(Expression e)
         {
             if (e is LiteralExpression) return true;
+            if (e is PairExpression p) return IsLiteral(p.Key) && IsLiteral(p.Value);
             if (e is VectorExpression v)
             {
                 foreach (Expression el in v.Elements)
@@ -618,6 +620,7 @@ namespace Tiny.Compiler
                 case VectorExpression v:
                     foreach (Expression el in v.Elements) Calls(el, into);
                     break;
+                case PairExpression p: Calls(p.Key, into); Calls(p.Value, into); break;
                 case CollectionExpression col:
                     foreach (Expression el in col.Elements) Calls(el, into);
                     if (col.Keys != null)
@@ -1096,6 +1099,14 @@ namespace Tiny.Compiler
                     return ok ? TinyType.UntypedVector : TinyType.Error;
                 }
 
+                case PairExpression p:
+                {
+                    CheckExpression(p.Key);
+                    CheckExpression(p.Value);
+                    bool ok = !p.Key.Type.IsError && RequireValue(p.Key) && !p.Value.Type.IsError && RequireValue(p.Value);
+                    return ok ? TinyType.UntypedPair : TinyType.Error;
+                }
+
                 case CollectionExpression col:
                 {
                     bool ok = true;
@@ -1205,7 +1216,9 @@ namespace Tiny.Compiler
             {
                 if (FindVariable(name) != null || _schema.FindGlobal(name) != null)
                     Error(call.Name.Span, $"'{name}' is a variable, not a function");
-                else if (!call.IsMethod && (name == "pair" || _schema.FindType(name)?.Constructors.Count > 0))
+                else if (!call.IsMethod && name == "pair")
+                    Error(call.Name.Span, "A pair is written key: value, for example \"a\": 1, not pair(key, value)");
+                else if (!call.IsMethod && _schema.FindType(name)?.Constructors.Count > 0)
                     CheckConstructorCall(call);
                 else if (_schema.FindType(name) != null)
                     Error(call.Name.Span, $"'{name}' is a type, not a function");
@@ -1270,17 +1283,6 @@ namespace Tiny.Compiler
         void CheckConstructorCall(CallExpression call)
         {
             TinyType type = _schema.FindType(call.Name.Text);
-            if (type == null)
-            {
-                if (call.Arguments.Count != 2)
-                {
-                    Error(call.Name.Span, "pair(key, value) takes 2 values");
-                    return;
-                }
-                foreach (Expression a in call.Arguments)
-                    if (a.Type.IsError || !RequireValue(a) || !RequireTyped(a)) return;
-                type = _schema.PairOf(call.Arguments[0].Type, call.Arguments[1].Type);
-            }
             var candidates = new List<FunctionSymbol>();
             foreach (ConstructorSymbol c in type.Constructors)
                 candidates.Add(new FunctionSymbol(type.Name, type, c.Parameters, FunctionKind.Normal, false, false));
@@ -1609,6 +1611,12 @@ namespace Tiny.Compiler
         bool RequireTyped(Expression e)
         {
             if (!e.Type.IsUntyped) return true;
+            if (e is PairExpression p && RequireTyped(p.Key) && RequireTyped(p.Value))
+            {
+                ApplyConversion(e, _schema.PairOf(p.Key.Type, p.Value.Type));
+                return true;
+            }
+            if (e.Type.IsError) return false;
             Error(e.Span, e.Type == TinyType.UntypedVector
                 ? "The type of this vector literal is unknown here. Store it in a typed variable first, for example Vector2 v = (1, 2)"
                 : "The type of this literal is unknown here. Store it in a typed variable first, for example list<int> numbers = [1, 2]");
@@ -1635,6 +1643,13 @@ namespace Tiny.Compiler
             if (!t.IsUntyped) return ConversionCost(t, target);
             if (e is VectorExpression v) return BestConstructor(v, target, out _);
             if (e is CollectionExpression col) return CollectionCost(col, target);
+            if (e is PairExpression p)
+            {
+                if (target.Kind != TypeKind.Pair) return -1;
+                int k = ConversionCost(p.Key, target.KeyType);
+                int val = ConversionCost(p.Value, target.ElementType);
+                return k < 0 || val < 0 ? -1 : k + val;
+            }
             if (e is ConditionalExpression c)
             {
                 int a = ConversionCost(c.WhenTrue, target);
@@ -1650,20 +1665,27 @@ namespace Tiny.Compiler
         {
             if (!target.IsCollection) return -1;
             if (c.Elements.Count == 0) return 1;
-            if ((c.Keys != null) != (target.Kind == TypeKind.Map)) return -1;
+            bool pairs = PairItems(c, target);
+            if ((c.Keys != null) != (target.Kind == TypeKind.Map || pairs)) return -1;
+            TinyType keyType = pairs ? target.ElementType.KeyType : target.KeyType;
+            TinyType valueType = pairs ? target.ElementType.ElementType : target.ElementType;
             int total = 1;
             for (int i = 0; i < c.Elements.Count; i++)
             {
-                int cost = ConversionCost(c.Elements[i], target.ElementType);
+                int cost = ConversionCost(c.Elements[i], valueType);
                 if (cost < 0) return -1;
                 total += cost;
                 if (c.Keys == null) continue;
-                cost = ConversionCost(c.Keys[i], target.KeyType);
+                cost = ConversionCost(c.Keys[i], keyType);
                 if (cost < 0) return -1;
                 total += cost;
             }
             return total;
         }
+
+        /// <summary>["a": 1, "b": 2] made into a list or set of pairs rather than a map.</summary>
+        static bool PairItems(CollectionExpression c, TinyType target) =>
+            c.Keys != null && target.Kind != TypeKind.Map && target.IsCollection && target.ElementType.Kind == TypeKind.Pair;
 
         static int BestConstructor(VectorExpression v, TinyType target, out ConstructorSymbol best)
         {
@@ -1703,9 +1725,16 @@ namespace Tiny.Compiler
                 else if (e is CollectionExpression col)
                 {
                     if (!target.IsCollection) return;
-                    foreach (Expression el in col.Elements) ApplyConversion(el, target.ElementType);
+                    bool pairs = PairItems(col, target);
+                    foreach (Expression el in col.Elements) ApplyConversion(el, pairs ? target.ElementType.ElementType : target.ElementType);
                     if (col.Keys != null)
-                        foreach (Expression k in col.Keys) ApplyConversion(k, target.KeyType);
+                        foreach (Expression k in col.Keys) ApplyConversion(k, pairs ? target.ElementType.KeyType : target.KeyType);
+                }
+                else if (e is PairExpression p)
+                {
+                    if (target.Kind != TypeKind.Pair) return;
+                    ApplyConversion(p.Key, target.KeyType);
+                    ApplyConversion(p.Value, target.ElementType);
                 }
                 else if (e is ConditionalExpression c)
                 {
@@ -1740,9 +1769,23 @@ namespace Tiny.Compiler
                 ConvertCollection(col, target);
                 return;
             }
+            if (e is PairExpression pair)
+            {
+                if (target.Kind != TypeKind.Pair)
+                    Error(e.Span, $"A pair literal (key: value) can't be {Article(target)}");
+                else
+                {
+                    Convert(pair.Key, target.KeyType);
+                    Convert(pair.Value, target.ElementType);
+                }
+                e.Type = e.ConvertedType = TinyType.Error;
+                return;
+            }
             if (e.Type == TinyType.UntypedVector)
             {
-                if (e is VectorExpression v && target.Constructors.Count > 0)
+                if (target.Kind == TypeKind.Pair)
+                    Error(e.Span, "A pair is written key: value, for example \"a\": 1, not (key, value)");
+                else if (e is VectorExpression v && target.Constructors.Count > 0)
                     Error(e.Span, $"Can't make {Article(target)} from this vector literal of {v.Elements.Count} values");
                 else
                     Error(e.Span, $"A vector literal can't be {Article(target)}");
@@ -1759,16 +1802,17 @@ namespace Tiny.Compiler
         {
             if (!target.IsCollection)
                 Error(c.Span, $"A [ ] literal can't be {Article(target)}");
-            else if (c.Keys != null && target.Kind != TypeKind.Map)
-                Error(c.Span, $"'key: value' items make a map, not {Article(target)}");
+            else if (c.Keys != null && target.Kind != TypeKind.Map && target.ElementType.Kind != TypeKind.Pair)
+                Error(c.Span, $"'key: value' items make a map or a collection of pairs, not {Article(target)}");
             else if (c.Keys == null && target.Kind == TypeKind.Map)
                 Error(c.Span, "A map literal has 'key: value' items, for example [\"a\": 1, \"b\": 2]");
             else
             {
+                bool pairs = PairItems(c, target);
                 for (int i = 0; i < c.Elements.Count; i++)
                 {
-                    Convert(c.Elements[i], target.ElementType);
-                    if (c.Keys != null) Convert(c.Keys[i], target.KeyType);
+                    Convert(c.Elements[i], pairs ? target.ElementType.ElementType : target.ElementType);
+                    if (c.Keys != null) Convert(c.Keys[i], pairs ? target.ElementType.KeyType : target.KeyType);
                 }
             }
             c.Type = c.ConvertedType = TinyType.Error;

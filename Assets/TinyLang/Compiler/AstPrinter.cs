@@ -82,6 +82,13 @@ namespace Tiny.Compiler
                     }
                     sb.Append(']');
                     break;
+                case PairExpression p:
+                    sb.Append('(');
+                    Print(p.Key, sb);
+                    sb.Append(": ");
+                    Print(p.Value, sb);
+                    sb.Append(')');
+                    break;
                 case CollectionExpression c:
                     sb.Append('[');
                     for (int i = 0; i < c.Elements.Count; i++)

@@ -541,7 +541,7 @@ namespace Tiny.Compiler
         {
             Token t = Current;
             if (t.kind == TokenKind.Fork) return ParseFork();
-            return ParseExpression();
+            return ParseValue();
         }
 
         /// <summary>
@@ -1164,17 +1164,17 @@ namespace Tiny.Compiler
         }
 
         /// <summary>
-        /// A call's argument. key: value is a one-item map literal, the same as [key: value]: grades.Merge("F": 23).
+        /// An expression or a pair literal key: value (an initializer, an assigned value, an argument, or inside ( )).
+        /// The colon binds loosest, after ?: has taken its own.
         /// </summary>
-        Expression ParseArgument()
+        Expression ParseValue()
         {
-            Expression e = ParseExpression();
-            if (Current.kind != TokenKind.Colon) return e;
+            Expression key = ParseExpression();
+            if (Current.kind != TokenKind.Colon) return key;
             Next();
-            var map = new CollectionExpression { Keys = new() { e } };
-            map.Elements.Add(ParseExpression());
-            map.Span = TextSpan.Cover(e.Span, Previous.span);
-            return map;
+            Expression value = ParseExpression();
+            var pair = new PairExpression { Key = key, Value = value, Span = TextSpan.Cover(key.Span, value.Span) };
+            return CheckHeight(WithHeight(pair, key, value));
         }
 
         /// <summary>v.x, v.Method(…) and list[i], chained.</summary>
@@ -1212,7 +1212,7 @@ namespace Tiny.Compiler
             {
                 do
                 {
-                    call.Arguments.Add(ParseArgument());
+                    call.Arguments.Add(ParseValue());
                 } while (Match(TokenKind.Comma));
             }
             Expect(TokenKind.CloseParen, "')'");
@@ -1262,7 +1262,7 @@ namespace Tiny.Compiler
                 Error(From(open), "Empty '( )' has no value");
                 return new ErrorExpression { Span = From(open) };
             }
-            Expression first = ParseExpression();
+            Expression first = ParseValue();
             if (Current.kind != TokenKind.Comma)
             {
                 Expect(TokenKind.CloseParen, "')'");

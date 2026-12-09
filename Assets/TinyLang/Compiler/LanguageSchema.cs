@@ -90,8 +90,7 @@ namespace Tiny.Compiler
             {
                 made.AddProperty("key", key, false, true);
                 made.AddProperty("value", element, false, true);
-                made.AddConstructor(new[] { key, element });
-                return made;
+                return made; // written key: value only (PairExpression), no constructor
             }
             made.AddProperty("Count", TinyType.Int, false, true);
             made.AddMethod("Clear", TinyType.Void, Array.Empty<TinyType>(), true);
@@ -112,10 +111,12 @@ namespace Tiny.Compiler
                     break;
                 default:
                     made.AddMethod("ContainsKey", TinyType.Bool, new[] { key }, true);
-                    // map[key] = v only changes a key that is there; Add only adds (all the items of a map, or none);
-                    // Merge adds or overwrites. Merge("F": 23) is Merge(["F": 23]) (see Parser.ParseArgument).
-                    made.AddMethod("Add", TinyType.Void, new[] { key, element }, true);
+                    // map[key] = v only changes a key that is there; Add only adds (a pair, or all the items of a map
+                    // or none); Merge adds or overwrites. Add("F": 23) takes a pair literal.
+                    TinyType pair = PairOf(key, element);
+                    made.AddMethod("Add", TinyType.Void, new[] { pair }, true);
                     made.AddMethod("Add", TinyType.Void, new[] { made }, true);
+                    made.AddMethod("Merge", TinyType.Void, new[] { pair }, true);
                     made.AddMethod("Merge", TinyType.Void, new[] { made }, true);
                     made.AddMethod("Remove", TinyType.Void, new[] { key }, true);
                     break;

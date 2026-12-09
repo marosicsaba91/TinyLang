@@ -321,6 +321,16 @@ namespace Tiny.Compiler
     }
 
     /// <summary>
+    /// A pair literal key: value, the only way to write a pair. Typed from its target, else from its parts.
+    /// The colon binds loosest: "a": c ? 1 : 2 is a pair whose value is the conditional.
+    /// </summary>
+    public sealed class PairExpression : Expression
+    {
+        public Expression Key;
+        public Expression Value;
+    }
+
+    /// <summary>
     /// A collection literal [1, 2, 3] (a list or a set) or ["a": 1, "b": 2] (a map), typed from its target
     /// like a vector literal. [] is an empty one of any collection type.
     /// </summary>
