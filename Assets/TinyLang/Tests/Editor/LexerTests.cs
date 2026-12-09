@@ -192,12 +192,32 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TabsMakeIndentAndDedent()
         {
-            Assert.That(Kinds("a\n\tb\n\t\tc\n\n\t// note\nd"), Is.EqualTo(new[]
+            Assert.That(Kinds("loop\n\tloop\n\t\tc\n\n\t// note\nd"), Is.EqualTo(new[]
             {
-                TokenKind.Identifier, TokenKind.NewLine, TokenKind.Indent, TokenKind.Identifier, TokenKind.NewLine,
+                TokenKind.Loop, TokenKind.NewLine, TokenKind.Indent, TokenKind.Loop, TokenKind.NewLine,
                 TokenKind.Indent, TokenKind.Identifier, TokenKind.NewLine, TokenKind.Dedent, TokenKind.Dedent,
                 TokenKind.Identifier, TokenKind.EndOfFile,
             }));
+        }
+
+        [Test]
+        public void ALineOneTabDeeperContinuesTheStatement()
+        {
+            // Not under a block opener: the deeper lines go on with the statement, at one level.
+            Assert.That(Kinds("a = b +\n\tc +\n\td\ne"), Is.EqualTo(new[]
+            {
+                TokenKind.Identifier, TokenKind.Assign, TokenKind.Identifier, TokenKind.Plus, TokenKind.Identifier,
+                TokenKind.Plus, TokenKind.Identifier, TokenKind.NewLine, TokenKind.Identifier, TokenKind.EndOfFile,
+            }));
+            // Under an if, the deeper line is its block; inside its open '(' it continues the condition.
+            Assert.That(Kinds("if (a &&\n\tb)\n\tc"), Is.EqualTo(new[]
+            {
+                TokenKind.If, TokenKind.OpenParen, TokenKind.Identifier, TokenKind.And, TokenKind.Identifier,
+                TokenKind.CloseParen, TokenKind.NewLine, TokenKind.Indent, TokenKind.Identifier, TokenKind.NewLine,
+                TokenKind.Dedent, TokenKind.EndOfFile,
+            }));
+            Lex("F(1,\n\t\t2)", out DiagnosticBag d);
+            Assert.That(d.Items.Single().Message, Does.Contain("exactly one tab deeper"));
         }
 
         [Test]

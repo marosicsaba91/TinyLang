@@ -219,7 +219,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForHeaderMaySpanLines()
         {
-            ParseClean("for (int i = 0;\n\t\ti < 3;\n\t\ti += 1)\n\t;");
+            ParseClean("for (int i = 0;\n\ti < 3;\n\ti += 1)\n\t;");
         }
 
         [Test]
@@ -329,7 +329,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void UnexpectedIndentation()
         {
-            Parse("x = 1\n\ty = 2\nz = 3", out DiagnosticBag d);
+            Parse("x = 1\n\t\ty = 2\nz = 3", out DiagnosticBag d);
             Assert.That(d.Items.Single().Message, Does.Contain("Unexpected indentation"));
             Assert.That(d.Items.Single().Line, Is.EqualTo(2));
         }

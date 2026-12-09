@@ -97,10 +97,14 @@ namespace Tiny.Compiler
     /// Comments are // to the end of the line, or /* */ (nesting, may span lines). A block comment
     /// is whitespace: the code after its '*/' continues the line where the comment started.
     ///
-    /// A line inside ( ) or [ ] continues the brackets only when the line before ends with a
-    /// comma, an operator or an open bracket, or the line starts with a closing bracket or an
-    /// operator. Otherwise the bracket is taken as unclosed and the line is read as new code, so a
-    /// missing ')' can't swallow the rest of the script.
+    /// A statement goes on over the next lines when they are indented exactly one tab deeper than its
+    /// first line (Csaba, 2026-12-09), all at that one level: no NewLine or Indent between them. Under
+    /// a line that opens a block (if, else, while, for, loop, or one with fork) a deeper line is the
+    /// block, except inside its open ( or [, where a line one tab deeper continues the brackets when
+    /// the line before ends with a comma, an operator or an open bracket, or the line starts with a
+    /// closing bracket or an operator. Brackets don't free the indentation: a line of them at another
+    /// depth is an error. A bracket the next line doesn't continue is taken as unclosed and the line
+    /// is read as new code, so a missing ')' can't swallow the rest of the script.
     /// </summary>
     public sealed class Lexer
     {
@@ -137,10 +141,21 @@ namespace Tiny.Compiler
         TextSpan _breakSpan;
         bool _hasBreak;
 
+        // The statement being read opens a block: it starts with if / else / while / for / loop / fork, or has a fork.
+        bool _header;
+
         void Add(Token t)
         {
             if (t.kind != TokenKind.NewLine && t.kind != TokenKind.Indent && t.kind != TokenKind.Dedent)
             {
+                TokenKind last = LastKind;
+                if (last == TokenKind.NewLine || last == TokenKind.Indent || last == TokenKind.Dedent ||
+                    (last == TokenKind.Semicolon && _groupDepth == 0 && t.kind != TokenKind.CloseParen && t.kind != TokenKind.CloseBracket))
+                    _header = false;
+                bool first = last == TokenKind.NewLine || last == TokenKind.Indent || last == TokenKind.Dedent;
+                if (t.kind == TokenKind.Fork || (first && (t.kind == TokenKind.If || t.kind == TokenKind.Else || t.kind == TokenKind.While ||
+                                                           t.kind == TokenKind.For || t.kind == TokenKind.Loop)))
+                    _header = true;
                 t.PrecededByNewLine = _sawNewLine;
                 _sawNewLine = false;
             }
@@ -288,14 +303,30 @@ namespace Tiny.Compiler
             if (first == '\0' || first == '\n' || first == '\r') return; // comment-only line
             if (first == '/' && i + 1 < _text.Length && _text[i + 1] == '/') return; // comment-only line
 
+            bool deeper = _tokens.Count > 0 && LastKind != TokenKind.NewLine && tabs == _indent + 1;
             if (_groupDepth > 0)
             {
                 if (ContinuesBrackets(first))
+                {
+                    if (tabs != _indent + 1)
+                        _diagnostics.Error(new(_pos, i - _pos, _line, 1),
+                            "A statement goes on over lines indented exactly one tab deeper than its first line");
+                    _hasBreak = false;
+                    return;
+                }
+                if (deeper && !_header)
                 {
                     _hasBreak = false;
                     return;
                 }
                 _groupDepth = 0; // an unclosed '(' or '[': this line is code again
+            }
+            else if (deeper && !_header)
+            {
+                // Goes on with the statement above: no NewLine, and its first token is no line start for the parser.
+                _hasBreak = false;
+                _sawNewLine = false;
+                return;
             }
 
             if (_tokens.Count > 0 && LastKind != TokenKind.NewLine)

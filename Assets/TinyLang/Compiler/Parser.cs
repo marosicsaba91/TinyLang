@@ -604,7 +604,8 @@ namespace Tiny.Compiler
                 }
                 if (Current.kind == TokenKind.Indent)
                 {
-                    Error(Current.span, "Unexpected indentation: only the lines under 'if', 'else', 'while', 'loop', 'for' or 'fork' are indented");
+                    if (_pos == 0 || Previous.kind != TokenKind.Indent) // one error for a line two or more tabs deeper
+                        Error(Current.span, "Unexpected indentation: a block under 'if', 'else', 'while', 'loop', 'for' or 'fork' is one tab deeper, and so is a line that goes on with the statement above");
                     statements.AddRange(ParseIndentedBlock().Statements);
                     SkipSeparators();
                     continue;

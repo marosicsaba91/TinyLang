@@ -1971,6 +1971,8 @@ namespace Tiny.Editor
 			Event e = Event.current;
 			IReadOnlyList<int> lines = m.field.Breakpoints;
 			int hover = TrackHoverLine(column, visible, state, rows, ref state.breakHover);
+			// A statement over several lines has its breakpoint on its first line.
+			if (hover > 0) hover = StatementFirstLine(m.code, hover);
 
 			switch (e.GetTypeForControl(id))
 			{
@@ -2059,6 +2061,27 @@ namespace Tiny.Editor
 			}
 
 			return hover;
+		}
+
+		/// <summary>The first line of the statement <paramref name="line"/> belongs to (itself unless it goes on with the one above).</summary>
+		static int StatementFirstLine(string code, int line)
+		{
+			int first = 1;
+			TokenKind last = TokenKind.NewLine;
+			foreach (Token t in Lexer.Tokenize(code, new DiagnosticBag()))
+			{
+				if (t.kind == TokenKind.NewLine || t.kind == TokenKind.Indent || t.kind == TokenKind.Dedent || t.kind == TokenKind.EndOfFile)
+				{
+					last = t.kind;
+					continue;
+				}
+				if (last == TokenKind.NewLine || last == TokenKind.Indent || last == TokenKind.Dedent) first = t.span.Line;
+				last = t.kind;
+				if (t.span.Line == line) return first;
+				if (t.span.Line > line) break;
+			}
+
+			return line;
 		}
 
 		static void ToggleBreakpoint(SerializedProperty property, int line)
