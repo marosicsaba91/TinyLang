@@ -1616,16 +1616,19 @@ namespace Tiny.Editor
 				{
 					VariableRow row = list[i];
 					float top = i * lineH;
+					Rect nameRect = new(nameX, top, Mathf.Max(0, cellX - _codeGap - nameX), lineH);
+					string role = row.role.Length > 0 ? $"[{row.role}] " : "";
 					if (Event.current.type == EventType.Repaint)
 					{
 						CodeStyles.Gutter.Draw(new Rect(_breakWidth + _pointerWidth, top, numberWidth, lineH),
 							new GUIContent(row.line.ToString(CultureInfo.InvariantCulture)), false, false, false, false);
-						string role = row.role.Length > 0 ? CodeStyles.Colored($"[{row.role}]", RoleHex(row.role)) + " " : "";
-						string text = role + CodeStyles.Colored(row.symbol.Type.Name, TypeKindHex(row.symbol.Type)) + " " +
+						string text = (role.Length > 0 ? CodeStyles.Colored(role, RoleHex(row.role)) : "") +
+						              CodeStyles.Colored(row.symbol.Type.Name, TypeKindHex(row.symbol.Type)) + " " +
 						              CodeStyles.Colored(row.symbol.Name, CodeStyles.VariableHex);
-						CodeStyles.Code.Draw(new Rect(nameX, top, Mathf.Max(0, cellX - _codeGap - nameX), lineH), new GUIContent(text),
-							false, false, false, false);
+						CodeStyles.Code.Draw(nameRect, new GUIContent(text), false, false, false, false);
 					}
+					// The same text, see-through and selectable on top, like the code box.
+					EditorGUI.SelectableLabel(nameRect, role + row.symbol.Type.Name + " " + row.symbol.Name, CodeStyles.CodeInput);
 
 					Rect cell = CellRect(cellX, cellWidth, top, lineH);
 					if (row.header != null) DrawValueCell(cell, m, row.symbol, row.header.Default ?? row.header.Computed, row.symbol.Type);
