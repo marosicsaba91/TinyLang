@@ -108,6 +108,9 @@ namespace Tiny.Editor
 			// The main pointer's line the code last followed (-1: none; see CodeStyles.FollowPointer).
 			public int followLine = -1;
 
+			// The compiled script that line is in: an edit (a new script) moves the pointer without scrolling.
+			public CompiledScript followScript;
+
 			public string vScrollText;
 
 			// The identifiers of the code (see IdentifiersOf), and the one the caret is in (null: none).
@@ -1148,19 +1151,18 @@ namespace Tiny.Editor
 			}
 
 			// Following the run: when the main pointer moves to a line out of view, that line is centered. Only
-			// when it moves, so scrolling away by hand stays until the next step.
+			// when the run moves it, so scrolling away by hand stays until the next step, and editing the code
+			// (a new compiled script, or none while it doesn't compile) never scrolls.
 			if (CodeStyles.FollowPointer && m.Active && (m.run.IsDebug || m.field.Script.Kind == ScriptKind.Coroutine))
 			{
 				int line = m.run.CurrentStatement != null ? m.run.CurrentStatement.Span.Line : -1;
-				if (line != state.followLine)
-				{
-					state.followLine = line;
-					float top = rows.Top(line), bottom = rows.Top(line + 1);
-					if (line > 0 && (top < state.scroll.y || bottom > state.scroll.y + area.height))
-						state.scroll.y = Mathf.Clamp(Mathf.Round((top - (area.height - (bottom - top)) / 2) / lineH) * lineH, 0, maxScroll);
-				}
+				bool moved = line != state.followLine && m.script == state.followScript;
+				state.followLine = line;
+				state.followScript = m.script;
+				float top = rows.Top(line), bottom = rows.Top(line + 1);
+				if (moved && line > 0 && (top < state.scroll.y || bottom > state.scroll.y + area.height))
+					state.scroll.y = Mathf.Clamp(Mathf.Round((top - (area.height - (bottom - top)) / 2) / lineH) * lineH, 0, maxScroll);
 			}
-			else state.followLine = -1;
 
 			// No scrollbars of its own: the custom bar beside it scrolls it.
 			state.scroll = GUI.BeginScrollView(area, state.scroll, new Rect(0, 0, innerWidth, contentHeight), false, false,
