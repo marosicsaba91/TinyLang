@@ -204,10 +204,16 @@ namespace Tiny.Compiler.Tests
         public void AStringMaySpanLines()
         {
             // The line break is in the text, the next line's indentation isn't.
-            List<Token> tokens = Lex("s = \"north, \r\n\t  jumping\\t\"\nx", out DiagnosticBag d);
+            List<Token> tokens = Lex("s = \"north, \r\n\tjumping\\t\"\nx", out DiagnosticBag d);
             Assert.That(d.Items, Is.Empty);
             Assert.That(tokens[2].value, Is.EqualTo("north, \njumping\t"));
             Assert.That(tokens[4].span.Line, Is.EqualTo(3));
+            // Like any continued line: exactly one tab deeper, and no spaces.
+            foreach (string wrong in new[] { "s = \"a\nb\"", "s = \"a\n\t\tb\"", "s = \"a\n\t b\"" })
+            {
+                Lex(wrong, out d);
+                Assert.That(d.Items.Single().Message, Does.Contain("exactly one tab deeper"), wrong);
+            }
             // A missing quote: only its line, the next string stays whole.
             tokens = Lex("a = \"abc\nb = \"x\"", out d);
             Assert.That(d.Items.Single().Message, Does.Contain("Unterminated string"));

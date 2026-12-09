@@ -494,8 +494,9 @@ namespace Tiny.Compiler
         }
 
         /// <summary>
-        /// A string may span lines (Csaba, 2026-12-09): the line break is in the text as '\n', and the tabs and spaces
-        /// that start each next line are not (indent them freely; \t puts one in the text). It goes on over a line
+        /// A string may span lines (Csaba, 2026-12-09): the line break is in the text as '\n'. Each next line is
+        /// indented exactly one tab deeper than the statement, like any line that goes on with it, and those tabs
+        /// are not in the text (\t puts one in it). It goes on over a line
         /// break only when an odd number of quotes follows (its closing one, then whole strings): so a string missing
         /// its '"' is only its line, and doesn't swallow the rest of the script up to the next string's quote.
         /// </summary>
@@ -515,7 +516,17 @@ namespace Tiny.Compiler
                 {
                     ConsumeNewLine();
                     sb.Append('\n');
-                    while (Current == '\t' || Current == ' ') _pos++;
+                    int tabs = 0;
+                    bool space = false;
+                    while (Current == '\t' || Current == ' ')
+                    {
+                        if (Current == '\t') tabs++;
+                        else space = true;
+                        _pos++;
+                    }
+                    if (space || tabs != _indent + 1)
+                        _diagnostics.Error(new(_lineStart, _pos - _lineStart, _line, 1),
+                            "A string goes on over lines indented exactly one tab deeper than its statement's first line");
                     continue;
                 }
                 if (c == '"')
