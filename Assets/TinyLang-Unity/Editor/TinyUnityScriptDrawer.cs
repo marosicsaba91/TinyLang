@@ -1405,7 +1405,17 @@ namespace Tiny.Editor
 
 					GUI.SetNextControlName(controlName);
 					EditorGUI.BeginChangeCheck();
-					string edited = GUI.TextArea(codeRect, code, inputStyle);
+					// Two rows taller than the code: the box's size follows an edit only at the next repaint, and
+					// meanwhile a new line put the caret past the rect's bottom, so the text editor scrolled its text
+					// inside it: the caret and the typing went out of line with the drawn code ("jumped"). Any scroll
+					// it still makes (a line grown past the right edge too) is undone; the box scrolls instead.
+					Rect inputRect = new(codeRect.x, codeRect.y, codeRect.width, codeRect.height + 2 * lineH);
+					string edited = GUI.TextArea(inputRect, code, inputStyle);
+					if (focusedHere && FocusedTextEditor() is TextEditor scrolled && scrolled.scrollOffset != Vector2.zero)
+					{
+						scrolled.scrollOffset = Vector2.zero;
+						RepaintView();
+					}
 					if (EditorGUI.EndChangeCheck() || changed)
 					{
 						string now = changed ? code : edited;
