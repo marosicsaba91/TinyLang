@@ -752,9 +752,9 @@ namespace Tiny.Editor
 			CodeView view = CodeStyles.View;
 			(CodeView view, CommandStyle side, string text, string hint)[] views =
 			{
-				(CodeView.Split, CommandStyle.Left, "Split", "The code, with the values beside it"),
-				(CodeView.Code, CommandStyle.Mid, "Code", "The code only"),
-				(CodeView.Variables, CommandStyle.Right, "Vars", "The variables: line, role, type and name, value"),
+				(CodeView.Code, CommandStyle.Left, "Code", "The code only"),
+				(CodeView.Variables, CommandStyle.Mid, "Vars", "The variables: line, role, type and name, value"),
+				(CodeView.Split, CommandStyle.Right, "Both", "The code, with the values beside it"),
 			};
 			foreach ((CodeView v, CommandStyle side, string text, string hint) in views)
 			{
@@ -781,7 +781,7 @@ namespace Tiny.Editor
 
 		enum CommandStyle { Left, Mid, Right, Single }
 
-		const float _viewWidth = 38;
+		const float _viewWidth = 42;
 
 		/// <summary>The keep-play-mode-edits button: Unity's save icon, or a glyph when the icon is missing.</summary>
 		static GUIContent KeepIcon(string tooltip)
@@ -907,11 +907,11 @@ namespace Tiny.Editor
 				float right = side is CommandStyle.Right or CommandStyle.Single ? _commandRadius : 0;
 				Color color = on && paused
 					? (pressed ? CommandPausedPressed : hover ? CommandPausedHover : CommandPaused)
-					: on
+					: on || toggled // a toggle that is on is blue, like a running command
 						? (pressed ? CommandOnPressed : hover ? CommandOnHover : CommandOn)
 						: !enabled
 							? CommandDisabled
-							: pressed || toggled
+							: pressed
 								? CommandPressed
 								: hover
 									? CommandHover
