@@ -1317,6 +1317,7 @@ namespace Tiny.Editor
 					string controlName = "TinyCode_" + FieldKey(property);
 					string code = m.display;
 					bool changed = false;
+					int keepCursor = -1, keepSelect = -1;
 					Event e = Event.current;
 					bool focusedHere = GUI.GetNameOfFocusedControl() == controlName;
 					if (e.type == EventType.KeyDown && focusedHere &&
@@ -1348,7 +1349,12 @@ namespace Tiny.Editor
 								changed = handled = true;
 							}
 
-							if (changed) code = te.text;
+							if (changed)
+							{
+								code = te.text;
+								keepCursor = te.cursorIndex;
+								keepSelect = te.selectIndex;
+							}
 						}
 
 						if (handled) e.Use();
@@ -1405,17 +1411,16 @@ namespace Tiny.Editor
 
 					GUI.SetNextControlName(controlName);
 					EditorGUI.BeginChangeCheck();
-					// Two rows taller than the code: the box's size follows an edit only at the next repaint, and
-					// meanwhile a new line put the caret past the rect's bottom, so the text editor scrolled its text
-					// inside it: the caret and the typing went out of line with the drawn code ("jumped"). Any scroll
-					// it still makes (a line grown past the right edge too) is undone; the box scrolls instead.
-					Rect inputRect = new(codeRect.x, codeRect.y, codeRect.width, codeRect.height + 2 * lineH);
-					string edited = GUI.TextArea(inputRect, code, inputStyle);
-					if (focusedHere && FocusedTextEditor() is TextEditor scrolled && scrolled.scrollOffset != Vector2.zero)
+					string edited = GUI.TextArea(codeRect, code, inputStyle);
+					// After a Tab, Backspace or Delete handled above, the TextArea (in the used event) could put the
+					// caret back at the start: once the edit made the code compile again, a Tab sent the caret, and
+					// the view, to the first line. The caret stays where the edit left it.
+					if (keepCursor >= 0 && FocusedTextEditor() is TextEditor kept)
 					{
-						scrolled.scrollOffset = Vector2.zero;
-						RepaintView();
+						kept.cursorIndex = keepCursor;
+						kept.selectIndex = keepSelect;
 					}
+
 					if (EditorGUI.EndChangeCheck() || changed)
 					{
 						string now = changed ? code : edited;
