@@ -275,7 +275,7 @@ namespace Tiny.Compiler
             return null;
         }
 
-        /// <summary>int, or List&lt;int&gt; / Map&lt;string, List&lt;int&gt;&gt;. The text is written in one form: "Map&lt;string, int&gt;".</summary>
+        /// <summary>int, or list&lt;int&gt; / map&lt;string, list&lt;int&gt;&gt;. The text is written in one form: "map&lt;string, int&gt;".</summary>
         NameToken ParseTypeName()
         {
             Token name = Next();

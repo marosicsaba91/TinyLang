@@ -418,17 +418,22 @@ namespace Tiny.Compiler
             return TinyType.Error;
         }
 
-        /// <summary>List&lt;T&gt;, Set&lt;T&gt;, Map&lt;K, V&gt; or pair&lt;K, V&gt;.</summary>
+        /// <summary>list&lt;T&gt;, set&lt;T&gt;, map&lt;K, V&gt; or pair&lt;K, V&gt;.</summary>
         TinyType ResolveCollectionType(NameToken name)
         {
             int open = name.Text.IndexOf('<');
             string kind = open < 0 ? name.Text : name.Text.Substring(0, open);
+            if (LanguageSchema.OldCollectionName(kind) is string lower)
+            {
+                Error(name.Span, $"The collections are lowercase: write {lower + name.Text.Substring(kind.Length)}");
+                kind = lower;
+            }
             if (!LanguageSchema.IsGenericName(kind))
             {
-                Error(name.Span, $"'{kind}' has no type arguments: only List<T>, Set<T>, Map<K, V> and pair<K, V> have");
+                Error(name.Span, $"'{kind}' has no type arguments: only list<T>, set<T>, map<K, V> and pair<K, V> have");
                 return TinyType.Error;
             }
-            int want = kind == "Map" || kind == "pair" ? 2 : 1;
+            int want = kind == "map" || kind == "pair" ? 2 : 1;
             if ((name.Arguments?.Length ?? 0) != want)
             {
                 Error(name.Span, want == 2 ? $"A {kind} needs its key and value types, for example {kind}<string, int>" : $"A {kind} needs its item type, for example {kind}<int>");
@@ -442,8 +447,8 @@ namespace Tiny.Compiler
             }
             switch (kind)
             {
-                case "List": return _schema.ListOf(args[0]);
-                case "Set": return _schema.SetOf(args[0]);
+                case "list": return _schema.ListOf(args[0]);
+                case "set": return _schema.SetOf(args[0]);
                 case "pair": return _schema.PairOf(args[0], args[1]);
                 default: return _schema.MapOf(args[0], args[1]);
             }
@@ -650,7 +655,7 @@ namespace Tiny.Compiler
             bool isRef = d.IsRef;
             Expression init = d.Initializer;
             if (isRef && !type.IsError && !IsRefType(type))
-                Error(d.TypeName.Span, $"A [Ref] row needs a reference type, or a List, Set or Map of one (a Map's keys string, int or an enum), but '{type.Name}' is not one");
+                Error(d.TypeName.Span, $"A [Ref] row needs a reference type, or a list, set or map of one (a map's keys string, int or an enum), but '{type.Name}' is not one");
             if (init is ForkExpression fork)
             {
                 // Declared first, so the fork block can stop its own task: "task t = fork" … "stop t".
@@ -936,7 +941,7 @@ namespace Tiny.Compiler
             if (!t.IsError && RequireValue(c) && RequireTyped(c))
             {
                 if (!t.IsCollection)
-                    Error(c.Span, $"'for … in' goes over a List, a Set or a Map, not {Article(t)}");
+                    Error(c.Span, $"'for … in' goes over a list, a set or a map, not {Article(t)}");
                 else if (t.Kind != TypeKind.Map)
                     LoopVariableType(item, itemType, t.ElementType, t);
                 else if (!itemType.IsError && itemType != t.KeyType && itemType.Kind != TypeKind.Pair)
@@ -1149,8 +1154,8 @@ namespace Tiny.Compiler
             if (t.Kind != TypeKind.List && t.Kind != TypeKind.Map)
             {
                 Error(obj.Span, t.Kind == TypeKind.Set
-                    ? "A Set has no order, so it has no [ ]: use Contains, Add and Remove"
-                    : $"Only a List or a Map has [ ], not {Article(t)}");
+                    ? "A set has no order, so it has no [ ]: use Contains, Add and Remove"
+                    : $"Only a list or a map has [ ], not {Article(t)}");
                 return TinyType.Error;
             }
             Convert(index, t.Kind == TypeKind.List ? TinyType.Int : t.KeyType);
@@ -1606,7 +1611,7 @@ namespace Tiny.Compiler
             if (!e.Type.IsUntyped) return true;
             Error(e.Span, e.Type == TinyType.UntypedVector
                 ? "The type of this vector literal is unknown here. Store it in a typed variable first, for example Vector2 v = (1, 2)"
-                : "The type of this literal is unknown here. Store it in a typed variable first, for example List<int> list = [1, 2]");
+                : "The type of this literal is unknown here. Store it in a typed variable first, for example list<int> numbers = [1, 2]");
             e.Type = e.ConvertedType = TinyType.Error;
             return false;
         }
@@ -1755,9 +1760,9 @@ namespace Tiny.Compiler
             if (!target.IsCollection)
                 Error(c.Span, $"A [ ] literal can't be {Article(target)}");
             else if (c.Keys != null && target.Kind != TypeKind.Map)
-                Error(c.Span, $"'key: value' items make a Map, not {Article(target)}");
+                Error(c.Span, $"'key: value' items make a map, not {Article(target)}");
             else if (c.Keys == null && target.Kind == TypeKind.Map)
-                Error(c.Span, "A Map literal has 'key: value' items, for example [\"a\": 1, \"b\": 2]");
+                Error(c.Span, "A map literal has 'key: value' items, for example [\"a\": 1, \"b\": 2]");
             else
             {
                 for (int i = 0; i < c.Elements.Count; i++)

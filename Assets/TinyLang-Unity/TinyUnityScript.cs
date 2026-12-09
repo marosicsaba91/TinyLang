@@ -23,7 +23,7 @@ namespace Tiny
         public string typeName;
     }
 
-    /// <summary>A "[Ref] T name" object, or the items of a "[Ref] List&lt;T&gt; name" (Set, Map), matched by variable name.</summary>
+    /// <summary>A "[Ref] T name" object, or the items of a "[Ref] list&lt;T&gt; name" (set, map), matched by variable name.</summary>
     [Serializable]
     public sealed class TinyRef
     {

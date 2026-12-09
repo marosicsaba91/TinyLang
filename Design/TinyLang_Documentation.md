@@ -182,7 +182,7 @@ damage = Attack(target) * hitDir.x
 `[Ref] ILight lamp` written in the code is the object used **at runtime**. It is a row like `[In]` / `[Out]`: it has no value (`= ...` is an error), stands only at the top level, and the code can't assign it. The editor draws an Object field inline at the end of that line. Healthy references have no extra buttons, and you clear one with the Object field's "None".
 
 - Values are stored in a serialized dictionary keyed by variable name: `name → UnityEngine.Object`.
-- `[Ref] List<ILight> lamps`, `[Ref] Set<ILight>` and `[Ref] Map<string, ILight>` (keys string, int or an enum) hold several objects. Their cell shows the item count and a ▾ dropdown that lists an object field per item (a Map's key in front of it). The code can read them, not change them.
+- `[Ref] list<ILight> lamps`, `[Ref] set<ILight>` and `[Ref] map<string, ILight>` (keys string, int or an enum) hold several objects. Their cell shows the item count and a ▾ dropdown that lists an object field per item (a Map's key in front of it). The code can read them, not change them.
 - The declared type must be a whitelisted interface or `UnityEngine.Object` type. The Object field only accepts matching objects.
 - **Renames keep the reference.** On each recompile the old and new reference lists are compared. A reference with the same name is kept. When one name disappears and a new one of the same type appears at the same position, it counts as a rename, and the dictionary key moves with it.
 - **Deleting a reference line** removes its entry, recorded with Unity's Undo, so Ctrl+Z restores both the line and the object.

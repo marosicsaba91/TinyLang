@@ -161,7 +161,7 @@ namespace Tiny.Compiler.Tests
         public void WaitAllTakesAListOfTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("[Out] int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(0.45)\nList<task> all = [a, b]\nfloat p = wait all all\nn = 1");
+            Execution run = lv.Start("[Out] int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(0.45)\nlist<task> all = [a, b]\nfloat p = wait all all\nn = 1");
             run.Tick(0);
             run.Tick(0.1f);
             Assert.That(run.CurrentWait.Progress, Is.EqualTo((0.4f + 0.1f / 0.45f) / 2).Within(1e-4f));
@@ -174,7 +174,7 @@ namespace Tiny.Compiler.Tests
         public void WaitAnyTakesAListOfTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("[Out] int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(5)\nList<task> all = [a, b]\nwait any all\nn = IsRunning(b) ? 1 : 2\nstop b");
+            Execution run = lv.Start("[Out] int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(5)\nlist<task> all = [a, b]\nwait any all\nn = IsRunning(b) ? 1 : 2\nstop b");
             lv.RunAll(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo(1));
             Assert.That(lv.time, Is.LessThan(1));
@@ -184,7 +184,7 @@ namespace Tiny.Compiler.Tests
         public void StopTakesListsAndTasksTogether()
         {
             Level lv = new();
-            Execution run = lv.Start("task a = fork wait Seconds(5)\ntask b = fork wait Seconds(5)\ntask c = fork wait Seconds(5)\nList<task> some = [a, b]\nwait Frame()\nstop some, c\nwait all a, b, c");
+            Execution run = lv.Start("task a = fork wait Seconds(5)\ntask b = fork wait Seconds(5)\ntask c = fork wait Seconds(5)\nlist<task> some = [a, b]\nwait Frame()\nstop some, c\nwait all a, b, c");
             lv.RunAll(run);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(lv.time, Is.LessThan(1));
@@ -194,7 +194,7 @@ namespace Tiny.Compiler.Tests
         public void WaitAllOfAnEmptyListDoesNotWait()
         {
             Level lv = new();
-            Execution run = lv.Start("List<task> none = []\nwait all none\nLog(\"done\")");
+            Execution run = lv.Start("list<task> none = []\nwait all none\nLog(\"done\")");
             run.Tick(0);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
         }
@@ -519,7 +519,7 @@ namespace Tiny.Compiler.Tests
         public void RefCollectionsComeFromTheRefs()
         {
             Level lv = new();
-            Execution run = lv.Start("[Ref] List<ILight> lamps\n[Ref] Map<string, ILight> named\nfor (ILight l in lamps)\n\tFlash(l, 1)\nFlash(named[\"b\"], 2)\nLog(\"\" + lamps.Count)");
+            Execution run = lv.Start("[Ref] list<ILight> lamps\n[Ref] map<string, ILight> named\nfor (ILight l in lamps)\n\tFlash(l, 1)\nFlash(named[\"b\"], 2)\nLog(\"\" + lamps.Count)");
             run.refs["lamps"] = new List<object> { "x", "y" };
             run.refs["named"] = new Dictionary<string, object> { { "b", "z" } };
             lv.RunAll(run);

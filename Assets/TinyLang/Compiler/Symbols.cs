@@ -75,7 +75,7 @@ namespace Tiny.Compiler
 
         internal static TinyType CreateCollection(TypeKind kind, TinyType key, TinyType element)
         {
-            string name = kind == TypeKind.Map ? $"Map<{key.Name}, {element.Name}>" : kind == TypeKind.Pair ? $"pair<{key.Name}, {element.Name}>" : $"{kind}<{element.Name}>";
+            string name = kind == TypeKind.Map ? $"map<{key.Name}, {element.Name}>" : kind == TypeKind.Pair ? $"pair<{key.Name}, {element.Name}>" : $"{kind.ToString().ToLowerInvariant()}<{element.Name}>";
             return new(name, kind) { KeyType = key, ElementType = element };
         }
 

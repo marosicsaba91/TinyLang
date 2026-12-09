@@ -103,10 +103,10 @@ namespace Tiny.Compiler.Tests
             inv.items.Add("axe");
             Dictionary<string, object> vars = new()
 	            { ["inv"] = inv };
-            TinyLang.Run<TestLang_Extended>("[In] Inventory inv\n[Out] int n = 0\ninv.Items.Add(\"bow\")\nList<string> all = inv.Items\nn = all.Count", vars);
+            TinyLang.Run<TestLang_Extended>("[In] Inventory inv\n[Out] int n = 0\ninv.Items.Add(\"bow\")\nlist<string> all = inv.Items\nn = all.Count", vars);
             Assert.That(inv.items, Is.EqualTo(new[] { "axe", "bow" }));
             Assert.That(vars["n"], Is.EqualTo(2));
-            Assert.That(Lang.FindType(typeof(Dictionary<string, List<int>>)).Name, Is.EqualTo("Map<string, List<int>>"));
+            Assert.That(Lang.FindType(typeof(Dictionary<string, List<int>>)).Name, Is.EqualTo("map<string, list<int>>"));
         }
 
         [Test]
@@ -157,8 +157,8 @@ namespace Tiny.Compiler.Tests
             Dictionary<string, object> vars = new()
 	            { ["inv"] = null };
             TinyLang.Run<TestLang_Extended>(
-                "[In] Inventory inv\nLog(3)\nLog(0.5)\nLog(true)\nSpan sp = (1, 2)\nLog(sp)\nList<int> l = [1, 2, 3]\nLog(l)\n" +
-                "Set<string> s = [\"a\"]\nLog(\"set\", s)\nMap<string, float> m = [\"a\": 1.5]\nLog(m)\nLog(inv)\nLog(\"n\", 1 + 2)", vars);
+                "[In] Inventory inv\nLog(3)\nLog(0.5)\nLog(true)\nSpan sp = (1, 2)\nLog(sp)\nlist<int> l = [1, 2, 3]\nLog(l)\n" +
+                "set<string> s = [\"a\"]\nLog(\"set\", s)\nmap<string, float> m = [\"a\": 1.5]\nLog(m)\nLog(inv)\nLog(\"n\", 1 + 2)", vars);
             Assert.That(Lang.logged, Is.EqualTo(new[] { "3", "0.5", "true", "1..2", "[1, 2, 3]", "set [\"a\"]", "[\"a\": 1.5]", "none", "n 3" }));
         }
 
@@ -166,7 +166,7 @@ namespace Tiny.Compiler.Tests
         public void ObjectParameterGetsTheValueAsItIs()
         {
             Dictionary<string, object> vars = new();
-            TinyLang.Run<TestLang_Extended>("[Out] string a = \"\"\n[Out] string b = \"\"\nList<int> l = [1, 2]\nMap<string, int> m = [\"x\": 1]\n" +
+            TinyLang.Run<TestLang_Extended>("[Out] string a = \"\"\n[Out] string b = \"\"\nlist<int> l = [1, 2]\nmap<string, int> m = [\"x\": 1]\n" +
                                             "a = Describe(l)\nb = Describe(m)", vars);
             Assert.That(vars["a"], Is.EqualTo("[1, 2]"));
             Assert.That(vars["b"], Is.EqualTo("[\"x\": 1]"));
@@ -186,7 +186,7 @@ namespace Tiny.Compiler.Tests
         {
             Dictionary<string, object> vars = new()
 	            { ["inv"] = null };
-            TinyLang.Run<TestLang_Extended>("[In] Inventory inv\n[Out] string o = \"\"\nList<float> l = [0.5, 2]\no = \"l=\" + l + \" inv=\" + inv + \" t=\" + true", vars);
+            TinyLang.Run<TestLang_Extended>("[In] Inventory inv\n[Out] string o = \"\"\nlist<float> l = [0.5, 2]\no = \"l=\" + l + \" inv=\" + inv + \" t=\" + true", vars);
             Assert.That(vars["o"], Is.EqualTo("l=[0.5, 2] inv=none t=true"));
         }
 
@@ -261,7 +261,7 @@ namespace Tiny.Compiler.Tests
         public void RefCollectionsAreBuiltFromAnyCSharpCollection()
         {
             TinyMethod<TestLang_Extended, None, (int count, int gold)> m = new(
-                "[Out] int count = 0\n[Out] int gold = 0\n[Ref] List<Inventory> bags\n[Ref] Map<int, Inventory> byId\n" +
+                "[Out] int count = 0\n[Out] int gold = 0\n[Ref] list<Inventory> bags\n[Ref] map<int, Inventory> byId\n" +
                 "count = bags.Count\ngold = bags[0].gold + bags[2].gold + byId[7].gold");
             TestRefs refs = new();
             refs.values["bags"] = new List<object> { new Inventory { gold = 1 }, "not a bag", new Inventory { gold = 2 } };
@@ -273,7 +273,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ARefListOfItsOwnTypeIsShared()
         {
-            TinyMethod<TestLang_Extended, None, int> m = new("[Out] int result = 0\n[Ref] List<Inventory> bags\nresult = bags.Count");
+            TinyMethod<TestLang_Extended, None, int> m = new("[Out] int result = 0\n[Ref] list<Inventory> bags\nresult = bags.Count");
             List<Inventory> bags = new() { new Inventory() };
             m.Refs["bags"] = bags;
             Assert.That(m.Run(default), Is.EqualTo(1));

@@ -208,10 +208,10 @@ namespace Tiny.Unity.Tests
         public void RefListsComeFromTheInspectorObjects()
         {
             TinyUnityMethod<TinyLangTestCombat, None, float> f = new()
-                { Code = "[Out] float result = 0\n[Ref] List<IStats> all\nfor (IStats s in all)\n\tresult += Attack(s)" };
+                { Code = "[Out] float result = 0\n[Ref] list<IStats> all\nfor (IStats s in all)\n\tresult += Attack(s)" };
             TestStats a = Stats(10, 0), b = Stats(5, 0);
             f.refs.Add(new()
-                { name = "all", typeName = "List<IStats>", items = new() { a, b } });
+                { name = "all", typeName = "list<IStats>", items = new() { a, b } });
             try
             {
                 Assert.That(f.Run(default), Is.EqualTo(15f));

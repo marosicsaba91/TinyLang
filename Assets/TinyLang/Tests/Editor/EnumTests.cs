@@ -64,14 +64,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void InputsOutputsFunctionsAndCollections()
         {
-            Assert.That(Out("[In] Element e\n[Out] Element o\nMap<Element, int> m = [Element.Fire: 1]\nList<Element> l = [e]\no = m.ContainsKey(l[0]) ? Weakness(e) : e", Element.Fire),
+            Assert.That(Out("[In] Element e\n[Out] Element o\nmap<Element, int> m = [Element.Fire: 1]\nlist<Element> l = [e]\no = m.ContainsKey(l[0]) ? Weakness(e) : e", Element.Fire),
                 Is.EqualTo(Element.Water));
         }
 
         [Test]
         public void EnumValuesAreInputDefaults()
         {
-            Assert.That(Out("[In] Element e = Element.Earth\n[In] List<Element> l = [Element.Fire, Element.All]\n[Out] string o\no = e + \" \" + l"), Is.EqualTo("Earth [Fire, All]"));
+            Assert.That(Out("[In] Element e = Element.Earth\n[In] list<Element> l = [Element.Fire, Element.All]\n[Out] string o\no = e + \" \" + l"), Is.EqualTo("Earth [Fire, All]"));
             TestUtil.AssertError(Compile("[In] int e = Element.Fire.Value"), "default must be a literal");
         }
 

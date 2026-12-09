@@ -64,8 +64,11 @@ namespace Tiny.Compiler
 
         // ---- Collections --------------------------------------------------------------------
 
-        /// <summary>The generic collection types: List&lt;T&gt;, Set&lt;T&gt; and Map&lt;K, V&gt;.</summary>
-        public static bool IsCollectionName(string name) => name == "List" || name == "Set" || name == "Map";
+        /// <summary>The generic collection types: list&lt;T&gt;, set&lt;T&gt; and map&lt;K, V&gt;.</summary>
+        public static bool IsCollectionName(string name) => name == "list" || name == "set" || name == "map";
+
+        /// <summary>List, Set and Map: the collections' names before they became lowercase (2026-12-09), or null.</summary>
+        public static string OldCollectionName(string name) => name == "List" || name == "Set" || name == "Map" ? name.ToLowerInvariant() : null;
 
         /// <summary>The built-in generic types: the collections and pair&lt;K, V&gt;.</summary>
         public static bool IsGenericName(string name) => IsCollectionName(name) || name == "pair";

@@ -471,9 +471,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RefNeedsAReferenceType()
         {
-            AssertSingleError(Coroutine("[Ref] int x\nLog(\"\" + x)"), "A [Ref] row needs a reference type, or a List, Set or Map of one (a Map's keys string, int or an enum), but 'int' is not one");
-            AssertSingleError(Coroutine("[Ref] List<int> x\nLog(\"\" + x)"), "but 'List<int>' is not one");
-            AssertSingleError(Coroutine("[Ref] Map<ILight, IDoor> x\nLog(\"\" + x)"), "but 'Map<ILight, IDoor>' is not one");
+            AssertSingleError(Coroutine("[Ref] int x\nLog(\"\" + x)"), "A [Ref] row needs a reference type, or a list, set or map of one (a map's keys string, int or an enum), but 'int' is not one");
+            AssertSingleError(Coroutine("[Ref] list<int> x\nLog(\"\" + x)"), "but 'list<int>' is not one");
+            AssertSingleError(Coroutine("[Ref] map<ILight, IDoor> x\nLog(\"\" + x)"), "but 'map<ILight, IDoor>' is not one");
         }
 
         [Test]
@@ -624,7 +624,7 @@ namespace Tiny.Compiler.Tests
         public void WaitIsAKeyword()
         {
             AssertClean(Coroutine("int all = 1\nint any = 2\nbool until = true\nwait until until\nLog(\"\" + (all + any))"));
-            AssertClean(Coroutine("task a = fork\n\twait Frame()\nList<task> l = [a]\nprog = (wait all l) / 2\nwait any a, a"));
+            AssertClean(Coroutine("task a = fork\n\twait Frame()\nlist<task> l = [a]\nprog = (wait all l) / 2\nwait any a, a"));
             AssertError(Coroutine("int wait = 1"), "'wait' is a keyword");
             AssertSingleError(Coroutine("Seconds(1)"), "'Seconds' waits: write wait Seconds(…)");
             AssertSingleError(Coroutine("bool b = true\nuntil(b)"), "'until' waits: write wait until …");
@@ -700,8 +700,8 @@ namespace Tiny.Compiler.Tests
             AssertClean(Coroutine("task a = fork\n\twait Frame()\ntask b = fork\n\twait Frame()\nstop a, b\nstop a"));
             AssertError(Coroutine("task t = fork\n\twait Frame()\nstop\nwait all t"), "'stop' needs the tasks to stop");
             AssertSingleError(Coroutine("stop 1"), "");
-            AssertClean(Coroutine("task a = fork\n\twait Frame()\nList<task> all = [a]\nstop all, a\nwait any all"));
-            AssertSingleError(Coroutine("List<int> n = [1]\nstop n"), "");
+            AssertClean(Coroutine("task a = fork\n\twait Frame()\nlist<task> all = [a]\nstop all, a\nwait any all"));
+            AssertSingleError(Coroutine("list<int> n = [1]\nstop n"), "");
             AssertError(Coroutine("Stop(1)"), "Unknown function 'Stop'");
             AssertError(Coroutine("int stop = 1"), "'stop' is a keyword");
         }
@@ -789,11 +789,11 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RefCollectionsAreReadOnly()
         {
-            AssertClean(Coroutine("[Ref] List<ILight> lamps\n[Ref] Set<IDoor> doors\n[Ref] Map<string, ILight> named\nfor (ILight l in lamps)\n\tFlash(l, 1)\nFlash(lamps[0], 1)\nFlash(named[\"a\"], lamps.Count)\nList<ILight> copy = lamps\nwait until doors.Count > copy.Count"));
-            AssertSingleError(Coroutine("[Ref] List<ILight> lamps\n[Ref] ILight a\nlamps.Add(a)"), "'lamps' is a [Ref] row: its items are set in the Inspector, and the code can't change them");
-            AssertSingleError(Coroutine("[Ref] List<ILight> lamps\n[Ref] ILight a\nlamps[0] = a"), "'lamps' is a [Ref] row");
-            AssertSingleError(Coroutine("[Ref] Map<int, ILight> m\nm.Remove(1)"), "'m' is a [Ref] row");
-            AssertSingleError(Coroutine("[Ref] List<ILight> a\n[Ref] List<ILight> b\na = b"), "'a' is a [Ref] row");
+            AssertClean(Coroutine("[Ref] list<ILight> lamps\n[Ref] set<IDoor> doors\n[Ref] map<string, ILight> named\nfor (ILight l in lamps)\n\tFlash(l, 1)\nFlash(lamps[0], 1)\nFlash(named[\"a\"], lamps.Count)\nlist<ILight> copy = lamps\nwait until doors.Count > copy.Count"));
+            AssertSingleError(Coroutine("[Ref] list<ILight> lamps\n[Ref] ILight a\nlamps.Add(a)"), "'lamps' is a [Ref] row: its items are set in the Inspector, and the code can't change them");
+            AssertSingleError(Coroutine("[Ref] list<ILight> lamps\n[Ref] ILight a\nlamps[0] = a"), "'lamps' is a [Ref] row");
+            AssertSingleError(Coroutine("[Ref] map<int, ILight> m\nm.Remove(1)"), "'m' is a [Ref] row");
+            AssertSingleError(Coroutine("[Ref] list<ILight> a\n[Ref] list<ILight> b\na = b"), "'a' is a [Ref] row");
         }
 
         [Test]
