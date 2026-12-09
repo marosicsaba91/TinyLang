@@ -2321,30 +2321,23 @@ namespace Tiny.Editor
 				}
 			}
 
-			const float small = 26, gap = 2;
-			float h = Line, right = r.xMax;
-
-			Rect Take(float width)
-			{
-				right -= width;
-				Rect rect = new(right, r.y, width, h);
-				right -= gap;
-				return rect;
-			}
-
-			Rect close = Take(20),
-				next = Take(small),
-				previous = Take(small),
-				count = Take(72),
-				word = Take(small),
-				matchCase = Take(small);
+			// Both rows' buttons take the same block at the right: Aa ab | ↑ ↓ | × above, Replace All below.
+			const float small = 24, gap = 4;
+			float h = Line, block = small * 5 + gap * 2, left = r.xMax - block;
+			Rect matchCase = new(left, r.y, small, h),
+				word = new(left + small, r.y, small, h),
+				previous = new(word.xMax + gap, r.y, small, h),
+				next = new(previous.xMax, r.y, small, h),
+				close = new(next.xMax + gap, r.y, small, h);
+			Rect field = new(r.x, r.y, left - gap - r.x, h);
 
 			EditorGUI.BeginChangeCheck();
 			GUI.SetNextControlName(findName);
-			s.findText = EditorGUI.TextField(new Rect(r.x, r.y, right - r.x, h), s.findText);
-			s.matchCase = GUI.Toggle(matchCase, s.matchCase, new GUIContent("Aa", "Match case"),
-				EditorStyles.miniButton);
-			s.wholeWord = GUI.Toggle(word, s.wholeWord, new GUIContent("ab", "Whole word"), EditorStyles.miniButton);
+			s.findText = EditorGUI.TextField(field, s.findText);
+			if (Command(matchCase, CommandStyle.Left, new GUIContent("Aa", "Match case"), true, false, toggled: s.matchCase))
+				{ s.matchCase = !s.matchCase; GUI.changed = true; }
+			if (Command(word, CommandStyle.Right, new GUIContent("ab", "Whole word"), true, false, toggled: s.wholeWord))
+				{ s.wholeWord = !s.wholeWord; GUI.changed = true; }
 			if (EditorGUI.EndChangeCheck())
 			{
 				s.findFromCaret = true;
@@ -2370,16 +2363,16 @@ namespace Tiny.Editor
 
 			string counted = matches.Count > 0 ? (s.findCurrent + 1) + " of " + matches.Count :
 				s.findText.Length > 0 ? "No results" : "";
-			GUI.Label(count, counted, CodeStyles.Summary);
-			using (new EditorGUI.DisabledScope(matches.Count == 0))
-			{
-				if (GUI.Button(previous, new GUIContent("↑", "Previous match (Shift+Enter)"), EditorStyles.miniButton))
-					StepMatch(s, matches.Count, -1);
-				if (GUI.Button(next, new GUIContent("↓", "Next match (Enter)"), EditorStyles.miniButton))
-					StepMatch(s, matches.Count, 1);
-			}
+			// The count sits inside the find field, at its right end.
+			_countStyle ??= new GUIStyle(CodeStyles.Summary) { alignment = TextAnchor.MiddleRight };
+			GUI.Label(new Rect(field.xMax - 84, r.y, 80, h), counted, _countStyle);
+			bool any = matches.Count > 0;
+			if (Command(previous, CommandStyle.Left, new GUIContent("↑", "Previous match (Shift+Enter)"), any, false))
+				StepMatch(s, matches.Count, -1);
+			if (Command(next, CommandStyle.Right, new GUIContent("↓", "Next match (Enter)"), any, false))
+				StepMatch(s, matches.Count, 1);
 
-			if (GUI.Button(close, new GUIContent("×", "Close (Esc)"), EditorStyles.miniButton))
+			if (Command(close, CommandStyle.Single, new GUIContent("×", "Close (Esc)"), true, false))
 			{
 				CloseFind(s, property, matches);
 				return;
@@ -2387,20 +2380,16 @@ namespace Tiny.Editor
 
 			if (!s.replaceOpen) return;
 			float y = r.y + h + _spacing;
-			right = r.xMax - 20 - gap;
-			Rect all = new(right - 40, y, 40, h);
-			Rect one = new(all.x - gap - 60, y, 60, h);
+			Rect one = new(left, y, block - 44, h), all = new(one.xMax, y, 44, h);
 			GUI.SetNextControlName(replaceName);
-			s.replaceText = EditorGUI.TextField(new Rect(r.x, y, one.x - gap - r.x, h), s.replaceText);
-			using (new EditorGUI.DisabledScope(matches.Count == 0))
-			{
-				if (GUI.Button(one, new GUIContent("Replace", "Replace this match (Enter in the replace field)"),
-					    EditorStyles.miniButton))
-					ReplaceCurrent(property, m, s, matches);
-				if (GUI.Button(all, new GUIContent("All", "Replace every match"), EditorStyles.miniButton))
-					ReplaceAll(property, m, s, matches);
-			}
+			s.replaceText = EditorGUI.TextField(new Rect(r.x, y, field.width, h), s.replaceText);
+			if (Command(one, CommandStyle.Left, new GUIContent("Replace", "Replace this match (Enter in the replace field)"), any, false))
+				ReplaceCurrent(property, m, s, matches);
+			if (Command(all, CommandStyle.Right, new GUIContent("All", "Replace every match"), any, false))
+				ReplaceAll(property, m, s, matches);
 		}
+
+		static GUIStyle _countStyle;
 
 		static void StepMatch(State s, int count, int direction)
 		{
