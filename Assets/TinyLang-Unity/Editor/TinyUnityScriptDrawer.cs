@@ -1618,6 +1618,30 @@ namespace Tiny.Editor
 			return row;
 		}
 
+		static Color CaretMarkColor => EditorGUIUtility.isProSkin ? Color.white : Color.black;
+
+		/// <summary>The whole-word places of the word at <paramref name="caret"/> in the table's text (line = row), or none.</summary>
+		static List<Occurrence> WordOccurrences(string text, int caret)
+		{
+			List<Occurrence> list = new();
+			int start = Mathf.Clamp(caret, 0, text.Length), end = start;
+			while (start > 0 && WordChar(text, start - 1)) start--;
+			while (WordChar(text, end)) end++;
+			if (end == start) return list;
+			string word = text.Substring(start, end - start);
+			int row = 0, next = 0;
+			for (int i = text.IndexOf(word, StringComparison.Ordinal); i >= 0; i = text.IndexOf(word, i + word.Length, StringComparison.Ordinal))
+			{
+				if (WordChar(text, i - 1) || WordChar(text, i + word.Length)) continue;
+				for (; next < i; next++)
+					if (text[next] == '\n')
+						row++;
+				list.Add(new Occurrence { name = word, start = i, end = i + word.Length, line = row });
+			}
+
+			return list;
+		}
+
 		void DrawVariables(Rect area, float valueWidth, SerializedProperty property, Model m)
 		{
 			State state = StateOf(property);
@@ -1632,6 +1656,8 @@ namespace Tiny.Editor
 			bool focused = GUI.GetNameOfFocusedControl() == varsName;
 			List<Occurrence> matches = FindMatches(state, m);
 			int caretRow = RowAt(text, state.varCursor);
+			// The word at the caret (a role, a type or a name) and where else it is in the table.
+			List<Occurrence> same = WordOccurrences(text, state.varCursor);
 
 			// Whole rows, like the code.
 			if (e.type == EventType.ScrollWheel && e.delta.y != 0 && maxScroll > 0 && area.Contains(e.mousePosition))
@@ -1692,18 +1718,36 @@ namespace Tiny.Editor
 				float cellWidth = innerWidth - cellX;
 				int first = Mathf.FloorToInt(state.varScroll.y / lineH);
 				int last = Mathf.Min(list.Count, first + visible + 1);
-				// All rows' "[Role] type name" as one text, like the code box: drawn in color, with the same text
-				// see-through on top to select (across rows too) and copy.
-				Rect textRect = new(nameX, 0, Mathf.Max(0, cellX - _codeGap - nameX), Mathf.Max(lineH, list.Count * lineH));
-				GUIStyle inputStyle = CodeStyles.CodeEdit(false);
 				if (e.type == EventType.Repaint)
-				{
 					for (int i = first; i < last; i++)
 						CodeStyles.Gutter.Draw(new Rect(_breakWidth + _pointerWidth, i * lineH, numberWidth, lineH),
 							new GUIContent(list[i].line.ToString(CultureInfo.InvariantCulture)), false, false, false, false);
-					if (focused && caretRow < list.Count)
-						EditorGUI.DrawRect(new Rect(textRect.x, caretRow * lineH, textRect.width, lineH), OccurrenceColor);
+
+				// All rows' "[Role] type name" as one text, like the code box: drawn in color, with the same text
+				// see-through on top to select (across rows too) and copy. The text rect is as wide as the longest
+				// row and a row taller than the rows, clipped to the column: a narrower one made the text editor
+				// scroll its text inside it, so the selection no longer matched the drawn text.
+				GUIStyle inputStyle = CodeStyles.CodeEdit(false);
+				string longest = "";
+				foreach (string rowText in text.Split('\n'))
+					if (rowText.Length > longest.Length)
+						longest = rowText;
+				Rect column = new(nameX, 0, Mathf.Max(0, cellX - _codeGap - nameX), contentHeight);
+				Rect textRect = new(0, 0, Mathf.Max(column.width, inputStyle.CalcSize(new GUIContent(longest)).x + 40),
+					Mathf.Max(contentHeight, (list.Count + 1) * lineH));
+				GUI.BeginGroup(column);
+				if (e.type == EventType.Repaint)
+				{
 					GUIContent plain = new(text);
+					if (focused && caretRow < list.Count)
+						EditorGUI.DrawRect(new Rect(0, caretRow * lineH, column.width, lineH), OccurrenceColor);
+					if (focused)
+						foreach (Occurrence o in same)
+						{
+							Vector2 a = inputStyle.GetCursorPixelPosition(textRect, plain, o.start);
+							Vector2 b = inputStyle.GetCursorPixelPosition(textRect, plain, o.end);
+							EditorGUI.DrawRect(new Rect(a.x, a.y, Mathf.Max(2, b.x - a.x), lineH), OccurrenceColor);
+						}
 					for (int i = 0; i < matches.Count; i++)
 					{
 						Occurrence o = matches[i];
@@ -1734,6 +1778,8 @@ namespace Tiny.Editor
 					state.varSelect = editor.selectIndex;
 				}
 
+				GUI.EndGroup();
+
 				for (int i = first; i < last; i++)
 				{
 					VariableRow row = list[i];
@@ -1761,8 +1807,9 @@ namespace Tiny.Editor
 						EditorGUI.DrawRect(new Rect(strip.x, y, strip.width, h), color);
 					}
 
+					foreach (Occurrence o in same) Mark(o.line, NameMarkColor);
 					foreach (Occurrence o in matches) Mark(o.line, SearchMarkColor);
-					Mark(caretRow, NameMarkColor);
+					Mark(caretRow, CaretMarkColor);
 				});
 		}
 
