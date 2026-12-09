@@ -1646,7 +1646,7 @@ namespace Tiny.Editor
 
 		// ---- Scroll bar -----------------------------------------------------------------------------
 		// One bar right of the code (and of the variables table) for scrolling and for the marks: the whole
-		// content in the box's height, a line down its middle as the track, a tick where the pointers,
+		// content in the box's height, a tick where the pointers,
 		// breakpoints, errors, warnings, find matches and the occurrences of the name at the caret are, and a
 		// see-through thumb over the lines in view. Dragging the thumb scrolls by whole lines; a click beside it
 		// centers that spot (and the drag goes on from there). Always shown, even when everything fits.
@@ -1698,8 +1698,6 @@ namespace Tiny.Editor
 				{
 					bool pro = EditorGUIUtility.isProSkin;
 					EditorGUI.DrawRect(bar, pro ? new Color(0, 0, 0, 0.2f) : new Color(0, 0, 0, 0.08f));
-					EditorGUI.DrawRect(new Rect(bar.x + Mathf.Floor(bar.width / 2), bar.y, 1, bar.height),
-						pro ? new Color(1, 1, 1, 0.12f) : new Color(0, 0, 0, 0.15f));
 					marks?.Invoke(bar);
 					bool active = GUIUtility.hotControl == id, hover = bar.Contains(e.mousePosition);
 					float alpha = active ? 0.3f : hover ? 0.22f : 0.14f;
