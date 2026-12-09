@@ -535,11 +535,12 @@ namespace Tiny.Editor
 					DrawControls(new Rect(body.x, y, body.width, _buttonHeight), property, m);
 					y += _buttonHeight + _spacing;
 					float findHeight = FindHeight(StateOf(property));
-					DrawFind(new Rect(body.x, y, body.width, findHeight), property, m);
-					y += findHeight;
 					float boxHeight = BoxHeight(m, StateOf(property));
-					DrawBox(new Rect(body.x, y, body.width, boxHeight), property, m);
-					y += boxHeight + _spacing;
+					// The box before the find bar above it: the code's control id then stays the same when the bar
+					// opens or closes, so the focus given back to it on closing lands on it.
+					DrawBox(new Rect(body.x, y + findHeight, body.width, boxHeight), property, m);
+					DrawFind(new Rect(body.x, y, body.width, findHeight), property, m);
+					y += findHeight + boxHeight + _spacing;
 					DrawPanel(new Rect(body.x, y, body.width, PanelHeight(m)), property, m);
 				}
 				finally
