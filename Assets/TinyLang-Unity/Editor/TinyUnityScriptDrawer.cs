@@ -1390,7 +1390,7 @@ namespace Tiny.Editor
 					}
 
 					if (focusedHere) KeepCaretOutOfTabs(state);
-					// The find bar closed on a match: the code gets the focus back with the match selected.
+					// The find bar closed: the code gets the focus back with its caret and selection from before.
 					if (focusedHere && state.selectStart >= 0 && e.type == EventType.Repaint &&
 					    FocusedTextEditor() is TextEditor pickEditor &&
 					    pickEditor.text == code)
@@ -2302,7 +2302,7 @@ namespace Tiny.Editor
 				if (e.keyCode == KeyCode.Escape || (e.keyCode == KeyCode.F && ActionKey(e)))
 				{
 					e.Use();
-					CloseFind(s, property, matches);
+					CloseFind(s, property);
 					return;
 				}
 
@@ -2374,7 +2374,7 @@ namespace Tiny.Editor
 
 			if (Command(close, CommandStyle.Single, new GUIContent("×", "Close (Esc)"), true, false))
 			{
-				CloseFind(s, property, matches);
+				CloseFind(s, property);
 				return;
 			}
 
@@ -2399,17 +2399,16 @@ namespace Tiny.Editor
 			RepaintView();
 		}
 
-		/// <summary>Closes the bar; the code gets the focus back with the current match selected.</summary>
-		static void CloseFind(State s, SerializedProperty property, List<Occurrence> matches)
+		/// <summary>
+		/// Closes the bar; the code gets the focus back with the caret (and selection) where it was before the
+		/// search, scrolled into view.
+		/// </summary>
+		static void CloseFind(State s, SerializedProperty property)
 		{
 			s.findOpen = s.replaceOpen = false;
-			if (matches.Count > 0)
-			{
-				Occurrence o = matches[Mathf.Clamp(s.findCurrent, 0, matches.Count - 1)];
-				s.selectStart = o.start;
-				s.selectEnd = o.end;
-			}
-
+			s.selectStart = s.select;
+			s.selectEnd = s.cursor;
+			s.vScrollCaret = -1;
 			GUI.FocusControl("TinyCode_" + FieldKey(property));
 			RepaintView();
 		}
