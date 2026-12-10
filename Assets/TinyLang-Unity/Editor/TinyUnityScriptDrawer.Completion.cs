@@ -29,7 +29,8 @@ namespace Tiny.Editor
 			public int selected, scroll;
 			public Rect anchor; // the word's start, on screen
 
-			// The first letter of a name, or a '.' after a name, just typed (the code index after it): the next pass opens the list.
+			// The first letter of a name, or a '.' after a name, just typed (the code index after it), or the shortcut
+			// (int.MaxValue: at the caret): the next pass opens the list.
 			public int pendingOpen = -1;
 		}
 
@@ -166,16 +167,16 @@ namespace Tiny.Editor
 			// Unity also runs the drawer outside the view to look up tooltips, where nothing has the focus.
 			if (!InEditorView) return;
 			CompletionState c = CompletionOf(property);
+			int caret = CodeIndex(m.display, focused && FocusedTextEditor() is TextEditor te ? te.cursorIndex : state.cursor);
 			if (c.pendingOpen >= 0)
 			{
-				int at = c.pendingOpen;
+				int at = c.pendingOpen == int.MaxValue ? caret : c.pendingOpen;
 				c.pendingOpen = -1;
 				if (focused && at <= m.code.Length) OpenCompletion(property, m, at);
 			}
 
 			if (!c.open) return;
 			Event e = Event.current;
-			int caret = CodeIndex(m.display, focused && FocusedTextEditor() is TextEditor te ? te.cursorIndex : state.cursor);
 			if (!focused || e.type == EventType.MouseDown || caret < c.start || caret > m.code.Length ||
 			    m.code.Substring(c.start, caret - c.start).Any(ch => !IdentChar(ch)))
 			{

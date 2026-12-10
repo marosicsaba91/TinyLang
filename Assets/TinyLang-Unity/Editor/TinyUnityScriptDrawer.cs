@@ -2610,7 +2610,9 @@ namespace Tiny.Editor
 					RunAt(command, property, m, state, CodeIndex(m.display, state.cursor));
 					break;
 				case TinyCommand.Complete when inCode:
-					OpenCompletion(property, m, CodeIndex(m.display, FocusedTextEditor() is TextEditor caretEditor ? caretEditor.cursorIndex : state.cursor));
+					// Opened in the next pass, like the list a typed letter opens: opened in the key's own (then used) pass it stayed shut.
+					CompletionOf(property).pendingOpen = int.MaxValue;
+					RepaintView();
 					break;
 				case TinyCommand.Format when inCode:
 					string formatted = Formatter.Format(m.code);
