@@ -1330,6 +1330,12 @@ namespace Tiny.Editor
 					int keepCursor = -1, keepSelect = -1;
 					Event e = Event.current;
 					bool focusedHere = GUI.GetNameOfFocusedControl() == controlName;
+					if (focusedHere && TinyShortcuts.Match(e, out TinyCommand? command))
+					{
+						e.Use();
+						if (command is TinyCommand c) RunCommand(c, property, m, state, true);
+					}
+
 					if (e.type == EventType.KeyDown && focusedHere &&
 					    (e.keyCode == KeyCode.Tab || e.character == '\t' || e.keyCode == KeyCode.Backspace ||
 					     e.keyCode == KeyCode.Delete))
@@ -1386,35 +1392,6 @@ namespace Tiny.Editor
 						if (redo) Undo.PerformRedo();
 						else Undo.PerformUndo();
 						GUIUtility.ExitGUI();
-					}
-
-					// Ctrl+S (Cmd+S) too: GUI.TextArea uses up every key without a character, so the Save shortcut
-					// never saw it while the caret was in the code.
-					if (focusedHere && e.type == EventType.KeyDown && e.keyCode == KeyCode.S && !e.shift && !e.alt &&
-					    ActionKey(e))
-					{
-						e.Use();
-						EditorApplication.delayCall += () => EditorApplication.ExecuteMenuItem("File/Save");
-					}
-
-					// Ctrl+F / Ctrl+H open the find bar (with replace), filled with the selected text.
-					if (focusedHere && e.type == EventType.KeyDown &&
-					    (e.keyCode == KeyCode.F || e.keyCode == KeyCode.H) && !e.alt && ActionKey(e))
-					{
-						e.Use();
-						if (e.keyCode == KeyCode.F && state.findOpen)
-						{
-							// Ctrl+F toggles: it closes an open bar.
-							state.findOpen = state.replaceOpen = false;
-							RepaintView();
-						}
-						else
-						{
-							string selected = FocusedTextEditor() is TextEditor selEditor
-								? FromDisplay(selEditor.SelectedText)
-								: "";
-							OpenFind(state, e.keyCode == KeyCode.H, selected);
-						}
 					}
 
 					if (focusedHere) FollowUndo(state, code);
@@ -1723,16 +1700,10 @@ namespace Tiny.Editor
 
 			if (focused)
 			{
-				// Ctrl+F / Ctrl+H open the find bar (no replace here), filled with the selected text; Ctrl+F closes it.
-				if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.F || e.keyCode == KeyCode.H) && !e.alt && ActionKey(e))
+				if (TinyShortcuts.Match(e, out TinyCommand? command))
 				{
 					e.Use();
-					if (e.keyCode == KeyCode.F && state.findOpen)
-					{
-						state.findOpen = state.replaceOpen = false;
-						RepaintView();
-					}
-					else OpenFind(state, false, FocusedTextEditor() is TextEditor te ? te.SelectedText : "");
+					if (command is TinyCommand c) RunCommand(c, property, m, state, false);
 				}
 				// The text can be selected and copied, not changed: typing, deleting, cutting and pasting are eaten.
 				else if (e.type == EventType.KeyDown && !ActionKey(e) && (e.character != 0 || e.keyCode is KeyCode.Backspace
@@ -2604,6 +2575,26 @@ namespace Tiny.Editor
 			return list;
 		}
 
+		/// <summary>A shortcut (or a context menu item) of the code box, or (<paramref name="inCode"/> false) of the variables table.</summary>
+		void RunCommand(TinyCommand command, SerializedProperty property, Model m, State state, bool inCode)
+		{
+			switch (command)
+			{
+				case TinyCommand.Find when state.findOpen:
+					state.findOpen = state.replaceOpen = false;
+					RepaintView();
+					break;
+				case TinyCommand.Find or TinyCommand.Replace:
+					string selected = FocusedTextEditor() is TextEditor te ? te.SelectedText : "";
+					OpenFind(state, inCode && command == TinyCommand.Replace, inCode ? FromDisplay(selected) : selected);
+					break;
+				// GUI.TextArea uses up every key without a character, so the Save shortcut never saw it in the code.
+				case TinyCommand.Save:
+					EditorApplication.delayCall += () => EditorApplication.ExecuteMenuItem("File/Save");
+					break;
+			}
+		}
+
 		void DrawFind(Rect r, SerializedProperty property, Model m)
 		{
 			State s = StateOf(property);
@@ -2615,11 +2606,18 @@ namespace Tiny.Editor
 
 			if (e.type == EventType.KeyDown && (focused == findName || focused == replaceName))
 			{
-				if (e.keyCode == KeyCode.Escape || (e.keyCode == KeyCode.F && ActionKey(e)))
+				TinyCommand? command = null;
+				if (e.keyCode == KeyCode.Escape || (TinyShortcuts.Match(e, out command) && command == TinyCommand.Find))
 				{
 					e.Use();
 					CloseFind(s, property, true);
 					return;
+				}
+
+				if (command != null)
+				{
+					e.Use();
+					if (command == TinyCommand.Replace) s.replaceOpen = !s.replaceOpen;
 				}
 
 				if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
@@ -2630,11 +2628,6 @@ namespace Tiny.Editor
 				}
 				// Enter's character event too: the text field would end its editing on it.
 				else if (e.character == '\n' || e.character == '\r') e.Use();
-				else if (e.keyCode == KeyCode.H && ActionKey(e))
-				{
-					e.Use();
-					s.replaceOpen = !s.replaceOpen;
-				}
 			}
 
 			// Both rows' buttons take the same block at the right: Aa ab | ↑ ↓ | × above, Replace All below.
