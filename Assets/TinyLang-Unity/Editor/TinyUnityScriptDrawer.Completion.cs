@@ -258,8 +258,9 @@ namespace Tiny.Editor
 			char typed = after[start];
 			bool dot = typed == '.' && start > 0 && IdentChar(after[start - 1]);
 			bool word = (char.IsLetter(typed) || typed == '_') && (start == 0 || !IdentChar(after[start - 1]) && after[start - 1] != '.');
-			if (!dot && !word || InStringOrComment(after, start)) return;
-			CompletionOf(property).pendingOpen = FromDisplay(after.Substring(0, start + 1)).Length;
+			int at = FromDisplay(after.Substring(0, start)).Length;
+			if (!dot && !word || InStringOrComment(FromDisplay(after), at)) return;
+			CompletionOf(property).pendingOpen = at + 1;
 		}
 
 		/// <summary>The position is in a string or after a '//' on its line (a rough check: block comments aren't seen).</summary>

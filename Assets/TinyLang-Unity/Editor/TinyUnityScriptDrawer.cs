@@ -140,6 +140,9 @@ namespace Tiny.Editor
 			public string rowsText;
 			public float rowsWidth;
 			public int rowsFont;
+
+			// Word wrap: the characters a row of the code column holds, measured in the last repaint.
+			public int wrapColumns;
 		}
 
 		/// <summary>An identifier in the code: its name, its span in the display text and its line (1-based).</summary>
@@ -206,7 +209,7 @@ namespace Tiny.Editor
 			if (!CodeStyles.WordWrap || s.rows == null) return PlainRows(m.codeLineCount);
 			if (s.rowsText == m.display) return s.rows;
 			
-			s.rows = MeasureRows(m.display, m.codeLineCount, s.rowsWidth, CodeStyles.CodeEdit(true));
+			s.rows = MeasureRows(m.display, m.codeLineCount, s.rowsWidth, CodeStyles.CodeEdit(false));
 			s.rowsText = m.display;
 
 			return s.rows;
@@ -223,7 +226,7 @@ namespace Tiny.Editor
 			int line = 0;
 			for (int i = 0; i < display.Length && line < lineCount - 1; i++)
 			{
-				if (display[i] != '\n') continue;
+				if (display[i] != '\n' || i > 0 && display[i - 1] == _softMark) continue;
 				line++;
 				start[line] = Mathf.Max(start[line - 1] + 1, Row(i + 1));
 			}
@@ -333,6 +336,7 @@ namespace Tiny.Editor
 			m.result = field.Script.LastCompileResult;
 			m.signatureError = field.Script.SignatureError;
 			m.code = field.Code ?? "";
+			_wrapColumns = CodeStyles.WordWrap ? StateOf(property).wrapColumns : 0;
 			m.display = ToDisplay(m.code);
 			m.codeLineCount = 1;
 			foreach (char c in m.code)
@@ -1151,7 +1155,8 @@ namespace Tiny.Editor
 			float lineH = CodeLine;
 			int visible = VisibleLines(m);
 			bool wrap = CodeStyles.WordWrap;
-			GUIStyle textStyle = CodeStyles.CodeText(wrap), inputStyle = CodeStyles.CodeEdit(wrap);
+			// Word wrap is done by the code box itself (see TinyUnityScriptDrawer.Wrap), never by the text engine.
+			GUIStyle textStyle = CodeStyles.CodeText(false), inputStyle = CodeStyles.CodeEdit(false);
 			RowMap rows = RowsOf(state, m);
 			float contentHeight = Mathf.Max(rows.Total, visible) * lineH;
 			// The scroll bar, with the marks in it, takes the right edge (see DrawScrollBar).
@@ -1203,6 +1208,13 @@ namespace Tiny.Editor
 				// the code is clearly narrower, so a width at the edge doesn't flip it either.
 				if (Event.current.type == EventType.Repaint && InEditorView)
 				{
+					int columns = wrap ? WrapColumns(textRect.width, inputStyle) : 0;
+					if (columns != state.wrapColumns)
+					{
+						state.wrapColumns = columns;
+						RepaintView();
+					}
+
 					if (wrap && (state.rows == null || state.rowsText != m.display ||
 					             state.rowsWidth != textRect.width || state.rowsFont != CodeStyles.FontSize))
 					{
@@ -1328,7 +1340,7 @@ namespace Tiny.Editor
 					}
 
 					if (Event.current.type == EventType.Repaint)
-						textStyle.Draw(codeRect, new GUIContent(ToDisplay(CodeStyles.Highlight(m.code, schema))), false,
+						textStyle.Draw(codeRect, new GUIContent(ToDisplayRich(CodeStyles.Highlight(m.code, schema), m.code)), false,
 							false, false, false);
 
 					// The TextArea edits the display text, where a tab is a pair of no-break spaces (so it is
@@ -1338,6 +1350,7 @@ namespace Tiny.Editor
 					bool changed = false;
 					Event e = Event.current;
 					bool focusedHere = GUI.GetNameOfFocusedControl() == controlName;
+					FollowWrap(m, focusedHere);
 					SymbolsBeforeText(property, m, state, codeRect, codeView, inputStyle, controlName);
 					CompletionBeforeText(property, m, state, focusedHere);
 					if (focusedHere && TinyShortcuts.Match(e, out TinyCommand? command))
@@ -1353,6 +1366,21 @@ namespace Tiny.Editor
 					    e.character is '\n' or '\r')
 					{
 						_eatNewline = false;
+						e.Use();
+					}
+
+					// Copy and Cut give the code: real tabs, no soft breaks of word wrap.
+					if (e.type == EventType.KeyDown && focusedHere && EditorGUI.actionKey && e.keyCode is KeyCode.C or KeyCode.X &&
+					    FocusedTextEditor() is TextEditor clip && clip.hasSelection)
+					{
+						EditorGUIUtility.systemCopyBuffer = FromDisplay(clip.SelectedText);
+						if (e.keyCode == KeyCode.X)
+						{
+							clip.DeleteSelection();
+							code = clip.text;
+							changed = true;
+						}
+
 						e.Use();
 					}
 
@@ -1375,6 +1403,21 @@ namespace Tiny.Editor
 							{
 								if (!AcceptCompletion(property, m, te)) te.ReplaceSelection(_displayTab);
 								changed = true;
+							}
+							// At a soft break of word wrap, Backspace and Delete remove the character beyond it.
+							else if (!te.hasSelection && e.keyCode == KeyCode.Backspace &&
+							         SoftBreakAt(t, caret, out int softStart, out int softEnd) && caret == softEnd && softStart > 0)
+							{
+								te.selectIndex = softStart - 1;
+								te.DeleteSelection();
+								changed = handled = true;
+							}
+							else if (!te.hasSelection && e.keyCode == KeyCode.Delete &&
+							         SoftBreakAt(t, caret, out softStart, out softEnd) && caret == softStart && softEnd < t.Length)
+							{
+								te.selectIndex = softEnd + 1;
+								te.DeleteSelection();
+								changed = handled = true;
 							}
 							else if (!te.hasSelection && e.keyCode == KeyCode.Backspace && caret >= 2 &&
 							         IsDisplayTabAt(t, caret - 2))
@@ -2351,25 +2394,22 @@ namespace Tiny.Editor
 		const char _nbsp = '\u00A0';
 		static readonly string _displayTab = new(_nbsp, CodeStyles.TabWidth);
 
-		static string ToDisplay(string code) => code.IndexOf('\t') < 0 ? code : code.Replace("\t", _displayTab);
-
-		/// <summary>Maps an index in the code to the same place in <see cref="ToDisplay"/>'s text.</summary>
-		static int ToDisplayIndex(string code, int index)
-		{
-			int tabs = 0;
-			for (int i = 0; i < index && i < code.Length; i++)
-				if (code[i] == '\t')
-					tabs++;
-			return index + tabs * (CodeStyles.TabWidth - 1);
-		}
-
 		static string FromDisplay(string text)
 		{
-			if (text.IndexOf(_nbsp) < 0) return text;
+			if (text.IndexOf(_nbsp) < 0 && text.IndexOf(_softMark) < 0) return text;
 			StringBuilder sb = new(text.Length);
 			int i = 0;
 			while (i < text.Length)
 			{
+				// A soft break of word wrap: its mark, line break and indent are dropped.
+				if (text[i] == _softMark)
+				{
+					i++;
+					if (i < text.Length && text[i] == '\n')
+						for (i++; i < text.Length && text[i] == _nbsp; i++) { }
+					continue;
+				}
+
 				if (text[i] != _nbsp)
 				{
 					sb.Append(text[i++]);
@@ -2442,6 +2482,9 @@ namespace Tiny.Editor
 
 			int Fix(int index, int previous)
 			{
+				// In a soft break: on to the next row's text, or back to the end of the row when leaving it to the left.
+				if (SoftBreakAt(t, index, out int softStart, out int softEnd) && index > softStart && index < softEnd)
+					return previous == softEnd && index < previous ? softStart : softEnd;
 				if (index <= 0 || index >= t.Length || t[index] != _nbsp || t[index - 1] != _nbsp) return index;
 				int offset = TabOffset(t, index);
 				if (offset == 0) return index;
