@@ -21,7 +21,7 @@ namespace Tiny.Editor
 	/// </summary>
 	[CustomPropertyDrawer(typeof(TinyUnityScript), true)]
 	[NoAutoStaticsCleanup]
-	public sealed class TinyUnityScriptDrawer : PropertyDrawer
+	public sealed partial class TinyUnityScriptDrawer : PropertyDrawer
 	{
 		const float _pad = 4;
 
@@ -551,6 +551,7 @@ namespace Tiny.Editor
 					DrawFind(new Rect(body.x, y, body.width, findHeight), property, m);
 					y += findHeight + boxHeight + _spacing;
 					DrawPanel(new Rect(body.x, y, body.width, PanelHeight(m)), property, m);
+					DrawInfo(property, position);
 				}
 				finally
 				{
@@ -1330,6 +1331,7 @@ namespace Tiny.Editor
 					int keepCursor = -1, keepSelect = -1;
 					Event e = Event.current;
 					bool focusedHere = GUI.GetNameOfFocusedControl() == controlName;
+					SymbolsBeforeText(property, m, state, codeRect, codeView, inputStyle, controlName);
 					if (focusedHere && TinyShortcuts.Match(e, out TinyCommand? command))
 					{
 						e.Use();
@@ -2592,20 +2594,23 @@ namespace Tiny.Editor
 				case TinyCommand.Save:
 					EditorApplication.delayCall += () => EditorApplication.ExecuteMenuItem("File/Save");
 					break;
+				case TinyCommand.Rename or TinyCommand.GoToDeclaration or TinyCommand.Info when inCode:
+					RunAt(command, property, m, state, CodeIndex(m.display, state.cursor));
+					break;
 				case TinyCommand.Format when inCode:
 					string formatted = Formatter.Format(m.code);
 					if (formatted == m.code) break;
 					int caret = FromDisplay(m.display.Substring(0, Mathf.Min(state.cursor, m.display.Length))).Length;
 					SetCode(property, m, formatted, "Format TinyLang code");
-					ShowEdit(state, formatted, SameSpot(m.code, caret, formatted));
+					ShowEdit(state, m.display, formatted, SameSpot(m.code, caret, formatted));
 					break;
 			}
 		}
 
-		/// <summary>Puts a code change made outside the TextArea into the focused code area, with the caret at a code index.</summary>
-		static void ShowEdit(State state, string code, int caret)
+		/// <summary>Puts a code change made outside the TextArea into the code area (when it has the focus), with the caret at a code index.</summary>
+		static void ShowEdit(State state, string beforeDisplay, string code, int caret)
 		{
-			if (!(FocusedTextEditor() is TextEditor te)) return;
+			if (!(FocusedTextEditor() is TextEditor te) || te.text != beforeDisplay) return;
 			te.text = ToDisplay(code);
 			te.cursorIndex = te.selectIndex = state.cursor = state.select = ToDisplayIndex(code, caret);
 		}
