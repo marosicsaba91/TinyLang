@@ -168,16 +168,17 @@ namespace Tiny.Editor
 			if (!InEditorView) return;
 			CompletionState c = CompletionOf(property);
 			int caret = CodeIndex(m.display, focused && FocusedTextEditor() is TextEditor te ? te.cursorIndex : state.cursor);
-			if (c.pendingOpen >= 0)
+			// The focused control's name is only sure in a repaint: in the layout pass after a used key it isn't found.
+			Event e = Event.current;
+			if (c.pendingOpen >= 0 && focused)
 			{
 				int at = c.pendingOpen == int.MaxValue ? caret : c.pendingOpen;
 				c.pendingOpen = -1;
-				if (focused && at <= m.code.Length) OpenCompletion(property, m, at);
+				if (at <= m.code.Length) OpenCompletion(property, m, at);
 			}
 
 			if (!c.open) return;
-			Event e = Event.current;
-			if (!focused || e.type == EventType.MouseDown || caret < c.start || caret > m.code.Length ||
+			if (!focused && e.type == EventType.Repaint || e.type == EventType.MouseDown || caret < c.start || caret > m.code.Length ||
 			    m.code.Substring(c.start, caret - c.start).Any(ch => !IdentChar(ch)))
 			{
 				c.open = false;
