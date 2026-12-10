@@ -167,12 +167,16 @@ namespace Tiny.Editor
 		{
 			command = null;
 			if (e.type != EventType.KeyDown) return false;
-			if (e.keyCode == KeyCode.None) return e.character != 0 && _swallowCharacter;
-			if (e.keyCode is KeyCode.LeftControl or KeyCode.RightControl or KeyCode.LeftShift or KeyCode.RightShift
+			// Ctrl+Space can come as its character half only (no key code).
+			KeyCode key = e.keyCode == KeyCode.None && e.character == ' ' && ActionKey(e) && !_swallowCharacter
+				? KeyCode.Space
+				: e.keyCode;
+			if (key == KeyCode.None) return e.character != 0 && _swallowCharacter;
+			if (key is KeyCode.LeftControl or KeyCode.RightControl or KeyCode.LeftShift or KeyCode.RightShift
 			    or KeyCode.LeftAlt or KeyCode.RightAlt or KeyCode.LeftCommand or KeyCode.RightCommand)
 				return false;
 
-			KeyStroke stroke = KeyStroke.Of(e);
+			KeyStroke stroke = new(key, ActionKey(e), e.shift, e.alt);
 			KeyStroke? first = _pending;
 			_pending = null;
 			_swallowCharacter = false;

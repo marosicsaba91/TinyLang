@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Tiny.Editor
 {
-	// Word completion in the code box: Ctrl+Space, or a '.' typed after a name, opens a list of what fits there;
+	// Word completion in the code box: Ctrl+Space, the first letter of a name, or a '.' typed after a name opens a list of what fits there;
 	// typing filters it (by prefix, or by capitals: MT finds MoveTowards), Up / Down pick, Tab puts it in, Esc closes.
 	public sealed partial class TinyUnityScriptDrawer
 	{
@@ -29,8 +29,8 @@ namespace Tiny.Editor
 			public int selected, scroll;
 			public Rect anchor; // the word's start, on screen
 
-			// A '.' just typed after a name (the code index after it): the next pass opens its members.
-			public int pendingDot = -1;
+			// The first letter of a name, or a '.' after a name, just typed (the code index after it): the next pass opens the list.
+			public int pendingOpen = -1;
 		}
 
 		static readonly Dictionary<string, CompletionState> _completions = new();
@@ -166,11 +166,11 @@ namespace Tiny.Editor
 			// Unity also runs the drawer outside the view to look up tooltips, where nothing has the focus.
 			if (!InEditorView) return;
 			CompletionState c = CompletionOf(property);
-			if (c.pendingDot >= 0)
+			if (c.pendingOpen >= 0)
 			{
-				int dot = c.pendingDot;
-				c.pendingDot = -1;
-				if (focused && dot <= m.code.Length && m.code[dot - 1] == '.') OpenCompletion(property, m, dot);
+				int at = c.pendingOpen;
+				c.pendingOpen = -1;
+				if (focused && at <= m.code.Length) OpenCompletion(property, m, at);
 			}
 
 			if (!c.open) return;
@@ -233,13 +233,33 @@ namespace Tiny.Editor
 			return true;
 		}
 
-		/// <summary>After an edit of the code box: a '.' typed after a name opens its members.</summary>
+		/// <summary>
+		/// After an edit of the code box: the first letter of a name, or a '.' after a name, opens the list (not in a
+		/// string or a comment).
+		/// </summary>
 		static void CompletionAfterEdit(SerializedProperty property, string before, string after)
 		{
 			Diff(before, after, out int start, out int removed, out int inserted);
-			if (removed != 0 || inserted != 1 || after[start] != '.' || start == 0 || !IdentChar(after[start - 1])) return;
-			CompletionState c = CompletionOf(property);
-			c.pendingDot = FromDisplay(after.Substring(0, start + 1)).Length;
+			if (removed != 0 || inserted != 1 || CompletionOf(property).open) return;
+			char typed = after[start];
+			bool dot = typed == '.' && start > 0 && IdentChar(after[start - 1]);
+			bool word = (char.IsLetter(typed) || typed == '_') && (start == 0 || !IdentChar(after[start - 1]) && after[start - 1] != '.');
+			if (!dot && !word || InStringOrComment(after, start)) return;
+			CompletionOf(property).pendingOpen = FromDisplay(after.Substring(0, start + 1)).Length;
+		}
+
+		/// <summary>The position is in a string or after a '//' on its line (a rough check: block comments aren't seen).</summary>
+		static bool InStringOrComment(string text, int index)
+		{
+			int lineStart = text.LastIndexOf('\n', Mathf.Max(0, index - 1)) + 1;
+			bool inString = false;
+			for (int i = lineStart; i < index; i++)
+			{
+				if (text[i] == '"' && (i == 0 || text[i - 1] != '\\')) inString = !inString;
+				else if (!inString && text[i] == '/' && i + 1 < index && text[i + 1] == '/') return true;
+			}
+
+			return inString;
 		}
 
 		/// <summary>The list, over everything else of the field, under the word (or above it, near the field's bottom).</summary>
