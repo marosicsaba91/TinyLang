@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using Tiny.Compiler;
 using UnityEditor;
 using UnityEngine;
@@ -137,7 +139,8 @@ namespace Tiny.Editor
 
 			bool variable = r?.Symbol is VariableSymbol { Kind: not VariableKind.Progress };
 			Item("Rename…", TinyCommand.Rename, variable);
-			Item("Go to declaration", TinyCommand.GoToDeclaration, variable);
+			if (r == null || r.Symbol is VariableSymbol) Item("Go to declaration", TinyCommand.GoToDeclaration, variable);
+			else Item("Go to registration", TinyCommand.GoToDeclaration, true);
 			Item("Info", TinyCommand.Info, r != null || DiagnosticsAt(m, at, at).Any());
 			menu.AddSeparator("");
 			Item("Format code", TinyCommand.Format, true);
@@ -164,9 +167,12 @@ namespace Tiny.Editor
 							UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
 						}));
 					break;
-				case TinyCommand.GoToDeclaration when r?.Symbol is VariableSymbol v &&
-				                                      s.index.DeclarationOf(v) is SymbolReference d:
-					Select(state, s, m.code, d.Span.Start, d.Span.End);
+				case TinyCommand.GoToDeclaration when r?.Symbol is VariableSymbol v:
+					if (s.index.DeclarationOf(v) is SymbolReference d) Select(state, s, m.code, d.Span.Start, d.Span.End);
+					break;
+				case TinyCommand.GoToDeclaration when r != null:
+					string missing = GoToRegistration(r.Symbol, m.field.Script.LanguageType);
+					if (missing != null) ShowNote(m, s, r, missing);
 					break;
 				case TinyCommand.Info:
 					ShowInfo(m, s, r, at, false);
@@ -203,6 +209,90 @@ namespace Tiny.Editor
 			Vector2 b = s.style.GetCursorPixelPosition(s.codeRect, content, ToDisplayIndex(m.code, end));
 			float top = s.codeRect.y + Mathf.Round((a.y - y0) / lineH) * lineH;
 			return new Rect(a.x, top, Mathf.Max(4, b.y == a.y ? b.x - a.x : 4), lineH);
+		}
+
+		// ---- Go to registration ---------------------------------------------------------------
+
+		/// <summary>
+		/// Opens the C# line that registers the symbol (b.AddFunction("Push", …), b.AddValueType&lt;Vector2&gt;() …),
+		/// looked for in the language's own file first, then in every other script outside Tests folders. Returns why
+		/// it can't (null: opened).
+		/// </summary>
+		static string GoToRegistration(object symbol, Type language)
+		{
+			if (symbol is IReadOnlyList<FunctionSymbol> { Count: > 0 } list) symbol = list[0];
+			string Named(string methods, string name) =>
+				@"\bAdd(" + methods + @")\s*(<[^(]*>)?\s*\(\s*""" + Regex.Escape(name) + "\"";
+			string Typed(TinyType t) => @"\bAdd\w*\s*<\s*([\w.]+\.)?" + Regex.Escape(TypeName(t)) + @"\s*>";
+			string TypeName(TinyType t) => t.HostType is Type host ? host.Name : t.Name;
+
+			string pattern;
+			string[] hints = Array.Empty<string>();
+			switch (symbol)
+			{
+				case FunctionSymbol { IsIntrinsic: true } f:
+					return $"'{f.Name}' is built into TinyLang";
+				case FunctionSymbol f:
+					pattern = Named("Function|Coroutine|Method", f.Name);
+					hints = f.Parameters.Select(TypeName).ToArray();
+					break;
+				case GlobalSymbol g:
+					pattern = Named("Global", g.Name);
+					break;
+				case PropertySymbol { Getter: { IsIntrinsic: true } } p:
+					return $"'{p.Name}' is built into TinyLang";
+				case PropertySymbol p:
+					pattern = Named("Property", p.Name);
+					hints = p.Getter.Parameters.Select(TypeName).ToArray();
+					break;
+				case ConstructorSymbol c:
+					pattern = Typed(c.Type);
+					break;
+				case TinyType { HostType: Type } t:
+					pattern = Typed(t);
+					break;
+				default:
+					return $"'{(symbol is TinyType bt ? bt.Name : symbol)}' is built into TinyLang";
+			}
+
+			Regex regex = new(pattern);
+			string ownPath = AssetDatabase.FindAssets("t:MonoScript " + language.Name)
+				.Select(AssetDatabase.GUIDToAssetPath)
+				.FirstOrDefault(path => AssetDatabase.LoadAssetAtPath<MonoScript>(path)?.GetClass() == language);
+			IEnumerable<string> files = Directory.GetFiles("Assets", "*.cs", SearchOption.AllDirectories)
+				.Select(f => f.Replace('\\', '/'))
+				.Where(f => f != ownPath && !f.Contains("/Tests/"));
+			if (ownPath != null) files = files.Prepend(ownPath);
+
+			foreach (string file in files)
+			{
+				string[] lines = File.ReadAllLines(file);
+				int best = -1, bestScore = -1;
+				for (int i = 0; i < lines.Length; i++)
+				{
+					if (!regex.IsMatch(lines[i])) continue;
+					int score = hints.Count(h => lines[i].Contains(h));
+					if (score <= bestScore) continue;
+					best = i;
+					bestScore = score;
+				}
+
+				if (best < 0) continue;
+				AssetDatabase.OpenAsset(AssetDatabase.LoadAssetAtPath<MonoScript>(file), best + 1);
+				return null;
+			}
+
+			return "No registration found for '" + (symbol is TinyType tt ? tt.Name : symbol.ToString()) + "'";
+		}
+
+		/// <summary>A note in the info box at a name, until the next key or click.</summary>
+		static void ShowNote(Model m, SymbolState s, SymbolReference r, string note)
+		{
+			Rect word = WordRect(s, m, r.Span.Start, r.Span.End);
+			s.info = Escape(note);
+			s.infoByHover = false;
+			s.infoAnchor = new Rect(word.position + s.screenOffset, word.size);
+			RepaintView();
 		}
 
 		// ---- Rename -----------------------------------------------------------------------------
