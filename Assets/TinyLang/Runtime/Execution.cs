@@ -6,67 +6,38 @@ namespace Tiny.Runtime
 {
     public enum ExecutionStatus
     {
-        /// <summary>Created or reset; <see cref="Execution.Start"/> has not been called.</summary>
-        NotStarted,
-        /// <summary>Started and not finished. Between two <see cref="Execution.Step"/> calls this is also "paused".</summary>
-        Running,
+        NotStarted, // Created or reset; Execution.Start has not been called.
+        Running, // Started and not finished. Between two Execution.Step calls this is also "paused".
         Finished,
-        /// <summary>Stopped by a runtime error, see <see cref="Execution.Error"/>.</summary>
         Failed,
-        /// <summary>Ended by <see cref="Execution.Stop"/>. The last values stay readable.</summary>
-        Stopped,
+        Stopped, // Ended by Execution.Stop The last values stay readable.
     }
 
-    public sealed class RuntimeError
+    public sealed class RuntimeError(string message, TextSpan span)
     {
-        public readonly string message;
-        /// <summary>The code that failed: an expression, or the statement the pointer was on.</summary>
-        public readonly TextSpan span;
-
-        public RuntimeError(string message, TextSpan span)
-        {
-            this.message = message;
-            this.span = span;
-        }
+        public readonly string message = message;
+        public readonly TextSpan span = span;
 
         public int Line => span.Line;
         public override string ToString() => $"runtime error {span.Line}:{span.Column}: {message}";
     }
 
-    /// <summary>Thrown inside the interpreter only; <see cref="Execution"/> turns it into a <see cref="RuntimeError"/>.</summary>
-    sealed class TinyRuntimeException : Exception
+    sealed class TinyRuntimeException(TextSpan span, string message) : Exception(message)
     {
-        public readonly TextSpan span;
-
-        public TinyRuntimeException(TextSpan span, string message) : base(message)
-        {
-            this.span = span;
-        }
+        public readonly TextSpan span = span;
     }
 
     public sealed class ExecutionOptions
     {
-        /// <summary>
-        /// <see cref="Execution.RunToEnd"/> fails with a runtime error after this many statements, so an
-        /// endless loop can't freeze the game. Loop and if headers count as statements.
-        /// </summary>
         public int maxSteps = 100_000;
-
-        /// <summary>
-        /// <see cref="Execution.Tick"/> runs at most this many statements per frame without a wait, then
-        /// yields to the next frame, so a coroutine loop that never waits can't freeze the game.
-        /// </summary>
         public int maxStepsPerTick = 10_000;
     }
 
-    /// <summary>
-    /// The state of one run of a <see cref="CompiledScript"/>: the statement pointer (one
-    /// <see cref="Flow"/> of explicit frames), the variable values keyed by declaration, the status
-    /// and the error. It never throws on script behavior; failures end up in <see cref="Error"/>.
-    ///
-    /// Step-wise by design: <see cref="Step"/> runs exactly one statement (or one loop / if header)
-    /// and returns, leaving the pointer on the next one. <see cref="RunToEnd"/> is just a loop over it.
-    /// </summary>
+    /// The state of one run of a CompiledScript the statement pointer (one of explicit frames),
+    /// the variable values keyed by declaration, the status
+    /// and the error. It never throws on script behavior; failures end up in Step-wise by design:
+    /// runs exactly one statement (or one loop / if header)
+    /// and returns, leaving the pointer on the next one. is just a loop over it.
     public sealed partial class Execution
     {
         public CompiledScript Program { get; private set; }
@@ -170,9 +141,9 @@ namespace Tiny.Runtime
                 object value;
                 if (inputs != null && i < inputs.Count && !ReferenceEquals(inputs[i], useDefault))
                 {
-                    if (!RuntimeValues.Fits(inputs[i], row.Symbol.Type, out value))
+                    if (!RuntimeValues.Fits(inputs[i], row.Symbol.type, out value))
                         throw new TinyRuntimeException(row.Span,
-                            $"Input {i + 1} ('{row.Symbol.Name}') must be {row.Symbol.Type.Name}, but got {Describe(inputs[i])}");
+                            $"Input {i + 1} ('{row.Symbol.name}') must be {row.Symbol.type.name}, but got {Describe(inputs[i])}");
                 }
                 else
                 {
@@ -210,7 +181,7 @@ namespace Tiny.Runtime
         {
             var locals = new List<VariableSymbol>();
             foreach (KeyValuePair<VariableSymbol, object> kv in _values)
-                if (kv.Key.Kind == VariableKind.Local) locals.Add(kv.Key);
+                if (kv.Key.kind == VariableKind.Local) locals.Add(kv.Key);
             foreach (VariableSymbol v in locals)
             {
                 _kept[v] = _values[v];
@@ -286,7 +257,7 @@ namespace Tiny.Runtime
 
         object RowDefault(HeaderRow row)
         {
-            if (row.Default == null) return RuntimeValues.Default(row.Symbol.Type);
+            if (row.Default == null) return RuntimeValues.Default(row.Symbol.type);
             return Evaluate(row.Default);
         }
 
@@ -542,7 +513,7 @@ namespace Tiny.Runtime
         }
 
         public object GetValue(VariableSymbol variable) =>
-            _values.TryGetValue(variable, out object v) ? v : throw new InvalidOperationException($"'{variable.Name}' is not in scope");
+            _values.TryGetValue(variable, out object v) ? v : throw new InvalidOperationException($"'{variable.name}' is not in scope");
 
         /// <summary>
         /// Changes a variable's value, at any time (the Inspector's value fields): its live value wherever
@@ -552,8 +523,8 @@ namespace Tiny.Runtime
         public void SetValue(VariableSymbol variable, object value)
         {
             if (variable == null) throw new ArgumentNullException(nameof(variable));
-            if (!RuntimeValues.Fits(value, variable.Type, out object converted))
-                throw new ArgumentException($"'{variable.Name}' is {variable.Type.Name}, not {Describe(value)}");
+            if (!RuntimeValues.Fits(value, variable.type, out object converted))
+                throw new ArgumentException($"'{variable.name}' is {variable.type.name}, not {Describe(value)}");
             bool found = false;
             if (_values.ContainsKey(variable)) { _values[variable] = converted; found = true; }
             if (_kept.ContainsKey(variable)) { _kept[variable] = converted; found = true; }
@@ -566,7 +537,7 @@ namespace Tiny.Runtime
             // Not entered yet: a row lives with the shared values, a block variable waits for its block.
             if (!found)
             {
-                if (variable.Kind == VariableKind.Local) _kept[variable] = converted;
+                if (variable.kind == VariableKind.Local) _kept[variable] = converted;
                 else _values[variable] = converted;
             }
             // A variable set before its declaration ran stays undeclared (it keeps no shown value of its own).
@@ -579,17 +550,17 @@ namespace Tiny.Runtime
         /// </summary>
         public void SetRef(VariableSymbol variable, object obj)
         {
-            if (variable == null || !variable.IsRef) throw new ArgumentException("Not a [Ref] variable");
-            if (!RuntimeValues.Fits(obj, variable.Type, out object fitted))
-                throw new ArgumentException($"'{variable.Name}' is {variable.Type.Name}, not {Describe(obj)}");
-            if (variable.Kind == VariableKind.Input)
+            if (variable == null || !variable.isRef) throw new ArgumentException("Not a [Ref] variable");
+            if (!RuntimeValues.Fits(obj, variable.type, out object fitted))
+                throw new ArgumentException($"'{variable.name}' is {variable.type.name}, not {Describe(obj)}");
+            if (variable.kind == VariableKind.Input)
             {
                 for (int i = 0; i < Program.inputs.Count && i < _inputs.Length; i++)
                     if (Program.inputs[i] == variable) _inputs[i] = fitted;
             }
             else
             {
-                refs[variable.Name] = fitted;
+                refs[variable.name] = fitted;
             }
             if (_values.ContainsKey(variable)) _values[variable] = fitted;
             if (_shown.ContainsKey(variable)) _shown[variable] = fitted;
@@ -605,7 +576,7 @@ namespace Tiny.Runtime
         void Write(VariableSymbol v, object value)
         {
             Flow f = Current;
-            if (v.Kind == VariableKind.Progress)
+            if (v.kind == VariableKind.Progress)
             {
                 f.Progress = ToFloat(value);
                 return;
@@ -619,7 +590,7 @@ namespace Tiny.Runtime
         bool TryRead(VariableSymbol v, out object value)
         {
             Flow f = Current;
-            if (v.Kind == VariableKind.Progress)
+            if (v.kind == VariableKind.Progress)
             {
                 value = f.Progress;
                 return true;
@@ -659,7 +630,7 @@ namespace Tiny.Runtime
         {
             var result = new object[Program.outputs.Count];
             for (int i = 0; i < result.Length; i++)
-                result[i] = _values.TryGetValue(Program.outputs[i], out object v) ? v : RuntimeValues.Default(Program.outputs[i].Type);
+                result[i] = _values.TryGetValue(Program.outputs[i], out object v) ? v : RuntimeValues.Default(Program.outputs[i].type);
             return result;
         }
 
@@ -678,7 +649,7 @@ namespace Tiny.Runtime
         }
 
         /// <summary>The value a variable had when its block last ended in this run, else default(T).</summary>
-        object KeptOrDefault(VariableSymbol v) => _kept.TryGetValue(v, out object value) ? value : RuntimeValues.Default(v.Type);
+        object KeptOrDefault(VariableSymbol v) => _kept.TryGetValue(v, out object value) ? value : RuntimeValues.Default(v.type);
 
         void Leave(Flow flow)
         {
@@ -807,7 +778,7 @@ namespace Tiny.Runtime
             VariableSymbol item = ((VariableDeclaration)f.loop.Initializer).Symbol;
             if (f.phase == LoopPhase.Initializer || f.items == null)
             {
-                f.items = Collections.Snapshot(Evaluate(f.loop.Collection), item.Type.Kind == TypeKind.Pair);
+                f.items = Collections.Snapshot(Evaluate(f.loop.Collection), item.type.kind == TypeKind.Pair);
                 f.position = 0;
                 if (f.phase != LoopPhase.Initializer && TryRead(item, out object at))
                     for (int i = 0; i < f.items.Length; i++)
@@ -821,8 +792,8 @@ namespace Tiny.Runtime
                 return;
             }
             Write(item, f.items[f.position]);
-            if (f.loop.KeySymbol != null) Write(f.loop.KeySymbol, ((TinyPair)f.items[f.position]).Key);
-            if (f.loop.ValueSymbol != null) Write(f.loop.ValueSymbol, ((TinyPair)f.items[f.position]).Value);
+            if (f.loop.KeySymbol != null) Write(f.loop.KeySymbol, ((TinyPair)f.items[f.position]).key);
+            if (f.loop.ValueSymbol != null) Write(f.loop.ValueSymbol, ((TinyPair)f.items[f.position]).value);
             f.position++;
             f.phase = LoopPhase.Body;
             PushBlock(flow, f.loop.Body);
@@ -963,21 +934,21 @@ namespace Tiny.Runtime
             if (d.Compound != null)
             {
                 // "int o += g": works on the value the slot holds (kept, set by hand, or default(T)).
-                if (!TryRead(v, out _)) Write(v, RuntimeValues.Default(v.Type));
+                if (!TryRead(v, out _)) Write(v, RuntimeValues.Default(v.type));
                 ExecuteAssignment(d.Compound);
                 return;
             }
             switch (d.Initializer)
             {
                 case null when d.IsRef:
-                    refs.TryGetValue(v.Name, out value);
-                    if (!RuntimeValues.Fits(value, v.Type, out value))
-                        throw new TinyRuntimeException(d.Span, $"The [Ref] object of '{v.Name}' is not {v.Type.Name}");
+                    refs.TryGetValue(v.name, out value);
+                    if (!RuntimeValues.Fits(value, v.type, out value))
+                        throw new TinyRuntimeException(d.Span, $"The [Ref] object of '{v.name}' is not {v.type.name}");
                     break;
                 case null:
                     // "int x" declares without touching the value: the slot already holds default(T) from its
                     // block's entry, or whatever was set in it since (by hand, or before a pointer moved back).
-                    if (!TryRead(v, out value)) value = RuntimeValues.Default(v.Type);
+                    if (!TryRead(v, out value)) value = RuntimeValues.Default(v.type);
                     break;
                 case ForkExpression fork:
                     value = StartFork(fork, d, v);
@@ -1017,12 +988,12 @@ namespace Tiny.Runtime
             else if (p != null)
             {
                 current = Get(p, obj, a.Target.Span);
-                type = p.Type;
+                type = p.type;
             }
             else
             {
                 TryRead(v, out current);
-                type = v.Type;
+                type = v.type;
             }
             TinyType rightType = a.Value.ConvertedType;
             object result;
@@ -1033,7 +1004,7 @@ namespace Tiny.Runtime
             else if (a.OperatorFunction != null)
             {
                 result = CallHost(a.OperatorFunction, [current, right], a.OperatorSpan);
-                result = Convert(result, a.OperatorFunction.ReturnType, type);
+                result = Convert(result, a.OperatorFunction.returnType, type);
             }
             else
             {
@@ -1048,11 +1019,11 @@ namespace Tiny.Runtime
                     case AssignmentOperator.Power: op = BinaryOperator.Power; break;
                     default: op = BinaryOperator.Divide; break;
                 }
-                bool asInt = type == TinyType.Int && rightType == TinyType.Int;
+                bool asInt = type == TinyType.@int && rightType == TinyType.@int;
                 result = asInt
                     ? (object)IntArithmetic(op, (int)current, (int)right, a.OperatorSpan)
                     : FloatArithmetic(op, ToFloat(current), ToFloat(right));
-                result = Convert(result, asInt ? TinyType.Int : TinyType.Float, type);
+                result = Convert(result, asInt ? TinyType.@int : TinyType.@float, type);
             }
             Store(a, obj, index, result);
         }
@@ -1070,7 +1041,7 @@ namespace Tiny.Runtime
                 Write(a.Symbol, value);
                 return;
             }
-            object changed = CallHost(a.Property.Setter, [obj, value], a.Target.Span);
+            object changed = CallHost(a.Property.setter, [obj, value], a.Target.Span);
             if (a.Symbol != null) Write(a.Symbol, changed);
         }
     }

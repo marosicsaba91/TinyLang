@@ -1,32 +1,16 @@
 
----
-
-Test projects with UI's
-
----
-
-Auto Save after exiting play mode
-Scrits in separate files
-3 king of view
-	- Code only tab
-	- Variables tab
-	- Split tab (the current version) (default)
-Collapsable error bar
+C# level API
+Check how the API and coroutine ticking really works
+Event driven Stop on Until ???
+Keeping Scripts in separate file option
 
 ---
 
-Following the controlol flow pointers on the editor window - Toggleable button
-Intelisense
-Code hower
-	- Errors
-	- Function signitures 
-On item options
-	- Rename
-	- Find Usages
-	- Jump to declaration
-	- Jump to C# implementation
-Auto format
+Test projects with UI's: Unify the 2 Test project.
 
 ---
- 
+
 Ingame Editor
+GitHub Webpage
+Unreal Support
+Performance Improvements

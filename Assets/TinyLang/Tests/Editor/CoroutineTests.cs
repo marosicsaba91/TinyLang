@@ -12,7 +12,7 @@ namespace Tiny.Compiler.Tests
         sealed class Level
         {
             public readonly LanguageSchema lang = TestUtil.LevelLang();
-            public readonly List<string> log = new();
+            public readonly List<string> log = [];
             public bool doorOpen;
             public float time;
             public int spawned;

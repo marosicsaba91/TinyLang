@@ -63,9 +63,9 @@ waveTime = time - startTime
         {
             CompileResult r = Coroutine(WaveScript);
             AssertClean(r);
-            Assert.That(r.Inputs.Select(v => v.Name), Is.EqualTo(new[] { "left", "right", "waveCount", "hardMode" }));
-            Assert.That(r.Outputs.Select(v => v.Name), Is.EqualTo(new[] { "waveTime", "spawned" }));
-            Assert.That(r.Refs.Select(v => v.Name), Is.EqualTo(new[] { "grunt", "brute", "alarm" }));
+            Assert.That(r.Inputs.Select(v => v.name), Is.EqualTo(new[] { "left", "right", "waveCount", "hardMode" }));
+            Assert.That(r.Outputs.Select(v => v.name), Is.EqualTo(new[] { "waveTime", "spawned" }));
+            Assert.That(r.Refs.Select(v => v.name), Is.EqualTo(new[] { "grunt", "brute", "alarm" }));
         }
 
         [Test]
@@ -74,7 +74,7 @@ waveTime = time - startTime
             CompileResult r = Coroutine(WaveScript);
             ForStatement forLoop = r.Script.Statements.OfType<ForStatement>().Single();
             VariableDeclaration count = (VariableDeclaration)forLoop.Body.Statements[0];
-            Assert.That(count.Symbol.Type, Is.EqualTo(TinyType.Int));
+            Assert.That(count.Symbol.type, Is.EqualTo(TinyType.@int));
             VariableDeclaration gap = (VariableDeclaration)forLoop.Body.Statements[1];
             CallExpression max = (CallExpression)gap.Initializer;
             Assert.That(max.Function.ToString(), Is.EqualTo("Max(float, float) → float"));
@@ -82,12 +82,12 @@ waveTime = time - startTime
             IfStatement ifStmt = forLoop.Body.Statements.OfType<IfStatement>().Single();
             Assert.That(AstPrinter.Print(ifStmt.Branches[1].Condition), Is.EqualTo("(hardMode & ((wave % 2) == 0))"));
             ExpressionStatement blocking = (ExpressionStatement)ifStmt.Branches[1].Body.Statements[0];
-            Assert.That(((CallExpression)blocking.Expression).Function.Kind, Is.EqualTo(FunctionKind.Coroutine));
+            Assert.That(((CallExpression)blocking.Expression).Function.kind, Is.EqualTo(FunctionKind.Coroutine));
 
             // wait Seconds(wave < waveCount ? 3 : 0): an int argument converted to float
             CallExpression wait = (CallExpression)((ExpressionStatement)forLoop.Body.Statements.Last()).Expression;
-            Assert.That(wait.Arguments[0].Type, Is.EqualTo(TinyType.Int));
-            Assert.That(wait.Arguments[0].ConvertedType, Is.EqualTo(TinyType.Float));
+            Assert.That(wait.Arguments[0].Type, Is.EqualTo(TinyType.@int));
+            Assert.That(wait.Arguments[0].ConvertedType, Is.EqualTo(TinyType.@float));
         }
 
         [Test]
@@ -126,7 +126,7 @@ if (damage > 40)
             {
                 Kind = ScriptKind.Method,
                 ExpectedInputs = new[] { lang.FindType("Vector2"), lang.FindType("IStats") },
-                ExpectedOutputs = new[] { TinyType.Float },
+                ExpectedOutputs = new[] { TinyType.@float },
             };
             AssertClean(TinyCompiler.Compile(script, lang, options));
         }
@@ -162,7 +162,7 @@ if (damage > 40)
             lang.AddReferenceType("IWeapon");
             CompileResult r = Coroutine("[Ref] IWeapon oldWeapon\nwait Frame()", lang);
             AssertOk(r);
-            Assert.That(r.Refs.Single().Name, Is.EqualTo("oldWeapon"));
+            Assert.That(r.Refs.Single().name, Is.EqualTo("oldWeapon"));
         }
 
         // Section 2: the calls named in the text

@@ -91,13 +91,13 @@ namespace Tiny.Editor
 			if (start > 0 && m.code[start - 1] == '.')
 			{
 				if (!MemberOwner(m, start - 1, out TinyType owner, out bool ownerStatic)) return false;
-				type = (ownerStatic ? owner.FindStaticProperty(name) : owner.FindProperty(name))?.Type;
+				type = (ownerStatic ? owner.FindStaticProperty(name) : owner.FindProperty(name))?.type;
 				return type != null;
 			}
 
-			VariableSymbol variable = m.result?.Variables.LastOrDefault(v => v.Name == name && v.DeclarationSpan.Start < start);
+			VariableSymbol variable = m.result?.Variables.LastOrDefault(v => v.name == name && v.declarationSpan.Start < start);
 			LanguageSchema schema = SchemaOf(m);
-			type = variable?.Type ?? schema?.FindGlobal(name)?.Type;
+			type = variable?.type ?? schema?.FindGlobal(name)?.type;
 			if (type == null && schema?.FindType(name) is TinyType t)
 			{
 				type = t;
@@ -112,10 +112,10 @@ namespace Tiny.Editor
 			IEnumerable<PropertySymbol> properties = isStatic ? type.StaticProperties : type.Properties;
 			IEnumerable<FunctionSymbol> methods = isStatic ? type.StaticMethods : type.Methods;
 			string Detail(FunctionSymbol f) =>
-				"(" + string.Join(", ", f.Parameters.Skip(1).Select(t => t.Name)) + ")" +
-				(f.ReturnType == TinyType.Void ? "" : " → " + f.ReturnType.Name);
-			return properties.Select(p => new CompletionItem { name = p.Name, detail = p.Type.Name })
-				.Concat(methods.GroupBy(f => f.Name).Select(g => Item(g.Key, g.Select(Detail).ToArray())))
+				"(" + string.Join(", ", f.parameters.Skip(1).Select(t => t.name)) + ")" +
+				(f.returnType == TinyType.@void ? "" : " → " + f.returnType.name);
+			return properties.Select(p => new CompletionItem { name = p.name, detail = p.type.name })
+				.Concat(methods.GroupBy(f => f.name).Select(g => Item(g.Key, g.Select(Detail).ToArray())))
 				.ToList();
 		}
 
@@ -139,21 +139,21 @@ namespace Tiny.Editor
 
 			if (m.result != null)
 				foreach (VariableSymbol v in m.result.Variables.Reverse())
-					if (v.DeclarationSpan.Start < start && v.Kind != VariableKind.Progress)
-						Add(v.Name, v.Type.Name);
+					if (v.declarationSpan.Start < start && v.kind != VariableKind.Progress)
+						Add(v.name, v.type.name);
 			if (m.field.Script.Kind == ScriptKind.Coroutine) Add("prog", "float");
 
 			LanguageSchema schema = SchemaOf(m);
 			if (schema != null)
 			{
-				foreach (GlobalSymbol g in schema.Globals) Add(g.Name, g.Type.Name);
+				foreach (GlobalSymbol g in schema.Globals) Add(g.name, g.type.name);
 				foreach (string f in schema.FunctionNames)
 				{
 					IReadOnlyList<FunctionSymbol> overloads = schema.FindFunctions(f);
 					if (overloads.Count > 0) Add(f, null, overloads.Select(Signature).ToArray());
 				}
 
-				foreach (TinyType t in schema.Types) Add(t.Name, "type");
+				foreach (TinyType t in schema.Types) Add(t.name, "type");
 			}
 
 			foreach (string g in new[] { "list", "set", "map", "pair" }) Add(g, "built-in type");

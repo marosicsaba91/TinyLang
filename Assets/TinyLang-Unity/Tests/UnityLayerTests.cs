@@ -123,12 +123,12 @@ namespace Tiny.Unity.Tests
             TinyLangTestCombat lang = TinyLang.Get<TinyLangTestCombat>();
             Assert.That(TinyLang.Get<TinyLangTestCombat>(), Is.SameAs(lang));
             LanguageSchema s = lang.Schema;
-            Assert.That(s.FindType("IStats").Kind, Is.EqualTo(TypeKind.Reference));
+            Assert.That(s.FindType("IStats").kind, Is.EqualTo(TypeKind.Reference));
             Assert.That(s.FindFunctions("Attack").Single().ToString(), Is.EqualTo("Attack(IStats) → float"));
             Assert.That(s.FindFunctions("Log").Count, Is.EqualTo(2));
-            Assert.That(s.FindGlobal("time").Type, Is.EqualTo(TinyType.Float));
-            Assert.That(lang.FindType(typeof(Vector2)).Name, Is.EqualTo("Vector2"));
-            Assert.That(lang.FindType(typeof(IStats)).Name, Is.EqualTo("IStats"));
+            Assert.That(s.FindGlobal("time").type, Is.EqualTo(TinyType.@float));
+            Assert.That(lang.FindType(typeof(Vector2)).name, Is.EqualTo("Vector2"));
+            Assert.That(lang.FindType(typeof(IStats)).name, Is.EqualTo("IStats"));
             Assert.That(lang.FindType(typeof(double)), Is.Null);
         }
 

@@ -11,14 +11,14 @@ namespace Tiny.Compiler.Tests
         public static LanguageSchema TestTinyLang_Combat()
         {
             LanguageSchema b = TinyLibrary.AddMathBasics(TestVectors.AddVectors(new()));
-            TinyType f = TinyType.Float, v2 = b.FindType("Vector2"), s = TinyType.String;
+            TinyType f = TinyType.@float, v2 = b.FindType("Vector2"), s = TinyType.@string;
             b.AddProperty(v2, "x", f, false);
             b.AddProperty(v2, "y", f, false);
             TinyType stats = b.AddReferenceType("IStats");
             b.AddFunction("Attack", f, stats);
             b.AddFunction("Armor", f, stats);
-            b.AddFunction("Push", TinyType.Void, stats, v2);
-            b.AddFunction("Log", TinyType.Void, s, f);
+            b.AddFunction("Push", TinyType.@void, stats, v2);
+            b.AddFunction("Log", TinyType.@void, s, f);
             b.AddGlobal("time", f);
             return b;
         }
@@ -27,17 +27,17 @@ namespace Tiny.Compiler.Tests
         public static LanguageSchema LevelLang()
         {
             LanguageSchema b = TinyLibrary.AddMathBasics(TestVectors.AddVectors(new()));
-            TinyType f = TinyType.Float, i = TinyType.Int, s = TinyType.String;
+            TinyType f = TinyType.@float, i = TinyType.@int, s = TinyType.@string;
             TinyType spawn = b.AddReferenceType("ISpawnPoint");
             TinyType enemy = b.AddReferenceType("IEnemy");
             TinyType light = b.AddReferenceType("ILight");
             TinyType door = b.AddReferenceType("IDoor");
             b.AddReferenceType("ITimeSetting");
-            b.AddFunction("Flash", TinyType.Void, light, f);
+            b.AddFunction("Flash", TinyType.@void, light, f);
             b.AddCoroutine("Spawn", spawn, enemy, i, f);
             b.AddCoroutine("OpenSlowly", door);
-            b.AddFunction("IsOpen", TinyType.Bool, door);
-            b.AddFunction("Log", TinyType.Void, s);
+            b.AddFunction("IsOpen", TinyType.@bool, door);
+            b.AddFunction("Log", TinyType.@void, s);
             b.AddGlobal("time", f);
             return b;
         }

@@ -313,13 +313,13 @@ namespace Tiny.Editor
 
         /// <summary>Whitespace, comments and characters the lexer skipped.</summary>
         public static string TypeHexOf(TinyType t) =>
-            t.Kind is TypeKind.Reference or TypeKind.List or TypeKind.Set or TypeKind.Map or TypeKind.Task ? TypeHex : ValueTypeHex;
+            t.kind is TypeKind.Reference or TypeKind.List or TypeKind.Set or TypeKind.Map or TypeKind.Task ? TypeHex : ValueTypeHex;
 
         /// <summary>A type's name in the code's colors: map&lt;string, list&lt;int&gt;&gt; colors each part.</summary>
         public static string ColoredType(TinyType t)
         {
-            if (!t.IsCollection && t.Kind != TypeKind.Pair) return Colored(t.Name, TypeHexOf(t));
-            var sb = new StringBuilder(Colored(t.Name.Substring(0, t.Name.IndexOf('<')), TypeHexOf(t))).Append(Colored("<", PlainHex));
+            if (!t.IsCollection && t.kind != TypeKind.Pair) return Colored(t.name, TypeHexOf(t));
+            var sb = new StringBuilder(Colored(t.name.Substring(0, t.name.IndexOf('<')), TypeHexOf(t))).Append(Colored("<", PlainHex));
             if (t.KeyType != null) sb.Append(ColoredType(t.KeyType)).Append(Colored(", ", PlainHex));
             return sb.Append(ColoredType(t.ElementType)).Append(Colored(">", PlainHex)).ToString();
         }

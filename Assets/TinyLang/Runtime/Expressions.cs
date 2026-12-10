@@ -20,8 +20,8 @@ namespace Tiny.Runtime
         static object Convert(object value, TinyType from, TinyType to)
         {
             if (from == to || to == null) return value;
-            if (from == TinyType.Int && to == TinyType.Float) return (float)(int)value;
-            if (from == TinyType.Task && to == TinyType.Bool) return !(value is TaskHandle t) || !t.IsRunning;
+            if (from == TinyType.@int && to == TinyType.@float) return (float)(int)value;
+            if (from == TinyType.task && to == TinyType.@bool) return !(value is TaskHandle t) || !t.IsRunning;
             FunctionSymbol cast = from.FindCast(to, true);
             if (cast != null) return CallHost(cast, [value], default);
             return value; // vector literals are built as their target type already
@@ -40,7 +40,7 @@ namespace Tiny.Runtime
                     if (n.Variable != null)
                     {
                         if (TryRead(n.Variable, out object v)) return v;
-                        throw new TinyRuntimeException(n.Span, $"'{n.Variable.Name}' is not in scope");
+                        throw new TinyRuntimeException(n.Span, $"'{n.Variable.name}' is not in scope");
                     }
                     if (n.Global != null) return ReadGlobal(n.Global, n.Span);
                     if (n.TypeName != null) return null;
@@ -83,8 +83,8 @@ namespace Tiny.Runtime
 
         object ReadGlobal(GlobalSymbol g, TextSpan span)
         {
-            if (!(g.HostData is HostGetter getter))
-                throw new TinyRuntimeException(span, $"The global '{g.Name}' has no value: the language didn't implement it");
+            if (!(g.hostData is HostGetter getter))
+                throw new TinyRuntimeException(span, $"The global '{g.name}' has no value: the language didn't implement it");
             object value;
             try
             {
@@ -92,10 +92,10 @@ namespace Tiny.Runtime
             }
             catch (Exception ex)
             {
-                throw new TinyRuntimeException(span, $"Reading '{g.Name}' failed: {ex.Message}");
+                throw new TinyRuntimeException(span, $"Reading '{g.name}' failed: {ex.Message}");
             }
-            if (!RuntimeValues.Fits(value, g.Type, out object converted))
-                throw new TinyRuntimeException(span, $"The global '{g.Name}' gave {Describe(value)} instead of {g.Type.Name}");
+            if (!RuntimeValues.Fits(value, g.type, out object converted))
+                throw new TinyRuntimeException(span, $"The global '{g.name}' gave {Describe(value)} instead of {g.type.name}");
             return converted;
         }
 
@@ -109,7 +109,7 @@ namespace Tiny.Runtime
 
         static object Construct(ConstructorSymbol ctor, object[] args, TextSpan span)
         {
-            if (!(ctor.HostData is HostFunction f))
+            if (!(ctor.hostData is HostFunction f))
                 throw new TinyRuntimeException(span, $"The constructor {ctor} has no implementation");
             object result;
             try
@@ -118,7 +118,7 @@ namespace Tiny.Runtime
             }
             catch (Exception ex)
             {
-                throw new TinyRuntimeException(span, $"Making {ctor.Type.Name} failed: {ex.Message}");
+                throw new TinyRuntimeException(span, $"Making {ctor.type.name} failed: {ex.Message}");
             }
             return result;
         }
@@ -143,7 +143,7 @@ namespace Tiny.Runtime
         {
             FunctionSymbol fn = call.Function;
             if (fn == null && call.Constructor == null) throw new TinyRuntimeException(call.Span, $"'{call.Name.Text}' is not bound");
-            if (fn != null && fn.Kind != FunctionKind.Normal)
+            if (fn != null && fn.kind != FunctionKind.Normal)
             {
                 // A wait gives its progress: the flow's wait while it goes on, 1 once it is over.
                 ActiveWait w = Current.Wait;
@@ -154,28 +154,28 @@ namespace Tiny.Runtime
             for (int i = 0; i < args.Length; i++) args[i] = Evaluate(call.Arguments[i]);
             if (call.Constructor != null) return Construct(call.Constructor, args, call.Name.Span);
 
-            if (fn.HostData == null && call.IsMethod && fn.IsIntrinsic) return Collections.Call(fn, args, call.Name.Span);
-            if (fn.HostData == null && BuiltIns.TryInvoke(fn, args, out object builtIn)) return builtIn;
+            if (fn.hostData == null && call.IsMethod && fn.isIntrinsic) return Collections.Call(fn, args, call.Name.Span);
+            if (fn.hostData == null && BuiltIns.TryInvoke(fn, args, out object builtIn)) return builtIn;
             object result = CallHost(fn, args, call.Name.Span);
-            if (fn.ReturnType == TinyType.Void) return null;
-            if (!RuntimeValues.Fits(result, fn.ReturnType, out object converted))
-                throw new TinyRuntimeException(call.Name.Span, $"'{fn.Name}' returned {Describe(result)} instead of {fn.ReturnType.Name}");
+            if (fn.returnType == TinyType.@void) return null;
+            if (!RuntimeValues.Fits(result, fn.returnType, out object converted))
+                throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' returned {Describe(result)} instead of {fn.returnType.name}");
             return converted;
         }
 
         static object Get(PropertySymbol p, object obj, TextSpan span)
         {
-            if (p.Getter.IsIntrinsic) return obj is TinyPair pair ? (p.Name == "key" ? pair.Key : pair.Value) : Collections.Count(obj);
-            object result = CallHost(p.Getter, [obj], span);
-            if (!RuntimeValues.Fits(result, p.Type, out object converted))
-                throw new TinyRuntimeException(span, $"'{p.Name}' gave {Describe(result)} instead of {p.Type.Name}");
+            if (p.getter.isIntrinsic) return obj is TinyPair pair ? (p.name == "key" ? pair.key : pair.value) : Collections.Count(obj);
+            object result = CallHost(p.getter, [obj], span);
+            if (!RuntimeValues.Fits(result, p.type, out object converted))
+                throw new TinyRuntimeException(span, $"'{p.name}' gave {Describe(result)} instead of {p.type.name}");
             return converted;
         }
 
         static object CallHost(FunctionSymbol fn, object[] args, TextSpan span)
         {
-            if (!(fn.HostData is HostFunction f))
-                throw new TinyRuntimeException(span, $"'{fn.Name}' has no implementation in this language");
+            if (!(fn.hostData is HostFunction f))
+                throw new TinyRuntimeException(span, $"'{fn.name}' has no implementation in this language");
             try
             {
                 return f(args);
@@ -186,7 +186,7 @@ namespace Tiny.Runtime
             }
             catch (Exception ex)
             {
-                throw new TinyRuntimeException(span, $"'{fn.Name}' failed: {ex.GetType().Name}: {ex.Message}");
+                throw new TinyRuntimeException(span, $"'{fn.name}' failed: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -195,7 +195,7 @@ namespace Tiny.Runtime
             object v = Evaluate(u.Operand);
             if (u.OperatorFunction != null) return CallHost(u.OperatorFunction, [v], u.OperatorSpan);
             if (u.Operator == UnaryOperator.Not) return !(bool)v;
-            if (u.Operator == UnaryOperator.Cast) return u.Type == TinyType.Int && v is float f ? unchecked((int)f) : v;
+            if (u.Operator == UnaryOperator.Cast) return u.Type == TinyType.@int && v is float f ? unchecked((int)f) : v;
             if (v is int i) return unchecked(-i);
             return -(float)v;
         }

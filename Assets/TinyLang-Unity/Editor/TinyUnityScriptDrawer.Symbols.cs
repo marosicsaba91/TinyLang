@@ -138,7 +138,7 @@ namespace Tiny.Editor
 				else menu.AddDisabledItem(content);
 			}
 
-			bool variable = r?.Symbol is VariableSymbol { Kind: not VariableKind.Progress };
+			bool variable = r?.Symbol is VariableSymbol { kind: not VariableKind.Progress };
 			Item("Rename…", TinyCommand.Rename, variable);
 			if (r == null || r.Symbol is VariableSymbol) Item("Go to declaration", TinyCommand.GoToDeclaration, variable);
 			else Item("Go to registration", TinyCommand.GoToDeclaration, true);
@@ -155,13 +155,13 @@ namespace Tiny.Editor
 			SymbolReference r = IndexOf(s, m)?.At(at);
 			switch (command)
 			{
-				case TinyCommand.Rename when r?.Symbol is VariableSymbol { Kind: not VariableKind.Progress } v:
+				case TinyCommand.Rename when r?.Symbol is VariableSymbol { kind: not VariableKind.Progress } v:
 					LanguageSchema schema = SchemaOf(m);
 					SymbolIndex index = s.index;
 					string code = m.code;
 					int declaration = index.DeclarationOf(v)?.Span.Start ?? r.Span.Start;
 					PopupWindow.Show(WordRect(s, m, r.Span.Start, r.Span.End),
-						new RenamePopup(v.Name, name => RenameError(code, schema, index, v, name), name =>
+						new RenamePopup(v.name, name => RenameError(code, schema, index, v, name), name =>
 						{
 							s.renameTo = name;
 							s.renameAt = declaration;
@@ -213,35 +213,35 @@ namespace Tiny.Editor
 			string Named(string methods, string name) =>
 				@"\bAdd(" + methods + @")\s*(<[^(]*>)?\s*\(\s*""" + Regex.Escape(name) + "\"";
 			string Typed(TinyType t) => @"\bAdd\w*\s*<\s*([\w.]+\.)?" + Regex.Escape(TypeName(t)) + @"\s*>";
-			string TypeName(TinyType t) => t.HostType is Type host ? host.Name : t.Name;
+			string TypeName(TinyType t) => t.hostType is Type host ? host.Name : t.name;
 
 			string pattern;
 			string[] hints = Array.Empty<string>();
 			switch (symbol)
 			{
-				case FunctionSymbol { IsIntrinsic: true } f:
-					return $"'{f.Name}' is built into TinyLang";
+				case FunctionSymbol { isIntrinsic: true } f:
+					return $"'{f.name}' is built into TinyLang";
 				case FunctionSymbol f:
-					pattern = Named("Function|Coroutine|Method", f.Name);
-					hints = f.Parameters.Select(TypeName).ToArray();
+					pattern = Named("Function|Coroutine|Method", f.name);
+					hints = f.parameters.Select(TypeName).ToArray();
 					break;
 				case GlobalSymbol g:
-					pattern = Named("Global", g.Name);
+					pattern = Named("Global", g.name);
 					break;
-				case PropertySymbol { Getter: { IsIntrinsic: true } } p:
-					return $"'{p.Name}' is built into TinyLang";
+				case PropertySymbol { getter: { isIntrinsic: true } } p:
+					return $"'{p.name}' is built into TinyLang";
 				case PropertySymbol p:
-					pattern = Named("Property", p.Name);
-					hints = p.Getter.Parameters.Select(TypeName).ToArray();
+					pattern = Named("Property", p.name);
+					hints = p.getter.parameters.Select(TypeName).ToArray();
 					break;
 				case ConstructorSymbol c:
-					pattern = Typed(c.Type);
+					pattern = Typed(c.type);
 					break;
-				case TinyType { HostType: Type } t:
+				case TinyType { hostType: Type } t:
 					pattern = Typed(t);
 					break;
 				default:
-					return $"'{(symbol is TinyType bt ? bt.Name : symbol)}' is built into TinyLang";
+					return $"'{(symbol is TinyType bt ? bt.name : symbol)}' is built into TinyLang";
 			}
 
 			Regex regex = new(pattern);
@@ -271,7 +271,7 @@ namespace Tiny.Editor
 				return null;
 			}
 
-			return "No registration found for '" + (symbol is TinyType tt ? tt.Name : symbol.ToString()) + "'";
+			return "No registration found for '" + (symbol is TinyType tt ? tt.name : symbol.ToString()) + "'";
 		}
 
 		/// <summary>A note in the info box at a name, until the next key or click.</summary>
@@ -300,7 +300,7 @@ namespace Tiny.Editor
 			List<Token> tokens = Lexer.Tokenize(name, new DiagnosticBag());
 			if (tokens.Count != 2 || tokens[0].kind != TokenKind.Identifier || tokens[0].text != name)
 				return $"'{name}' is not a name";
-			if (name == v.Name) return null;
+			if (name == v.name) return null;
 			HashSet<string> before = new(TinyCompiler.Compile(code, schema).Errors.Select(d => d.Message));
 			Diagnostic added = TinyCompiler.Compile(Renamed(code, index, v, name), schema).Errors
 				.FirstOrDefault(d => !before.Contains(d.Message));
@@ -309,14 +309,14 @@ namespace Tiny.Editor
 
 		void ApplyRename(SerializedProperty property, Model m, State state, SymbolState s, string name)
 		{
-			if (!(IndexOf(s, m)?.At(s.renameAt)?.Symbol is VariableSymbol v) || name == v.Name) return;
+			if (!(IndexOf(s, m)?.At(s.renameAt)?.Symbol is VariableSymbol v) || name == v.name) return;
 			string code = Renamed(m.code, s.index, v, name);
 			// The caret stays on the same character: each renamed name before it moves it by the change in length.
 			int before = CodeIndex(m.display, state.cursor), caret = before;
 			foreach (SymbolReference r in s.index.ReferencesTo(v))
 				if (r.Span.End <= before) caret += name.Length - r.Span.Length;
 				else if (r.Span.Start < before) caret += Mathf.Min(before - r.Span.Start, name.Length) - (before - r.Span.Start);
-			SetCode(property, m, code, "Rename " + v.Name, caret);
+			SetCode(property, m, code, "Rename " + v.name, caret);
 			ShowEdit(state, code, caret);
 		}
 
@@ -421,35 +421,35 @@ namespace Tiny.Editor
 			switch (symbol)
 			{
 				case VariableSymbol v:
-					string role = v.Kind switch
+					string role = v.kind switch
 					{
 						VariableKind.Input => "[In] row",
 						VariableKind.Output => "[Out] row",
 						VariableKind.Progress => "built-in progress (0..1)",
-						_ => v.IsRef ? "[Ref] row" : v.IsReadOnly ? "loop name (read-only)" : "variable",
+						_ => v.isRef ? "[Ref] row" : v.IsReadOnly ? "loop name (read-only)" : "variable",
 					};
-					if (v.IsRef && v.Kind == VariableKind.Local) role = "[Ref] row";
-					return Bold(v.Type.Name + " " + v.Name) + "   " + role;
+					if (v.isRef && v.kind == VariableKind.Local) role = "[Ref] row";
+					return Bold(v.type.name + " " + v.name) + "   " + role;
 				case GlobalSymbol g:
-					return Bold(g.Type.Name + " " + g.Name) + "   global (read-only)";
+					return Bold(g.type.name + " " + g.name) + "   global (read-only)";
 				case FunctionSymbol f:
 					return Bold(Signature(f)) + "   " + FunctionRole(f);
 				case IReadOnlyList<FunctionSymbol> list:
 					return string.Join("\n", list.Select(f => Bold(Signature(f)) + "   " + FunctionRole(f)));
 				case ConstructorSymbol c:
-					return Bold(c.Type.Name + "(" + string.Join(", ", c.Parameters.Select(p => p.Name)) + ")") + "   constructor";
+					return Bold(c.type.name + "(" + string.Join(", ", c.parameters.Select(p => p.name)) + ")") + "   constructor";
 				case PropertySymbol p:
-					string owner = p.Getter.Parameters.Length > 0 ? p.Getter.Parameters[0].Name + "." : "";
-					return Bold(p.Type.Name + " " + owner + p.Name) + "   property" + (p.Setter == null ? " (read-only)" : "");
+					string owner = p.getter.parameters.Length > 0 ? p.getter.parameters[0].name + "." : "";
+					return Bold(p.type.name + " " + owner + p.name) + "   property" + (p.setter == null ? " (read-only)" : "");
 				case TinyType t:
-					string kind = t.Kind switch
+					string kind = t.kind switch
 					{
 						TypeKind.Value => "value type",
 						TypeKind.Reference => "reference type",
 						TypeKind.Enum => "enum",
 						_ => "built-in type",
 					};
-					return Bold(t.Name) + "   " + kind + (t.HostType is Type host ? " (" + host.FullName + ")" : "");
+					return Bold(t.name) + "   " + kind + (t.hostType is Type host ? " (" + host.FullName + ")" : "");
 				case string generic:
 					return Bold(generic + (generic is "map" or "pair" ? "<K, V>" : "<T>")) + "   built-in " +
 					       (generic == "pair" ? "type" : "collection");
@@ -461,18 +461,18 @@ namespace Tiny.Editor
 		/// <summary>"Attack(IStats) → float", or "Transform.LookAt(Vector3)" for a method.</summary>
 		static string Signature(FunctionSymbol f)
 		{
-			bool method = f.Parameters.Length > 0 && f.Parameters[0].FindMethods(f.Name).Contains(f);
-			IEnumerable<TinyType> parameters = method ? f.Parameters.Skip(1) : f.Parameters;
-			string text = (method ? f.Parameters[0].Name + "." : "") + f.Name + "(" +
-			              string.Join(", ", parameters.Select(p => p.Name)) + (f.IsVariadic ? ", …" : "") + ")";
-			return f.ReturnType == TinyType.Void ? text : text + " → " + f.ReturnType.Name;
+			bool method = f.parameters.Length > 0 && f.parameters[0].FindMethods(f.name).Contains(f);
+			IEnumerable<TinyType> parameters = method ? f.parameters.Skip(1) : f.parameters;
+			string text = (method ? f.parameters[0].name + "." : "") + f.name + "(" +
+			              string.Join(", ", parameters.Select(p => p.name)) + (f.isVariadic ? ", …" : "") + ")";
+			return f.returnType == TinyType.@void ? text : text + " → " + f.returnType.name;
 		}
 
-		static string FunctionRole(FunctionSymbol f) => f.Kind switch
+		static string FunctionRole(FunctionSymbol f) => f.kind switch
 		{
 			FunctionKind.Wait => "wait",
 			FunctionKind.Coroutine => "coroutine",
-			_ => f.Parameters.Length > 0 && f.Parameters[0].FindMethods(f.Name).Contains(f) ? "method" : "function",
+			_ => f.parameters.Length > 0 && f.parameters[0].FindMethods(f.name).Contains(f) ? "method" : "function",
 		};
 
 		/// <summary>The mouse resting on a name or a squiggle for half a second shows its info, until it leaves.</summary>

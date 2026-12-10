@@ -28,19 +28,19 @@ namespace Tiny.Compiler.Tests
         {
             lang = TestUtil.TestTinyLang_Combat();
             TinyType v2 = lang.FindType("Vector2");
-            v2.FindProperty("x").Getter.Implement(a => ((TinyVector2)a[0]).x);
-            v2.FindProperty("y").Getter.Implement(a => ((TinyVector2)a[0]).y);
+            v2.FindProperty("x").getter.Implement(a => ((TinyVector2)a[0]).x);
+            v2.FindProperty("y").getter.Implement(a => ((TinyVector2)a[0]).y);
             TinyType stats = lang.FindType("IStats");
-            stats.HostType = typeof(FakeStats);
+            stats.hostType = typeof(FakeStats);
             Fn("Attack", stats).Implement(a => ((FakeStats)a[0]).attack);
             Fn("Armor", stats).Implement(a => ((FakeStats)a[0]).armor);
             Fn("Push", stats, v2).Implement(a => { ((FakeStats)a[0]).pushes.Add((TinyVector2)a[1]); return null; });
-            Fn("Log", TinyType.String, TinyType.Float).Implement(a => { log.Add((string)a[0] + " " + ValueText.Float((float)a[1])); return null; });
+            Fn("Log", TinyType.@string, TinyType.@float).Implement(a => { log.Add((string)a[0] + " " + ValueText.Float((float)a[1])); return null; });
             lang.FindGlobal("time").Implement(() => time);
         }
 
         FunctionSymbol Fn(string name, params TinyType[] parameters) =>
-            lang.FindFunctions(name).Single(f => f.Parameters.SequenceEqual(parameters));
+            lang.FindFunctions(name).Single(f => f.parameters.SequenceEqual(parameters));
     }
 
     static class RunUtil

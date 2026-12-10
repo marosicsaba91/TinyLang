@@ -34,8 +34,6 @@ namespace Tiny
         string _compiledSource;
         CompileResult _compileResult;
         CompiledScript _compiled;
-        string _signatureError;
-        Execution _execution;
         CompiledScript _executionScript;
         ICollection<int> _breakpoints = new HashSet<int>();
 
@@ -71,46 +69,45 @@ namespace Tiny
             set
             {
                 _breakpoints = value;
-                if (_execution != null) _execution.Breakpoints = value;
+                if (Execution != null) Execution.Breakpoints = value;
             }
         }
 
         /// <summary>The interpreter state of this instance (pointers, values), or null before the first run.</summary>
-        public Execution Execution => _execution;
-
+        public Execution Execution { get; private set; }
         public CompileResult LastCompileResult => _compileResult;
-        public string SignatureError => _signatureError;
+        public string SignatureError { get; private set; }
 
         // ---- Run state ----------------------------------------------------------------------
 
-        public ExecutionStatus Status => _execution?.Status ?? ExecutionStatus.NotStarted;
+        public ExecutionStatus Status => Execution?.Status ?? ExecutionStatus.NotStarted;
         /// <summary>Started and not finished, including while waiting; false while paused.</summary>
-        public bool IsRunning => Status == ExecutionStatus.Running && !_execution.IsPaused;
-        public bool IsPaused => Status == ExecutionStatus.Running && _execution.IsPaused;
+        public bool IsRunning => Status == ExecutionStatus.Running && !Execution.IsPaused;
+        public bool IsPaused => Status == ExecutionStatus.Running && Execution.IsPaused;
         public bool IsDone => Status == ExecutionStatus.Finished;
-        public RuntimeError Error => _execution?.Error;
+        public RuntimeError Error => Execution?.Error;
 
         /// <summary>0..1: what the main code set its 'prog' to; 1 once the run has finished.</summary>
-        public float Progress => _execution?.Progress ?? 0;
+        public float Progress => Execution?.Progress ?? 0;
 
         /// <summary>Raised after a tick (a step, a method run) that changed <see cref="Progress"/>, at most once per tick; with 1 when the run finishes.</summary>
         public event Action<float> ProgressChanged;
 
-        public void Pause() => _execution?.Pause();
+        public void Pause() => Execution?.Pause();
 
         /// <summary>Continues a paused run. A method runs on at once, to its end or the next breakpoint.</summary>
         public void Continue()
         {
-            if (_execution == null) return;
-            if (Kind == ScriptKind.Method) _execution.RunToEnd();
-            else _execution.Continue();
+            if (Execution == null) return;
+            if (Kind == ScriptKind.Method) Execution.RunToEnd();
+            else Execution.Continue();
         }
 
         /// <summary>Ends the run: no pointer any more. The values stay.</summary>
-        public void Stop() => _execution?.Stop();
+        public void Stop() => Execution?.Stop();
 
         /// <summary>Stops a run in progress, clears the pointers, and puts every variable back to default(T).</summary>
-        public void Reset() => _execution?.Reset();
+        public void Reset() => Execution?.Reset();
 
         object IEnumerator.Current => null;
         bool IEnumerator.MoveNext() => Status == ExecutionStatus.Running;
@@ -151,7 +148,7 @@ namespace Tiny
                 result[i] = lang.FindType(shape.elementTypes[i]);
                 if (result[i] == null && error == null)
                     error = $"{side} type {shape.elementTypes[i].Name} is not registered in {lang.DisplayName}";
-                else if (result[i] == TinyType.Task && error == null)
+                else if (result[i] == TinyType.task && error == null)
                     error = $"{side} can't be a task";
             }
             return result;
@@ -171,13 +168,13 @@ namespace Tiny
         {
             if (!TryGetSignature(out TinyType[] ins, out TinyType[] outs, out string error))
             {
-                _signatureError = error;
+                SignatureError = error;
                 _compiled = null;
                 _compileResult = null;
                 _compiledSource = null;
                 return null;
             }
-            _signatureError = null;
+            SignatureError = null;
             if (_source == _compiledSource && _compileResult != null) return _compiled;
             _compiledSource = _source;
             _compiled = CompiledScript.Compile(_source, Language.Schema, MakeOptions(ins, outs), out _compileResult);
@@ -187,7 +184,7 @@ namespace Tiny
         /// <summary>Why <see cref="GetCompiled"/> returned null, as one message, or null when it compiled.</summary>
         public string CompileProblem()
         {
-            if (_signatureError != null) return "TinyLang: " + _signatureError;
+            if (SignatureError != null) return "TinyLang: " + SignatureError;
             if (_compileResult == null) return null;
             foreach (Diagnostic d in _compileResult.Errors)
                 return $"TinyLang: the code doesn't compile. Line {d.Span.Line}: {d.Message}";
@@ -197,9 +194,9 @@ namespace Tiny
         /// <summary>Why the run ended without finishing, as one message, or null.</summary>
         public string RuntimeProblem()
         {
-            if (_execution == null || _execution.Status is ExecutionStatus.Finished or ExecutionStatus.Running) return null;
-            if (_execution.Error == null) return "TinyLang: the run didn't finish";
-            return $"TinyLang runtime error. Line {_execution.Error.span.Line}: {_execution.Error.message}";
+            if (Execution == null || Execution.Status is ExecutionStatus.Finished or ExecutionStatus.Running) return null;
+            if (Execution.Error == null) return "TinyLang: the run didn't finish";
+            return $"TinyLang runtime error. Line {Execution.Error.span.Line}: {Execution.Error.message}";
         }
 
         // ---- Running ------------------------------------------------------------------------
@@ -211,21 +208,21 @@ namespace Tiny
         /// </summary>
         public Execution GetExecution(CompiledScript script)
         {
-            if (_execution == null || _executionScript != script)
+            if (Execution == null || _executionScript != script)
             {
-                if (_execution != null && _execution.Recompile(script))
+                if (Execution != null && Execution.Recompile(script))
                     _executionScript = script;
                 else
                 {
-                    _execution?.Stop();
-                    _execution = new(script);
-                    _execution.ProgressChanged += p => ProgressChanged?.Invoke(p);
+                    Execution?.Stop();
+                    Execution = new(script);
+                    Execution.ProgressChanged += p => ProgressChanged?.Invoke(p);
                     _executionScript = script;
                 }
             }
-            FillRefs(_execution);
-            _execution.Breakpoints = _breakpoints;
-            return _execution;
+            FillRefs(Execution);
+            Execution.Breakpoints = _breakpoints;
+            return Execution;
         }
 
         /// <summary>The compiled script's interpreter state. A compile error stops the current run and throws an <see cref="InvalidOperationException"/>.</summary>
@@ -243,10 +240,10 @@ namespace Tiny
             TinyLang lang = Language;
             foreach (VariableSymbol v in run.Program.variables)
             {
-                if (!v.IsRef || v.Kind != VariableKind.Local) continue;
+                if (!v.isRef || v.kind != VariableKind.Local) continue;
                 object host;
-                bool given = RefProvider != null ? RefProvider.TryGetRef(v.Name, v.Type, out host) : Refs.TryGetValue(v.Name, out host);
-                if (given) run.refs[v.Name] = RefValue(lang, v.Type, host);
+                bool given = RefProvider != null ? RefProvider.TryGetRef(v.name, v.type, out host) : Refs.TryGetValue(v.name, out host);
+                if (given) run.refs[v.name] = RefValue(lang, v.type, host);
             }
         }
 
@@ -265,7 +262,7 @@ namespace Tiny
                 IDictionary target = (IDictionary)made;
                 foreach (DictionaryEntry e in map)
                 {
-                    object key = e.Key is string text && type.KeyType.Kind != TypeKind.String ? Collections.KeyFromText(type.KeyType, text) : e.Key;
+                    object key = e.Key is string text && type.KeyType.kind != TypeKind.String ? Collections.KeyFromText(type.KeyType, text) : e.Key;
                     target[key] = Item(lang, type.ElementType, e.Value);
                 }
                 return made;

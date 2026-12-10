@@ -182,8 +182,8 @@ namespace Tiny.Compiler.Tests
             CompileResult r = Method("[Out] float o = 0\nfloat f = 5\no = f + 1");
             AssertClean(r);
             VariableDeclaration decl = (VariableDeclaration)FirstCode(r);
-            Assert.That(decl.Initializer.Type, Is.EqualTo(TinyType.Int));
-            Assert.That(decl.Initializer.ConvertedType, Is.EqualTo(TinyType.Float));
+            Assert.That(decl.Initializer.Type, Is.EqualTo(TinyType.@int));
+            Assert.That(decl.Initializer.ConvertedType, Is.EqualTo(TinyType.@float));
         }
 
         [Test]
@@ -239,7 +239,7 @@ namespace Tiny.Compiler.Tests
             Assignment a = (Assignment)FirstCode(r);
             BinaryExpression b = (BinaryExpression)a.Value;
             Assert.That(b.IsStringConcat, Is.True);
-            Assert.That(b.Type, Is.EqualTo(TinyType.String));
+            Assert.That(b.Type, Is.EqualTo(TinyType.@string));
         }
 
         [Test]
@@ -251,7 +251,7 @@ namespace Tiny.Compiler.Tests
             BinaryExpression b = (BinaryExpression)((Assignment)FirstCode(r)).Value;
             BinaryExpression left = (BinaryExpression)b.Left;
             Assert.That(left.IsStringConcat, Is.False);
-            Assert.That(left.Type, Is.EqualTo(TinyType.Int));
+            Assert.That(left.Type, Is.EqualTo(TinyType.@int));
         }
 
         [Test]
@@ -320,9 +320,9 @@ namespace Tiny.Compiler.Tests
             CompileResult r = Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\no = v.x + v.y\nif (p == (1, 2, 3))\n\to = 1");
             AssertClean(r);
             VectorExpression v = (VectorExpression)((VariableDeclaration)FirstCode(r)).Initializer;
-            Assert.That(v.Type.Name, Is.EqualTo("Vector2"));
-            Assert.That(v.Constructor.Type.Name, Is.EqualTo("Vector2"));
-            Assert.That(v.Elements[0].ConvertedType, Is.EqualTo(TinyType.Float));
+            Assert.That(v.Type.name, Is.EqualTo("Vector2"));
+            Assert.That(v.Constructor.type.name, Is.EqualTo("Vector2"));
+            Assert.That(v.Elements[0].ConvertedType, Is.EqualTo(TinyType.@float));
         }
 
         [Test]
@@ -350,7 +350,7 @@ namespace Tiny.Compiler.Tests
             CompileResult r = Method("[In] bool h = false\n[Out] Vector2 o = (0, 0)\no = h ? (1, 2) : (3, 4)");
             AssertClean(r);
             ConditionalExpression c = (ConditionalExpression)((Assignment)FirstCode(r)).Value;
-            Assert.That(c.Type.Name, Is.EqualTo("Vector2"));
+            Assert.That(c.Type.name, Is.EqualTo("Vector2"));
             Assert.That(((VectorExpression)c.WhenTrue).Constructor, Is.Not.Null);
         }
 
@@ -365,12 +365,12 @@ namespace Tiny.Compiler.Tests
         {
             LanguageSchema lang = TestTinyLang_Combat();
             TinyType color = lang.AddValueType("Color");
-            lang.AddConstructor(color, TinyType.Float, TinyType.Float, TinyType.Float);
-            lang.AddConstructor(color, TinyType.Float, TinyType.Float, TinyType.Float, TinyType.Float);
+            lang.AddConstructor(color, TinyType.@float, TinyType.@float, TinyType.@float);
+            lang.AddConstructor(color, TinyType.@float, TinyType.@float, TinyType.@float, TinyType.@float);
             lang.AddOperator(BinaryOperator.Add, lang.FindType("Vector2"), lang.FindType("Vector2"), lang.FindType("Vector2"));
-            lang.AddOperator(BinaryOperator.Multiply, lang.FindType("Vector2"), TinyType.Float, lang.FindType("Vector2"));
+            lang.AddOperator(BinaryOperator.Multiply, lang.FindType("Vector2"), TinyType.@float, lang.FindType("Vector2"));
             lang.AddOperator(UnaryOperator.Negate, lang.FindType("Vector2"), lang.FindType("Vector2"));
-            lang.AddFunction("Tint", TinyType.Void, color);
+            lang.AddFunction("Tint", TinyType.@void, color);
 
             CompileResult r = Method("Color c = (1, 0.5, 0, 1)\nTint(c)\nTint((1, 1, 1))", lang);
             AssertClean(r);
@@ -379,7 +379,7 @@ namespace Tiny.Compiler.Tests
             AssertClean(r);
             BinaryExpression bin = (BinaryExpression)((Assignment)FirstCode(r)).Value;
             Assert.That(bin.OperatorFunction, Is.Not.Null);
-            Assert.That(bin.Type.Name, Is.EqualTo("Vector2"));
+            Assert.That(bin.Type.name, Is.EqualTo("Vector2"));
 
             AssertSingleError(Method("[In] Vector2 a = (1, 0)\n[Out] Vector2 o = (0, 0)\no = a - a", lang), "Operator '-' can't be applied to Vector2 and Vector2");
         }
@@ -392,13 +392,13 @@ namespace Tiny.Compiler.Tests
             CompileResult r = Method("[Out] int o = 0\no = Max(1, 2)");
             AssertClean(r);
             CallExpression call = (CallExpression)((Assignment)FirstCode(r)).Value;
-            Assert.That(call.Function.ReturnType, Is.EqualTo(TinyType.Int));
+            Assert.That(call.Function.returnType, Is.EqualTo(TinyType.@int));
 
             r = Method("[Out] float o = 0\no = Max(1, 2.5) + Clamp(o, 0, 1) + Round(o, 2) + Abs(-3)");
             AssertClean(r);
             call = (CallExpression)((BinaryExpression)((BinaryExpression)((BinaryExpression)((Assignment)FirstCode(r)).Value).Left).Left).Left;
-            Assert.That(call.Function.ReturnType, Is.EqualTo(TinyType.Float));
-            Assert.That(call.Arguments[0].ConvertedType, Is.EqualTo(TinyType.Float));
+            Assert.That(call.Function.returnType, Is.EqualTo(TinyType.@float));
+            Assert.That(call.Arguments[0].ConvertedType, Is.EqualTo(TinyType.@float));
         }
 
         [Test]
@@ -433,8 +433,8 @@ namespace Tiny.Compiler.Tests
         public void AmbiguousOverload()
         {
             LanguageSchema lang = TestTinyLang_Combat();
-            lang.AddFunction("F", TinyType.Void, TinyType.Float, TinyType.Int);
-            lang.AddFunction("F", TinyType.Void, TinyType.Int, TinyType.Float);
+            lang.AddFunction("F", TinyType.@void, TinyType.@float, TinyType.@int);
+            lang.AddFunction("F", TinyType.@void, TinyType.@int, TinyType.@float);
             AssertSingleError(Method("F(1, 1)", lang), "ambiguous");
         }
 
@@ -481,8 +481,8 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Coroutine("[In] ILight a\n[Ref] ILight lamp\n[Ref] IDoor door\nFlash(lamp, 1)\nwait until IsOpen(door)\nFlash(a, 2)");
             AssertClean(r);
-            Assert.That(r.Refs.Select(u => u.Name), Is.EqualTo(new[] { "lamp", "door" }));
-            Assert.That(r.Inputs.Single().IsRef, Is.False);
+            Assert.That(r.Refs.Select(u => u.name), Is.EqualTo(new[] { "lamp", "door" }));
+            Assert.That(r.Inputs.Single().isRef, Is.False);
         }
 
         // ---- Header rows --------------------------------------------------------------------
@@ -501,9 +501,9 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("[In] Vector2 hitDir = (1, 0)\n[In] IStats target\n[Out] float damage = 0\n[Out] bool crit = false");
             AssertClean(r);
-            Assert.That(r.Inputs.Select(v => v.Name), Is.EqualTo(new[] { "hitDir", "target" }));
-            Assert.That(r.Outputs.Select(v => v.Type), Is.EqualTo(new[] { TinyType.Float, TinyType.Bool }));
-            Assert.That(r.Outputs[0].Kind, Is.EqualTo(VariableKind.Output));
+            Assert.That(r.Inputs.Select(v => v.name), Is.EqualTo(new[] { "hitDir", "target" }));
+            Assert.That(r.Outputs.Select(v => v.type), Is.EqualTo(new[] { TinyType.@float, TinyType.@bool }));
+            Assert.That(r.Outputs[0].kind, Is.EqualTo(VariableKind.Output));
         }
 
         [Test]
@@ -512,8 +512,8 @@ namespace Tiny.Compiler.Tests
             LanguageSchema lang = TestTinyLang_Combat();
             CompileOptions options = new()
             {
-                ExpectedInputs = new[] { lang.FindType("Vector2"), TinyType.Bool },
-                ExpectedOutputs = new[] { TinyType.Float },
+                ExpectedInputs = new[] { lang.FindType("Vector2"), TinyType.@bool },
+                ExpectedOutputs = new[] { TinyType.@float },
             };
             AssertClean(TinyCompiler.Compile("[In] Vector2 dir = (1, 0)\n[In] bool crit = false\n[Out] float dmg = 0", lang, options));
 
@@ -743,7 +743,7 @@ namespace Tiny.Compiler.Tests
             AssertClean(r);
             BinaryExpression b = (BinaryExpression)((Assignment)FirstCode(r)).Value;
             Assert.That(((NameExpression)b.Left).Variable, Is.SameAs(r.Inputs[0]));
-            Assert.That(((NameExpression)b.Right).Global.Name, Is.EqualTo("time"));
+            Assert.That(((NameExpression)b.Right).Global.name, Is.EqualTo("time"));
             Assert.That(((Assignment)FirstCode(r)).Symbol, Is.SameAs(r.Outputs[0]));
         }
 

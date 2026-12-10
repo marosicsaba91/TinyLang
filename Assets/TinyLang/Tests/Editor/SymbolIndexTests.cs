@@ -38,7 +38,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(index.At(code.IndexOf("Attack", System.StringComparison.Ordinal)).Symbol, Is.InstanceOf<FunctionSymbol>());
             Assert.That(index.At(code.IndexOf("time", System.StringComparison.Ordinal)).Symbol, Is.SameAs(lang.FindGlobal("time")));
             Assert.That(index.At(code.IndexOf("list", System.StringComparison.Ordinal)).Symbol, Is.EqualTo("list"));
-            Assert.That(index.At(code.IndexOf("int>", System.StringComparison.Ordinal)).Symbol, Is.SameAs(TinyType.Int));
+            Assert.That(index.At(code.IndexOf("int>", System.StringComparison.Ordinal)).Symbol, Is.SameAs(TinyType.@int));
         }
     }
 }
