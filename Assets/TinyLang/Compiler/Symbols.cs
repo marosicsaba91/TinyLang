@@ -234,6 +234,8 @@ namespace Tiny.Compiler
         public readonly bool IsIntrinsic;
         /// <summary>Optional host data for the interpreter (for example the registered lambda).</summary>
         public object HostData;
+        /// <summary>The parameters' names, one per parameter (a method's owner first), when the host gave them; else null.</summary>
+        public string[] ParameterNames;
 
         internal FunctionSymbol(string name, TinyType returnType, TinyType[] parameters, FunctionKind kind, bool variadic, bool intrinsic)
         {

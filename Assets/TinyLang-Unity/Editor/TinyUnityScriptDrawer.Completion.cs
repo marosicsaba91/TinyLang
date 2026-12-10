@@ -112,7 +112,7 @@ namespace Tiny.Editor
 			IEnumerable<PropertySymbol> properties = isStatic ? type.StaticProperties : type.Properties;
 			IEnumerable<FunctionSymbol> methods = isStatic ? type.StaticMethods : type.Methods;
 			string Detail(FunctionSymbol f) =>
-				"(" + string.Join(", ", f.Parameters.Skip(1).Select(t => t.Name)) + ")" +
+				ParameterList(f, 1) +
 				(f.ReturnType == TinyType.Void ? "" : " → " + f.ReturnType.Name);
 			return properties.Select(p => new CompletionItem { name = p.Name, detail = p.Type.Name })
 				.Concat(methods.GroupBy(f => f.Name).Select(g => Item(g.Key, g.Select(Detail).ToArray())))

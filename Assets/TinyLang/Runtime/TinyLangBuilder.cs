@@ -152,61 +152,69 @@ namespace Tiny
 
         // ---- Functions returning a value ----------------------------------------------------
 
-        TinyLangBuilder Fn(string name, Type ret, Type[] ps, HostFunction impl, bool method = false)
+        TinyLangBuilder Fn(Delegate source, string name, Type ret, Type[] ps, HostFunction impl, bool method = false)
         {
-            Register(name, T(ret), ps, method).Implement(impl);
+            Named(Register(name, T(ret), ps, method), source).Implement(impl);
             return this;
         }
 
-        TinyLangBuilder Act(string name, Type[] ps, HostFunction impl, bool method = false)
+        TinyLangBuilder Act(Delegate source, string name, Type[] ps, HostFunction impl, bool method = false)
         {
-            Register(name, TinyType.Void, ps, method).Implement(impl);
+            Named(Register(name, TinyType.Void, ps, method), source).Implement(impl);
             return this;
+        }
+
+        /// <summary>The registered lambda's parameter names, for the editor to show: Log(any value).</summary>
+        static FunctionSymbol Named(FunctionSymbol fn, Delegate source)
+        {
+            System.Reflection.ParameterInfo[] ps = source.Method.GetParameters();
+            if (ps.Length == fn.Parameters.Length) fn.ParameterNames = Array.ConvertAll(ps, p => p.Name);
+            return fn;
         }
 
         FunctionSymbol Register(string name, TinyType ret, Type[] ps, bool method) =>
             method ? Schema.AddMethod(T(ps[0]), name, ret, Ts(ps[1..])) : Schema.AddFunction(name, ret, Ts(ps));
 
         public TinyLangBuilder AddFunction<TR>(string name, Func<TR> f) =>
-            Fn(name, typeof(TR), [], _ => Ret(f()));
+            Fn(f, name, typeof(TR), [], _ => Ret(f()));
 
         public TinyLangBuilder AddFunction<TA, TR>(string name, Func<TA, TR> f) =>
-            Fn(name, typeof(TR), [typeof(TA)], a => Ret(f(Arg<TA>(a, 0))));
+            Fn(f, name, typeof(TR), [typeof(TA)], a => Ret(f(Arg<TA>(a, 0))));
 
         public TinyLangBuilder AddFunction<TA, TB, TR>(string name, Func<TA, TB, TR> f) =>
-            Fn(name, typeof(TR), [typeof(TA), typeof(TB)], a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1))));
+            Fn(f, name, typeof(TR), [typeof(TA), typeof(TB)], a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1))));
 
         public TinyLangBuilder AddFunction<TA, TB, TC, TR>(string name, Func<TA, TB, TC, TR> f) =>
-            Fn(name, typeof(TR), [typeof(TA), typeof(TB), typeof(TC)], a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2))));
+            Fn(f, name, typeof(TR), [typeof(TA), typeof(TB), typeof(TC)], a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2))));
 
         public TinyLangBuilder AddFunction<TA, TB, TC, TD, TR>(string name, Func<TA, TB, TC, TD, TR> f) =>
-            Fn(name, typeof(TR), [typeof(TA), typeof(TB), typeof(TC), typeof(TD)],
+            Fn(f, name, typeof(TR), [typeof(TA), typeof(TB), typeof(TC), typeof(TD)],
                 a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3))));
 
         public TinyLangBuilder AddFunction<TA, TB, TC, TD, TE, TR>(string name, Func<TA, TB, TC, TD, TE, TR> f) =>
-            Fn(name, typeof(TR), [typeof(TA), typeof(TB), typeof(TC), typeof(TD), typeof(TE)],
+            Fn(f, name, typeof(TR), [typeof(TA), typeof(TB), typeof(TC), typeof(TD), typeof(TE)],
                 a => Ret(f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3), Arg<TE>(a, 4))));
 
         // ---- Functions returning nothing (actions) ------------------------------------------
 
         public TinyLangBuilder AddFunction(string name, Action f) =>
-            Act(name, [], _ => { f(); return null; });
+            Act(f, name, [], _ => { f(); return null; });
 
         public TinyLangBuilder AddFunction<TA>(string name, Action<TA> f) =>
-            Act(name, [typeof(TA)], a => { f(Arg<TA>(a, 0)); return null; });
+            Act(f, name, [typeof(TA)], a => { f(Arg<TA>(a, 0)); return null; });
 
         public TinyLangBuilder AddFunction<TA, TB>(string name, Action<TA, TB> f) =>
-            Act(name, [typeof(TA), typeof(TB)], a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1)); return null; });
+            Act(f, name, [typeof(TA), typeof(TB)], a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1)); return null; });
 
         public TinyLangBuilder AddFunction<TA, TB, TC>(string name, Action<TA, TB, TC> f) =>
-            Act(name, [typeof(TA), typeof(TB), typeof(TC)], a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2)); return null; });
+            Act(f, name, [typeof(TA), typeof(TB), typeof(TC)], a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2)); return null; });
 
         public TinyLangBuilder AddFunction<TA, TB, TC, TD>(string name, Action<TA, TB, TC, TD> f) =>
-            Act(name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD)],
+            Act(f, name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD)],
                 a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3)); return null; });
 
         public TinyLangBuilder AddFunction<TA, TB, TC, TD, TE>(string name, Action<TA, TB, TC, TD, TE> f) =>
-            Act(name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD), typeof(TE)],
+            Act(f, name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD), typeof(TE)],
                 a => { f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3), Arg<TE>(a, 4)); return null; });
 
         // ---- Members: the first parameter is the object ---------------------------------------
@@ -240,45 +248,45 @@ namespace Tiny
         }
 
         public TinyLangBuilder AddMethod<TO, TR>(string name, Func<TO, TR> f) =>
-            Fn(name, typeof(TR), [typeof(TO)], a => Ret(f(Arg<TO>(a, 0))), true);
+            Fn(f, name, typeof(TR), [typeof(TO)], a => Ret(f(Arg<TO>(a, 0))), true);
 
         public TinyLangBuilder AddMethod<TO, TA, TR>(string name, Func<TO, TA, TR> f) =>
-            Fn(name, typeof(TR), [typeof(TO), typeof(TA)], a => Ret(f(Arg<TO>(a, 0), Arg<TA>(a, 1))), true);
+            Fn(f, name, typeof(TR), [typeof(TO), typeof(TA)], a => Ret(f(Arg<TO>(a, 0), Arg<TA>(a, 1))), true);
 
         public TinyLangBuilder AddMethod<TO, TA, TB, TR>(string name, Func<TO, TA, TB, TR> f) =>
-            Fn(name, typeof(TR), [typeof(TO), typeof(TA), typeof(TB)], a => Ret(f(Arg<TO>(a, 0), Arg<TA>(a, 1), Arg<TB>(a, 2))), true);
+            Fn(f, name, typeof(TR), [typeof(TO), typeof(TA), typeof(TB)], a => Ret(f(Arg<TO>(a, 0), Arg<TA>(a, 1), Arg<TB>(a, 2))), true);
 
         public TinyLangBuilder AddMethod<TO>(string name, Action<TO> f) =>
-            Act(name, [typeof(TO)], a => { f(Arg<TO>(a, 0)); return null; }, true);
+            Act(f, name, [typeof(TO)], a => { f(Arg<TO>(a, 0)); return null; }, true);
 
         public TinyLangBuilder AddMethod<TO, TA>(string name, Action<TO, TA> f) =>
-            Act(name, [typeof(TO), typeof(TA)], a => { f(Arg<TO>(a, 0), Arg<TA>(a, 1)); return null; }, true);
+            Act(f, name, [typeof(TO), typeof(TA)], a => { f(Arg<TO>(a, 0), Arg<TA>(a, 1)); return null; }, true);
 
         public TinyLangBuilder AddMethod<TO, TA, TB>(string name, Action<TO, TA, TB> f) =>
-            Act(name, [typeof(TO), typeof(TA), typeof(TB)], a => { f(Arg<TO>(a, 0), Arg<TA>(a, 1), Arg<TB>(a, 2)); return null; }, true);
+            Act(f, name, [typeof(TO), typeof(TA), typeof(TB)], a => { f(Arg<TO>(a, 0), Arg<TA>(a, 1), Arg<TB>(a, 2)); return null; }, true);
 
         // ---- Blocking coroutines ------------------------------------------------------------
 
-        TinyLangBuilder Co(string name, Type[] ps, Func<object[], IEnumerator> start)
+        TinyLangBuilder Co(Delegate source, string name, Type[] ps, Func<object[], IEnumerator> start)
         {
-            Schema.AddCoroutine(name, Ts(ps)).Implement(a => _lang.AdaptCoroutine(start(a)));
+            Named(Schema.AddCoroutine(name, Ts(ps)), source).Implement(a => _lang.AdaptCoroutine(start(a)));
             return this;
         }
 
         public TinyLangBuilder AddCoroutine(string name, Func<IEnumerator> f) =>
-            Co(name, [], _ => f());
+            Co(f, name, [], _ => f());
 
         public TinyLangBuilder AddCoroutine<TA>(string name, Func<TA, IEnumerator> f) =>
-            Co(name, [typeof(TA)], a => f(Arg<TA>(a, 0)));
+            Co(f, name, [typeof(TA)], a => f(Arg<TA>(a, 0)));
 
         public TinyLangBuilder AddCoroutine<TA, TB>(string name, Func<TA, TB, IEnumerator> f) =>
-            Co(name, [typeof(TA), typeof(TB)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1)));
+            Co(f, name, [typeof(TA), typeof(TB)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1)));
 
         public TinyLangBuilder AddCoroutine<TA, TB, TC>(string name, Func<TA, TB, TC, IEnumerator> f) =>
-            Co(name, [typeof(TA), typeof(TB), typeof(TC)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2)));
+            Co(f, name, [typeof(TA), typeof(TB), typeof(TC)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2)));
 
         public TinyLangBuilder AddCoroutine<TA, TB, TC, TD>(string name, Func<TA, TB, TC, TD, IEnumerator> f) =>
-            Co(name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3)));
+            Co(f, name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3)));
 
         // ---- Operators ----------------------------------------------------------------------
 

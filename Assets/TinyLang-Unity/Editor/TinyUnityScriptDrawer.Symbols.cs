@@ -462,11 +462,15 @@ namespace Tiny.Editor
 		static string Signature(FunctionSymbol f)
 		{
 			bool method = f.Parameters.Length > 0 && f.Parameters[0].FindMethods(f.Name).Contains(f);
-			IEnumerable<TinyType> parameters = method ? f.Parameters.Skip(1) : f.Parameters;
-			string text = (method ? f.Parameters[0].Name + "." : "") + f.Name + "(" +
-			              string.Join(", ", parameters.Select(p => p.Name)) + (f.IsVariadic ? ", …" : "") + ")";
+			string text = (method ? f.Parameters[0].Name + "." : "") + f.Name + ParameterList(f, method ? 1 : 0);
 			return f.ReturnType == TinyType.Void ? text : text + " → " + f.ReturnType.Name;
 		}
+
+		/// <summary>"(any text, any value)": each parameter's type, and its name when the host gave one; from <paramref name="first"/> on.</summary>
+		static string ParameterList(FunctionSymbol f, int first) =>
+			"(" + string.Join(", ", Enumerable.Range(first, Mathf.Max(0, f.Parameters.Length - first)).Select(i =>
+				f.Parameters[i].Name + (f.ParameterNames?[i] is string n && n.Length > 0 ? " " + n : ""))) +
+			(f.IsVariadic ? ", …" : "") + ")";
 
 		static string FunctionRole(FunctionSymbol f) => f.Kind switch
 		{
