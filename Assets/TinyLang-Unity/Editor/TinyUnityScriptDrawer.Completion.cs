@@ -13,7 +13,13 @@ namespace Tiny.Editor
 		sealed class CompletionItem
 		{
 			public string name, detail;
+
+			/// <summary>A function's or method's overloads (their signatures), when it has more than one; else null.</summary>
+			public string[] overloads;
 		}
+
+		/// <summary>At most this many names left in the list show every overload of theirs, a row each.</summary>
+		const int _overloadsShownUpTo = 3;
 
 		sealed class CompletionState
 		{
@@ -105,24 +111,30 @@ namespace Tiny.Editor
 		{
 			IEnumerable<PropertySymbol> properties = isStatic ? type.StaticProperties : type.Properties;
 			IEnumerable<FunctionSymbol> methods = isStatic ? type.StaticMethods : type.Methods;
+			string Detail(FunctionSymbol f) =>
+				"(" + string.Join(", ", f.Parameters.Skip(1).Select(t => t.Name)) + ")" +
+				(f.ReturnType == TinyType.Void ? "" : " → " + f.ReturnType.Name);
 			return properties.Select(p => new CompletionItem { name = p.Name, detail = p.Type.Name })
-				.Concat(methods.Select(f => new CompletionItem
-				{
-					name = f.Name,
-					detail = "(" + string.Join(", ", f.Parameters.Skip(1).Select(t => t.Name)) + ")" +
-					         (f.ReturnType == TinyType.Void ? "" : " → " + f.ReturnType.Name),
-				}))
+				.Concat(methods.GroupBy(f => f.Name).Select(g => Item(g.Key, g.Select(Detail).ToArray())))
 				.ToList();
 		}
+
+		static CompletionItem Item(string name, string[] signatures) => new()
+		{
+			name = name,
+			detail = signatures[0] + (signatures.Length > 1 ? $"  (+{signatures.Length - 1})" : ""),
+			overloads = signatures.Length > 1 ? signatures : null,
+		};
 
 		static List<CompletionItem> NameItems(Model m, int start)
 		{
 			List<CompletionItem> items = new();
 			HashSet<string> names = new();
 
-			void Add(string name, string detail)
+			void Add(string name, string detail, string[] overloads = null)
 			{
-				if (names.Add(name)) items.Add(new CompletionItem { name = name, detail = detail });
+				if (!names.Add(name)) return;
+				items.Add(overloads != null ? Item(name, overloads) : new CompletionItem { name = name, detail = detail });
 			}
 
 			if (m.result != null)
@@ -138,7 +150,7 @@ namespace Tiny.Editor
 				foreach (string f in schema.FunctionNames)
 				{
 					IReadOnlyList<FunctionSymbol> overloads = schema.FindFunctions(f);
-					if (overloads.Count > 0) Add(f, Signature(overloads[0]) + (overloads.Count > 1 ? $"  (+{overloads.Count - 1})" : ""));
+					if (overloads.Count > 0) Add(f, null, overloads.Select(Signature).ToArray());
 				}
 
 				foreach (TinyType t in schema.Types) Add(t.Name, "type");
@@ -272,17 +284,25 @@ namespace Tiny.Editor
 			Rect word = new(GUIUtility.ScreenToGUIPoint(c.anchor.position), c.anchor.size);
 			GUIStyle style = CompletionStyle;
 			float rowH = Mathf.Ceil(style.lineHeight) + 2;
-			int rows = Mathf.Min(_completionRows, c.shown.Count);
 			string grey = EditorGUIUtility.isProSkin ? "#9A9A9A" : "#6A6A6A";
+			// A row per name; with only a few names left, a row per overload (each row knows its name's index).
+			bool expand = c.shown.Count <= _overloadsShownUpTo;
 			List<GUIContent> texts = new();
+			List<int> itemOf = new();
 			float width = 120;
-			for (int i = c.scroll; i < c.scroll + rows; i++)
+			for (int i = c.scroll; i < Mathf.Min(c.scroll + _completionRows, c.shown.Count); i++)
 			{
 				CompletionItem item = c.shown[i];
-				GUIContent text = new(Escape(item.name) + "   <color=" + grey + ">" + Escape(item.detail) + "</color>");
-				texts.Add(text);
-				width = Mathf.Max(width, style.CalcSize(text).x + 8);
+				foreach (string detail in expand && item.overloads != null ? item.overloads : new[] { item.detail })
+				{
+					GUIContent text = new(Escape(item.name) + "   <color=" + grey + ">" + Escape(detail) + "</color>");
+					texts.Add(text);
+					itemOf.Add(i);
+					width = Mathf.Max(width, style.CalcSize(text).x + 8);
+				}
 			}
+
+			int rows = texts.Count;
 
 			width = Mathf.Min(width, Mathf.Max(120, field.width - 8));
 			float height = rows * rowH + 2;
@@ -296,7 +316,7 @@ namespace Tiny.Editor
 			for (int i = 0; i < texts.Count; i++)
 			{
 				Rect row = new(x + 1, y + 1 + i * rowH, width - 2, rowH);
-				if (c.scroll + i == c.selected)
+				if (itemOf[i] == c.selected)
 					EditorGUI.DrawRect(row, EditorGUIUtility.isProSkin ? new Color(0.17f, 0.36f, 0.53f) : new Color(0.6f, 0.75f, 0.95f));
 				style.Draw(row, texts[i], false, false, false, false);
 			}
