@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Tiny.Compiler
@@ -95,6 +96,11 @@ namespace Tiny.Compiler
         // Members of the type itself (Element.Fire, Element.All()): they may share a name with an instance member.
         readonly Dictionary<string, PropertySymbol> _staticProperties = new();
         readonly Dictionary<string, List<FunctionSymbol>> _staticMethods = new();
+
+        public IEnumerable<PropertySymbol> Properties => _properties.Values;
+        public IEnumerable<FunctionSymbol> Methods => _methods.Values.SelectMany(m => m);
+        public IEnumerable<PropertySymbol> StaticProperties => _staticProperties.Values;
+        public IEnumerable<FunctionSymbol> StaticMethods => _staticMethods.Values.SelectMany(m => m);
 
         public PropertySymbol FindProperty(string name) => _properties.TryGetValue(name, out PropertySymbol p) ? p : null;
 

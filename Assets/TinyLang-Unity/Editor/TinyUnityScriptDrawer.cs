@@ -552,6 +552,7 @@ namespace Tiny.Editor
 					y += findHeight + boxHeight + _spacing;
 					DrawPanel(new Rect(body.x, y, body.width, PanelHeight(m)), property, m);
 					DrawInfo(property, position);
+					DrawCompletion(property, position);
 				}
 				finally
 				{
@@ -1332,6 +1333,7 @@ namespace Tiny.Editor
 					Event e = Event.current;
 					bool focusedHere = GUI.GetNameOfFocusedControl() == controlName;
 					SymbolsBeforeText(property, m, state, codeRect, codeView, inputStyle, controlName);
+					CompletionBeforeText(property, m, state, focusedHere);
 					if (focusedHere && TinyShortcuts.Match(e, out TinyCommand? command))
 					{
 						e.Use();
@@ -1349,7 +1351,7 @@ namespace Tiny.Editor
 							string t = te.text;
 							if (e.keyCode == KeyCode.Tab)
 							{
-								te.ReplaceSelection(_displayTab);
+								if (!AcceptCompletion(property, m, te)) te.ReplaceSelection(_displayTab);
 								changed = true;
 							}
 							else if (!te.hasSelection && e.keyCode == KeyCode.Backspace && caret >= 2 &&
@@ -1413,6 +1415,7 @@ namespace Tiny.Editor
 					if (EditorGUI.EndChangeCheck() || changed)
 					{
 						string now = changed ? code : edited;
+						CompletionAfterEdit(property, m.display, now);
 						bool joins = BeginCodeEdit(state, m.display, now);
 						SerializedProperty codeProp = property.FindPropertyRelative("code");
 						codeProp.stringValue = FromDisplay(now);
@@ -2596,6 +2599,9 @@ namespace Tiny.Editor
 					break;
 				case TinyCommand.Rename or TinyCommand.GoToDeclaration or TinyCommand.Info when inCode:
 					RunAt(command, property, m, state, CodeIndex(m.display, state.cursor));
+					break;
+				case TinyCommand.Complete when inCode:
+					OpenCompletion(property, m, CodeIndex(m.display, FocusedTextEditor() is TextEditor caretEditor ? caretEditor.cursorIndex : state.cursor));
 					break;
 				case TinyCommand.Format when inCode:
 					string formatted = Formatter.Format(m.code);
