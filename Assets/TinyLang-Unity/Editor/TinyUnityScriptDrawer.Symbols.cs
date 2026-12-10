@@ -168,7 +168,7 @@ namespace Tiny.Editor
 						}));
 					break;
 				case TinyCommand.GoToDeclaration when r?.Symbol is VariableSymbol v:
-					if (s.index.DeclarationOf(v) is SymbolReference d) Select(state, s, m.code, d.Span.Start, d.Span.End);
+					if (s.index.DeclarationOf(v) is SymbolReference d) Select(state, m.code, d.Span.Start, d.Span.End);
 					break;
 				case TinyCommand.GoToDeclaration when r != null:
 					string missing = GoToRegistration(r.Symbol, m.field.Script.LanguageType);
@@ -184,20 +184,8 @@ namespace Tiny.Editor
 		}
 
 		/// <summary>Selects code[start, end) in the code box and gives it the focus; the box scrolls to the caret.</summary>
-		static void Select(State state, SymbolState s, string code, int start, int end)
-		{
-			state.selectStart = ToDisplayIndex(code, start);
-			state.selectEnd = ToDisplayIndex(code, end);
-			if (FocusedTextEditor() is TextEditor te && GUI.GetNameOfFocusedControl() == s.controlName)
-			{
-				te.selectIndex = state.selectStart;
-				te.cursorIndex = state.selectEnd;
-				state.selectStart = -1;
-			}
-			else GUI.FocusControl(s.controlName);
-
-			RepaintView();
-		}
+		static void Select(State state, string code, int start, int end) =>
+			RequestCaret(state, ToDisplayIndex(code, end), ToDisplayIndex(code, start));
 
 		/// <summary>The rect of code[start, end) in the code box's group (one row: the row of its start).</summary>
 		static Rect WordRect(SymbolState s, Model m, int start, int end)
@@ -328,7 +316,7 @@ namespace Tiny.Editor
 				if (r.Span.End <= before) caret += name.Length - r.Span.Length;
 				else if (r.Span.Start < before) caret += Mathf.Min(before - r.Span.Start, name.Length) - (before - r.Span.Start);
 			SetCode(property, m, code, "Rename " + v.Name, caret);
-			ShowEdit(state, m.display, code, caret);
+			ShowEdit(state, code, caret);
 		}
 
 		sealed class RenamePopup : PopupWindowContent

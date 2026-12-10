@@ -128,8 +128,12 @@ namespace Tiny.Editor
 			// Pick the current match from the caret; scroll it into view; focus the find field (all in the next pass).
 			public bool findFromCaret, findReveal, focusFind;
 
-			// A selection to put in the code once it has focus again (after the bar closes); -1: none.
+			// A selection to put in the variables table once it has focus again (after the bar closes); -1: none.
 			public int selectStart = -1, selectEnd;
+
+			// The caret request (see RequestCaret): display indices, -1: none; and the text to show with it (null: as it is).
+			public int requestCursor = -1, requestSelect;
+			public string requestText;
 
 			// Word wrap: the rows of each line, measured for this text, width and font size.
 			public RowMap rows;
@@ -1376,7 +1380,7 @@ namespace Tiny.Editor
 
 					// A double-click on indentation is handled here, before the TextArea's own word selection sees it.
 					if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 2 && focusedHere &&
-					    codeRect.Contains(e.mousePosition) && SelectTabRun(codeRect, code, e.mousePosition, inputStyle))
+					    codeRect.Contains(e.mousePosition) && SelectTabRun(state, codeRect, code, e.mousePosition, inputStyle))
 						e.Use();
 
 					// Ctrl+Z / Ctrl+Y (Cmd on macOS) are taken here, so the TextArea can't swallow them. The
@@ -1394,19 +1398,12 @@ namespace Tiny.Editor
 
 					if (focusedHere) FollowUndo(state, code);
 
-					// A key used above (a shortcut, a handled Tab, the completion list's arrows ...) reaches the
-					// TextArea as a used event, and in it the TextArea can put the caret back at the start (with the
-					// view following it). The caret stays where the handling above left it.
 					TextEditor kept = e.type == EventType.Used && focusedHere ? FocusedTextEditor() : null;
 					int keepCursor = kept?.cursorIndex ?? 0, keepSelect = kept?.selectIndex ?? 0;
 					GUI.SetNextControlName(controlName);
 					EditorGUI.BeginChangeCheck();
 					string edited = GUI.TextArea(codeRect, code, inputStyle);
-					if (kept != null && FocusedTextEditor() == kept)
-					{
-						kept.cursorIndex = keepCursor;
-						kept.selectIndex = keepSelect;
-					}
+					ApplyCaret(state, controlName, focusedHere, kept, keepCursor, keepSelect);
 
 					if (EditorGUI.EndChangeCheck() || changed)
 					{
@@ -1422,19 +1419,6 @@ namespace Tiny.Editor
 						EndCodeEdit(state, joins, after);
 					}
 
-					if (focusedHere) KeepCaretOutOfTabs(state);
-					// The find bar closed: the code gets the focus back with its caret and selection from before.
-					if (focusedHere && state.selectStart >= 0 && e.type == EventType.Repaint &&
-					    FocusedTextEditor() is TextEditor pickEditor &&
-					    pickEditor.text == code)
-					{
-						pickEditor.selectIndex = Mathf.Min(state.selectStart, code.Length);
-						pickEditor.cursorIndex = Mathf.Min(state.selectEnd, code.Length);
-						state.selectStart = -1;
-						RepaintView();
-					}
-
-					TrackCaret(state, controlName);
 					if (e.type == EventType.Repaint) TrackCaretName(state, m, focusedHere);
 					// The current match scrolled into view (to the middle) when it changed.
 					if (state.findReveal && e.type == EventType.Repaint)
@@ -2285,22 +2269,53 @@ namespace Tiny.Editor
 				cursor = select = start + inserted;
 			}
 
-			te.text = code;
-			te.cursorIndex = Mathf.Clamp(cursor, 0, code.Length);
-			te.selectIndex = Mathf.Clamp(select, 0, code.Length);
-			state.cursor = te.cursorIndex;
-			state.select = te.selectIndex;
+			RequestCaret(state, cursor, select, code);
 		}
 
 		/// <summary>
-		/// Remembers the caret and selection of the focused code area, so the next pass can tell which
-		/// way the caret moved (see <see cref="KeepCaretOutOfTabs"/>). Call right after the code TextArea.
+		/// Asks for the code box's caret and selection (display indices), and the text to show with them when the
+		/// code was changed outside the TextArea. Every caret move that isn't the TextArea's own goes through here, and
+		/// <see cref="ApplyCaret"/> applies it in one place, right after the TextArea; the box then scrolls to it.
 		/// </summary>
-		static void TrackCaret(State state, string controlName)
+		static void RequestCaret(State state, int cursor, int select, string text = null)
 		{
-			// In a used event every control id is -1, so the focused control can't be matched by name.
-			if (Event.current.type == EventType.Used || GUI.GetNameOfFocusedControl() != controlName) return;
-			if (!(FocusedTextEditor() is TextEditor te)) return;
+			state.requestCursor = cursor;
+			state.requestSelect = select;
+			state.requestText = text;
+			RepaintView();
+		}
+
+		/// <summary>
+		/// Right after the code TextArea: puts a requested caret in (giving the box the focus first, when it has
+		/// none); otherwise, after a key used before the TextArea (a shortcut, a handled Tab, the completion list's
+		/// arrows ...), puts back the caret the TextArea moved in that used event (to the start, the view following
+		/// it). Then keeps the caret out of the display tabs and remembers it.
+		/// </summary>
+		static void ApplyCaret(State state, string controlName, bool focused, TextEditor kept, int keepCursor, int keepSelect)
+		{
+			if (state.requestCursor >= 0 && !focused)
+			{
+				GUI.FocusControl(controlName);
+				return;
+			}
+
+			if (!focused || !(FocusedTextEditor() is TextEditor te)) return;
+			if (state.requestCursor >= 0)
+			{
+				if (state.requestText != null) te.text = state.requestText;
+				te.cursorIndex = Mathf.Clamp(state.requestCursor, 0, te.text.Length);
+				te.selectIndex = Mathf.Clamp(state.requestSelect, 0, te.text.Length);
+				state.requestCursor = -1;
+				state.requestText = null;
+				state.vScrollCaret = state.hScrollCaret = -1;
+			}
+			else if (kept == te)
+			{
+				te.cursorIndex = keepCursor;
+				te.selectIndex = keepSelect;
+			}
+
+			KeepCaretOutOfTabs(state, te);
 			state.cursor = te.cursorIndex;
 			state.select = te.selectIndex;
 		}
@@ -2373,9 +2388,8 @@ namespace Tiny.Editor
 		/// would also take the line break and the end of the line above. Returns false when the click is
 		/// not on a tab (the TextEditor then selects the word as usual).
 		/// </summary>
-		static bool SelectTabRun(Rect textRect, string text, Vector2 clickAt, GUIStyle style)
+		static bool SelectTabRun(State state, Rect textRect, string text, Vector2 clickAt, GUIStyle style)
 		{
-			if (!(FocusedTextEditor() is TextEditor te)) return false;
 			int index = style.GetCursorStringIndex(textRect, new GUIContent(text), clickAt);
 			// The click may land just before or just after a tab's space.
 			if ((index >= text.Length || text[index] != _nbsp) && index > 0 && index - 1 < text.Length &&
@@ -2384,8 +2398,7 @@ namespace Tiny.Editor
 			int start = index, end = index;
 			while (start > 0 && text[start - 1] == _nbsp) start--;
 			while (end < text.Length && text[end] == _nbsp) end++;
-			te.selectIndex = start;
-			te.cursorIndex = end;
+			RequestCaret(state, end, start);
 			return true;
 		}
 
@@ -2403,9 +2416,8 @@ namespace Tiny.Editor
 		}
 
 		/// <summary>The caret never stops inside a display tab: it moves on in the direction it was going.</summary>
-		static void KeepCaretOutOfTabs(State state)
+		static void KeepCaretOutOfTabs(State state, TextEditor te)
 		{
-			if (!(FocusedTextEditor() is TextEditor te)) return;
 			string t = te.text;
 
 			int Fix(int index, int previous)
@@ -2604,17 +2616,16 @@ namespace Tiny.Editor
 					if (formatted == m.code) break;
 					int caret = SameSpot(m.code, CodeIndex(m.display, state.cursor), formatted);
 					SetCode(property, m, formatted, "Format TinyLang code", caret);
-					ShowEdit(state, m.display, formatted, caret);
+					ShowEdit(state, formatted, caret);
 					break;
 			}
 		}
 
-		/// <summary>Puts a code change made outside the TextArea into the code area (when it has the focus), with the caret at a code index.</summary>
-		static void ShowEdit(State state, string beforeDisplay, string code, int caret)
+		/// <summary>Shows a code change made outside the TextArea in the code box, with the caret at a code index.</summary>
+		static void ShowEdit(State state, string code, int caret)
 		{
-			if (!(FocusedTextEditor() is TextEditor te) || te.text != beforeDisplay) return;
-			te.text = ToDisplay(code);
-			te.cursorIndex = te.selectIndex = state.cursor = state.select = ToDisplayIndex(code, caret);
+			int at = ToDisplayIndex(code, caret);
+			RequestCaret(state, at, at, ToDisplay(code));
 		}
 
 		/// <summary>The index in <paramref name="after"/> with as many non-space characters before it as <paramref name="index"/> has in <paramref name="before"/>.</summary>
@@ -2759,12 +2770,14 @@ namespace Tiny.Editor
 				RepaintView();
 				return;
 			}
-			bool vars = CodeStyles.View == CodeView.Variables;
-			s.selectStart = vars ? s.varSelect : s.select;
-			s.selectEnd = vars ? s.varCursor : s.cursor;
-			s.vScrollCaret = -1;
-			GUI.FocusControl((vars ? "TinyVars_" : "TinyCode_") + FieldKey(property));
-			RepaintView();
+			if (CodeStyles.View == CodeView.Variables)
+			{
+				s.selectStart = s.varSelect;
+				s.selectEnd = s.varCursor;
+				GUI.FocusControl("TinyVars_" + FieldKey(property));
+				RepaintView();
+			}
+			else RequestCaret(s, s.cursor, s.select);
 		}
 
 		void ReplaceCurrent(SerializedProperty property, Model m, State s, List<Occurrence> matches)
