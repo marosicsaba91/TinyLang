@@ -2592,7 +2592,36 @@ namespace Tiny.Editor
 				case TinyCommand.Save:
 					EditorApplication.delayCall += () => EditorApplication.ExecuteMenuItem("File/Save");
 					break;
+				case TinyCommand.Format when inCode:
+					string formatted = Formatter.Format(m.code);
+					if (formatted == m.code) break;
+					int caret = FromDisplay(m.display.Substring(0, Mathf.Min(state.cursor, m.display.Length))).Length;
+					SetCode(property, m, formatted, "Format TinyLang code");
+					ShowEdit(state, formatted, SameSpot(m.code, caret, formatted));
+					break;
 			}
+		}
+
+		/// <summary>Puts a code change made outside the TextArea into the focused code area, with the caret at a code index.</summary>
+		static void ShowEdit(State state, string code, int caret)
+		{
+			if (!(FocusedTextEditor() is TextEditor te)) return;
+			te.text = ToDisplay(code);
+			te.cursorIndex = te.selectIndex = state.cursor = state.select = ToDisplayIndex(code, caret);
+		}
+
+		/// <summary>The index in <paramref name="after"/> with as many non-space characters before it as <paramref name="index"/> has in <paramref name="before"/>.</summary>
+		static int SameSpot(string before, int index, string after)
+		{
+			int count = 0;
+			for (int i = 0; i < index; i++)
+				if (!char.IsWhiteSpace(before[i]))
+					count++;
+			int j = 0;
+			for (; j < after.Length && count > 0; j++)
+				if (!char.IsWhiteSpace(after[j]))
+					count--;
+			return j;
 		}
 
 		void DrawFind(Rect r, SerializedProperty property, Model m)
