@@ -80,6 +80,7 @@ namespace Tiny.Editor
 		void SymbolsBeforeText(SerializedProperty property, Model m, State state, Rect codeRect, Rect visible,
 			GUIStyle style, string controlName)
 		{
+			if (!InEditorView) return;
 			SymbolState s = SymbolsOf(property);
 			s.codeRect = codeRect;
 			s.visible = visible;

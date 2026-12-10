@@ -163,6 +163,8 @@ namespace Tiny.Editor
 		/// </summary>
 		static void CompletionBeforeText(SerializedProperty property, Model m, State state, bool focused)
 		{
+			// Unity also runs the drawer outside the view to look up tooltips, where nothing has the focus.
+			if (!InEditorView) return;
 			CompletionState c = CompletionOf(property);
 			if (c.pendingDot >= 0)
 			{

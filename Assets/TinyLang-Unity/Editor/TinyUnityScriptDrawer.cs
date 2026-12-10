@@ -2293,6 +2293,7 @@ namespace Tiny.Editor
 		/// </summary>
 		static void ApplyCaret(State state, string controlName, bool focused, TextEditor kept, int keepCursor, int keepSelect)
 		{
+			if (!InEditorView) return;
 			if (state.requestCursor >= 0 && !focused)
 			{
 				GUI.FocusControl(controlName);
