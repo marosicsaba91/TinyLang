@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Tiny.Editor
 {
 	// Word completion in the code box: Ctrl+Space, the first letter of a name, or a '.' typed after a name opens a list of what fits there;
-	// typing filters it (by prefix, or by capitals: MT finds MoveTowards), Up / Down pick, Tab puts it in, Esc closes.
+	// typing filters it (by prefix, or by capitals: MT finds MoveTowards), Up / Down pick, Tab or Enter puts it in, Esc closes.
 	public sealed partial class TinyUnityScriptDrawer
 	{
 		sealed class CompletionItem

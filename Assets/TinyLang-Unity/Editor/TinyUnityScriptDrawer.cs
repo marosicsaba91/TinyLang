@@ -576,6 +576,9 @@ namespace Tiny.Editor
 			}
 		}
 
+		/// <summary>An Enter just put a completion in: its character half must not add a line break.</summary>
+		static bool _eatNewline;
+
 		/// <summary>Set while a GUI pass ends early because of an undo or redo made in it.</summary>
 		static bool _undoExit;
 
@@ -1343,16 +1346,32 @@ namespace Tiny.Editor
 						if (command is TinyCommand c) RunCommand(c, property, m, state, true);
 					}
 
+					// Enter with the completion list open puts the picked name in, like Tab; its character half is eaten.
+					bool accept = e.type == EventType.KeyDown && focusedHere && e.keyCode is KeyCode.Return or KeyCode.KeypadEnter &&
+					              CompletionOf(property).open && CompletionOf(property).shown.Count > 0;
+					if (e.type == EventType.KeyDown && focusedHere && _eatNewline && e.keyCode == KeyCode.None &&
+					    e.character is '\n' or '\r')
+					{
+						_eatNewline = false;
+						e.Use();
+					}
+
 					if (e.type == EventType.KeyDown && focusedHere &&
 					    (e.keyCode == KeyCode.Tab || e.character == '\t' || e.keyCode == KeyCode.Backspace ||
-					     e.keyCode == KeyCode.Delete))
+					     e.keyCode == KeyCode.Delete || accept))
 					{
-						bool handled = e.keyCode == KeyCode.Tab || e.character == '\t';
+						bool handled = e.keyCode == KeyCode.Tab || e.character == '\t' || accept;
 						if (GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te)
 						{
 							int caret = te.cursorIndex;
 							string t = te.text;
-							if (e.keyCode == KeyCode.Tab)
+							if (accept)
+							{
+								AcceptCompletion(property, m, te);
+								_eatNewline = true;
+								changed = true;
+							}
+							else if (e.keyCode == KeyCode.Tab)
 							{
 								if (!AcceptCompletion(property, m, te)) te.ReplaceSelection(_displayTab);
 								changed = true;
