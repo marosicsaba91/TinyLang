@@ -1329,7 +1329,6 @@ namespace Tiny.Editor
 					string controlName = "TinyCode_" + FieldKey(property);
 					string code = m.display;
 					bool changed = false;
-					int keepCursor = -1, keepSelect = -1;
 					Event e = Event.current;
 					bool focusedHere = GUI.GetNameOfFocusedControl() == controlName;
 					SymbolsBeforeText(property, m, state, codeRect, codeView, inputStyle, controlName);
@@ -1369,12 +1368,7 @@ namespace Tiny.Editor
 								changed = handled = true;
 							}
 
-							if (changed)
-							{
-								code = te.text;
-								keepCursor = te.cursorIndex;
-								keepSelect = te.selectIndex;
-							}
+							if (changed) code = te.text;
 						}
 
 						if (handled) e.Use();
@@ -1400,13 +1394,15 @@ namespace Tiny.Editor
 
 					if (focusedHere) FollowUndo(state, code);
 
+					// A key used above (a shortcut, a handled Tab, the completion list's arrows ...) reaches the
+					// TextArea as a used event, and in it the TextArea can put the caret back at the start (with the
+					// view following it). The caret stays where the handling above left it.
+					TextEditor kept = e.type == EventType.Used && focusedHere ? FocusedTextEditor() : null;
+					int keepCursor = kept?.cursorIndex ?? 0, keepSelect = kept?.selectIndex ?? 0;
 					GUI.SetNextControlName(controlName);
 					EditorGUI.BeginChangeCheck();
 					string edited = GUI.TextArea(codeRect, code, inputStyle);
-					// After a Tab, Backspace or Delete handled above, the TextArea (in the used event) could put the
-					// caret back at the start: once the edit made the code compile again, a Tab sent the caret, and
-					// the view, to the first line. The caret stays where the edit left it.
-					if (keepCursor >= 0 && FocusedTextEditor() is TextEditor kept)
+					if (kept != null && FocusedTextEditor() == kept)
 					{
 						kept.cursorIndex = keepCursor;
 						kept.selectIndex = keepSelect;
