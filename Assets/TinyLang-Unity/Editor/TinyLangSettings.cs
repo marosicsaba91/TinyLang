@@ -10,7 +10,7 @@ namespace Tiny.Editor
     /// </summary>
     static class TinyLangSettings
     {
-        const string Path = "Preferences/TinyLang";
+        public const string Path = "Preferences/TinyLang";
 
         [SettingsProvider]
         static SettingsProvider Create() => new(Path, SettingsScope.User)

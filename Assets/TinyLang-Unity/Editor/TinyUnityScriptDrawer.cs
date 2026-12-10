@@ -759,11 +759,15 @@ namespace Tiny.Editor
 			// Keeping play mode edits: only for fields on MonoBehaviours (scene objects); one setting for every field.
 			bool keep = CodeStyles.KeepPlayModeEdits;
 			bool onBehaviour = property.serializedObject.targetObject is MonoBehaviour;
-			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Right,
+			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid,
 				    KeepIcon("Keep play mode edits: " + (keep ? "ON" : "OFF") +
 				             (onBehaviour ? " (the code and [Ref] objects changed in play mode are written back when it ends)"
 					             : " (only for fields on MonoBehaviours)")), onBehaviour, false, toggled: keep && onBehaviour))
 				CodeStyles.KeepPlayModeEdits = !keep;
+			x += _commandWidth;
+
+			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Right, SettingsIcon("Preferences > TinyLang"), true, false))
+				SettingsService.OpenUserPreferences(TinyLangSettings.Path);
 			x += _commandWidth + 6;
 
 			// The view: the code and its values, the code only, or the variables table (one setting for every field).
@@ -806,6 +810,12 @@ namespace Tiny.Editor
 		{
 			GUIContent icon = Icon("SaveAs", tooltip);
 			return icon.image != null ? icon : new GUIContent("⤓", tooltip);
+		}
+
+		static GUIContent SettingsIcon(string tooltip)
+		{
+			GUIContent icon = Icon("_Popup", tooltip);
+			return icon.image != null ? icon : new GUIContent("⚙", tooltip);
 		}
 
 		// The colors of Unity's main toolbar Play / Pause / Step buttons. The built-in AppCommand
