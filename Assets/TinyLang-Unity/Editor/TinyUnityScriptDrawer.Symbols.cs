@@ -322,8 +322,12 @@ namespace Tiny.Editor
 		{
 			if (!(IndexOf(s, m)?.At(s.renameAt)?.Symbol is VariableSymbol v) || name == v.Name) return;
 			string code = Renamed(m.code, s.index, v, name);
-			int caret = s.renameAt + name.Length;
-			SetCode(property, m, code, "Rename " + v.Name);
+			// The caret stays on the same character: each renamed name before it moves it by the change in length.
+			int before = CodeIndex(m.display, state.cursor), caret = before;
+			foreach (SymbolReference r in s.index.ReferencesTo(v))
+				if (r.Span.End <= before) caret += name.Length - r.Span.Length;
+				else if (r.Span.Start < before) caret += Mathf.Min(before - r.Span.Start, name.Length) - (before - r.Span.Start);
+			SetCode(property, m, code, "Rename " + v.Name, caret);
 			ShowEdit(state, m.display, code, caret);
 		}
 

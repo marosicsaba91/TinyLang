@@ -2606,9 +2606,9 @@ namespace Tiny.Editor
 				case TinyCommand.Format when inCode:
 					string formatted = Formatter.Format(m.code);
 					if (formatted == m.code) break;
-					int caret = FromDisplay(m.display.Substring(0, Mathf.Min(state.cursor, m.display.Length))).Length;
-					SetCode(property, m, formatted, "Format TinyLang code");
-					ShowEdit(state, m.display, formatted, SameSpot(m.code, caret, formatted));
+					int caret = SameSpot(m.code, CodeIndex(m.display, state.cursor), formatted);
+					SetCode(property, m, formatted, "Format TinyLang code", caret);
+					ShowEdit(state, m.display, formatted, caret);
 					break;
 			}
 		}
@@ -2792,15 +2792,30 @@ namespace Tiny.Editor
 			s.findCurrent = 0;
 		}
 
-		/// <summary>A code change made outside the TextArea, one undo step.</summary>
-		void SetCode(SerializedProperty property, Model m, string code, string undoName)
+		/// <summary>
+		/// A code change made outside the TextArea, one undo step: undoing it puts the caret back where it was, redoing
+		/// it at <paramref name="caret"/> (a code index; -1: the end of the change).
+		/// </summary>
+		void SetCode(SerializedProperty property, Model m, string code, string undoName, int caret = -1)
 		{
+			State state = StateOf(property);
+			state.burstGroup = -1;
+			Undo.IncrementCurrentGroup();
 			SerializedProperty codeProp = property.FindPropertyRelative("code");
 			codeProp.stringValue = code;
 			ShiftBreakpoints(property, m.code, code);
-			StateOf(property).editedHere = true;
+			state.editedHere = true;
 			ApplyAndStop(property, m);
 			Undo.SetCurrentGroupName(undoName);
+			if (caret < 0)
+			{
+				Diff(m.code, code, out int start, out _, out int inserted);
+				caret = start + inserted;
+			}
+
+			_caretSteps[Undo.GetCurrentGroup()] = new CaretStep
+				{ state = state, beforeCursor = state.cursor, beforeSelect = state.select, afterCursor = ToDisplayIndex(code, caret) };
+			Undo.IncrementCurrentGroup();
 			GUI.changed = true;
 		}
 
