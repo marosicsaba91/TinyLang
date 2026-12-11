@@ -15,5 +15,6 @@ public class TrainingLang : UniLang
 		SharedStateLibrary.AddState<IIntState, int>(b);
 		SharedStateLibrary.AddState<IFloatState, float>(b);
 		SharedStateLibrary.AddState<IStringState, string>(b);
+		TinyLibrary_Unity.AddVectors(b);
 	}
 }

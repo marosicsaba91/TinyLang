@@ -93,32 +93,32 @@ namespace Tiny.Compiler
                 return made; // written key: value only (PairExpression), no constructor
             }
             made.AddProperty("Count", TinyType.Int, false, true);
-            made.AddMethod("Clear", TinyType.Void, Array.Empty<TinyType>(), true);
+            made.AddMethod("Clear", TinyType.Void, [], true);
             switch (kind)
             {
                 case TypeKind.List:
-                    made.AddMethod("Add", TinyType.Void, new[] { element }, true);
-                    made.AddMethod("Insert", TinyType.Void, new[] { TinyType.Int, element }, true);
-                    made.AddMethod("RemoveAt", TinyType.Void, new[] { TinyType.Int }, true);
-                    made.AddMethod("Remove", TinyType.Void, new[] { element }, true);
-                    made.AddMethod("Contains", TinyType.Bool, new[] { element }, true);
-                    made.AddMethod("IndexOf", TinyType.Int, new[] { element }, true);
+                    made.AddMethod("Add", TinyType.Void, [element], true);
+                    made.AddMethod("Insert", TinyType.Void, [TinyType.Int, element], true);
+                    made.AddMethod("RemoveAt", TinyType.Void, [TinyType.Int], true);
+                    made.AddMethod("Remove", TinyType.Void, [element], true);
+                    made.AddMethod("Contains", TinyType.Bool, [element], true);
+                    made.AddMethod("IndexOf", TinyType.Int, [element], true);
                     break;
                 case TypeKind.Set:
-                    made.AddMethod("Add", TinyType.Void, new[] { element }, true);
-                    made.AddMethod("Remove", TinyType.Void, new[] { element }, true);
-                    made.AddMethod("Contains", TinyType.Bool, new[] { element }, true);
+                    made.AddMethod("Add", TinyType.Void, [element], true);
+                    made.AddMethod("Remove", TinyType.Void, [element], true);
+                    made.AddMethod("Contains", TinyType.Bool, [element], true);
                     break;
                 default:
-                    made.AddMethod("ContainsKey", TinyType.Bool, new[] { key }, true);
+                    made.AddMethod("ContainsKey", TinyType.Bool, [key], true);
                     // map[key] = v only changes a key that is there; Add only adds (a pair, or all the items of a map
                     // or none); Merge adds or overwrites. Add("F": 23) takes a pair literal.
                     TinyType pair = PairOf(key, element);
-                    made.AddMethod("Add", TinyType.Void, new[] { pair }, true);
-                    made.AddMethod("Add", TinyType.Void, new[] { made }, true);
-                    made.AddMethod("Merge", TinyType.Void, new[] { pair }, true);
-                    made.AddMethod("Merge", TinyType.Void, new[] { made }, true);
-                    made.AddMethod("Remove", TinyType.Void, new[] { key }, true);
+                    made.AddMethod("Add", TinyType.Void, [pair], true);
+                    made.AddMethod("Add", TinyType.Void, [made], true);
+                    made.AddMethod("Merge", TinyType.Void, [pair], true);
+                    made.AddMethod("Merge", TinyType.Void, [made], true);
+                    made.AddMethod("Remove", TinyType.Void, [key], true);
                     break;
             }
             return made;
@@ -126,13 +126,13 @@ namespace Tiny.Compiler
         public GlobalSymbol FindGlobal(string name) => name != null && _globals.TryGetValue(name, out GlobalSymbol g) ? g : null;
 
         public IReadOnlyList<FunctionSymbol> FindFunctions(string name) =>
-            name != null && _functions.TryGetValue(name, out List<FunctionSymbol> list) ? list : (IReadOnlyList<FunctionSymbol>)Array.Empty<FunctionSymbol>();
+            name != null && _functions.TryGetValue(name, out List<FunctionSymbol> list) ? list : Array.Empty<FunctionSymbol>();
 
         public IReadOnlyList<FunctionSymbol> FindOperators(BinaryOperator op) =>
-            _binaryOperators.TryGetValue(op, out List<FunctionSymbol> list) ? list : (IReadOnlyList<FunctionSymbol>)Array.Empty<FunctionSymbol>();
+            _binaryOperators.TryGetValue(op, out List<FunctionSymbol> list) ? list : Array.Empty<FunctionSymbol>();
 
         public IReadOnlyList<FunctionSymbol> FindOperators(UnaryOperator op) =>
-            _unaryOperators.TryGetValue(op, out List<FunctionSymbol> list) ? list : (IReadOnlyList<FunctionSymbol>)Array.Empty<FunctionSymbol>();
+            _unaryOperators.TryGetValue(op, out List<FunctionSymbol> list) ? list : Array.Empty<FunctionSymbol>();
 
         // ---- Registration -------------------------------------------------------------------
 
@@ -157,7 +157,7 @@ namespace Tiny.Compiler
                 CheckName(n);
                 t.AddProperty(n, t, false, isStatic: true);
             }
-            t.AddMethod("All", ListOf(t), Array.Empty<TinyType>(), isStatic: true);
+            t.AddMethod("All", ListOf(t), [], isStatic: true);
             t.AddProperty("Value", TinyType.Int, false);
             AddFunction(name, t, TinyType.Int);
             return t;
@@ -219,14 +219,14 @@ namespace Tiny.Compiler
             CheckName(name);
             if (returnType == null) throw new ArgumentNullException(nameof(returnType));
             if (returnType != TinyType.Void) CheckValueType(returnType);
-            parameters = parameters ?? Array.Empty<TinyType>();
+            parameters = parameters ?? [];
             foreach (TinyType p in parameters) CheckParameterType(p);
             if (variadic && parameters.Length == 0) throw new ArgumentException("A variadic function needs a parameter to repeat");
             if (kind == FunctionKind.Coroutine && returnType != TinyType.Float)
                 throw new ArgumentException("A blocking coroutine gives its progress: a float");
 
             if (!_functions.TryGetValue(name, out List<FunctionSymbol> list))
-                _functions.Add(name, list = new());
+                _functions.Add(name, list = []);
             foreach (FunctionSymbol f in list)
                 if (TinyType.SameTypes(f.Parameters, parameters) && f.IsVariadic == variadic)
                     throw new ArgumentException($"Function {f} is already registered");
@@ -244,7 +244,7 @@ namespace Tiny.Compiler
             CheckValueType(right);
             CheckValueType(result);
             if (!_binaryOperators.TryGetValue(op, out List<FunctionSymbol> list))
-                _binaryOperators.Add(op, list = new());
+                _binaryOperators.Add(op, list = []);
             var parameters = new[] { left, right };
             foreach (FunctionSymbol f in list)
                 if (TinyType.SameTypes(f.Parameters, parameters))
@@ -261,11 +261,11 @@ namespace Tiny.Compiler
             CheckValueType(operand);
             CheckValueType(result);
             if (!_unaryOperators.TryGetValue(op, out List<FunctionSymbol> list))
-                _unaryOperators.Add(op, list = new());
+                _unaryOperators.Add(op, list = []);
             foreach (FunctionSymbol f in list)
                 if (f.Parameters[0] == operand)
                     throw new ArgumentException($"Operator {op} ({operand}) is already registered");
-            var fn = new FunctionSymbol(OperatorText(op), result, new[] { operand }, FunctionKind.Normal, false, false);
+            var fn = new FunctionSymbol(OperatorText(op), result, [operand], FunctionKind.Normal, false, false);
             list.Add(fn);
             return fn;
         }
@@ -277,7 +277,7 @@ namespace Tiny.Compiler
             CheckValueType(to);
             if (from == to || (from.IsNumeric && to.IsNumeric)) throw new ArgumentException($"A cast from {from} to {to} is built in");
             if (from.FindCast(to, false) != null) throw new ArgumentException($"A cast from {from} to {to} is already registered");
-            var fn = new FunctionSymbol("(" + to.Name + ")", to, new[] { from }, FunctionKind.Normal, false, false);
+            var fn = new FunctionSymbol("(" + to.Name + ")", to, [from], FunctionKind.Normal, false, false);
             from.AddCast(fn, isImplicit);
             return fn;
         }
@@ -297,16 +297,16 @@ namespace Tiny.Compiler
         void AddIntrinsics()
         {
             TinyType task = TinyType.Task;
-            AddFunction("Seconds", FunctionKind.Wait, false, TinyType.Float, new[] { TinyType.Float }, true);
-            AddFunction("Frame", FunctionKind.Wait, false, TinyType.Float, Array.Empty<TinyType>(), true);
+            AddFunction("Seconds", FunctionKind.Wait, false, TinyType.Float, [TinyType.Float], true);
+            AddFunction("Frame", FunctionKind.Wait, false, TinyType.Float, [], true);
             // The keyword forms: wait until c, wait all a, b, wait any list.
-            AddFunction("until", FunctionKind.Wait, false, TinyType.Float, new[] { TinyType.Bool }, true);
-            AddFunction("all", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
-            AddFunction("all", FunctionKind.Wait, false, TinyType.Float, new[] { ListOf(task) }, true);
-            AddFunction("any", FunctionKind.Wait, true, TinyType.Float, new[] { task }, true);
-            AddFunction("any", FunctionKind.Wait, false, TinyType.Float, new[] { ListOf(task) }, true);
-            AddFunction("IsRunning", FunctionKind.Normal, false, TinyType.Bool, new[] { task }, true);
-            AddFunction("Progress", FunctionKind.Normal, false, TinyType.Float, new[] { task }, true);
+            AddFunction("until", FunctionKind.Wait, false, TinyType.Float, [TinyType.Bool], true);
+            AddFunction("all", FunctionKind.Wait, true, TinyType.Float, [task], true);
+            AddFunction("all", FunctionKind.Wait, false, TinyType.Float, [ListOf(task)], true);
+            AddFunction("any", FunctionKind.Wait, true, TinyType.Float, [task], true);
+            AddFunction("any", FunctionKind.Wait, false, TinyType.Float, [ListOf(task)], true);
+            AddFunction("IsRunning", FunctionKind.Normal, false, TinyType.Bool, [task], true);
+            AddFunction("Progress", FunctionKind.Normal, false, TinyType.Float, [task], true);
         }
 
         void CheckOwnType(TinyType type)
