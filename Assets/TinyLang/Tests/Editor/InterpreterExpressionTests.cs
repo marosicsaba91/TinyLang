@@ -138,7 +138,7 @@ namespace Tiny.Compiler.Tests
         static LanguageSchema VectorLang()
         {
             LanguageSchema lang = new CombatRuntime().lang;
-            lang.AddFunction("Vector2Of", lang.FindType("Vector2"), TinyType.Float, TinyType.Float)
+            lang.AddFunction("Vector2Of", lang.FindType("Vector2"), TinyType.@float, TinyType.@float)
                 .Implement(a => new TinyVector2((float)a[0], (float)a[1]));
             return lang;
         }
@@ -180,8 +180,8 @@ namespace Tiny.Compiler.Tests
         {
             List<string> calls = new();
             LanguageSchema lang = new CombatRuntime().lang;
-            lang.AddFunction("T", TinyType.Bool, TinyType.String).Implement(a => { calls.Add((string)a[0]); return true; });
-            lang.AddFunction("F", TinyType.Bool, TinyType.String).Implement(a => { calls.Add((string)a[0]); return false; });
+            lang.AddFunction("T", TinyType.@bool, TinyType.@string).Implement(a => { calls.Add((string)a[0]); return true; });
+            lang.AddFunction("F", TinyType.@bool, TinyType.@string).Implement(a => { calls.Add((string)a[0]); return false; });
             RunOk("[Out] bool o = false\no = F(\"a\") & T(\"b\")\no = T(\"c\") | F(\"d\")\no = T(\"e\") && F(\"f\")", lang);
             Assert.That(calls, Is.EqualTo(new[] { "a", "c", "e", "f" }));
         }
@@ -191,7 +191,7 @@ namespace Tiny.Compiler.Tests
         {
             List<string> calls = new();
             LanguageSchema lang = new CombatRuntime().lang;
-            lang.AddFunction("N", TinyType.Int, TinyType.String).Implement(a => { calls.Add((string)a[0]); return calls.Count; });
+            lang.AddFunction("N", TinyType.@int, TinyType.@string).Implement(a => { calls.Add((string)a[0]); return calls.Count; });
             MethodResult r = RunOk("[Out] int o = 0\no = Max(N(\"a\"), N(\"b\")) * 10 + N(\"c\")", lang);
             Assert.That(calls, Is.EqualTo(new[] { "a", "b", "c" }));
             Assert.That(r.outputs[0], Is.EqualTo(23));
@@ -202,7 +202,7 @@ namespace Tiny.Compiler.Tests
         {
             List<string> calls = new();
             LanguageSchema lang = new CombatRuntime().lang;
-            lang.AddFunction("N", TinyType.Int, TinyType.String).Implement(a => { calls.Add((string)a[0]); return 1; });
+            lang.AddFunction("N", TinyType.@int, TinyType.@string).Implement(a => { calls.Add((string)a[0]); return 1; });
             RunOk("[In] bool c = true\n[Out] int o = 0\no = c ? N(\"yes\") : N(\"no\")", lang);
             Assert.That(calls, Is.EqualTo(new[] { "yes" }));
         }
@@ -240,7 +240,7 @@ namespace Tiny.Compiler.Tests
                 TinyVector2 y = (TinyVector2)a[1];
                 return new TinyVector2(x.x + y.x, x.y + y.y);
             });
-            lang.AddOperator(BinaryOperator.Multiply, v2, TinyType.Float, v2).Implement(a =>
+            lang.AddOperator(BinaryOperator.Multiply, v2, TinyType.@float, v2).Implement(a =>
             {
                 TinyVector2 x = (TinyVector2)a[0];
                 return new TinyVector2(x.x * (float)a[1], x.y * (float)a[1]);
@@ -251,8 +251,8 @@ namespace Tiny.Compiler.Tests
                 return new TinyVector2(-x.x, -x.y);
             });
             TinyType color = lang.AddValueType("Color", typeof(string));
-            color.DefaultValue = "black";
-            lang.AddConstructor(color, TinyType.Float, TinyType.Float, TinyType.Float)
+            color.defaultValue = "black";
+            lang.AddConstructor(color, TinyType.@float, TinyType.@float, TinyType.@float)
                 .Implement(a => $"rgb({ValueText.Float((float)a[0])},{ValueText.Float((float)a[1])},{ValueText.Float((float)a[2])})");
 
             MethodResult r = RunOk("[In] Vector2 a = (1, 2)\n[Out] Vector2 o = (0, 0)\n[Out] string c = \"\"\no = -(a + (1, 1)) * 2\no += (0.5, 0.5)\nColor col\nc = \"\" + col\ncol = (1, 0.5, 0)\nc += \" \" + col", lang);
@@ -288,7 +288,7 @@ namespace Tiny.Compiler.Tests
         {
             LanguageSchema lang = new CombatRuntime().lang;
             TinyType v2 = lang.FindType("Vector2");
-            lang.AddOperator(BinaryOperator.Equal, v2, v2, TinyType.Bool).Implement(a =>
+            lang.AddOperator(BinaryOperator.Equal, v2, v2, TinyType.@bool).Implement(a =>
                 System.MathF.Abs(((TinyVector2)a[0]).x - ((TinyVector2)a[1]).x) < 0.01f);
 
             MethodResult r = RunOk("[In] Vector2 a = (1, 2)\n[Out] bool same = a == (1.001, 5)\n[Out] bool differs = a != (1.001, 5)", lang);
@@ -333,7 +333,7 @@ namespace Tiny.Compiler.Tests
         public void MissingImplementationIsARuntimeError()
         {
             LanguageSchema lang = new CombatRuntime().lang;
-            lang.AddFunction("Nope", TinyType.Int);
+            lang.AddFunction("Nope", TinyType.@int);
             MethodResult r = Run("[Out] int o = 0\no = Nope()", lang);
             Assert.That(r.error.message, Does.Contain("'Nope' has no implementation"));
         }
@@ -342,7 +342,7 @@ namespace Tiny.Compiler.Tests
         public void HostReturningTheWrongTypeIsARuntimeError()
         {
             LanguageSchema lang = new CombatRuntime().lang;
-            lang.AddFunction("Bad", TinyType.Int).Implement(a => "text");
+            lang.AddFunction("Bad", TinyType.@int).Implement(a => "text");
             Assert.That(Run("[Out] int o = 0\no = Bad()", lang).error.message, Does.Contain("'Bad' returned String instead of int"));
         }
 
@@ -350,7 +350,7 @@ namespace Tiny.Compiler.Tests
         public void HostIntResultIsWidenedForFloatFunctions()
         {
             LanguageSchema lang = new CombatRuntime().lang;
-            lang.AddFunction("Three", TinyType.Float).Implement(a => 3);
+            lang.AddFunction("Three", TinyType.@float).Implement(a => 3);
             Assert.That(RunOk("[Out] float o = 0\no = Three() / 2", lang).outputs[0], Is.EqualTo(1.5f));
         }
 

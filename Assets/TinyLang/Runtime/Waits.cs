@@ -106,7 +106,7 @@ namespace Tiny.Runtime
                     case WaitKind.Until:
                         return LastCondition ? "true" : "false";
                     case WaitKind.Coroutine:
-                        return Call.Function.Name + "…";
+                        return Call.Function.name + "…";
                     case WaitKind.All:
                     case WaitKind.Any:
                         int done = 0;
@@ -130,14 +130,14 @@ namespace Tiny.Runtime
         {
             FunctionSymbol fn = call.Function;
             var args = new object[call.Arguments.Count];
-            if (fn.Name != "until" || !fn.IsIntrinsic)
+            if (fn.name != "until" || !fn.isIntrinsic)
                 for (int i = 0; i < args.Length; i++) args[i] = Evaluate(call.Arguments[i]);
 
             ActiveWait wait;
-            if (fn.Kind == FunctionKind.Coroutine)
+            if (fn.kind == FunctionKind.Coroutine)
             {
-                if (!(fn.HostData is HostFunction start))
-                    throw new TinyRuntimeException(call.Name.Span, $"'{fn.Name}' has no implementation in this language");
+                if (!(fn.hostData is HostFunction start))
+                    throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' has no implementation in this language");
                 object started;
                 try
                 {
@@ -145,7 +145,7 @@ namespace Tiny.Runtime
                 }
                 catch (Exception ex)
                 {
-                    throw new TinyRuntimeException(call.Name.Span, $"'{fn.Name}' failed: {ex.GetType().Name}: {ex.Message}");
+                    throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' failed: {ex.GetType().Name}: {ex.Message}");
                 }
                 wait = new(WaitKind.Coroutine, statement, call);
                 if (started is IEnumerator routine) wait.coroutine.Push(routine);
@@ -153,7 +153,7 @@ namespace Tiny.Runtime
             }
             else
             {
-                switch (fn.Name)
+                switch (fn.name)
                 {
                     case "Seconds":
                         wait = new(WaitKind.Seconds, statement, call) { Duration = (float)args[0] };
@@ -171,11 +171,11 @@ namespace Tiny.Runtime
                     case "any":
                         // all / any of a List<task>: the tasks the list holds when the wait starts.
                         object[] tasks = args.Length == 1 && args[0] is List<TaskHandle> list ? list.ToArray() : args;
-                        wait = new(fn.Name == "all" ? WaitKind.All : WaitKind.Any, statement, call) { tasks = tasks };
+                        wait = new(fn.name == "all" ? WaitKind.All : WaitKind.Any, statement, call) { tasks = tasks };
                         if (TasksDone(wait)) return;
                         break;
                     default:
-                        throw new TinyRuntimeException(call.Name.Span, $"Unknown wait '{fn.Name}'");
+                        throw new TinyRuntimeException(call.Name.Span, $"Unknown wait '{fn.name}'");
                 }
             }
             flow.Wait = wait;
@@ -203,10 +203,10 @@ namespace Tiny.Runtime
         }
 
         /// <summary>How much time one ⏭ gives a waiting flow (scaled seconds).</summary>
-        public const float StepSeconds = 0.1f;
+        public const float stepSeconds = 0.1f;
 
         /// <summary>
-        /// The ⏭ on a waiting flow: the wait gets <see cref="StepSeconds"/> at most, so a Seconds wait is
+        /// The ⏭ on a waiting flow: the wait gets <see cref="stepSeconds"/> at most, so a Seconds wait is
         /// stepped through slowly (a C# coroutine's number wait too, then it runs one of its own steps).
         /// all / any check their tasks (which step too), Frame ends, and until is skipped
         /// (its condition may never come true while paused). True when it is over.
@@ -216,12 +216,12 @@ namespace Tiny.Runtime
             switch (w.kind)
             {
                 case WaitKind.Seconds:
-                    w.Elapsed = Math.Min(w.Duration, w.Elapsed + StepSeconds);
+                    w.Elapsed = Math.Min(w.Duration, w.Elapsed + stepSeconds);
                     return w.Elapsed >= w.Duration;
                 case WaitKind.Coroutine:
-                    if (w.coroutineDelay > StepSeconds)
+                    if (w.coroutineDelay > stepSeconds)
                     {
-                        w.coroutineDelay -= StepSeconds;
+                        w.coroutineDelay -= stepSeconds;
                         return false;
                     }
                     w.coroutineDelay = 0;
@@ -269,7 +269,7 @@ namespace Tiny.Runtime
                 }
                 catch (Exception ex)
                 {
-                    throw new TinyRuntimeException(w.Call.Name.Span, $"'{w.Call.Function.Name}' failed: {ex.GetType().Name}: {ex.Message}");
+                    throw new TinyRuntimeException(w.Call.Name.Span, $"'{w.Call.Function.name}' failed: {ex.GetType().Name}: {ex.Message}");
                 }
                 if (!moved)
                 {
@@ -297,7 +297,7 @@ namespace Tiny.Runtime
                         return false;
                 }
             }
-            throw new TinyRuntimeException(w.Call.Name.Span, $"'{w.Call.Function.Name}' never yields");
+            throw new TinyRuntimeException(w.Call.Name.Span, $"'{w.Call.Function.name}' never yields");
         }
     }
 }

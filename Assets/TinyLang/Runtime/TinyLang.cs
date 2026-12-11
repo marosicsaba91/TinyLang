@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading;
 using Tiny.Compiler;
 using Tiny.Runtime;
 
@@ -8,9 +9,8 @@ namespace Tiny
 {
     public class TinyLang
     {
-        LanguageSchema _schema;
-        readonly Dictionary<Type, TinyType> _types = new();
-        readonly object _lock = new();
+	    readonly Dictionary<Type, TinyType> _types = new();
+        readonly Lock _lock = new();
         Exception _defineError;
 
         /// <summary>
@@ -27,16 +27,16 @@ namespace Tiny
             {
                 lock (_lock)
                 {
-                    if (_schema != null) return _schema;
+                    if (field != null) return field;
                     if (_defineError != null) throw new InvalidOperationException($"{GetType().Name}.Define failed: {_defineError.Message}", _defineError);
                     LanguageSchema schema = new();
-                    _types[typeof(bool)] = TinyType.Bool;
-                    _types[typeof(int)] = TinyType.Int;
-                    _types[typeof(float)] = TinyType.Float;
-                    _types[typeof(string)] = TinyType.String;
+                    _types[typeof(bool)] = TinyType.@bool;
+                    _types[typeof(int)] = TinyType.@int;
+                    _types[typeof(float)] = TinyType.@float;
+                    _types[typeof(string)] = TinyType.@string;
                     try
                     {
-                        Define(new(this, schema));
+                        Define(new TinyLangBuilder(this, schema));
                     }
                     catch (Exception e)
                     {
@@ -44,27 +44,27 @@ namespace Tiny
                         _types.Clear();
                         throw new InvalidOperationException($"{GetType().Name}.Define failed: {e.Message}", e);
                     }
-                    _schema = schema;
-                    return _schema;
+                    field = schema;
+                    return field;
                 }
             }
         }
 
         // ---- Shared instances ---------------------------------------------------------------
 
-        static readonly Dictionary<Type, TinyLang> instances = new();
+        static readonly Dictionary<Type, TinyLang> _instances = new();
 
         public static TLang Get<TLang>() where TLang : TinyLang, new() => (TLang)Get(typeof(TLang));
 
         public static TinyLang Get(Type langType)
         {
-            lock (instances)
+            lock (_instances)
             {
-                if (instances.TryGetValue(langType, out TinyLang lang)) return lang;
+                if (_instances.TryGetValue(langType, out TinyLang lang)) return lang;
                 if (!typeof(TinyLang).IsAssignableFrom(langType) || langType.IsAbstract)
                     throw new ArgumentException($"{langType.Name} is not a concrete TinyLang");
                 lang = (TinyLang)Activator.CreateInstance(langType);
-                instances.Add(langType, lang);
+                _instances.Add(langType, lang);
                 return lang;
             }
         }
@@ -110,7 +110,6 @@ namespace Tiny
         }
 
         // ---- Running code directly ----------------------------------------------------------
-
         public static void Run<TLang>(string code, Dictionary<string, object> variables) where TLang : TinyLang, new() =>
             Get<TLang>().Run(code, variables);
 

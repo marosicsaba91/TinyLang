@@ -71,8 +71,8 @@ namespace Tiny.Compiler.Tests
             LanguageSchema s = Lang.Schema;
             Assert.That(s.FindFunctions("Max"), Is.Not.Empty);
             Assert.That(s.FindFunctions("Log").Count, Is.EqualTo(2));
-            Assert.That(s.FindType("Inventory").Kind, Is.EqualTo(TypeKind.Reference));
-            Assert.That(s.FindType("Span").Kind, Is.EqualTo(TypeKind.Value));
+            Assert.That(s.FindType("Inventory").kind, Is.EqualTo(TypeKind.Reference));
+            Assert.That(s.FindType("Span").kind, Is.EqualTo(TypeKind.Value));
             Assert.That(Lang.FindType(typeof(Inventory)), Is.SameAs(s.FindType("Inventory")));
             Assert.That(Lang.FindType(typeof(double)), Is.Null);
             Assert.That(Lang.DisplayName, Is.EqualTo("Extended test language"));
@@ -106,7 +106,7 @@ namespace Tiny.Compiler.Tests
             TinyLang.Run<TestLang_Extended>("[In] Inventory inv\n[Out] int n = 0\ninv.Items.Add(\"bow\")\nlist<string> all = inv.Items\nn = all.Count", vars);
             Assert.That(inv.items, Is.EqualTo(new[] { "axe", "bow" }));
             Assert.That(vars["n"], Is.EqualTo(2));
-            Assert.That(Lang.FindType(typeof(Dictionary<string, List<int>>)).Name, Is.EqualTo("map<string, list<int>>"));
+            Assert.That(Lang.FindType(typeof(Dictionary<string, List<int>>)).name, Is.EqualTo("map<string, list<int>>"));
         }
 
         [Test]

@@ -12,12 +12,12 @@ namespace Tiny.Runtime
     /// </summary>
     public static class Collections
     {
-        static readonly Dictionary<Type, SetOps> setOps = new();
+        static readonly Dictionary<Type, SetOps> _setOps = new();
 
         /// <summary>The C# type of a TinyLang value.</summary>
         public static Type ClrType(TinyType t)
         {
-            switch (t.Kind)
+            switch (t.kind)
             {
                 case TypeKind.Bool: return typeof(bool);
                 case TypeKind.Int: return typeof(int);
@@ -28,14 +28,14 @@ namespace Tiny.Runtime
                 case TypeKind.Set: return typeof(HashSet<>).MakeGenericType(ClrType(t.ElementType));
                 case TypeKind.Map: return typeof(Dictionary<,>).MakeGenericType(ClrType(t.KeyType), ClrType(t.ElementType));
                 case TypeKind.Pair: return typeof(TinyPair);
-                default: return t.HostType as Type ?? typeof(object);
+                default: return t.hostType as Type ?? typeof(object);
             }
         }
 
         /// <summary>A new, empty collection of a List, Set or Map type.</summary>
         public static object Create(TinyType t)
         {
-            Type d = t.Kind == TypeKind.List ? typeof(TinyList<>) : t.Kind == TypeKind.Set ? typeof(TinySet<>) : typeof(TinyMap<,>);
+            Type d = t.kind == TypeKind.List ? typeof(TinyList<>) : t.kind == TypeKind.Set ? typeof(TinySet<>) : typeof(TinyMap<,>);
             var made = (ITinyCollection)Activator.CreateInstance(d.MakeGenericType(ClrType(t).GetGenericArguments()));
             made.Type = t;
             return made;
@@ -100,17 +100,17 @@ namespace Tiny.Runtime
         /// <summary>A Map key from its text: the string, the int (0 if it isn't one), the enum value (the first if the name is gone).</summary>
         public static object KeyFromText(TinyType type, string text)
         {
-            switch (type.Kind)
+            switch (type.kind)
             {
                 case TypeKind.Int: return int.TryParse(text, out int i) ? i : 0;
-                case TypeKind.Enum: return type.EnumValues[Math.Max(0, Array.IndexOf(type.EnumNames, text))];
+                case TypeKind.Enum: return type.enumValues[Math.Max(0, Array.IndexOf(type.EnumNames, text))];
                 default: return text ?? "";
             }
         }
 
         /// <summary>A Map key as text (see <see cref="KeyFromText"/>).</summary>
         public static string KeyToText(TinyType type, object key) =>
-            type.Kind == TypeKind.Enum ? type.EnumNames[Array.IndexOf(type.EnumValues, key)] : Convert.ToString(key, System.Globalization.CultureInfo.InvariantCulture);
+            type.kind == TypeKind.Enum ? type.EnumNames[Array.IndexOf(type.enumValues, key)] : Convert.ToString(key, System.Globalization.CultureInfo.InvariantCulture);
 
         /// <summary>A collection method (Add, Remove, Contains...): args[0] is the collection.</summary>
         public static object Call(FunctionSymbol fn, object[] args, TextSpan span)
@@ -120,7 +120,7 @@ namespace Tiny.Runtime
             switch (c)
             {
                 case IList list:
-                    switch (fn.Name)
+                    switch (fn.name)
                     {
                         case "Add": list.Add(a); return null;
                         case "Insert":
@@ -140,13 +140,13 @@ namespace Tiny.Runtime
                     }
                     break;
                 case IDictionary map:
-                    switch (fn.Name)
+                    switch (fn.name)
                     {
                         case "ContainsKey": return map.Contains(a);
                         case "Add" when a is TinyPair pair:
-                            if (map.Contains(pair.Key))
-                                throw new TinyRuntimeException(span, $"The map already has the key {Item(pair.Key, fn.Parameters[0].KeyType)}: change it with [ ] or Merge");
-                            map[pair.Key] = pair.Value;
+                            if (map.Contains(pair.key))
+                                throw new TinyRuntimeException(span, $"The map already has the key {Item(pair.key, fn.parameters[0].KeyType)}: change it with [ ] or Merge");
+                            map[pair.key] = pair.value;
                             return null;
                         case "Add":
                         {
@@ -154,12 +154,12 @@ namespace Tiny.Runtime
                             var items = (IDictionary)a;
                             foreach (object k in items.Keys)
                                 if (map.Contains(k))
-                                    throw new TinyRuntimeException(span, $"The map already has the key {Item(k, fn.Parameters[0].KeyType)}: nothing was added. Change it with [ ] or Merge");
+                                    throw new TinyRuntimeException(span, $"The map already has the key {Item(k, fn.parameters[0].KeyType)}: nothing was added. Change it with [ ] or Merge");
                             foreach (DictionaryEntry item in Copy(items)) map[item.Key] = item.Value;
                             return null;
                         }
                         case "Merge" when a is TinyPair pair:
-                            map[pair.Key] = pair.Value;
+                            map[pair.key] = pair.value;
                             return null;
                         case "Merge":
                             foreach (DictionaryEntry item in Copy((IDictionary)a)) map[item.Key] = item.Value;
@@ -170,7 +170,7 @@ namespace Tiny.Runtime
                     break;
                 default:
                     SetOps set = Ops(c);
-                    switch (fn.Name)
+                    switch (fn.name)
                     {
                         case "Add": set.Add(c, a); return null;
                         case "Remove": set.Remove(c, a); return null;
@@ -179,7 +179,7 @@ namespace Tiny.Runtime
                     }
                     break;
             }
-            throw new TinyRuntimeException(span, $"'{fn.Name}' has no implementation");
+            throw new TinyRuntimeException(span, $"'{fn.name}' has no implementation");
         }
 
         /// <summary>A copy of the items (a map's keys and values), for a 'for … in' loop: changing the collection doesn't change the loop.</summary>
@@ -217,16 +217,16 @@ namespace Tiny.Runtime
         }
 
         internal static string Item(object value, TinyType type) =>
-            type.Kind == TypeKind.String ? "\"" + value + "\"" : ValueText.Of(value, type);
+            type.kind == TypeKind.String ? "\"" + value + "\"" : ValueText.Of(value, type);
 
         // HashSet<T> has no non-generic interface: one small typed helper per item type.
         static SetOps Ops(object set)
         {
             Type item = set.GetType().GetGenericArguments()[0];
-            lock (setOps)
+            lock (_setOps)
             {
-                if (!setOps.TryGetValue(item, out SetOps ops))
-                    setOps.Add(item, ops = (SetOps)Activator.CreateInstance(typeof(SetOps<>).MakeGenericType(item)));
+                if (!_setOps.TryGetValue(item, out SetOps ops))
+                    _setOps.Add(item, ops = (SetOps)Activator.CreateInstance(typeof(SetOps<>).MakeGenericType(item)));
                 return ops;
             }
         }

@@ -224,7 +224,7 @@ namespace Tiny.Compiler.Tests
             run.Tick(1f);
             Assert.That(t.StatusText, Is.EqualTo("t: done"));
             Assert.That(t.Progress, Is.EqualTo(1f));
-            Assert.That(ValueText.Of(t, TinyType.Task), Is.EqualTo("t: done"));
+            Assert.That(ValueText.Of(t, TinyType.task), Is.EqualTo("t: done"));
         }
 
         [Test]

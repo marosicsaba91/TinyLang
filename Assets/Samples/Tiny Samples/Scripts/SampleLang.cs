@@ -1,6 +1,5 @@
 namespace Tiny.Samples;
 
-/// <summary>UniLang plus what the samples need: Transform references, Color as a value type and the Weather enum.</summary>
 public class SampleLang : UniLang
 {
 	protected override void Define(TinyLangBuilder b)

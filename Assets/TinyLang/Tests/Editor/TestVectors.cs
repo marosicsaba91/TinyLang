@@ -46,12 +46,12 @@ namespace Tiny.Compiler.Tests
     {
         public static LanguageSchema AddVectors(LanguageSchema s)
         {
-            TinyType f = TinyType.Float;
+            TinyType f = TinyType.@float;
             TinyType v2 = s.AddValueType("Vector2", typeof(TinyVector2));
-            v2.DefaultValue = default(TinyVector2);
+            v2.defaultValue = default(TinyVector2);
             s.AddConstructor(v2, f, f).Implement(a => new TinyVector2((float)a[0], (float)a[1]));
             TinyType v3 = s.AddValueType("Vector3", typeof(TinyVector3));
-            v3.DefaultValue = default(TinyVector3);
+            v3.defaultValue = default(TinyVector3);
             s.AddConstructor(v3, f, f, f).Implement(a => new TinyVector3((float)a[0], (float)a[1], (float)a[2]));
             return s;
         }

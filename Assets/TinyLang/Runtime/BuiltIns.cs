@@ -11,8 +11,8 @@ namespace Tiny.Runtime
         public static bool TryInvoke(FunctionSymbol fn, object[] a, out object result)
         {
             result = null;
-            if (!fn.IsIntrinsic) return false;
-            switch (fn.Name)
+            if (!fn.isIntrinsic) return false;
+            switch (fn.name)
             {
                 case "IsRunning":
                     result = a[0] is TaskHandle running && running.IsRunning;

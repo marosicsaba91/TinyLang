@@ -83,7 +83,7 @@ namespace Tiny.Compiler.Tests
         {
             CompiledScript script = CompileOk("[Out] int o = 0\nint n\no = n", Lang());
             var run = new Execution(script);
-            run.SetValue(script.variables.First(v => v.Name == "n"), 7);
+            run.SetValue(script.variables.First(v => v.name == "n"), 7);
             Assert.That(RunOnce(run), Is.EqualTo(7));
         }
 
@@ -96,7 +96,7 @@ namespace Tiny.Compiler.Tests
             run.Tick(0);
             run.Stop();
             Assert.That(run.CurrentStatement, Is.Null);
-            Assert.That(run.TryGetSlot(script.variables.First(v => v.Name == "n"), out object n) ? n : null, Is.EqualTo(4));
+            Assert.That(run.TryGetSlot(script.variables.First(v => v.name == "n"), out object n) ? n : null, Is.EqualTo(4));
         }
 
         [Test]

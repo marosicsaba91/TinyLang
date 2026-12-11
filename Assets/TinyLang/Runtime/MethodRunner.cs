@@ -61,20 +61,20 @@ namespace Tiny.Runtime
             var inputs = new object[script.inputs.Count];
             for (int i = 0; i < inputs.Length; i++) inputs[i] = Take(variables, script.inputs[i]);
             foreach (VariableSymbol v in script.variables)
-                if (v.IsRef && v.Kind == VariableKind.Local) execution.refs[v.Name] = Take(variables, v);
+                if (v.isRef && v.kind == VariableKind.Local) execution.refs[v.name] = Take(variables, v);
 
             MethodResult result = Run(execution, inputs);
             if (!result.Succeeded)
                 throw new InvalidOperationException(result.error == null ? "TinyLang: the run didn't finish" : "TinyLang " + result.error);
-            for (int i = 0; i < script.outputs.Count; i++) variables[script.outputs[i].Name] = result.outputs[i];
+            for (int i = 0; i < script.outputs.Count; i++) variables[script.outputs[i].name] = result.outputs[i];
         }
 
         static object Take(Dictionary<string, object> variables, VariableSymbol v)
         {
-            if (!variables.TryGetValue(v.Name, out object value))
-                throw new ArgumentException($"Missing variable '{v.Name}' ({v.Type.Name})");
-            if (!RuntimeValues.Fits(value, v.Type, out object converted))
-                throw new ArgumentException($"'{v.Name}' expects {v.Type.Name}, got {(value == null ? "null" : value.GetType().Name)}");
+            if (!variables.TryGetValue(v.name, out object value))
+                throw new ArgumentException($"Missing variable '{v.name}' ({v.type.name})");
+            if (!RuntimeValues.Fits(value, v.type, out object converted))
+                throw new ArgumentException($"'{v.name}' expects {v.type.name}, got {(value == null ? "null" : value.GetType().Name)}");
             return converted;
         }
     }

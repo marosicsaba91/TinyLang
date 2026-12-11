@@ -47,7 +47,7 @@ namespace Tiny
         public TypeBuilder<T> AddValueType<T>() where T : struct
         {
             TinyType t = Register(typeof(T), TypeKind.Value);
-            t.DefaultValue = Ret(default(T));
+            t.defaultValue = Ret(default(T));
             return new(this, t);
         }
 
@@ -70,12 +70,12 @@ namespace Tiny
             }
             TinyType t = Schema.AddEnumType(clr.Name, names, clr);
             _lang.Map(clr, t);
-            t.EnumValues = runtime;
-            t.DefaultValue = runtime[0];
+            t.enumValues = runtime;
+            t.defaultValue = runtime[0];
             for (int i = 0; i < names.Length; i++)
             {
                 object value = runtime[i];
-                t.FindStaticProperty(names[i]).Getter.Implement(_ => value);
+                t.FindStaticProperty(names[i]).getter.Implement(_ => value);
             }
             t.FindStaticMethods("All")[0].Implement(_ =>
             {
@@ -83,7 +83,7 @@ namespace Tiny
                 foreach (object v in runtime) list.Add(v);
                 return list;
             });
-            t.FindProperty("Value").Getter.Implement(a => Convert.ToInt32(a[0]));
+            t.FindProperty("Value").getter.Implement(a => Convert.ToInt32(a[0]));
             Schema.FindFunctions(clr.Name)[0].Implement(a =>
             {
                 object v = Enum.ToObject(clr, (int)a[0]);
@@ -105,7 +105,7 @@ namespace Tiny
             else if (clr.IsValueType)
             {
                 t = Register(clr, TypeKind.Value);
-                t.DefaultValue = Ret(default(T));
+                t.defaultValue = Ret(default(T));
             }
             else throw new ArgumentException($"{clr.Name} must be an interface, a class or a struct");
             return new(this, t);
@@ -131,7 +131,7 @@ namespace Tiny
         internal TinyType[] Ts(params Type[] clr)
         {
             var result = new TinyType[clr.Length];
-            for (int i = 0; i < clr.Length; i++) result[i] = clr[i] == typeof(object) ? TinyType.Any : T(clr[i]);
+            for (int i = 0; i < clr.Length; i++) result[i] = clr[i] == typeof(object) ? TinyType.any : T(clr[i]);
             return result;
         }
 
@@ -160,7 +160,7 @@ namespace Tiny
 
         TinyLangBuilder Act(Delegate source, string name, Type[] ps, HostFunction impl, bool method = false)
         {
-            Named(Register(name, TinyType.Void, ps, method), source).Implement(impl);
+            Named(Register(name, TinyType.@void, ps, method), source).Implement(impl);
             return this;
         }
 
@@ -168,7 +168,7 @@ namespace Tiny
         static FunctionSymbol Named(FunctionSymbol fn, Delegate source)
         {
             System.Reflection.ParameterInfo[] ps = source.Method.GetParameters();
-            if (ps.Length == fn.Parameters.Length) fn.ParameterNames = Array.ConvertAll(ps, p => p.Name);
+            if (ps.Length == fn.parameters.Length) fn.parameterNames = Array.ConvertAll(ps, p => p.Name);
             return fn;
         }
 
@@ -229,21 +229,21 @@ namespace Tiny
         /// <summary>A property of a struct; the setter returns the changed copy: b.AddProperty("x", (Vector2 v) => v.x, (Vector2 v, float x) => { v.x = x; return v; }).</summary>
         public TinyLangBuilder AddProperty<TO, TV>(string name, Func<TO, TV> get, Func<TO, TV, TO> set) where TO : struct
         {
-            Prop(name, get, true).Setter.Implement(a => Ret(set(Arg<TO>(a, 0), Arg<TV>(a, 1))));
+            Prop(name, get, true).setter.Implement(a => Ret(set(Arg<TO>(a, 0), Arg<TV>(a, 1))));
             return this;
         }
 
         /// <summary>A property of a class or interface: b.AddProperty("position", (Transform t) => t.position, (Transform t, Vector3 p) => t.position = p).</summary>
         public TinyLangBuilder AddProperty<TO, TV>(string name, Func<TO, TV> get, Action<TO, TV> set) where TO : class
         {
-            Prop(name, get, true).Setter.Implement(a => { set(Arg<TO>(a, 0), Arg<TV>(a, 1)); return null; });
+            Prop(name, get, true).setter.Implement(a => { set(Arg<TO>(a, 0), Arg<TV>(a, 1)); return null; });
             return this;
         }
 
         PropertySymbol Prop<TO, TV>(string name, Func<TO, TV> get, bool settable)
         {
             PropertySymbol p = Schema.AddProperty(T(typeof(TO)), name, T(typeof(TV)), settable);
-            p.Getter.Implement(a => Ret(get(Arg<TO>(a, 0))));
+            p.getter.Implement(a => Ret(get(Arg<TO>(a, 0))));
             return p;
         }
 
@@ -328,7 +328,7 @@ namespace Tiny
 
         TypeBuilder<T> Ctor(Type[] ps, HostFunction impl)
         {
-            if (Type.Kind != TypeKind.Value) throw new ArgumentException($"{Type.Name} is not a struct: it can't be built from a vector literal");
+            if (Type.kind != TypeKind.Value) throw new ArgumentException($"{Type.name} is not a struct: it can't be built from a vector literal");
             _builder.Schema.AddConstructor(Type, _builder.Ts(ps)).Implement(impl);
             return this;
         }
@@ -347,7 +347,7 @@ namespace Tiny
         /// <summary>How a value shows in strings and the Inspector, for example v => $"({v.x}, {v.y})". Without it, ToString().</summary>
         public TypeBuilder<T> Text(Func<T, string> format)
         {
-            Type.Format = value => format(_builder.Arg<T>(new[] { value }, 0));
+            Type.format = value => format(_builder.Arg<T>(new[] { value }, 0));
             return this;
         }
     }

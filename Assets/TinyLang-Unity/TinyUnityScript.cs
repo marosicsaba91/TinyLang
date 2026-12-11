@@ -28,7 +28,7 @@ namespace Tiny
         {
             if (!type.IsCollection) return value ? value : null;
             List<object> list = items.Select(o => o ? (object)o : null).ToList();
-            if (type.Kind != TypeKind.Map) return list;
+            if (type.kind != TypeKind.Map) return list;
             Dictionary<string, object> map = new();
             for (int i = 0; i < list.Count; i++) map[i < keys.Count ? keys[i] ?? "" : ""] = list[i];
             return map;
@@ -130,9 +130,9 @@ namespace Tiny
             TupleShape.ReadNames(field, inShape, outShape, out string[] inNames, out string[] outNames);
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < ins.Length; i++)
-                AppendRow(sb, "[In]", ins[i].Name, inNames[i] ?? (inShape.isTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
+                AppendRow(sb, "[In]", ins[i].name, inNames[i] ?? (inShape.isTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
             for (int i = 0; i < outs.Length; i++)
-                AppendRow(sb, "[Out]", outs[i].Name, outNames[i] ?? (outShape.isTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
+                AppendRow(sb, "[Out]", outs[i].name, outNames[i] ?? (outShape.isTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
             return sb.ToString();
         }
 
@@ -158,16 +158,16 @@ namespace Tiny
         /// <summary>The literal of default(T) for a row, or "" when the type has none (the row then has no "= value").</summary>
         public static string DefaultLiteral(TinyType t)
         {
-            switch (t.Kind)
+            switch (t.kind)
             {
                 case TypeKind.Bool: return "false";
                 case TypeKind.Int:
                 case TypeKind.Float: return "0";
                 case TypeKind.String: return "\"\"";
-                case TypeKind.Enum: return t.Name + "." + t.EnumNames[0];
+                case TypeKind.Enum: return t.name + "." + t.EnumNames[0];
                                 case TypeKind.Value:
                     ConstructorSymbol ctor = NumericConstructor(t, -1);
-                    return ctor == null ? "" : "(" + string.Join(", ", Enumerable.Repeat("0", ctor.Parameters.Length)) + ")";
+                    return ctor == null ? "" : "(" + string.Join(", ", Enumerable.Repeat("0", ctor.parameters.Length)) + ")";
                 default: return "";
             }
         }
@@ -178,9 +178,9 @@ namespace Tiny
         /// </summary>
         public static ConstructorSymbol NumericConstructor(TinyType t, int count)
         {
-            if (t == null || t.Kind != TypeKind.Value) return null;
+            if (t == null || t.kind != TypeKind.Value) return null;
             foreach (ConstructorSymbol c in t.Constructors)
-                if ((count < 0 || c.Parameters.Length == count) && c.Parameters.All(p => p.IsNumeric)) return c;
+                if ((count < 0 || c.parameters.Length == count) && c.parameters.All(p => p.IsNumeric)) return c;
             return null;
         }
 

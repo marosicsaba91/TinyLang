@@ -29,24 +29,22 @@ public static class SharedStateLibrary
 	}
 
 	/// <summary>One more state type, for example an enum's: b.AddEnum&lt;MyEnum&gt;(), then AddState&lt;IMyEnumState, MyEnum&gt;(b).</summary>
-	public static TinyLangBuilder AddState<TState, T>(TinyLangBuilder b) where TState : class, IStateSettable<T>
+	public static void AddState<TState, T>(TinyLangBuilder b) where TState : class, IStateSettable<T>
 	{
 		b.AddInterface<TState>();
-		b.AddProperty("Value", (TState s) => s.Value, (TState s, T v) => s.Value = v);
+		b.AddProperty("Value", s => s.Value, (TState s, T v) => s.Value = v);
 		b.AddMethod("ForceSet", (TState s, T v) => s.SetValueWithForcedInvoke(v));
 		b.AddCoroutine("Changed", (TState s) => Changed(s));
-		b.AddCoroutine("Changed", (List<TState> states) => AnyChanged<T>(states));
-		b.AddCoroutine("Changed", (HashSet<TState> states) => AnyChanged<T>(states));
-		return b;
+		b.AddCoroutine("Changed", (List<TState> states) => AnyChanged(states));
+		b.AddCoroutine("Changed", (HashSet<TState> states) => AnyChanged(states));
 	}
 
 	/// <summary>The IEvent type with Raise() and Raised(e).</summary>
-	public static TinyLangBuilder AddEvent(TinyLangBuilder b)
+	public static void AddEvent(TinyLangBuilder b)
 	{
 		b.AddInterface<IEvent>();
 		b.AddMethod("Raise", (IEvent e) => e.Raise());
 		b.AddCoroutine("Raised", (IEvent e) => Raised(e));
-		return b;
 	}
 
 	static IEnumerator Raised(IEvent e)

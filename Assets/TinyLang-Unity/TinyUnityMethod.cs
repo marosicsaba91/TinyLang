@@ -61,26 +61,13 @@ namespace Tiny
         }
     }
 
-    /// <summary>
-    /// A serialized, Inspector-editable script that runs over frames: the Unity field of a core
-    /// <see cref="TinyCoroutine{TLang,TIn,TOut}"/>. The shared <see cref="TinyRunner"/> ticks its run
-    /// once per frame.
-    /// </summary>
     [Serializable]
     public class TinyUnityCoroutine<TLang, TIn, TOut> : TinyUnityScript where TLang : TinyLang, new()
     {
         protected override TinyScript CreateScript() => new TinyCoroutine<TLang, TIn, TOut>();
 
-        /// <summary>The core coroutine, with this field's code, [Ref] objects and breakpoints: its Progress, ProgressChanged, IsRunning, Result...</summary>
         public TinyCoroutine<TLang, TIn, TOut> Coroutine => (TinyCoroutine<TLang, TIn, TOut>)Script;
 
-        /// <summary>
-        /// Starts the script from the beginning (a run in progress stops; there is no queue). The
-        /// variables keep their values from the last run (see <see cref="ResetAndRun"/>). Like
-        /// StartCoroutine, it runs right away until the first wait, then once per frame. Returns the
-        /// coroutine: yield it from a Unity coroutine, then read its Result. A compile error is logged.
-        /// <paramref name="owner"/> ties the run to an object: destroyed stops it, a disabled Behaviour holds it.
-        /// </summary>
         public TinyCoroutine<TLang, TIn, TOut> Run(TIn input, Object owner = null)
         {
             TinyCoroutine<TLang, TIn, TOut> coroutine = Coroutine;
@@ -88,7 +75,6 @@ namespace Tiny
             return coroutine;
         }
 
-        /// <summary><see cref="TinyScript.Reset"/> (every variable back to default), then <see cref="Run"/>.</summary>
         public TinyCoroutine<TLang, TIn, TOut> ResetAndRun(TIn input, Object owner = null)
         {
             Coroutine.Reset();

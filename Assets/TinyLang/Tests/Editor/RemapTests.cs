@@ -45,7 +45,7 @@ namespace Tiny.Compiler.Tests
 
         static object Value(Execution run, string name)
         {
-            VariableSymbol v = run.Program.variables.First(x => x.Name == name);
+            VariableSymbol v = run.Program.variables.First(x => x.name == name);
             return run.TryGetValue(v, out object value) ? value : "<not in scope>";
         }
 
@@ -72,7 +72,7 @@ namespace Tiny.Compiler.Tests
             Execution run = lv.Start("[Out] int o = 0\nint a = 1\nwait Frame()\no = a");
             run.Tick(0);
             run.Pause();
-            run.SetValue(run.Program.variables.First(v => v.Name == "a"), 42);
+            run.SetValue(run.Program.variables.First(v => v.name == "a"), 42);
             lv.Edit(run, "[Out] int o = 0\nint a = 1\nwait Frame()\no = a * 2");
             lv.Finish(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo(84));
@@ -397,8 +397,8 @@ namespace Tiny.Compiler.Tests
             Level lv = new();
             Execution run = lv.Start("[Out] int o = 1\nint k = 5\no = k");
             lv.Finish(run);
-            VariableSymbol k = run.Program.variables.First(x => x.Name == "k");
-            VariableSymbol o = run.Program.variables.First(x => x.Name == "o");
+            VariableSymbol k = run.Program.variables.First(x => x.name == "k");
+            VariableSymbol o = run.Program.variables.First(x => x.name == "o");
             run.SetValue(k, 7);
             run.SetValue(o, 9);
             Assert.That(run.TryGetShownValue(k, out object kv) ? kv : null, Is.EqualTo(7));
@@ -415,7 +415,7 @@ namespace Tiny.Compiler.Tests
             Level lv = new();
             Execution run = lv.Start("[Out] int o = 0\nwait Seconds(100)\nint x\no = x");
             run.Tick(0); // waiting on line 2: x exists (default 0), its line hasn't run
-            VariableSymbol x = run.Program.variables.First(v => v.Name == "x");
+            VariableSymbol x = run.Program.variables.First(v => v.name == "x");
             run.SetValue(x, 42);
             Assert.That(run.TryGetShownValue(x, out _), Is.False); // still undeclared
             run.Pause();
@@ -437,7 +437,7 @@ namespace Tiny.Compiler.Tests
             Level lv = new();
             Execution run = lv.Start("[Ref] ILight a\nwait Seconds(100)\nFlash(a, 1)");
             run.Tick(0);
-            VariableSymbol a = run.Program.variables.First(x => x.Name == "a");
+            VariableSymbol a = run.Program.variables.First(x => x.name == "a");
             Assert.That(run.TryGetShownValue(a, out object before) ? before : "none", Is.Null);
             var lamp = new object();
             run.SetRef(a, lamp);

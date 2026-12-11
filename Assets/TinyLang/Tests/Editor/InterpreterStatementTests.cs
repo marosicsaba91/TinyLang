@@ -210,8 +210,8 @@ namespace Tiny.Compiler.Tests
             List<string> seen = new();
             while (run.Status == ExecutionStatus.Running)
             {
-                seen.Add(string.Join(",", run.Values.Select(kv => kv.Key.Name).OrderBy(n => n)));
-                if (inner == null) inner = run.Values.Select(kv => kv.Key).FirstOrDefault(v => v.Name == "inner");
+                seen.Add(string.Join(",", run.Values.Select(kv => kv.Key.name).OrderBy(n => n)));
+                if (inner == null) inner = run.Values.Select(kv => kv.Key).FirstOrDefault(v => v.name == "inner");
                 run.Step();
             }
             Assert.That(inner, Is.Not.Null);
@@ -388,7 +388,7 @@ namespace Tiny.Compiler.Tests
             run.Start();
             run.Step(); // the [Out] row
             run.Step(); // int x = 1
-            VariableSymbol x = run.Values.Select(kv => kv.Key).Single(v => v.Name == "x");
+            VariableSymbol x = run.Values.Select(kv => kv.Key).Single(v => v.name == "x");
             run.SetValue(x, 7);
             run.RunToEnd();
             Assert.That(run.GetOutputs()[0], Is.EqualTo(700));

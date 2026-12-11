@@ -412,7 +412,7 @@ namespace Tiny.Editor
 						text = "Line " + d.Line + ": " + d.Message,
 					});
 
-				HashSet<string> declared = new(m.result.Refs.Select(v => v.Name));
+				HashSet<string> declared = new(m.result.Refs.Select(v => v.name));
 				IReadOnlyList<TinyRef> refs = m.field.Refs;
 				for (int i = 0; i < refs.Count; i++)
 				{
@@ -596,7 +596,7 @@ namespace Tiny.Editor
 				? "?"
 				: string.Join(", ", ts.Select((t, i) =>
 				{
-					string type = t == null ? "?" : t.Name;
+					string type = t == null ? "?" : t.name;
 					string name = names != null && i < names.Length ? names[i] : null;
 					return string.IsNullOrEmpty(name) ? type : type + " " + name;
 				}));
@@ -1580,7 +1580,7 @@ namespace Tiny.Editor
 				VariableDeclaration d = kv.Value;
 				if (d.Symbol == null) continue;
 				if (d.IsRef) DrawRefCell(cell, property, m, d.Symbol);
-				else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.Type);
+				else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.type);
 			}
 
 			// The [In] / [Out] rows: their values.
@@ -1591,7 +1591,7 @@ namespace Tiny.Editor
 				    m.declarationsByLine.ContainsKey(line)) continue;
 				Rect cell = CellRect(cellX, cellWidth, rows.Top(line), lineH);
 				HeaderRow row = kv.Value;
-				DrawValueCell(cell, m, row.Symbol, row.Default ?? row.Computed, row.Symbol.Type);
+				DrawValueCell(cell, m, row.Symbol, row.Default ?? row.Computed, row.Symbol.type);
 			}
 
 			// Every flow's current wait (the main code's and each running task's) shows its progress on its own line.
@@ -1656,7 +1656,7 @@ namespace Tiny.Editor
 		};
 
 		static string VarText(VariableRow row) =>
-			(row.role.Length > 0 ? $"[{row.role}] " : "") + row.symbol.Type.Name + " " + row.symbol.Name;
+			(row.role.Length > 0 ? $"[{row.role}] " : "") + row.symbol.type.name + " " + row.symbol.name;
 
 		/// <summary>The rows' "[Role] type name" texts, one line each: what the table shows, selects and searches.</summary>
 		static string VarsText(Model m)
@@ -1679,8 +1679,8 @@ namespace Tiny.Editor
 				if (row.role.Length > 0)
 					sb.Append(CodeStyles.Colored("[", CodeStyles.PlainHex)).Append(CodeStyles.Colored(row.role, RoleHex(row.role)))
 						.Append(CodeStyles.Colored("] ", CodeStyles.PlainHex));
-				sb.Append(CodeStyles.ColoredType(row.symbol.Type)).Append(' ')
-					.Append(CodeStyles.Colored(row.symbol.Name, CodeStyles.VariableHex));
+				sb.Append(CodeStyles.ColoredType(row.symbol.type)).Append(' ')
+					.Append(CodeStyles.Colored(row.symbol.name, CodeStyles.VariableHex));
 			}
 
 			return sb.ToString();
@@ -1855,9 +1855,9 @@ namespace Tiny.Editor
 				{
 					VariableRow row = list[i];
 					Rect cell = CellRect(cellX, cellWidth, i * lineH, lineH);
-					if (row.header != null) DrawValueCell(cell, m, row.symbol, row.header.Default ?? row.header.Computed, row.symbol.Type);
+					if (row.header != null) DrawValueCell(cell, m, row.symbol, row.header.Default ?? row.header.Computed, row.symbol.type);
 					else if (row.declaration.IsRef) DrawRefCell(cell, property, m, row.symbol);
-					else DrawValueCell(cell, m, row.symbol, row.declaration.Initializer, row.symbol.Type);
+					else DrawValueCell(cell, m, row.symbol, row.declaration.Initializer, row.symbol.type);
 				}
 			}
 			finally
@@ -3137,7 +3137,7 @@ namespace Tiny.Editor
 			if (m.run == null || !(m.run.TryGetShownValue(symbol, out value) || m.run.TryGetSlot(symbol, out value)))
 				value = RuntimeValues.Default(type);
 
-			if (type.Kind == TypeKind.Task)
+			if (type.kind == TypeKind.Task)
 			{
 				// A running task whose block sets 'prog': that, as a bar. Otherwise (finished, no 'prog',
 				// or not forked yet) the cell stays empty.
@@ -3146,14 +3146,14 @@ namespace Tiny.Editor
 				return;
 			}
 
-			if (type.Kind == TypeKind.Reference)
+			if (type.kind == TypeKind.Reference)
 			{
-				ObjectPickerField.Draw(cell, value as Object, type.HostType as Type ?? typeof(Object), true, picked =>
+				ObjectPickerField.Draw(cell, value as Object, type.hostType as Type ?? typeof(Object), true, picked =>
 				{
 					try { RunOf(m)?.SetValue(symbol, picked); }
 					catch (ArgumentException)
 					{
-						Debug.LogWarning($"TinyLang: {(picked != null ? picked.name : "none")} is not {type.Name}");
+						Debug.LogWarning($"TinyLang: {(picked != null ? picked.name : "none")} is not {type.name}");
 					}
 				});
 				return;
@@ -3165,7 +3165,7 @@ namespace Tiny.Editor
 				return;
 			}
 
-			if (type.Kind == TypeKind.Pair)
+			if (type.kind == TypeKind.Pair)
 			{
 				using (new EditorGUI.DisabledScope(true))
 					EditorGUI.TextField(cell, ValueText.Of(value, type));
@@ -3224,7 +3224,7 @@ namespace Tiny.Editor
 			{
 				_collection = collection;
 				_type = type;
-				_newItem = RuntimeValues.Default(type.Kind == TypeKind.Map ? type.KeyType : type.ElementType);
+				_newItem = RuntimeValues.Default(type.kind == TypeKind.Map ? type.KeyType : type.ElementType);
 				_newValue = RuntimeValues.Default(type.ElementType);
 			}
 
@@ -3234,17 +3234,17 @@ namespace Tiny.Editor
 
 			public override void OnGUI(Rect rect)
 			{
-				bool map = _type.Kind == TypeKind.Map, list = _type.Kind == TypeKind.List;
+				bool map = _type.kind == TypeKind.Map, list = _type.kind == TypeKind.List;
 				object[] items = Collections.Snapshot(_collection, map), values = new object[items.Length];
 				if (map)
 					for (int i = 0; i < items.Length; i++)
 					{
-						values[i] = ((TinyPair)items[i]).Value;
-						items[i] = ((TinyPair)items[i]).Key;
+						values[i] = ((TinyPair)items[i]).value;
+						items[i] = ((TinyPair)items[i]).key;
 					}
 				TinyType itemType = map ? _type.KeyType : _type.ElementType;
 				float width = rect.width - _pad * 2;
-				GUI.Label(new Rect(_pad, _pad, width, _rowHeight), _type.Name, EditorStyles.boldLabel);
+				GUI.Label(new Rect(_pad, _pad, width, _rowHeight), _type.name, EditorStyles.boldLabel);
 
 				Action change = null;
 				Rect view = new(_pad, _pad + _rowHeight, width, _rowHeight * ShownRows);
@@ -3336,7 +3336,7 @@ namespace Tiny.Editor
 			}
 
 			bool Has(object item) =>
-				(bool)Collections.Call(_type.FindMethods(_type.Kind == TypeKind.Map ? "ContainsKey" : "Contains")[0],
+				(bool)Collections.Call(_type.FindMethods(_type.kind == TypeKind.Map ? "ContainsKey" : "Contains")[0],
 					[_collection, item], default);
 
 			void Call(string method, object arg) =>
@@ -3360,14 +3360,14 @@ namespace Tiny.Editor
 			out object edited, bool delayed = true)
 		{
 			edited = value;
-			bool typed = value != null && type != null && (type.Kind == TypeKind.Int || type.Kind == TypeKind.Float ||
-			                                               type.Kind == TypeKind.Bool || type.Kind == TypeKind.String ||
-			                                               type.Kind == TypeKind.Enum ||
+			bool typed = value != null && type != null && (type.kind == TypeKind.Int || type.kind == TypeKind.Float ||
+			                                               type.kind == TypeKind.Bool || type.kind == TypeKind.String ||
+			                                               type.kind == TypeKind.Enum ||
 			                                               TinyUnityScript.NumericConstructor(type, -1) != null);
 			if (!editable && !grayed)
 			{
 				// Read-only during a run: looks like the field, but can't be changed (only grayed when no run is active).
-				bool isBool = typed && type.Kind == TypeKind.Bool;
+				bool isBool = typed && type.kind == TypeKind.Bool;
 				EditorGUI.SelectableLabel(cell, text ?? "", isBool ? BoolFieldStyle : EditorStyles.textField);
 				return false;
 			}
@@ -3385,7 +3385,7 @@ namespace Tiny.Editor
 		{
 			edited = value;
 			EditorGUI.BeginChangeCheck();
-			switch (type.Kind)
+			switch (type.kind)
 			{
 				case TypeKind.Int:
 					edited = delayed
@@ -3408,8 +3408,8 @@ namespace Tiny.Editor
 						: EditorGUI.TextField(cell, (string)value ?? ""); break;
 				case TypeKind.Enum:
 				{
-					int picked = EditorGUI.Popup(cell, Array.IndexOf(type.EnumValues, value), type.EnumNames);
-					if (picked >= 0) edited = type.EnumValues[picked];
+					int picked = EditorGUI.Popup(cell, Array.IndexOf(type.enumValues, value), type.EnumNames);
+					if (picked >= 0) edited = type.enumValues[picked];
 					break;
 				}
 				case TypeKind.Value:
@@ -3432,13 +3432,13 @@ namespace Tiny.Editor
 			value = null;
 			string[] parts = text.Trim().TrimStart('(').TrimEnd(')').Split(',');
 			ConstructorSymbol ctor = TinyUnityScript.NumericConstructor(type, parts.Length);
-			if (ctor == null || !(ctor.HostData is HostFunction make)) return false;
+			if (ctor == null || !(ctor.hostData is HostFunction make)) return false;
 			object[] args = new object[parts.Length];
 			for (int i = 0; i < parts.Length; i++)
 			{
 				if (!float.TryParse(parts[i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float f))
 					return false;
-				if (ctor.Parameters[i] == TinyType.Int)
+				if (ctor.parameters[i] == TinyType.@int)
 				{
 					if (f != (int)f) return false;
 					args[i] = (int)f;
@@ -3456,35 +3456,35 @@ namespace Tiny.Editor
 
 		void DrawRefCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
 		{
-			if (symbol.Type.IsCollection)
+			if (symbol.type.IsCollection)
 			{
 				DrawRefCollectionCell(cell, property, m, symbol);
 				return;
 			}
 
 			SerializedProperty list = property.FindPropertyRelative("refs");
-			int index = FindRef(list, symbol.Name);
+			int index = FindRef(list, symbol.name);
 			Object current = index >= 0
 				? list.GetArrayElementAtIndex(index).FindPropertyRelative("value").objectReferenceValue
 				: null;
 			SerializedObject serializedObject = property.serializedObject;
 			string listPath = list.propertyPath;
-			DrawObjectField(cell, property, symbol.Type, current, picked =>
+			DrawObjectField(cell, property, symbol.type, current, picked =>
 			{
 				// The picker's dropdown calls back after this GUI pass: find the list again.
 				serializedObject.Update();
 				SerializedProperty list = serializedObject.FindProperty(listPath);
-				int i = FindRef(list, symbol.Name);
+				int i = FindRef(list, symbol.name);
 				if (i < 0)
 				{
 					i = list.arraySize;
 					list.InsertArrayElementAtIndex(i);
-					list.GetArrayElementAtIndex(i).FindPropertyRelative("name").stringValue = symbol.Name;
+					list.GetArrayElementAtIndex(i).FindPropertyRelative("name").stringValue = symbol.name;
 				}
 
 				SerializedProperty entry = list.GetArrayElementAtIndex(i);
 				entry.FindPropertyRelative("value").objectReferenceValue = picked;
-				entry.FindPropertyRelative("typeName").stringValue = symbol.Type.Name;
+				entry.FindPropertyRelative("typeName").stringValue = symbol.type.name;
 				serializedObject.ApplyModifiedProperties();
 				// A run in progress (or ended, until Reset) uses the new object from now on; the refs keep it.
 				if (m.run != null)
@@ -3500,7 +3500,7 @@ namespace Tiny.Editor
 		{
 			const float buttonWidth = 18;
 			SerializedProperty list = property.FindPropertyRelative("refs");
-			int index = FindRef(list, symbol.Name);
+			int index = FindRef(list, symbol.name);
 			int count = index >= 0 ? list.GetArrayElementAtIndex(index).FindPropertyRelative("items").arraySize : 0;
 			Rect label = new(cell.x, cell.y, cell.width - buttonWidth, cell.height);
 			Rect button = new(label.xMax, cell.y, buttonWidth, cell.height);
@@ -3540,23 +3540,23 @@ namespace Tiny.Editor
 				_symbol = symbol;
 				_run = run;
 				_allowSceneObjects = !EditorUtility.IsPersistent(serializedObject.targetObject);
-				if (IsMap) _newKey = RuntimeValues.Default(symbol.Type.KeyType);
+				if (IsMap) _newKey = RuntimeValues.Default(symbol.type.KeyType);
 			}
 
-			TinyType RefType => _symbol.Type;
-			bool IsMap => RefType.Kind == TypeKind.Map;
+			TinyType RefType => _symbol.type;
+			bool IsMap => RefType.kind == TypeKind.Map;
 
 			/// <summary>The field's entry for the variable, or null (with <paramref name="create"/>, a new one).</summary>
 			SerializedProperty Entry(bool create = false)
 			{
 				SerializedProperty list = _object.FindProperty(_listPath);
-				int i = FindRef(list, _symbol.Name);
+				int i = FindRef(list, _symbol.name);
 				if (i < 0 && create)
 				{
 					i = list.arraySize;
 					list.InsertArrayElementAtIndex(i);
 					SerializedProperty made = list.GetArrayElementAtIndex(i);
-					made.FindPropertyRelative("name").stringValue = _symbol.Name;
+					made.FindPropertyRelative("name").stringValue = _symbol.name;
 					made.FindPropertyRelative("value").objectReferenceValue = null;
 					made.FindPropertyRelative("items").arraySize = 0;
 					made.FindPropertyRelative("keys").arraySize = 0;
@@ -3578,7 +3578,7 @@ namespace Tiny.Editor
 			{
 				_object.Update();
 				SerializedProperty entry = Entry(true);
-				entry.FindPropertyRelative("typeName").stringValue = RefType.Name;
+				entry.FindPropertyRelative("typeName").stringValue = RefType.name;
 				SerializedProperty items = entry.FindPropertyRelative("items"),
 					keys = entry.FindPropertyRelative("keys");
 				keys.arraySize = IsMap ? items.arraySize : 0;
@@ -3614,9 +3614,9 @@ namespace Tiny.Editor
 					keys = entry?.FindPropertyRelative("keys");
 				int count = items?.arraySize ?? 0;
 				float width = rect.width - _pad * 2;
-				GUI.Label(new Rect(_pad, _pad, width, _rowHeight), RefType.Name, EditorStyles.boldLabel);
+				GUI.Label(new Rect(_pad, _pad, width, _rowHeight), RefType.name, EditorStyles.boldLabel);
 
-				Type objectType = RefType.ElementType.HostType as Type ?? typeof(Object);
+				Type objectType = RefType.ElementType.hostType as Type ?? typeof(Object);
 				Rect view = new(_pad, _pad + _rowHeight, width, _rowHeight * Mathf.Min(_maxRows, count));
 				float rowWidth = count > _maxRows ? width - GUI.skin.verticalScrollbar.fixedWidth - _gap : width;
 				_scroll = GUI.BeginScrollView(view, _scroll, new Rect(0, 0, rowWidth, _rowHeight * count));
@@ -3626,7 +3626,7 @@ namespace Tiny.Editor
 					Rect row = new(0, i * _rowHeight, rowWidth, _rowHeight);
 					Rect button = new(row.xMax - _buttonWidth, row.y + 1, _buttonWidth, _rowHeight - 2);
 					float x = row.x;
-					if (RefType.Kind == TypeKind.List)
+					if (RefType.kind == TypeKind.List)
 					{
 						GUI.Label(new Rect(x, row.y + 1, _indexWidth, _rowHeight - 2), i.ToString());
 						x += _indexWidth + _gap;
@@ -3700,7 +3700,7 @@ namespace Tiny.Editor
 		/// <summary>An Object field that only accepts objects of the reference type (an interface: a component or asset implementing it), and its picker lists only those.</summary>
 		static void DrawObjectField(Rect cell, SerializedProperty property, TinyType type, Object current,
 			Action<Object> set) =>
-			ObjectPickerField.Draw(cell, current, type?.HostType as Type ?? typeof(Object),
+			ObjectPickerField.Draw(cell, current, type?.hostType as Type ?? typeof(Object),
 				!EditorUtility.IsPersistent(property.serializedObject.targetObject), set);
 
 		/// <summary>
@@ -3712,7 +3712,7 @@ namespace Tiny.Editor
 		{
 			if (m.result == null || !m.result.Success) return;
 			State state = StateOf(property);
-			List<KeyValuePair<string, string>> current = m.result.Refs.Select(v => new KeyValuePair<string, string>(v.Name, v.Type.Name)).ToList();
+			List<KeyValuePair<string, string>> current = m.result.Refs.Select(v => new KeyValuePair<string, string>(v.name, v.type.name)).ToList();
 			SerializedProperty list = property.FindPropertyRelative("refs");
 			bool dirty = false;
 

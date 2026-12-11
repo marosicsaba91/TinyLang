@@ -304,7 +304,7 @@ namespace Tiny.Runtime
         object RowDefaultSafe(HeaderRow row)
         {
             try { return RowDefault(row); }
-            catch (Exception) { return RuntimeValues.Default(row.Symbol.Type); }
+            catch (Exception) { return RuntimeValues.Default(row.Symbol.type); }
         }
 
         static Dictionary<VariableSymbol, object> Translate(Dictionary<VariableSymbol, object> store, Dictionary<VariableSymbol, VariableSymbol> symbols)
@@ -321,30 +321,30 @@ namespace Tiny.Runtime
         {
             var map = new Dictionary<VariableSymbol, VariableSymbol>();
             for (int i = 0; i < old.inputs.Count && i < next.inputs.Count; i++)
-                if (old.inputs[i].Type == next.inputs[i].Type) map[old.inputs[i]] = next.inputs[i];
+                if (old.inputs[i].type == next.inputs[i].type) map[old.inputs[i]] = next.inputs[i];
             for (int i = 0; i < old.outputs.Count && i < next.outputs.Count; i++)
-                if (old.outputs[i].Type == next.outputs[i].Type) map[old.outputs[i]] = next.outputs[i];
+                if (old.outputs[i].type == next.outputs[i].type) map[old.outputs[i]] = next.outputs[i];
 
             var byName = new Dictionary<string, List<VariableSymbol>>();
             foreach (VariableSymbol v in next.variables)
             {
-                if (v.Kind != VariableKind.Local) continue;
-                if (!byName.TryGetValue(v.Name, out List<VariableSymbol> list)) byName[v.Name] = list = [];
+                if (v.kind != VariableKind.Local) continue;
+                if (!byName.TryGetValue(v.name, out List<VariableSymbol> list)) byName[v.name] = list = [];
                 list.Add(v);
             }
             foreach (VariableSymbol v in old.variables)
             {
-                if (v.Kind != VariableKind.Local || !byName.TryGetValue(v.Name, out List<VariableSymbol> candidates)) continue;
+                if (v.kind != VariableKind.Local || !byName.TryGetValue(v.name, out List<VariableSymbol> candidates)) continue;
                 VariableSymbol match = null;
                 int matches = 0;
                 foreach (VariableSymbol c in candidates)
-                    if (c.Type == v.Type && c.ScopeDepth == v.ScopeDepth) { match = c; matches++; }
+                    if (c.type == v.type && c.scopeDepth == v.scopeDepth) { match = c; matches++; }
                 if (matches != 1)
                 {
                     match = null;
                     matches = 0;
                     foreach (VariableSymbol c in candidates)
-                        if (c.Type == v.Type) { match = c; matches++; }
+                        if (c.type == v.type) { match = c; matches++; }
                 }
                 if (matches == 1) map[v] = match;
             }
@@ -437,7 +437,7 @@ namespace Tiny.Runtime
                         if (f is ForFrame ff) declaredAbove = ff.phase != LoopPhase.Initializer;
                         else declaredAbove = newIx.declarationOf.TryGetValue(v, out VariableDeclaration d) &&
                                              newIx.loc.TryGetValue(d, out ScriptIndex.Location dl) && dl.index < executedBelow;
-                        store[v] = declaredAbove ? InitialValue(newIx, v) : RuntimeValues.Default(v.Type);
+                        store[v] = declaredAbove ? InitialValue(newIx, v) : RuntimeValues.Default(v.type);
                         _shown[v] = store[v];
                     }
                 }
@@ -450,7 +450,7 @@ namespace Tiny.Runtime
             // Drop what is no longer in scope (the main flow keeps the header rows).
             var drop = new List<VariableSymbol>();
             foreach (VariableSymbol v in store.Keys)
-                if (!keep.Contains(v) && v.Kind == VariableKind.Local) drop.Add(v);
+                if (!keep.Contains(v) && v.kind == VariableKind.Local) drop.Add(v);
             foreach (VariableSymbol v in drop)
             {
                 _kept[v] = store[v];
@@ -541,13 +541,13 @@ namespace Tiny.Runtime
         /// <summary>A new variable above the pointer gets its initializer's value now (the spec's proposal), or default(T) if that fails.</summary>
         object InitialValue(ScriptIndex ix, VariableSymbol v)
         {
-            if (!ix.declarationOf.TryGetValue(v, out VariableDeclaration d)) return RuntimeValues.Default(v.Type);
+            if (!ix.declarationOf.TryGetValue(v, out VariableDeclaration d)) return RuntimeValues.Default(v.type);
             if (d.IsRef)
             {
-                refs.TryGetValue(v.Name, out object obj);
-                return RuntimeValues.Fits(obj, v.Type, out object fitted) ? fitted : null;
+                refs.TryGetValue(v.name, out object obj);
+                return RuntimeValues.Fits(obj, v.type, out object fitted) ? fitted : null;
             }
-            if (d.Initializer == null) return RuntimeValues.Default(v.Type);
+            if (d.Initializer == null) return RuntimeValues.Default(v.type);
             try
             {
                 switch (d.Initializer)
@@ -560,7 +560,7 @@ namespace Tiny.Runtime
             }
             catch (Exception)
             {
-                return RuntimeValues.Default(v.Type);
+                return RuntimeValues.Default(v.type);
             }
         }
 

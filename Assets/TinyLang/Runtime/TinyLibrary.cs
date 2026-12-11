@@ -24,7 +24,7 @@ namespace Tiny
         /// <summary>The same as <see cref="AddMathBasics(TinyLangBuilder)"/>, on a bare schema.</summary>
         public static LanguageSchema AddMathBasics(LanguageSchema s)
         {
-            TinyType i = TinyType.Int, f = TinyType.Float;
+            TinyType i = TinyType.@int, f = TinyType.@float;
 
             s.AddFunction("Abs", i, i).Implement(a => AbsInt((int)a[0]));
             s.AddFunction("Abs", f, f).Implement(a => Math.Abs((float)a[0]));

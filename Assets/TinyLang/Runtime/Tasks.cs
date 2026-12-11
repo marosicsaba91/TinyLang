@@ -87,7 +87,7 @@ namespace Tiny.Runtime
                 case WaitKind.Until: return "wait until " + (w.LastCondition ? "true" : "false");
                 case WaitKind.All: return "wait all";
                 case WaitKind.Any: return "wait any";
-                default: return "wait " + w.Call.Function.Name + "…";
+                default: return "wait " + w.Call.Function.name + "…";
             }
         }
 
@@ -143,7 +143,7 @@ namespace Tiny.Runtime
         /// <param name="variable">The task variable, or null: the fork block's own copy of it already holds the new task.</param>
         ForkTask StartFork(ForkExpression fork, Statement statement, VariableSymbol variable)
         {
-            string name = variable?.Name ?? "fork";
+            string name = variable?.name ?? "fork";
             // One pointer per fork block: a fork can't start again while its previous instance runs.
             foreach (ForkTask t in _tasks)
                 if (t.Fork == fork && t.IsRunning)
@@ -164,7 +164,7 @@ namespace Tiny.Runtime
             else
             {
                 foreach (KeyValuePair<VariableSymbol, object> kv in _values)
-                    if (kv.Key.ScopeDepth > 0) flow.captured[kv.Key] = kv.Value;
+                    if (kv.Key.scopeDepth > 0) flow.captured[kv.Key] = kv.Value;
             }
 
             var task = new ForkTask(this, flow, name, statement, fork) { Parent = parent.Task };

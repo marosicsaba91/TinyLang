@@ -16,17 +16,17 @@ namespace Tiny.Runtime
     /// <summary>A pair&lt;K, V&gt;: a key and a value that can't change. Equal when both parts are.</summary>
     public readonly struct TinyPair : IEquatable<TinyPair>
     {
-        public readonly object Key, Value;
+        public readonly object key, value;
 
         public TinyPair(object key, object value)
         {
-            Key = key;
-            Value = value;
+            this.key = key;
+            this.value = value;
         }
 
-        public bool Equals(TinyPair other) => Equals(Key, other.Key) && Equals(Value, other.Value);
+        public bool Equals(TinyPair other) => Equals(key, other.key) && Equals(value, other.value);
         public override bool Equals(object obj) => obj is TinyPair p && Equals(p);
-        public override int GetHashCode() => (Key?.GetHashCode() ?? 0) * 31 + (Value?.GetHashCode() ?? 0);
+        public override int GetHashCode() => (key?.GetHashCode() ?? 0) * 31 + (value?.GetHashCode() ?? 0);
     }
 
     /// <summary>Reads a global's current value.</summary>
@@ -49,14 +49,14 @@ namespace Tiny.Runtime
         /// <summary>default(T) for a TinyLang type. There is no "unset" value anywhere.</summary>
         public static object Default(TinyType t)
         {
-            switch (t.Kind)
+            switch (t.kind)
             {
                 case TypeKind.Bool: return false;
                 case TypeKind.Int: return 0;
                 case TypeKind.Float: return 0f;
                 case TypeKind.String: return "";
                 case TypeKind.Value:
-                case TypeKind.Enum: return t.DefaultValue;
+                case TypeKind.Enum: return t.defaultValue;
                 case TypeKind.List:
                 case TypeKind.Set:
                 case TypeKind.Map: return Collections.Create(t); // a new empty one: never null
@@ -69,7 +69,7 @@ namespace Tiny.Runtime
         public static bool Fits(object value, TinyType t, out object converted)
         {
             converted = value;
-            switch (t.Kind)
+            switch (t.kind)
             {
                 case TypeKind.Bool: return value is bool;
                 case TypeKind.Int: return value is int;
@@ -83,10 +83,10 @@ namespace Tiny.Runtime
                 case TypeKind.Task: return value == null || value is TaskHandle;
                 case TypeKind.Reference:
                     if (value == null) return true;
-                    return !(t.HostType is Type ht) || ht.IsInstanceOfType(value);
+                    return !(t.hostType is Type ht) || ht.IsInstanceOfType(value);
                 case TypeKind.Value:
                 case TypeKind.Enum:
-                    if (t.HostType is Type vt) return value != null && vt.IsInstanceOfType(value);
+                    if (t.hostType is Type vt) return value != null && vt.IsInstanceOfType(value);
                     return true;
                 case TypeKind.List:
                 case TypeKind.Set:
@@ -100,19 +100,19 @@ namespace Tiny.Runtime
 
         public static FunctionSymbol Implement(this FunctionSymbol function, HostFunction implementation)
         {
-            function.HostData = implementation;
+            function.hostData = implementation;
             return function;
         }
 
         public static ConstructorSymbol Implement(this ConstructorSymbol constructor, HostFunction implementation)
         {
-            constructor.HostData = implementation;
+            constructor.hostData = implementation;
             return constructor;
         }
 
         public static GlobalSymbol Implement(this GlobalSymbol global, HostGetter getter)
         {
-            global.HostData = getter;
+            global.hostData = getter;
             return global;
         }
     }
@@ -129,7 +129,7 @@ namespace Tiny.Runtime
 
         public static string Of(object value, TinyType type)
         {
-            switch (type.Kind)
+            switch (type.kind)
             {
                 case TypeKind.Int: return ((int)value).ToString(CultureInfo.InvariantCulture);
                 case TypeKind.Float: return Float((float)value);
@@ -141,10 +141,10 @@ namespace Tiny.Runtime
                 case TypeKind.Map: return Collections.Text(value, type);
                 case TypeKind.Pair:
                     var p = (TinyPair)value;
-                    return Collections.Item(p.Key, type.KeyType) + ": " + Collections.Item(p.Value, type.ElementType);
+                    return Collections.Item(p.key, type.KeyType) + ": " + Collections.Item(p.value, type.ElementType);
                 default:
                     if (value == null) return "none";
-                    return type.Format != null ? type.Format(value) : value.ToString();
+                    return type.format != null ? type.format(value) : value.ToString();
             }
         }
     }

@@ -12,7 +12,7 @@ namespace Tiny
     public sealed class TupleShape
     {
         /// <summary>The C# tuples nest after 7 elements; more inputs or outputs are not supported.</summary>
-        public const int MaxElements = 7;
+        public const int maxElements = 7;
 
         public readonly Type type;
         public readonly bool isTuple;
@@ -22,16 +22,16 @@ namespace Tiny
 
         readonly FieldInfo[] _fields;
 
-        static readonly Dictionary<Type, TupleShape> cache = new();
+        static readonly Dictionary<Type, TupleShape> _cache = new();
 
         public static TupleShape Of(Type type)
         {
-            lock (cache)
+            lock (_cache)
             {
-                if (!cache.TryGetValue(type, out TupleShape shape))
+                if (!_cache.TryGetValue(type, out TupleShape shape))
                 {
                     shape = new(type);
-                    cache.Add(type, shape);
+                    _cache.Add(type, shape);
                 }
                 return shape;
             }
@@ -51,9 +51,9 @@ namespace Tiny
             {
                 isTuple = true;
                 Type[] args = type.GetGenericArguments();
-                if (args.Length > MaxElements)
+                if (args.Length > maxElements)
                 {
-                    error = $"More than {MaxElements} values are not supported";
+                    error = $"More than {maxElements} values are not supported";
                     elementTypes = [];
                     _fields = [];
                     return;
