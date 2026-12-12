@@ -746,7 +746,7 @@ namespace Tiny.Editor
 			x += _commandWidth;
 
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Right,
-				    new GUIContent("↺", "Reset: stop, clear the pointers, and put every value back to its default"), m.run != null,
+				    new GUIContent("↺", "Reset: stop, clear the pointers, and put every value back to its default"), true,
 				    false))
 			{
 				m.field.Script.Reset();
