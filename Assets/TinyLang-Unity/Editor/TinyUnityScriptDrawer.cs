@@ -2755,15 +2755,15 @@ namespace Tiny.Editor
 				else if (e.character == '\n' || e.character == '\r') e.Use();
 			}
 
-			// Both rows' buttons take the same block at the right, in whole pixels so the rows line up: Aa ab ↑ ↓ ⇄
-			// (one group) above, "Replace:" Next All below.
-			const float small = _toggleWidth, gap = 4;
-			float h = Line, block = small * 5, left = Mathf.Round(r.xMax - block);
+			// Both rows' buttons take the same block at the right, in whole pixels so the rows line up: Aa ab ↑ ↓,
+			// 2 px apart ⇄ above, "Replace:" Next All below.
+			const float small = _toggleWidth, gap = 4, toggleGap = 2;
+			float h = Line, block = small * 5 + toggleGap, left = Mathf.Round(r.xMax - block);
 			Rect matchCase = new(left, r.y, small, h),
 				word = new(left + small, r.y, small, h),
 				previous = new(word.xMax, r.y, small, h),
 				next = new(previous.xMax, r.y, small, h),
-				replace = new(next.xMax, r.y, small, h);
+				replace = new(next.xMax + toggleGap, r.y, small, h);
 			Rect field = new(r.x, r.y, left - gap - r.x, h);
 
 			EditorGUI.BeginChangeCheck();
@@ -2807,11 +2807,11 @@ namespace Tiny.Editor
 			bool any = matches.Count > 0;
 			if (Command(previous, CommandStyle.Mid, new GUIContent("↑", "Previous match (Shift+Enter)"), any, false))
 				StepMatch(s, matches.Count, -1);
-			if (Command(next, CommandStyle.Mid, new GUIContent("↓", "Next match (Enter)"), any, false))
+			if (Command(next, CommandStyle.Right, new GUIContent("↓", "Next match (Enter)"), any, false))
 				StepMatch(s, matches.Count, 1);
 
 			bool canReplace = CodeStyles.View != CodeView.Variables; // nothing to replace in the table
-			if (Command(replace, CommandStyle.Right, new GUIContent("⇄", "Replace: " + (s.replaceOpen ? "On" : "Off")), canReplace, false,
+			if (Command(replace, CommandStyle.Single, new GUIContent("⇄", "Replace: " + (s.replaceOpen ? "On" : "Off")), canReplace, false,
 				    toggled: s.replaceOpen && canReplace))
 				s.replaceOpen = !s.replaceOpen;
 
