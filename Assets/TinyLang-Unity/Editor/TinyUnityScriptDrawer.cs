@@ -119,8 +119,12 @@ namespace Tiny.Editor
 
 			public string caretName;
 
-			// Find / replace (Ctrl+F / Ctrl+H): the bar above the code box, and its current match.
-			public bool findOpen, replaceOpen, matchCase, wholeWord;
+			// Find / replace (Ctrl+F / Ctrl+H): the bar above the code box, and its current match. Whether the bar and
+			// the replace row are open and the Aa / ab options are shared by every field, for this editor session only.
+			public bool findOpen { get => _findOpen; set => _findOpen = value; }
+			public bool replaceOpen { get => _replaceOpen; set => _replaceOpen = value; }
+			public bool matchCase { get => _matchCase; set => _matchCase = value; }
+			public bool wholeWord { get => _wholeWord; set => _wholeWord = value; }
 			public string findText = "", replaceText = "";
 
 			public int findCurrent;
@@ -815,6 +819,9 @@ namespace Tiny.Editor
 		enum CommandStyle { Left, Mid, Right, Single }
 
 		const float _viewWidth = 42;
+
+		// The find bar's state shared by every field (see State.findOpen); not saved.
+		static bool _findOpen, _replaceOpen, _matchCase, _wholeWord;
 		const float _toggleWidth = 26;
 		const float _settingsGap = 3;
 
