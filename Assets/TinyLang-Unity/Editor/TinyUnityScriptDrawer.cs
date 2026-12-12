@@ -701,9 +701,9 @@ namespace Tiny.Editor
 			CodeView view = CodeStyles.View;
 			(CodeView view, CommandStyle side, string text, string hint)[] views =
 			{
-				(CodeView.Code, CommandStyle.Left, "Code", "The code only"),
-				(CodeView.Variables, CommandStyle.Mid, "State", "The state: line, role, type and name, value of each variable"),
-				(CodeView.Split, CommandStyle.Right, "Both", "The code, with the values beside it"),
+				(CodeView.Code, CommandStyle.Left, "Code", "Code only"),
+				(CodeView.Variables, CommandStyle.Mid, "State", "Variables and values"),
+				(CodeView.Split, CommandStyle.Right, "Both", "Code, Variables and values"),
 			};
 			foreach ((CodeView v, CommandStyle side, string text, string hint) in views)
 			{
@@ -721,14 +721,12 @@ namespace Tiny.Editor
 			if (running)
 			{
 				// Running: the pause icon on blue.
-				if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Left, "PauseButton", "Pause", true, true))
+				if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Left, "PauseButton", "Pause run", true, true))
 					m.run.Pause();
 			}
 			// Paused (or a pointer set by hand): the play arrow on yellow; clicking plays on from the pointer.
 			else if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Left, "PlayButton",
-				         m.Paused
-					         ? "Play on from the pointer, with the in values"
-					         : "Play from the top, with the in values", compiled, m.Paused, true))
+				         m.Paused ? "Continue run" : "Run the script", compiled, m.Paused, true))
 				Act(property, m, run =>
 				{
 					// A run with a pointer (paused, or set by hand) plays on from it; otherwise it starts from the top.
@@ -744,9 +742,7 @@ namespace Tiny.Editor
 			x += _commandWidth;
 
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid, "StepButton",
-				    m.Active
-					    ? "Step: run one statement (a wait ends at once)"
-					    : "Step: start and stop before the first statement", compiled, false))
+				    "Run only the next statement and pause", compiled, false))
 				Act(property, m, run =>
 				{
 					if (run.Status != ExecutionStatus.Running)
@@ -763,12 +759,12 @@ namespace Tiny.Editor
 			x += _commandWidth;
 
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid, "StopButton",
-				    "Stop: end the run and clear the pointers (the values stay)", true, false))
+				    "Stop run, reset pointers", true, false))
 				(m.run != null && m.Active ? m.run : m.broken)?.Stop();
 			x += _commandWidth;
 
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Right,
-				    new GUIContent("↺", "Reset: stop, clear the pointers, and put every value back to its default"), true,
+				    new GUIContent("↺", "Reset default values"), true,
 				    false))
 			{
 				m.field.Script.Reset();
@@ -779,7 +775,7 @@ namespace Tiny.Editor
 			x = Mathf.Round(Mathf.Max(x + _commandWidth + gap, r.xMax - groupWidth));
 			bool wrap = CodeStyles.WordWrap;
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Left,
-				    new GUIContent("↩", "Word wrap: " + (wrap ? "ON" : "OFF")), true, false, toggled: wrap))
+				    new GUIContent("↩", "Word wrap: " + (wrap ? "On" : "Off")), true, false, toggled: wrap))
 			{
 				CodeStyles.WordWrap = !wrap;
 				UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
@@ -789,8 +785,8 @@ namespace Tiny.Editor
 
 			bool follow = CodeStyles.FollowPointer;
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid,
-				    new GUIContent("↕▶", "Follow pointer: " + (follow ? "ON" : "OFF") +
-				                       " (during a debug run of a method and any run of a coroutine, the code scrolls to the pointer when it moves out of view)"),
+				    new GUIContent("↕", "Follow pointer: " + (follow ? "On" : "Off") +
+				                       "\nDuring a debug run of a method and any run of a coroutine, the code scrolls to the pointer when it moves out of view"),
 				    true, false, toggled: follow))
 				CodeStyles.FollowPointer = !follow;
 			x += _commandWidth;
@@ -799,9 +795,9 @@ namespace Tiny.Editor
 			bool keep = CodeStyles.KeepPlayModeEdits;
 			bool onBehaviour = property.serializedObject.targetObject is MonoBehaviour;
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid,
-				    KeepIcon("Keep play mode edits: " + (keep ? "ON" : "OFF") +
-				             (onBehaviour ? " (the code and link objects changed in play mode are written back when it ends)"
-					             : " (only for fields on MonoBehaviours)")), onBehaviour, false, toggled: keep && onBehaviour))
+				    KeepIcon("Keep play mode edits: " + (keep ? "On" : "Off") +
+				             (onBehaviour ? "\nThe code and link objects changed in play mode are written back when it ends"
+					             : "\nOnly for fields on MonoBehaviours")), onBehaviour, false, toggled: keep && onBehaviour))
 				CodeStyles.KeepPlayModeEdits = !keep;
 			x += _commandWidth;
 
@@ -1023,27 +1019,26 @@ namespace Tiny.Editor
 		}
 
 		// ---- Value column width ------------------------------------------------------------------
-		// Dragged on the splitter between the code and the value column; one width for every field,
-		// kept in EditorPrefs. Until it is dragged, the column takes about a third of the box.
+		// Dragged with the corner grip; one width for every field, kept in EditorPrefs, one for the State view and
+		// one for Both. Until it is dragged, the column takes about a third of the box.
 
-		const string _valueWidthPref = "TinyLang.ValueColumnWidth";
 		const float _minValueWidth = 40;
-		static float _valueWidth = float.NaN;
+		static readonly Dictionary<CodeView, float> _valueWidths = new();
 
-		static float SavedValueWidth
+		static string ValueWidthPref(CodeView view) => view == CodeView.Variables ? "TinyLang.StateValueColumnWidth" : "TinyLang.ValueColumnWidth";
+
+		static float SavedValueWidth(CodeView view)
 		{
-			get
-			{
-				if (float.IsNaN(_valueWidth)) _valueWidth = EditorPrefs.GetFloat(_valueWidthPref, -1);
-				return _valueWidth;
-			}
+			if (!_valueWidths.TryGetValue(view, out float width))
+				_valueWidths[view] = width = EditorPrefs.GetFloat(ValueWidthPref(view), -1);
+			return width;
 		}
 
 		static float MaxValueWidth(float width, float leftWidth) => Mathf.Max(_minValueWidth, width - leftWidth - 80);
 
 		static float ValueWidth(float boxWidth, float leftWidth)
 		{
-			float saved = SavedValueWidth;
+			float saved = SavedValueWidth(CodeStyles.View);
 			return saved > 0
 				? Mathf.Clamp(saved, _minValueWidth, MaxValueWidth(boxWidth, leftWidth))
 				: Mathf.Clamp(boxWidth * 0.36f, 80, 260);
@@ -1057,7 +1052,7 @@ namespace Tiny.Editor
 
 		/// <summary>
 		/// The code box's resize handle: dragging it sideways changes the value column's width (kept in
-		/// EditorPrefs, one width for every field), up and down the number of lines shown (snapping to whole lines).
+		/// EditorPrefs, one width for the State view and one for Both), up and down the number of lines shown (snapping to whole lines).
 		/// </summary>
 		void DrawCornerGrip(Rect r, float boxWidth, float leftWidth, float valueWidth, SerializedProperty property,
 			Model m)
@@ -1096,7 +1091,7 @@ namespace Tiny.Editor
 				{
 					Vector2 d = e.mousePosition - state.dragStart;
 					if (CodeStyles.View != CodeView.Code)
-						_valueWidth = Mathf.Clamp(state.dragStartValueWidth - d.x, _minValueWidth,
+						_valueWidths[CodeStyles.View] = Mathf.Clamp(state.dragStartValueWidth - d.x, _minValueWidth,
 							MaxValueWidth(boxWidth, leftWidth));
 					int lines = Mathf.Clamp(state.dragStartLines + Mathf.RoundToInt(d.y / CodeLine), _minLines,
 						_maxLines);
@@ -1114,7 +1109,8 @@ namespace Tiny.Editor
 				case EventType.MouseUp when state.gripDragging:
 					state.gripDragging = false;
 					GUIUtility.hotControl = 0;
-					if (_valueWidth > 0) EditorPrefs.SetFloat(_valueWidthPref, _valueWidth);
+					if (CodeStyles.View != CodeView.Code && SavedValueWidth(CodeStyles.View) > 0)
+						EditorPrefs.SetFloat(ValueWidthPref(CodeStyles.View), SavedValueWidth(CodeStyles.View));
 					e.Use();
 					break;
 			}
