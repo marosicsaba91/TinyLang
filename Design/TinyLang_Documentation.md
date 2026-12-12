@@ -140,12 +140,12 @@ public class EnemyCombat : MonoBehaviour
 
 ### 4.1 Field layout
 
-- **Foldout header.** The field label, then gray text showing the language and the kind, and one state icon at the end of the line: `CombatLang · Method · ✅`, `LevelLang · Coroutine · ▶️`. It does not show the C# type name. The method signature is shown at the end of the control bar instead. The icon stays visible when the foldout is collapsed:
+- **Foldout header.** The field label, then gray text showing the language, the kind and the short signature, and one state icon at the end of the line: `CombatLang · Method · float → Vector3 · ✅`, `LevelLang · Coroutine · (...) → void · ▶️`. A side with one value shows its type, with several `(...)`, with none `void`; when both sides have none the signature is left out (`CombatLang · Method · ✅`). Hovering shows the whole signature, each type with its C# tuple name (`Vector2 hitDir, bool isCrit → float`). It does not show the C# type name. The icon stays visible when the foldout is collapsed:
   - `✅` the code compiles and nothing is running (never run, finished or stopped all look the same)
   - `▶️` running (including while waiting, since a wait is part of running)
   - `⏸` paused
   - `❌` the code does not compile. This wins over `⏸`, so a paused run with broken code shows `❌`.
-- **Control bar**, always visible, even when nothing is running. There is no separate "Test Run" row. Play, Pause and Step look like Unity's own toolbar buttons: one joined group of narrow buttons with the editor's built-in icons. The method signature ends the row: `Vector2 hitDir, bool isCrit → float`. Each input and output shows its type and, when the C# tuple names it, that name. The arrow is always shown: `→ string label, int total` with no inputs, `string name, int count →` with no outputs.
+- **Control bar**, always visible, even when nothing is running. There is no separate "Test Run" row. Play, Pause and Step look like Unity's own toolbar buttons: one joined group of narrow buttons with the editor's built-in icons. The arrow is always shown: `→ string label, int total` with no inputs, `string name, int count →` with no outputs.
   - `▶` / `❚❚` Play / Pause, one button. Play runs with the `in` default values: from the pointer when there is one (a paused run, or a pointer set by clicking a line number), otherwise from the top. While a run goes it shows Pause. Play works for both classes: the editor run of a `TinyMethod` can still be paused and stepped statement by statement, it just never waits. A `Run` from game code of a `TinyMethod` always runs to completion.
   - `■` Stop: ends the run and clears the pointers. The values stay.
   - `⏭` Step: executes exactly one statement, then pauses. If nothing is running, it starts a run and stops before the first statement.

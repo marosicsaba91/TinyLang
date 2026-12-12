@@ -576,13 +576,13 @@ namespace Tiny.Editor
 		static bool _undoExit;
 
 		/// <summary>
-		/// "float attack, float armor → float": each type, then the C# tuple element's name when it has
-		/// one. The arrow is always there: "→ float total" with no inputs, "string name, int count →" with no outputs.
+		/// The whole signature, for the header's tooltip: "float attack, float armor → float", each type, then
+		/// the C# tuple element's name when it has one; a side with no values is "void".
 		/// </summary>
 		static string Signature(Model m)
 		{
-			string Types(TinyType[] ts, string[] names) => ts == null
-				? "?"
+			string Types(TinyType[] ts, string[] names) => ts == null ? "?"
+				: ts.Length == 0 ? "void"
 				: string.Join(", ", ts.Select((t, i) =>
 				{
 					string type = t == null ? "?" : t.name;
@@ -590,11 +590,21 @@ namespace Tiny.Editor
 					return string.IsNullOrEmpty(name) ? type : type + " " + name;
 				}));
 
-			string ins = Types(m.inTypes, m.inNames), outs = Types(m.outTypes, m.outNames);
-			return ((ins.Length > 0 ? ins + " " : "") + "→" + (outs.Length > 0 ? " " + outs : ""));
+			return Types(m.inTypes, m.inNames) + " → " + Types(m.outTypes, m.outNames);
 		}
 
-		/// <summary>The header line: the language and the kind ("UniLang · Method"), then the state icon.</summary>
+		/// <summary>
+		/// The header's short signature: "float → Vector3", a side with several values "(...)", with none "void".
+		/// Null when both sides have none.
+		/// </summary>
+		static string ShortSignature(Model m)
+		{
+			string Side(TinyType[] ts) => ts == null ? "?" : ts.Length == 0 ? "void" : ts.Length > 1 ? "(...)" : ts[0]?.name ?? "?";
+			if (m.inTypes != null && m.outTypes != null && m.inTypes.Length == 0 && m.outTypes.Length == 0) return null;
+			return Side(m.inTypes) + " → " + Side(m.outTypes);
+		}
+
+		/// <summary>The header line: the language, the kind and the short signature ("UniLang · Method · float → Vector3"), then the state icon.</summary>
 		/// <remarks>
 		/// The state: ❌ with errors; a plain ✓ when it compiles and no run goes; while a run is paused
 		/// (or has a pointer set by hand) a yellow, while it runs a blue, play button at the end.
@@ -608,7 +618,9 @@ namespace Tiny.Editor
 			try { lang = m.field.Script.Language.DisplayName; }
 			catch (Exception) { lang = m.field.Script.LanguageType.Name; }
 
-			string text = lang + (m.field.Script.Kind == ScriptKind.Coroutine ? " · Coroutine" : " · Method") + glyph;
+			string signature = ShortSignature(m);
+			string text = lang + (m.field.Script.Kind == ScriptKind.Coroutine ? " · Coroutine" : " · Method") +
+			              (signature != null ? " · " + signature : "") + glyph;
 
 			float x = headerRect.x + EditorGUIUtility.labelWidth;
 			float right = headerRect.xMax;
@@ -645,7 +657,7 @@ namespace Tiny.Editor
 			}
 
 			GUI.Label(new Rect(x, headerRect.y, Mathf.Max(0, right - x), headerRect.height),
-				new GUIContent(text, m.field.Script.LanguageType.FullName), CodeStyles.Summary);
+				new GUIContent(text, Signature(m) + "\n" + m.field.Script.LanguageType.FullName), CodeStyles.Summary);
 		}
 
 		static GUIStyle _headerPercent;
@@ -791,16 +803,6 @@ namespace Tiny.Editor
 				x += _viewWidth;
 			}
 
-			x += 8;
-
-			// The method signature, at the end of the row.
-			bool noIn = m.inTypes != null && m.inTypes.Length == 0,
-				noOut = m.outTypes != null && m.outTypes.Length == 0;
-			string tip = "Method Signature: " + (noIn && noOut ? "No input and no output params"
-				: noIn ? "No input params"
-				: noOut ? "No output params"
-				: "Input & output params");
-			GUI.Label(new Rect(x, y, Mathf.Max(0, r.xMax - x), h), new GUIContent(Signature(m), tip), CodeStyles.Summary);
 		}
 
 		enum CommandStyle { Left, Mid, Right, Single }
