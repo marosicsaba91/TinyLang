@@ -815,7 +815,7 @@ namespace Tiny.Editor
 		enum CommandStyle { Left, Mid, Right, Single }
 
 		const float _viewWidth = 42;
-		const float _toggleWidth = 22;
+		const float _toggleWidth = 26;
 		const float _settingsGap = 3;
 
 		/// <summary>The keep-play-mode-edits button: Unity's save icon, or a glyph when the icon is missing.</summary>
@@ -2755,14 +2755,14 @@ namespace Tiny.Editor
 				else if (e.character == '\n' || e.character == '\r') e.Use();
 			}
 
-			// Both rows' buttons take the same block at the right: Aa ab | ↑ ↓ | × above, Replace All below.
-			const float small = 24, gap = 4;
-			float h = Line, block = small * 5 + gap * 2, left = r.xMax - block;
+			// Both rows' buttons take the same block at the right: Aa ab ↑ ↓ | Replace above, "Replace:" Next All below.
+			const float small = _toggleWidth, gap = 4;
+			float h = Line, block = small * 5 + gap, left = r.xMax - block;
 			Rect matchCase = new(left, r.y, small, h),
 				word = new(left + small, r.y, small, h),
-				previous = new(word.xMax + gap, r.y, small, h),
+				previous = new(word.xMax, r.y, small, h),
 				next = new(previous.xMax, r.y, small, h),
-				close = new(next.xMax + gap, r.y, small, h);
+				replace = new(next.xMax + gap, r.y, small, h);
 			Rect field = new(r.x, r.y, left - gap - r.x, h);
 
 			EditorGUI.BeginChangeCheck();
@@ -2770,7 +2770,7 @@ namespace Tiny.Editor
 			s.findText = EditorGUI.TextField(field, s.findText);
 			if (Command(matchCase, CommandStyle.Left, new GUIContent("Aa", "Match case"), true, false, toggled: s.matchCase))
 				{ s.matchCase = !s.matchCase; GUI.changed = true; }
-			if (Command(word, CommandStyle.Right, new GUIContent("ab", "Whole word"), true, false, toggled: s.wholeWord))
+			if (Command(word, CommandStyle.Mid, new GUIContent("ab", "Whole word"), true, false, toggled: s.wholeWord))
 				{ s.wholeWord = !s.wholeWord; GUI.changed = true; }
 			if (EditorGUI.EndChangeCheck())
 			{
@@ -2804,23 +2804,24 @@ namespace Tiny.Editor
 			_countStyle ??= new GUIStyle(CodeStyles.Summary) { alignment = TextAnchor.MiddleRight };
 			GUI.Label(new Rect(field.xMax - 84, r.y, 80, h), counted, _countStyle);
 			bool any = matches.Count > 0;
-			if (Command(previous, CommandStyle.Left, new GUIContent("↑", "Previous match (Shift+Enter)"), any, false))
+			if (Command(previous, CommandStyle.Mid, new GUIContent("↑", "Previous match (Shift+Enter)"), any, false))
 				StepMatch(s, matches.Count, -1);
 			if (Command(next, CommandStyle.Right, new GUIContent("↓", "Next match (Enter)"), any, false))
 				StepMatch(s, matches.Count, 1);
 
-			if (Command(close, CommandStyle.Single, new GUIContent("×", "Close (Esc)"), true, false))
-			{
-				CloseFind(s, property, focused == findName || focused == replaceName);
-				return;
-			}
+			bool canReplace = CodeStyles.View != CodeView.Variables; // nothing to replace in the table
+			if (Command(replace, CommandStyle.Single, new GUIContent("⇄", "Replace: " + (s.replaceOpen ? "On" : "Off")), canReplace, false,
+				    toggled: s.replaceOpen && canReplace))
+				s.replaceOpen = !s.replaceOpen;
 
-			if (!s.replaceOpen || CodeStyles.View == CodeView.Variables) return; // nothing to replace in the table
+			if (!s.replaceOpen || !canReplace) return;
 			float y = r.y + h + _spacing;
-			Rect one = new(left, y, block - 44, h), all = new(one.xMax, y, 44, h);
+			const float buttonWidth = 40;
+			Rect all = new(r.xMax - buttonWidth, y, buttonWidth, h), one = new(all.x - buttonWidth, y, buttonWidth, h);
 			GUI.SetNextControlName(replaceName);
 			s.replaceText = EditorGUI.TextField(new Rect(r.x, y, field.width, h), s.replaceText);
-			if (Command(one, CommandStyle.Left, new GUIContent("Replace", "Replace this match (Enter in the replace field)"), any, false))
+			GUI.Label(new Rect(left, y, one.x - left, h), "Replace:", CodeStyles.Summary);
+			if (Command(one, CommandStyle.Left, new GUIContent("Next", "Replace this match (Enter in the replace field)"), any, false))
 				ReplaceCurrent(property, m, s, matches);
 			if (Command(all, CommandStyle.Right, new GUIContent("All", "Replace every match"), any, false))
 				ReplaceAll(property, m, s, matches);
