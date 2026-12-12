@@ -1,4 +1,5 @@
 using System;
+using SharedState;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -7,7 +8,7 @@ using Random = UnityEngine.Random;
 
 namespace Tiny.Samples;
 
-/// <summary>A function: in rows take the C# inputs in order, out rows give the outputs. Every click on an enemy runs damage, which rolls the crit itself.</summary>
+/// <summary>A function: in rows take the C# inputs in order, out rows give the outputs, link rows read the sliders directly. Every click on an enemy runs damage, which rolls the crit itself.</summary>
 public class FunctionSample : MonoBehaviour
 {
 	[Serializable]
@@ -25,9 +26,9 @@ public class FunctionSample : MonoBehaviour
 		[NonSerialized] public Vector2 popupStart;
 	}
 
-	public TinyUnityMethod<SampleLang, (float attack, float armor, float critChance), (bool isCrit, float damage)> damage;
-	public Slider attack;
-	public Slider critChance;
+	public TinyUnityMethod<SampleLang, float, (bool isCrit, float damage)> damage;
+	public SliderState attack;
+	public SliderState critChance;
 	public Text attackLabel;
 	public Text critLabel;
 	public Text info;
@@ -48,8 +49,8 @@ public class FunctionSample : MonoBehaviour
 
 	void Update()
 	{
-		attackLabel.text = $"Attack: {attack.value}";
-		critLabel.text = $"Crit chance: {critChance.value}%";
+		attackLabel.text = $"Attack: {attack.Value}";
+		critLabel.text = $"Crit chance: {critChance.Value}%";
 
 		Mouse mouse = Mouse.current;
 		if (mouse != null && mouse.leftButton.wasPressedThisFrame && !EventSystem.current.IsPointerOverGameObject())
@@ -76,12 +77,12 @@ public class FunctionSample : MonoBehaviour
 
 	void Hit(Enemy e)
 	{
-		(bool isCrit, float dealt) = damage.Run((attack.value, e.armor, critChance.value), this);
+		(bool isCrit, float dealt) = damage.Run(e.armor, this);
 		e.hp = Mathf.Max(0, e.hp - dealt);
 		e.hitTime = Time.time;
 		e.popup.text = isCrit ? $"CRIT {dealt}!" : dealt.ToString();
 		e.popup.color = isCrit ? new Color(1, 0.35f, 0.25f) : Color.white;
-		info.text = $"damage(attack {attack.value}, armor {e.armor}, critChance {critChance.value}) = crit {isCrit}, {dealt}";
+		info.text = $"damage(armor {e.armor}) with attack {attack.Value}, crit chance {critChance.Value}% = crit {isCrit}, {dealt}";
 		if (e.hp > 0)
 		{
 			ShowStats(e);
