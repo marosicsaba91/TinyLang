@@ -1884,15 +1884,15 @@ namespace Tiny.Editor
 		// One bar right of the code (and of the variables table) for scrolling and for the marks: the whole
 		// content in the box's height, a tick where the pointers,
 		// breakpoints, errors, warnings, find matches and the occurrences of the name at the caret are, and a
-		// see-through thumb over the lines in view. Dragging the thumb scrolls by whole lines; a click beside it
+		// see-through, framed thumb over the lines in view (the ticks on top). Dragging the thumb scrolls by whole lines; a click beside it
 		// centers that spot (and the drag goes on from there). Always shown, even when everything fits.
 
 		const float _barWidth = 9;
 		/// <summary>The gap between the code (or the table) and the bar.</summary>
-		const float _barGap = 2;
+		const float _barGap = 4;
 		const float _barSpace = _barWidth + _barGap;
-		/// <summary>The thumb is drawn thin, in the middle of the bar; it is grabbed across the bar's whole width.</summary>
-		const float _thumbWidth = 3;
+		/// <summary>The marks are thin lines in the middle of the bar, drawn over the thumb.</summary>
+		const float _markWidth = 3;
 		const float _minThumb = 12;
 		static float _thumbGrab;
 
@@ -1939,12 +1939,17 @@ namespace Tiny.Editor
 				{
 					bool pro = EditorGUIUtility.isProSkin;
 					EditorGUI.DrawRect(bar, pro ? new Color(0, 0, 0, 0.2f) : new Color(0, 0, 0, 0.08f));
-					marks?.Invoke(bar);
 					bool active = GUIUtility.hotControl == id, hover = bar.Contains(e.mousePosition);
-					float alpha = active ? 0.6f : hover ? 0.5f : 0.35f;
+					float alpha = (active ? 0.3f : hover ? 0.22f : 0.14f) * (pro ? 1 : 0.6f);
 					Color tint = pro ? Color.white : Color.black;
-					Rect drawn = new(Mathf.Round(bar.x + (bar.width - _thumbWidth) / 2), thumb.y, _thumbWidth, thumb.height);
-					EditorGUI.DrawRect(drawn, new Color(tint.r, tint.g, tint.b, alpha * (pro ? 1 : 0.6f)));
+					EditorGUI.DrawRect(thumb, new Color(tint.r, tint.g, tint.b, alpha));
+					// A 1 px frame around the thumb.
+					Color frame = new(tint.r, tint.g, tint.b, Mathf.Min(1, alpha * 2.5f));
+					EditorGUI.DrawRect(new Rect(thumb.x, thumb.y, thumb.width, 1), frame);
+					EditorGUI.DrawRect(new Rect(thumb.x, thumb.yMax - 1, thumb.width, 1), frame);
+					EditorGUI.DrawRect(new Rect(thumb.x, thumb.y + 1, 1, thumb.height - 2), frame);
+					EditorGUI.DrawRect(new Rect(thumb.xMax - 1, thumb.y + 1, 1, thumb.height - 2), frame);
+					marks?.Invoke(new Rect(Mathf.Round(bar.x + (bar.width - _markWidth) / 2), bar.y, _markWidth, bar.height));
 					break;
 				}
 			}
@@ -1953,7 +1958,7 @@ namespace Tiny.Editor
 		static Color SearchMarkColor => new(0.35f, 0.85f, 0.35f);
 		static Color NameMarkColor => EditorGUIUtility.isProSkin ? new Color(0.75f, 0.75f, 0.75f) : new Color(0.4f, 0.4f, 0.4f);
 
-		/// <summary>The bar's ticks, painted under its thumb.</summary>
+		/// <summary>The bar's ticks, painted over its thumb.</summary>
 		static void DrawMarks(Rect strip, float contentHeight, State state, Model m, RowMap rows)
 		{
 			float h = Mathf.Max(2, Mathf.Round(CodeLine / contentHeight * strip.height));
