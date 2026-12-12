@@ -2755,14 +2755,15 @@ namespace Tiny.Editor
 				else if (e.character == '\n' || e.character == '\r') e.Use();
 			}
 
-			// Both rows' buttons take the same block at the right: Aa ab ↑ ↓ | Replace above, "Replace:" Next All below.
+			// Both rows' buttons take the same block at the right, in whole pixels so the rows line up: Aa ab ↑ ↓ ⇄
+			// (one group) above, "Replace:" Next All below.
 			const float small = _toggleWidth, gap = 4;
-			float h = Line, block = small * 5 + gap, left = r.xMax - block;
+			float h = Line, block = small * 5, left = Mathf.Round(r.xMax - block);
 			Rect matchCase = new(left, r.y, small, h),
 				word = new(left + small, r.y, small, h),
 				previous = new(word.xMax, r.y, small, h),
 				next = new(previous.xMax, r.y, small, h),
-				replace = new(next.xMax + gap, r.y, small, h);
+				replace = new(next.xMax, r.y, small, h);
 			Rect field = new(r.x, r.y, left - gap - r.x, h);
 
 			EditorGUI.BeginChangeCheck();
@@ -2806,24 +2807,24 @@ namespace Tiny.Editor
 			bool any = matches.Count > 0;
 			if (Command(previous, CommandStyle.Mid, new GUIContent("↑", "Previous match (Shift+Enter)"), any, false))
 				StepMatch(s, matches.Count, -1);
-			if (Command(next, CommandStyle.Right, new GUIContent("↓", "Next match (Enter)"), any, false))
+			if (Command(next, CommandStyle.Mid, new GUIContent("↓", "Next match (Enter)"), any, false))
 				StepMatch(s, matches.Count, 1);
 
 			bool canReplace = CodeStyles.View != CodeView.Variables; // nothing to replace in the table
-			if (Command(replace, CommandStyle.Single, new GUIContent("⇄", "Replace: " + (s.replaceOpen ? "On" : "Off")), canReplace, false,
+			if (Command(replace, CommandStyle.Right, new GUIContent("⇄", "Replace: " + (s.replaceOpen ? "On" : "Off")), canReplace, false,
 				    toggled: s.replaceOpen && canReplace))
 				s.replaceOpen = !s.replaceOpen;
 
 			if (!s.replaceOpen || !canReplace) return;
 			float y = r.y + h + _spacing;
-			const float buttonWidth = 40;
-			Rect all = new(r.xMax - buttonWidth, y, buttonWidth, h), one = new(all.x - buttonWidth, y, buttonWidth, h);
+			const float buttonWidth = 41;
+			Rect all = new(left + block - buttonWidth, y, buttonWidth, h), one = new(all.x - buttonWidth, y, buttonWidth, h);
 			GUI.SetNextControlName(replaceName);
 			s.replaceText = EditorGUI.TextField(new Rect(r.x, y, field.width, h), s.replaceText);
-			GUI.Label(new Rect(left, y, one.x - left, h), "Replace:", CodeStyles.Summary);
-			if (Command(one, CommandStyle.Left, new GUIContent("Next", "Replace this match (Enter in the replace field)"), any, false))
+			GUI.Label(new (left, y, one.x - left, h), "Replace");
+			if (Command(one, CommandStyle.Left, new ("Next", "Replace this match (Enter in the replace field)"), any, false))
 				ReplaceCurrent(property, m, s, matches);
-			if (Command(all, CommandStyle.Right, new GUIContent("All", "Replace every match"), any, false))
+			if (Command(all, CommandStyle.Right, new ("All", "Replace every match"), any, false))
 				ReplaceAll(property, m, s, matches);
 		}
 
