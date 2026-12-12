@@ -161,16 +161,23 @@ namespace Tiny
             sb.Append('\n');
         }
 
-        /// <summary>Whether a line of the code starts with "[In" or "[Out" (after its indentation).</summary>
+        /// <summary>Whether a line of the code starts with "in" or "out" followed by a name (after its indentation).</summary>
         public static bool HasRowLines(string code)
         {
             if (string.IsNullOrEmpty(code)) return false;
             foreach (string line in code.Split('\n'))
             {
                 string t = line.TrimStart();
-                if (t.StartsWith("[In", StringComparison.Ordinal) || t.StartsWith("[Out", StringComparison.Ordinal)) return true;
+                if (StartsRow(t, "in") || StartsRow(t, "out")) return true;
             }
             return false;
+        }
+
+        static bool StartsRow(string line, string keyword)
+        {
+            if (!line.StartsWith(keyword, StringComparison.Ordinal) || line.Length == keyword.Length || !char.IsWhiteSpace(line[keyword.Length])) return false;
+            string rest = line.Substring(keyword.Length).TrimStart();
+            return rest.Length > 0 && (char.IsLetter(rest[0]) || rest[0] == '_');
         }
 
         /// <summary>The literal of default(T) for a row, or "" when the type has none (the row then has no "= value").</summary>
