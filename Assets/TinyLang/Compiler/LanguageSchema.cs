@@ -306,16 +306,16 @@ namespace Tiny.Compiler
             TinyType task = TinyType.task;
             // Seconds has a core implementation a language may replace (Unity's ticks with its main loop);
             // UntilChange takes any object whose type isChanging (checked by the type checker).
-            AddFunction("Seconds", FunctionKind.Wait, false, TinyType.@float, [TinyType.@float], true);
-            AddFunction("UntilChange", FunctionKind.Wait, false, TinyType.@float, [TinyType.any], true);
+            AddFunction("Seconds", FunctionKind.Wait, false, TinyType.@float, [TinyType.@float], true).Named("seconds");
+            AddFunction("UntilChange", FunctionKind.Wait, false, TinyType.@float, [TinyType.any], true).Named("value");
             // The keyword forms: wait until c, wait all a, b, wait any list.
-            AddFunction("until", FunctionKind.Wait, false, TinyType.@float, [TinyType.@bool], true);
-            AddFunction("all", FunctionKind.Wait, true, TinyType.@float, [task], true);
-            AddFunction("all", FunctionKind.Wait, false, TinyType.@float, [ListOf(task)], true);
-            AddFunction("any", FunctionKind.Wait, true, TinyType.@float, [task], true);
-            AddFunction("any", FunctionKind.Wait, false, TinyType.@float, [ListOf(task)], true);
-            AddFunction("IsRunning", FunctionKind.Normal, false, TinyType.@bool, [task], true);
-            AddFunction("Progress", FunctionKind.Normal, false, TinyType.@float, [task], true);
+            AddFunction("until", FunctionKind.Wait, false, TinyType.@float, [TinyType.@bool], true).Named("condition");
+            AddFunction("all", FunctionKind.Wait, true, TinyType.@float, [task], true).Named("tasks");
+            AddFunction("all", FunctionKind.Wait, false, TinyType.@float, [ListOf(task)], true).Named("tasks");
+            AddFunction("any", FunctionKind.Wait, true, TinyType.@float, [task], true).Named("tasks");
+            AddFunction("any", FunctionKind.Wait, false, TinyType.@float, [ListOf(task)], true).Named("tasks");
+            AddFunction("IsRunning", FunctionKind.Normal, false, TinyType.@bool, [task], true).Named("task");
+            AddFunction("Progress", FunctionKind.Normal, false, TinyType.@float, [task], true).Named("task");
         }
 
         void CheckOwnType(TinyType type)

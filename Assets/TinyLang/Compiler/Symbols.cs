@@ -254,6 +254,13 @@ namespace Tiny.Compiler
         /// <summary>The parameters' names, one per parameter (a method's owner first), when the host gave them; else null.</summary>
         public string[] parameterNames;
 
+        /// <summary>Gives the parameters names (shown by the editor: Remap(float value, ...)), and returns the function.</summary>
+        public FunctionSymbol Named(params string[] names)
+        {
+            parameterNames = names;
+            return this;
+        }
+
         internal FunctionSymbol(string name, TinyType returnType, TinyType[] parameters, FunctionKind kind, bool variadic, bool intrinsic)
         {
             this.name = name;
