@@ -93,6 +93,9 @@ namespace Tiny.Compiler.Tests
         [TestCase("Remap(f2, 0, 5, 10, 20)", 15f)]
         [TestCase("Remap(f2, 1, 1, 10, 20)", 10f)]
         [TestCase("Round(PI, 2)", 3.14f)]
+        [TestCase("180 * Deg2Rad", 3.14159265f)]
+        [TestCase("PI * Rad2Deg", 180f)]
+        [TestCase("Sin(90 * Deg2Rad)", 1f)]
         [TestCase("yes ? 1 : 2.5", 1f)]
         [TestCase("time * 2", 20f)]
         public void FloatExpressions(string expression, float expected)
