@@ -305,9 +305,9 @@ namespace Tiny.Compiler
         {
             TinyType task = TinyType.task;
             // Seconds has a core implementation a language may replace (Unity's ticks with its main loop);
-            // UntilChange takes any object whose type isChanging (checked by the type checker).
+            // UntilChange takes objects whose type isChanging (checked by the type checker), over at the first one's change.
             AddFunction("Seconds", FunctionKind.Wait, false, TinyType.@float, [TinyType.@float], true).Named("seconds");
-            AddFunction("UntilChange", FunctionKind.Wait, false, TinyType.@float, [TinyType.any], true).Named("value");
+            AddFunction("UntilChange", FunctionKind.Wait, true, TinyType.@float, [TinyType.any], true).Named("values");
             // The keyword forms: wait until c, wait all a, b, wait any list.
             AddFunction("until", FunctionKind.Wait, false, TinyType.@float, [TinyType.@bool], true).Named("condition");
             AddFunction("all", FunctionKind.Wait, true, TinyType.@float, [task], true).Named("tasks");

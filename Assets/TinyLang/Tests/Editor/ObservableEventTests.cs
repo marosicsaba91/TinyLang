@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using Tiny.Runtime;
+using static Tiny.Compiler.Tests.TestUtil;
+
+namespace Tiny.Compiler.Tests
+{
+    public class ObservableLang : TinyLang
+    {
+        protected override void Define(TinyLangBuilder b)
+        {
+            b.AddClass<Flag>();
+            b.AddValue((Flag f) => f.Value, (Flag f, bool v) => f.Value = v);
+            b.AddClass<Counter>();
+            b.AddValue((Counter c) => c.Value, (Counter c, int v) => c.Value = v);
+            b.AddMethod("Clear", (Counter c) => { c.Value = 0; });
+            b.AddClass<Door>();
+            b.AddProperty("IsOpen", (Door d) => d.open);
+        }
+    }
+
+    /// <summary>TinyObservable: a value computed from its links, kept up to date while observed.</summary>
+    public class ObservableTests
+    {
+        static TinyObservable<ObservableLang, bool> Either(Flag a, Flag b)
+        {
+            TinyObservable<ObservableLang, bool> o = new("link Flag a\nlink Flag b\nout bool open = a | b");
+            o.Refs["a"] = a;
+            o.Refs["b"] = b;
+            return o;
+        }
+
+        static CompileResult Compile(string code)
+        {
+            TinyObservable<ObservableLang, bool> o = new(code);
+            o.GetCompiled();
+            return o.LastCompileResult;
+        }
+
+        [Test]
+        public void ValueRunsWhenNotObserved()
+        {
+            Flag a = new(), b = new();
+            TinyObservable<ObservableLang, bool> o = Either(a, b);
+            Assert.That(o.Value, Is.False);
+            b.Value = true;
+            Assert.That(o.Value, Is.True);
+        }
+
+        [Test]
+        public void TheFirstListenerRefreshesTheValueWithoutRaising()
+        {
+            Flag a = new(), b = new();
+            TinyObservable<ObservableLang, bool> o = Either(a, b);
+            Assert.That(o.Value, Is.False);
+            a.Value = true;
+            int raised = 0;
+            o.OnChanged += () => raised++;
+            Assert.That(raised, Is.EqualTo(0));
+            Assert.That(o.Value, Is.True);
+        }
+
+        [Test]
+        public void ALinkChangeRunsItAgainAndRaisesOnlyWhenTheValueChanged()
+        {
+            Flag a = new(), b = new();
+            TinyObservable<ObservableLang, bool> o = Either(a, b);
+            List<bool> seen = new();
+            o.OnChanged += () => seen.Add(o.Value);
+            a.Value = true;
+            b.Value = true; // still open: runs, raises nothing
+            a.Value = false;
+            b.Value = false;
+            Assert.That(seen, Is.EqualTo(new[] { true, false }));
+            Assert.That(o.Execution.RunId, Is.EqualTo(5));
+        }
+
+        [Test]
+        public void WithoutListenersItDoesNotListen()
+        {
+            Flag a = new(), b = new();
+            TinyObservable<ObservableLang, bool> o = Either(a, b);
+            Action handler = () => { };
+            o.OnChanged += handler;
+            o.OnChanged -= handler;
+            int runs = o.Execution.RunId;
+            a.Value = true;
+            Assert.That(o.Execution.RunId, Is.EqualTo(runs));
+            Assert.That(o.Value, Is.True);
+        }
+
+        [Test]
+        public void ATupleRaisesWhenAnyPartChanged()
+        {
+            Counter c = new();
+            TinyObservable<ObservableLang, (int n, bool big)> o = new("link Counter c\nout int n = c\nout bool big = c > 5");
+            o.Refs["c"] = c;
+            int raised = 0;
+            o.OnChanged += () => raised++;
+            c.Value = 3;
+            c.Value = 9;
+            Assert.That(raised, Is.EqualTo(2));
+            Assert.That(o.Value, Is.EqualTo((9, true)));
+        }
+
+        [Test]
+        public void RecomputeRunsAndRaisesForLinksThatCannotTell()
+        {
+            Door door = new();
+            TinyObservable<ObservableLang, bool> o = new("link Door door\nout bool open = door.IsOpen");
+            o.Refs["door"] = door;
+            int raised = 0;
+            o.OnChanged += () => raised++;
+            door.open = true;
+            Assert.That(o.Value, Is.False);
+            Assert.That(o.Recompute(), Is.True);
+            Assert.That(raised, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AFailedRunAfterAChangeGoesToFailedAndKeepsTheValue()
+        {
+            Counter c = new();
+            TinyObservable<ObservableLang, int> o = new("link Counter c\nout int r = 10 / (c - 3)");
+            o.Refs["c"] = c;
+            string failed = null;
+            o.Failed += m => failed = m;
+            o.OnChanged += () => { };
+            Assert.That(o.Value, Is.EqualTo(-3));
+            c.Value = 3;
+            Assert.That(failed, Does.Contain("Line 2"));
+            Assert.That(o.Value, Is.EqualTo(-3));
+        }
+
+        [TestCase("link Counter c\nout bool open = false\nwait Seconds(1)", "'wait' is not allowed in a TinyObservable")]
+        [TestCase("link Counter c\nout bool open = false\nfork\n\topen = true", "'fork' is not allowed in a TinyObservable")]
+        [TestCase("link Counter c\nout bool open = false\nc = 3", "only reads its links: it can't change 'c'")]
+        [TestCase("link Counter c\nout bool open = false\nc.Clear()", "only reads its links: it can't change 'c'")]
+        [TestCase("link Counter c\nout bool open = false\ninvoke", "'invoke' is only allowed in a TinyEvent")]
+        [TestCase("in int x\nout bool open = false", "Extra signature variable")]
+        public void CompileErrors(string code, string error) => AssertError(Compile(code), error);
+
+        [Test]
+        public void ALocalCopyOfALinkStillCompiles() => AssertOk(Compile("link Counter c\nout bool open = c > 2\nint n = c\nn = 4"));
+    }
+
+    /// <summary>TinyEvent: a loop that runs while listened to and invokes its outputs.</summary>
+    public class EventTests
+    {
+        static CompileResult Compile(string code)
+        {
+            TinyEvent<ObservableLang> e = new(code);
+            e.GetCompiled();
+            return e.LastCompileResult;
+        }
+
+        static TinyEvent<ObservableLang, int> Hits(Counter c)
+        {
+            TinyEvent<ObservableLang, int> e = new("link Counter c\nout int n\nwait UntilChange(c)\nn = c\ninvoke");
+            e.Refs["c"] = c;
+            return e;
+        }
+
+        [Test]
+        public void TheFirstListenerStartsItAndItLoops()
+        {
+            Counter c = new();
+            TinyEvent<ObservableLang, int> e = Hits(c);
+            Assert.That(e.Status, Is.EqualTo(ExecutionStatus.NotStarted));
+            List<int> seen = new();
+            e.Invoked += seen.Add;
+            Assert.That(e.IsRunning, Is.True);
+            c.Value = 1;
+            c.Value = 2;
+            c.Value = 5;
+            Assert.That(seen, Is.EqualTo(new[] { 1, 2, 5 }));
+            Assert.That(e.IsRunning, Is.True);
+        }
+
+        [Test]
+        public void AfterTheLastListenerTheRoundFinishesAndItDoesNotStartOver()
+        {
+            Counter c = new();
+            TinyEvent<ObservableLang, int> e = Hits(c);
+            Action<int> handler = _ => { };
+            e.Invoked += handler;
+            e.Invoked -= handler;
+            Assert.That(e.IsRunning, Is.True);
+            c.Value = 1;
+            Assert.That(e.Status, Is.EqualTo(ExecutionStatus.Finished));
+        }
+
+        [Test]
+        public void AListenerDuringTheLastRoundKeepsItGoing()
+        {
+            Counter c = new();
+            TinyEvent<ObservableLang, int> e = Hits(c);
+            Action<int> handler = _ => { };
+            e.Invoked += handler;
+            e.Invoked -= handler;
+            int runId = e.Execution.RunId;
+            List<int> seen = new();
+            e.Invoked += seen.Add;
+            Assert.That(e.Execution.RunId, Is.EqualTo(runId));
+            c.Value = 1;
+            c.Value = 2;
+            Assert.That(seen, Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(e.Execution.Round, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void WithoutOutputsListenersTakeNoParameter()
+        {
+            Flag f = new();
+            TinyEvent<ObservableLang> e = new("link Flag f\nwait until f\ninvoke\nwait until !f");
+            e.Refs["f"] = f;
+            int pings = 0;
+            e.Invoked += () => pings++;
+            f.Value = true;
+            f.Value = false;
+            f.Value = true;
+            Assert.That(pings, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AForkCanInvoke()
+        {
+            Counter a = new(), b = new();
+            TinyEvent<ObservableLang, string> e = new("link Counter a\nlink Counter b\nout string who = \"\"\ntask ta = fork\n\twait UntilChange(a)\n\twho = \"a\"\n\tinvoke\nwait UntilChange(b)\nwho = \"b\"\ninvoke\nwait all ta");
+            e.Refs["a"] = a;
+            e.Refs["b"] = b;
+            List<string> seen = new();
+            e.Invoked += seen.Add;
+            b.Value = 1;
+            a.Value = 1;
+            b.Value = 2;
+            Assert.That(seen, Is.EqualTo(new[] { "b", "a", "b" }));
+        }
+
+        [Test]
+        public void UntilChangeTakesSeveralObjects()
+        {
+            Counter a = new(), b = new();
+            TinyEvent<ObservableLang> e = new("link Counter a\nlink Counter b\nwait UntilChange(a, b)\ninvoke");
+            e.Refs["a"] = a;
+            e.Refs["b"] = b;
+            int pings = 0;
+            e.Invoked += () => pings++;
+            a.Value = 1;
+            b.Value = 1;
+            Assert.That(pings, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TickingWaitsAreTicked()
+        {
+            TinyEvent<ObservableLang> e = new("wait Seconds(1)\ninvoke");
+            int pings = 0;
+            e.Invoked += () => pings++;
+            for (int i = 0; i < 3; i++) e.Tick(1);
+            Assert.That(pings, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void AWaitThatIsOverAtOnceYieldsInsteadOfFreezing()
+        {
+            TinyEvent<ObservableLang> e = new("wait Seconds(0)\ninvoke");
+            int pings = 0;
+            e.Invoked += () => pings++;
+            Assert.That(pings, Is.GreaterThan(0));
+            Assert.That(e.IsRunning, Is.True);
+        }
+
+        [TestCase("invoke")]
+        [TestCase("link Flag f\nif (f)\n\twait until !f\ninvoke")]
+        [TestCase("link Flag f\nwhile (f)\n\twait until !f\ninvoke")]
+        [TestCase("link Flag f\nloop\n\tif (f) break\n\twait until f")]
+        [TestCase("link Flag f\nfork\n\tinvoke")]
+        public void APathToTheEndWithoutAWaitIsAnError(string code) => AssertError(Compile(code), "every way through it must wait");
+
+        [Test]
+        public void AReturnWithoutAWaitIsAnError() =>
+            AssertError(Compile("link Flag f\nif (f) return\nwait until f"), "every way to a 'return' must wait", 2);
+
+        [TestCase("link Flag f\nif (f)\n\twait until !f\nelse\n\twait until f\ninvoke")]
+        [TestCase("link Flag f\nloop\n\twait until f\n\tif (f) break\ninvoke")]
+        [TestCase("link Flag f\nloop\n\twait until f\n\tinvoke")]
+        [TestCase("link Flag f\nfork wait until f\ninvoke")]
+        [TestCase("link Flag f\nwait until f\nif (f) return\ninvoke")]
+        public void EveryPathWaits(string code) => AssertOk(Compile(code));
+
+        [Test]
+        public void InvokeIsOnlyForAnEvent()
+        {
+            TinyCoroutine<ObservableLang, ValueTuple, ValueTuple> c = new("invoke");
+            c.GetCompiled();
+            AssertError(c.LastCompileResult, "'invoke' is only allowed in a TinyEvent");
+        }
+
+        [Test]
+        public void UntilChangeChecksEveryArgument()
+        {
+            TinyCoroutine<ObservableLang, ValueTuple, ValueTuple> c = new("link Counter a\nlink Door d\nwait UntilChange(a, d)");
+            c.GetCompiled();
+            AssertError(c.LastCompileResult, "UntilChange needs objects that tell when they change (IChanging), not Door");
+        }
+    }
+}

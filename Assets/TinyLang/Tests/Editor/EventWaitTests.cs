@@ -194,7 +194,7 @@ namespace Tiny.Compiler.Tests
         public void UntilChangeNeedsAnObjectThatTells()
         {
             CompileResult r = TinyCompiler.Compile("in Door door\nwait UntilChange(door)", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
-            TestUtil.AssertSingleError(r, "UntilChange needs an object that tells when it changes");
+            TestUtil.AssertSingleError(r, "UntilChange needs objects that tell when they change");
         }
 
         [Test]

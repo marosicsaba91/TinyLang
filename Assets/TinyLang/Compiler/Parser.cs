@@ -313,7 +313,7 @@ namespace Tiny.Compiler
 
         static bool IsKeywordToken(TokenKind k) =>
             k == TokenKind.If || k == TokenKind.Else || k == TokenKind.While || k == TokenKind.For ||
-            k == TokenKind.Fork || k == TokenKind.Loop || k == TokenKind.Stop || k == TokenKind.Return ||
+            k == TokenKind.Fork || k == TokenKind.Loop || k == TokenKind.Stop || k == TokenKind.Return || k == TokenKind.Invoke ||
             k == TokenKind.Break || k == TokenKind.Continue || k == TokenKind.Wait ||
             k == TokenKind.True || k == TokenKind.False;
 
@@ -342,6 +342,7 @@ namespace Tiny.Compiler
                     case TokenKind.Stop: return ParseStop();
                     case TokenKind.For: return ParseFor();
                     case TokenKind.Return: return new ReturnStatement { Span = Next().span };
+                    case TokenKind.Invoke: return new InvokeStatement { Span = Next().span };
                     case TokenKind.Break: return new BreakStatement { Span = Next().span };
                     case TokenKind.Continue: return new ContinueStatement { Span = Next().span };
                     case TokenKind.Else:

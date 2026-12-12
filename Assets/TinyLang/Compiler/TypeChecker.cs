@@ -10,6 +10,16 @@ namespace Tiny.Compiler
         Method,
         /// <summary>TinyCoroutine: runs over frames. Waits and fork are allowed.</summary>
         Coroutine,
+        /// <summary>TinyObservable: a method without inputs, run again when its links change. Waits, fork and changing its links are compile errors.</summary>
+        Observable,
+        /// <summary>TinyEvent: a coroutine without inputs that starts over when it ends; 'invoke' publishes its outputs. Every path must wait.</summary>
+        Event,
+    }
+
+    public static class ScriptKinds
+    {
+        /// <summary>Coroutine and Event: they may wait and fork.</summary>
+        public static bool RunsOverTime(this ScriptKind kind) => kind == ScriptKind.Coroutine || kind == ScriptKind.Event;
     }
 
     public sealed class CompileOptions
@@ -91,7 +101,11 @@ namespace Tiny.Compiler
             _diagnostics = diagnostics;
         }
 
-        bool IsCoroutine => _options.Kind == ScriptKind.Coroutine;
+        bool IsCoroutine => _options.Kind.RunsOverTime();
+
+        string OnlyOverTime(string subject) => _options.Kind == ScriptKind.Observable
+            ? subject + " not allowed in a TinyObservable: it runs at once, whenever its links change"
+            : subject + " only allowed in a TinyCoroutine";
 
         void Error(TextSpan span, string message) => _diagnostics.Error(span, message);
 
@@ -113,6 +127,73 @@ namespace Tiny.Compiler
             CheckSignature(script);
             PopScope();
             CheckForkJoins(script.Statements);
+            if (_options.Kind == ScriptKind.Event && !Waits(script.Statements, null))
+                Error(script.Statements.Count > 0 ? script.Statements[^1].Span : new(0, 0, 1, 1),
+                    "A TinyEvent starts over when its code ends, so every way through it must wait: here it can reach its end without a wait");
+        }
+
+        // ---- A TinyEvent waits on every way through it ---------------------------------------
+
+        /// <summary>A loop being checked by <see cref="Waits"/>: a 'break' in it was reached without a wait.</summary>
+        sealed class LoopExit
+        {
+            public bool breaksEarly;
+        }
+
+        /// <summary>
+        /// True when every way through <paramref name="statements"/> that goes on after them has waited: a wait
+        /// statement, or a fork whose block always waits (the run ends only once its forks have). A loop may run
+        /// no round, except an endless one, which goes on only through a 'break'. A 'return' reached without a wait is an error here.
+        /// </summary>
+        bool Waits(List<Statement> statements, LoopExit loop)
+        {
+            foreach (Statement s in statements)
+            {
+                switch (s)
+                {
+                    case Statement w when w.WaitCall != null:
+                    case VariableDeclaration { Initializer: ForkExpression { Body: not null } df } when Waits(df.Body.Statements, null):
+                    case Assignment { Value: ForkExpression { Body: not null } af } when Waits(af.Body.Statements, null):
+                    case ExpressionStatement { Expression: ForkExpression { Body: not null } ef } when Waits(ef.Body.Statements, null):
+                        return true;
+                    case IfStatement i:
+                    {
+                        bool all = i.Else != null && Waits(i.Else.Statements, loop);
+                        foreach (IfBranch b in i.Branches) all &= b.Body != null && Waits(b.Body.Statements, loop);
+                        if (all) return true;
+                        break;
+                    }
+                    case WhileStatement w when w.Condition is LiteralExpression { Kind: LiteralKind.Bool, Value: true }:
+                        if (EndlessLoopWaits(w.Body)) return true;
+                        break;
+                    case ForStatement f when f.Collection == null && f.Condition == null:
+                        if (EndlessLoopWaits(f.Body)) return true;
+                        break;
+                    case WhileStatement w:
+                        if (w.Body != null) Waits(w.Body.Statements, new());
+                        break;
+                    case ForStatement f:
+                        if (f.Body != null) Waits(f.Body.Statements, new());
+                        break;
+                    case BreakStatement _:
+                        if (loop != null) loop.breaksEarly = true;
+                        return true;
+                    case ContinueStatement _:
+                        return true;
+                    case ReturnStatement _:
+                        Error(s.Span, "A TinyEvent starts over when its code ends, so every way to a 'return' must wait first");
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>An endless loop goes on only through a 'break': true when none is reached without a wait.</summary>
+        bool EndlessLoopWaits(Block body)
+        {
+            LoopExit exit = new();
+            if (body != null) Waits(body.Statements, exit);
+            return !exit.breaksEarly;
         }
 
         // ---- One instance per fork ---------------------------------------------------------------
@@ -572,6 +653,9 @@ namespace Tiny.Compiler
                     case StopStatement st: CheckStop(st); break;
                     case BreakStatement _: CheckLoopJump(statement, "break"); break;
                     case ContinueStatement _: CheckLoopJump(statement, "continue"); break;
+                    case InvokeStatement _:
+                        if (_options.Kind != ScriptKind.Event) Error(statement.Span, "'invoke' is only allowed in a TinyEvent");
+                        break;
                     case ReturnStatement _:
                     case ErrorStatement _: break;
                 }
@@ -705,6 +789,22 @@ namespace Tiny.Compiler
             }
         }
 
+        /// <summary>A TinyObservable runs again when its links change, so it only reads them: no value, property or void method of one.</summary>
+        void CheckLinkUnchanged(VariableSymbol v, TextSpan at)
+        {
+            if (v != null && v.isRef && _options.Kind == ScriptKind.Observable)
+                Error(at, $"A TinyObservable only reads its links: it can't change '{v.name}'");
+        }
+
+        /// <summary>The variable an object expression starts from (v, v.a.b, v[i]), or null.</summary>
+        static VariableSymbol RootVariable(Expression e) => e switch
+        {
+            NameExpression n => n.Variable,
+            MemberExpression m => RootVariable(m.Object),
+            IndexExpression ix => RootVariable(ix.Object),
+            _ => null,
+        };
+
         /// <summary>A link collection is set in the Inspector: the code can read it, not change it.</summary>
         void CheckNotRef(Expression collection, TextSpan at)
         {
@@ -790,6 +890,7 @@ namespace Tiny.Compiler
             a.Symbol = v;
             a.SetsValue = true;
             v.IsRead = true; // setting the value reads the variable's state
+            CheckLinkUnchanged(v, a.Target.Span);
             if (p.setter == null)
             {
                 Error(a.Target.Span, $"'{a.Target.Text}' is {Article(v.type)}, and its value can't be set");
@@ -829,6 +930,7 @@ namespace Tiny.Compiler
                 Error(a.Target.Span, $"'{a.Object.Type.name}.{p.name}' is read-only");
                 return TinyType.error;
             }
+            CheckLinkUnchanged(RootVariable(a.Object), a.Target.Span);
             if (a.Object.Type.kind == TypeKind.Value)
             {
                 if (!(a.Object is NameExpression n && n.Variable != null))
@@ -1032,8 +1134,7 @@ namespace Tiny.Compiler
             bool reported = false;
             if (!IsCoroutine && _suppressCoroutineErrors == 0)
             {
-                Error(new(fork.Span.Start, 4, fork.Span.Line, fork.Span.Column),
-                    "'fork' is only allowed in a TinyCoroutine");
+                Error(new(fork.Span.Start, 4, fork.Span.Line, fork.Span.Column), OnlyOverTime("'fork' is"));
                 reported = true;
             }
             if (reported) _suppressCoroutineErrors++;
@@ -1270,6 +1371,7 @@ namespace Tiny.Compiler
 
             call.Function = fn;
             call.Type = call.ConvertedType = fn.returnType;
+            if (call.IsMethod && fn.returnType == TinyType.@void) CheckLinkUnchanged(RootVariable(call.Arguments[0]), call.Name.Span);
             if (call.IsMethod && fn.isIntrinsic && fn.returnType == TinyType.@void)
             {
                 CheckNotIterated(call.Arguments[0], call.Name.Span);
@@ -1282,7 +1384,7 @@ namespace Tiny.Compiler
             if (fn.kind != FunctionKind.Normal && !IsCoroutine)
             {
                 if (_suppressCoroutineErrors == 0)
-                    Error(waitSpan, call.IsWait ? "'wait' is only allowed in a TinyCoroutine" : $"'{name}' waits, so it is only allowed in a TinyCoroutine");
+                    Error(waitSpan, OnlyOverTime(call.IsWait ? "'wait' is" : $"'{name}' waits, so it is"));
                 return;
             }
             if (call.IsWait != (fn.kind != FunctionKind.Normal))
@@ -1293,12 +1395,10 @@ namespace Tiny.Compiler
                 return;
             }
             if (fn.kind == FunctionKind.Normal) return;
-            if (fn.isIntrinsic && fn.name == "UntilChange" && call.Arguments.Count == 1)
-            {
-                TinyType t = call.Arguments[0].Type;
-                if (t != null && !t.IsError && !t.isChanging)
-                    Error(call.Arguments[0].Span, $"UntilChange needs an object that tells when it changes (IChanging), not {t.name}");
-            }
+            if (fn.isIntrinsic && fn.name == "UntilChange")
+                foreach (Expression arg in call.Arguments)
+                    if (arg.Type != null && !arg.Type.IsError && !arg.Type.isChanging)
+                        Error(arg.Span, $"UntilChange needs objects that tell when they change (IChanging), not {arg.Type.name}");
             if (_waitHost == null)
             {
                 Error(waitSpan, $"Misplaced 'wait': {_noWaitReason}");

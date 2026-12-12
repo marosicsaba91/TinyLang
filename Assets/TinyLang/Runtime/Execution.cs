@@ -371,15 +371,40 @@ namespace Tiny.Runtime
             }
         }
 
-        /// <summary>The run is finished when the main flow and every task have ended.</summary>
+        /// <summary>The run is finished when the main flow and every task have ended, unless <see cref="Repeats"/> starts it over.</summary>
         void UpdateStatus()
         {
             if (Status != ExecutionStatus.Running) return;
             if (!main.IsFinished || main.Wait != null) return;
             foreach (ForkTask t in _tasks)
                 if (t.IsRunning) return;
-            Status = ExecutionStatus.Finished;
+            if (Repeats?.Invoke() == true) StartOver();
+            else Status = ExecutionStatus.Finished;
         }
+
+        /// <summary>
+        /// Asked when the run would finish: true starts it over from the top instead, as one run (a TinyEvent's
+        /// implicit loop while it has subscribers). The variables keep their values; tasks of the round before have ended.
+        /// </summary>
+        public Func<bool> Repeats { get; set; }
+
+        /// <summary>Counts the rounds a <see cref="Repeats"/> run started over.</summary>
+        public int Round { get; private set; }
+
+        void StartOver()
+        {
+            ParkValues();
+            main.Clear();
+            _tasks.Clear();
+            Current = main;
+            RunId++;
+            Round++;
+            main.Push(Enter(main, new BlockFrame(null, Program.script.Statements, Program.rootLocals)));
+            Settle(main);
+        }
+
+        /// <summary>Raised by an 'invoke' statement (a TinyEvent), inside it: <see cref="GetOutputs"/> has the values to publish.</summary>
+        public event Action<Execution> Invoked;
 
         /// <summary>True between <see cref="Pause"/> and <see cref="Continue"/>: <see cref="Tick"/> does nothing.</summary>
         public bool IsPaused { get; private set; }
@@ -394,7 +419,7 @@ namespace Tiny.Runtime
         {
             IsPaused = false;
             BreakpointLine = 0;
-            if (Program.kind == ScriptKind.Coroutine) Advance();
+            if (Program.kind.RunsOverTime()) Advance();
         }
 
         /// <summary>0..1: what the main code set its 'prog' to (clamped), 1 once the run has finished. See <see cref="CompiledScript.script"/>'s UsesProgress.</summary>
@@ -462,9 +487,17 @@ namespace Tiny.Runtime
                     StepFlow(flow);
                     moved = true;
                 }
-                if (!moved) break;
+                if (!moved && !StartedOver()) break;
             }
             UpdateStatus();
+        }
+
+        /// <summary>Lets a run that has ended start over (<see cref="Repeats"/>). True when it did, so it runs on.</summary>
+        bool StartedOver()
+        {
+            int round = Round;
+            UpdateStatus();
+            return Round != round;
         }
 
         /// <summary>
@@ -584,7 +617,7 @@ namespace Tiny.Runtime
             }
             // A variable set before its declaration ran stays undeclared (it keeps no shown value of its own).
             if (_shown.ContainsKey(variable)) _shown[variable] = converted;
-            if (watchers.Count > 0 && Status == ExecutionStatus.Running && Program.kind == ScriptKind.Coroutine)
+            if (watchers.Count > 0 && Status == ExecutionStatus.Running && Program.kind.RunsOverTime())
             {
                 NotifyWritten(variable);
                 Advance();
@@ -906,6 +939,9 @@ namespace Tiny.Runtime
                     break;
                 case RowStatement r:
                     ExecuteRow(r.Row);
+                    break;
+                case InvokeStatement _:
+                    Invoked?.Invoke(this);
                     break;
                 case ReturnStatement _:
                     ParkValues();

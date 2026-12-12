@@ -112,3 +112,94 @@ namespace Tiny
             c.RunDebug(input, owner, _ => onEnd());
     }
 }
+
+namespace Tiny
+{
+    /// <summary>
+    /// A serialized, Inspector-editable value computed from its links: the Unity field of a core
+    /// <see cref="TinyObservable{TLang,TOut}"/>. While something listens to <see cref="OnChanged"/> it runs again
+    /// when an IChanging link changes. Errors are logged; a failed read gives default(TOut).
+    /// <code>[SerializeField] TinyUnityObservable&lt;UniLang, bool&gt; isOpen;  isOpen.OnChanged += () => door.SetActive(isOpen.Value);</code>
+    /// </summary>
+    [Serializable]
+    public class TinyUnityObservable<TLang, TOut> : TinyUnityScript where TLang : TinyLang, new()
+    {
+        protected override TinyScript CreateScript()
+        {
+            TinyObservable<TLang, TOut> observable = new();
+            observable.Failed += message => Debug.LogError(message);
+            return observable;
+        }
+
+        public TinyObservable<TLang, TOut> Observable => (TinyObservable<TLang, TOut>)Script;
+
+        /// <summary>See <see cref="TinyObservable{TLang,TOut}.OnChanged"/>.</summary>
+        public event Action OnChanged
+        {
+            add => Observable.OnChanged += value;
+            remove => Observable.OnChanged -= value;
+        }
+
+        /// <summary>See <see cref="TinyObservable{TLang,TOut}.Value"/>.</summary>
+        public TOut Value => Logged(() => Observable.Value);
+
+        /// <summary>See <see cref="TinyObservable{TLang,TOut}.Recompute"/>.</summary>
+        public TOut Recompute() => Logged(Observable.Recompute);
+
+        static TOut Logged(Func<TOut> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (InvalidOperationException e)
+            {
+                Debug.LogError(e.Message);
+                return default;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A serialized, Inspector-editable script that runs over time while something listens, and invokes its
+    /// outputs: the Unity field of a core <see cref="TinyEvent{TLang,TOut}"/>, run by the shared runner.
+    /// <code>[SerializeField] TinyUnityEvent&lt;UniLang, (float out1, bool out2)&gt; trigger;  trigger.Invoked += o => ...;</code>
+    /// </summary>
+    [Serializable]
+    public class TinyUnityEvent<TLang, TOut> : TinyUnityScript where TLang : TinyLang, new()
+    {
+        protected override TinyScript CreateScript() => new TinyEvent<TLang, TOut>();
+
+        public TinyEvent<TLang, TOut> Event => (TinyEvent<TLang, TOut>)Script;
+
+        /// <summary>See <see cref="TinyEvent{TLang,TOut}.Invoked"/>. A compile error is logged.</summary>
+        public event Action<TOut> Invoked
+        {
+            add => Listen(() => Event.Invoked += value);
+            remove => Event.Invoked -= value;
+        }
+
+        /// <summary>Adds a listener; a run it starts is handed to the shared runner, which logs its runtime errors.</summary>
+        protected void Listen(Action add)
+        {
+            bool running = Script.Status == ExecutionStatus.Running;
+            if (TryStart(add, null) && !running) Track(null);
+        }
+    }
+
+    /// <summary>A <see cref="TinyUnityEvent{TLang,TOut}"/> without outputs: <c>[SerializeField] TinyUnityEvent&lt;UniLang&gt; ping;  ping.Invoked += OnPing;</c></summary>
+    [Serializable]
+    public class TinyUnityEvent<TLang> : TinyUnityEvent<TLang, ValueTuple> where TLang : TinyLang, new()
+    {
+        protected override TinyScript CreateScript() => new TinyEvent<TLang>();
+
+        public new TinyEvent<TLang> Event => (TinyEvent<TLang>)Script;
+
+        /// <summary>See <see cref="TinyEvent{TLang}.Invoked"/>. A compile error is logged.</summary>
+        public new event Action Invoked
+        {
+            add => Listen(() => Event.Invoked += value);
+            remove => Event.Invoked -= value;
+        }
+    }
+}

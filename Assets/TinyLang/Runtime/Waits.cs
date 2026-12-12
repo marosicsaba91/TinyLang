@@ -420,20 +420,28 @@ namespace Tiny.Runtime
         public override string Describe() => "wait until " + Text;
     }
 
-    /// <summary>wait UntilChange(x): over at x's next OnChanged.</summary>
-    sealed class UntilChangeWait(object target) : TinyWait
+    /// <summary>wait UntilChange(a, b, …): over at the next OnChanged of any of them.</summary>
+    sealed class UntilChangeWait(object[] targets) : TinyWait
     {
-        IChanging _target;
+        readonly List<IChanging> _targets = new();
 
         protected internal override void Begin()
         {
-            _target = target as IChanging ?? throw new TinyRuntimeException(Call.Arguments[0].Span, "UntilChange got none: it needs an object to wait for");
-            _target.OnChanged += Complete;
+            for (int i = 0; i < targets.Length; i++)
+                if (targets[i] is not IChanging)
+                    throw new TinyRuntimeException(Call.Arguments[i].Span, "UntilChange got none: it needs an object to wait for");
+            foreach (object t in targets)
+            {
+                IChanging target = (IChanging)t;
+                target.OnChanged += Complete;
+                _targets.Add(target);
+            }
         }
 
         protected override void End()
         {
-            if (_target != null) _target.OnChanged -= Complete;
+            foreach (IChanging t in _targets) t.OnChanged -= Complete;
+            _targets.Clear();
         }
     }
 
@@ -680,7 +688,7 @@ namespace Tiny.Runtime
                     case "Seconds":
                         return new SecondsWait((float)args[0]);
                     case "UntilChange":
-                        return new UntilChangeWait(args[0]);
+                        return new UntilChangeWait(args);
                     case "all":
                     case "any":
                         // all / any of a List<task>: the tasks the list holds when the wait starts.

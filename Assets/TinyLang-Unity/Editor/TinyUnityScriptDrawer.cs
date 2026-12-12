@@ -14,7 +14,7 @@ using Unity.Scripting.LifecycleManagement;
 namespace Tiny.Editor
 {
 	/// <summary>
-	/// The Inspector of TinyUnityMethod / TinyUnityCoroutine fields (design doc, section 4): a foldout header with
+	/// The Inspector of TinyUnityMethod / TinyUnityCoroutine / TinyUnityObservable / TinyUnityEvent fields (design doc, section 4): a foldout header with
 	/// the language, signature and state glyph; a control bar; one box with the code (its in / out
 	/// rows are lines of it), a gutter with line numbers and the pointer, and a value column; a resize
 	/// grip; and an error panel that appears only when there is something to report.
@@ -301,7 +301,7 @@ namespace Tiny.Editor
 
 			/// <summary>A TinyUnityMethod run in the Inspector only exists between steps, so it is always paused.</summary>
 			public bool Paused => run != null && run.Status == ExecutionStatus.Running &&
-			                      (@field.Script.Kind == ScriptKind.Method || run.IsPaused);
+			                      (!@field.Script.Kind.RunsOverTime() || run.IsPaused);
 
 			public bool Running => run != null && run.Status == ExecutionStatus.Running && !Paused;
 			public bool Active => run != null && run.Status == ExecutionStatus.Running;
@@ -626,7 +626,7 @@ namespace Tiny.Editor
 			catch (Exception) { lang = m.field.Script.LanguageType.Name; }
 
 			string signature = ShortSignature(m);
-			string text = lang + (m.field.Script.Kind == ScriptKind.Coroutine ? " · Coroutine" : " · Method") +
+			string text = lang + " · " + m.field.Script.Kind +
 			              (signature != null ? " · " + signature : "") + glyph;
 
 			float x = headerRect.x + EditorGUIUtility.labelWidth;
@@ -696,7 +696,7 @@ namespace Tiny.Editor
 		{
 			bool compiled = m.script != null;
 			bool running = m.Running;
-			bool coroutine = m.field.Script.Kind == ScriptKind.Coroutine;
+			bool coroutine = m.field.Script.Kind.RunsOverTime();
 			// Whole pixels, so the 1 px gaps between the joined buttons all look the same.
 			float y = Mathf.Round(r.y), h = Mathf.Round(r.height), x = Mathf.Round(r.x);
 			const float groupWidth = 4 * _commandWidth, gap = 6;
@@ -1193,7 +1193,7 @@ namespace Tiny.Editor
 			// Following the run: when the main pointer moves to a line out of view, that line is centered. Only
 			// when the run moves it, so scrolling away by hand stays until the next step, and editing the code
 			// (a new compiled script, or none while it doesn't compile) never scrolls.
-			if (CodeStyles.FollowPointer && m.Active && (m.run.IsDebug || m.field.Script.Kind == ScriptKind.Coroutine))
+			if (CodeStyles.FollowPointer && m.Active && (m.run.IsDebug || m.field.Script.Kind.RunsOverTime()))
 			{
 				int line = m.run.CurrentStatement != null ? m.run.CurrentStatement.Span.Line : -1;
 				bool moved = line != state.followLine && m.script == state.followScript;
@@ -2059,7 +2059,7 @@ namespace Tiny.Editor
 					GUIStyle style = GutterMark();
 					GUIContent content = new("●");
 					// A method's Run ignores them: they show dimmed except while a debug run goes.
-					bool live = m.field.Script.Kind == ScriptKind.Coroutine || (m.Active && m.run.IsDebug);
+					bool live = m.field.Script.Kind.RunsOverTime() || (m.Active && m.run.IsDebug);
 					for (int i = first; i < last; i++)
 					{
 						int line = i + 1;

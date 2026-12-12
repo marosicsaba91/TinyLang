@@ -358,6 +358,7 @@ namespace Tiny.Editor
                 case TokenKind.Break:
                 case TokenKind.Continue:
                 case TokenKind.Return:
+                case TokenKind.Invoke:
                 case TokenKind.Wait:
                     return KeywordHex;
                 case TokenKind.True:

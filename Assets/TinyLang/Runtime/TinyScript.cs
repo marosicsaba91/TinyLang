@@ -22,7 +22,7 @@ namespace Tiny
     }
 
     /// <summary>
-    /// The non-generic part of every script (<see cref="TinyMethod{TLang,TIn,TOut}"/>,
+    /// The non-generic part of every script (<see cref="TinyMethod{TLang,TIn,TOut}"/>, <see cref="TinyObservable{TLang,TOut}"/>, <see cref="TinyEvent{TLang,TOut}"/>,
     /// <see cref="TinyCoroutine{TLang,TIn,TOut}"/>): the source, the C# signature, the cached compiled
     /// script, the link values, the breakpoints and the run state. There is one run at a time: the
     /// instance is its run. A new run stops the current one and starts from the top; the variables keep
@@ -100,7 +100,7 @@ namespace Tiny
         public void Continue()
         {
             if (Execution == null) return;
-            if (Kind == ScriptKind.Method) Execution.RunToEnd();
+            if (!Kind.RunsOverTime()) Execution.RunToEnd();
             else Execution.Continue();
         }
 
@@ -234,6 +234,7 @@ namespace Tiny
                     Execution = new(script);
                     Execution.ProgressChanged += p => ProgressChanged?.Invoke(p);
                     _executionScript = script;
+                    Created(Execution);
                 }
             }
             FillRefs(Execution);
@@ -241,6 +242,9 @@ namespace Tiny
             if (Ticker != null) Execution.Ticker = Ticker;
             return Execution;
         }
+
+        /// <summary>A new interpreter state was made for this instance (the first run, or code that can't follow a run): hook it up.</summary>
+        protected virtual void Created(Execution run) { }
 
         /// <summary>The compiled script's interpreter state. A compile error stops the current run and throws an <see cref="InvalidOperationException"/>.</summary>
         protected Execution Prepare()

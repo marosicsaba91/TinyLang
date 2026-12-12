@@ -52,7 +52,7 @@ namespace Tiny.Editor
 		const int _completionRows = 8;
 
 		static readonly string[] _keywords =
-			{ "if", "else", "while", "loop", "for", "in", "out", "link", "fork", "stop", "break", "continue", "return", "wait", "until", "all", "any", "true", "false" };
+			{ "if", "else", "while", "loop", "for", "in", "out", "link", "fork", "stop", "break", "continue", "return", "invoke", "wait", "until", "all", "any", "true", "false" };
 
 		static bool IdentChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
@@ -141,7 +141,7 @@ namespace Tiny.Editor
 				foreach (VariableSymbol v in m.result.Variables.Reverse())
 					if (v.declarationSpan.Start < start && v.kind != VariableKind.Progress)
 						Add(v.name, v.type.name);
-			if (m.field.Script.Kind == ScriptKind.Coroutine) Add("prog", "float");
+			if (m.field.Script.Kind.RunsOverTime()) Add("prog", "float");
 
 			LanguageSchema schema = SchemaOf(m);
 			if (schema != null)

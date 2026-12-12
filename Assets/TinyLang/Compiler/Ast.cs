@@ -196,6 +196,9 @@ namespace Tiny.Compiler
     /// <summary>`return`: ends the whole run at once (its tasks too); the values stay.</summary>
     public sealed class ReturnStatement : Statement { }
 
+    /// <summary>`invoke`: a TinyEvent publishes its current outputs to C# (its Invoked event) and goes on.</summary>
+    public sealed class InvokeStatement : Statement { }
+
     /// <summary>`break`: leaves the innermost loop (while, loop, for, for … in) at once.</summary>
     public sealed class BreakStatement : Statement { }
 

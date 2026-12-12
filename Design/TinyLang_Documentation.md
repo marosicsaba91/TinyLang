@@ -83,6 +83,26 @@ Two concrete `[Serializable]` generic classes (not abstract), so Unity can seria
 |---|---|---|
 | `TinyMethod<TLang, TIn, TOut>` | to completion in one call | compile error |
 | `TinyCoroutine<TLang, TIn, TOut>` | over frames, can be paused, stepped and edited (section 5) | allowed |
+| `TinyObservable<TLang, TOut>` | to completion, again whenever an IChanging link changes while observed | compile error |
+| `TinyEvent<TLang, TOut>`, `TinyEvent<TLang>` | over frames while observed, starting over when its code ends | allowed |
+
+The Unity fields are `TinyUnityMethod`, `TinyUnityCoroutine`, `TinyUnityObservable` and `TinyUnityEvent`, each wrapping the core type.
+
+**Observables and events** have no inputs; their `out` rows are what they give C#. Neither is a shared state: scripts still talk only through shared states, and C# forwards a value where needed (`isOpen.OnChanged += () => doorState.Value = isOpen.Value;`).
+
+```csharp
+[SerializeField] TinyUnityObservable<UniLang, bool> isOpen;      // link IBoolState a ... out bool open = a | b
+[SerializeField] TinyUnityEvent<UniLang, (float out1, bool out2)> trigger;
+[SerializeField] TinyUnityEvent<UniLang> ping;
+
+isOpen.OnChanged += () => door.SetActive(isOpen.Value);
+bool open = isOpen.Value;  isOpen.Recompute();
+trigger.Invoked += o => Debug.Log(o.out1);
+ping.Invoked += OnPing;                                           // void OnPing()
+```
+
+- **Observable.** Pure: a wait, a `fork`, or changing a link (setting its value or a property, calling a method that returns nothing on it) is a compile error. While something listens to `OnChanged` it listens to its IChanging links and runs again at once when one changes; `OnChanged` fires only when the value changed (any tuple element). The first listener makes it run once, so the cached value is fresh; after the last one leaves it stops listening. `Value` is the cached value while observed, otherwise it runs. `Recompute()` always runs. Links that can't tell when they change are read on every run but don't trigger one. Two links that change in one action run it twice.
+- **Event.** Its code is an implicit loop: it starts over each time it ends, so a way through it that can reach the end without a wait is a compile error. `invoke` (a keyword, only in a TinyEvent) raises `Invoked` with the current `out` values, from the main code or a fork. The first listener starts it; after the last one leaves, the current round and its forks finish and it doesn't start over, and a listener that comes back during that round keeps it going (never a second instance). `IsRunning` tells whether it goes. A wait that is over at once can't freeze the game: after 10 000 statements without a wait it yields to the next frame.
 
 The compiler enforces the split: a `wait Seconds` / `wait Frame` / `wait until`, a `fork`, or a call to a blocking C# coroutine inside a `TinyMethod` is a compile error (`✕`). So the C# type alone tells the caller whether a call returns at once.
 
@@ -238,6 +258,7 @@ wait Frame()
 wait until IsOpen(door)
 wait all a, b
 wait any tasks
+wait UntilChange(a, b)             // the next change of any of them (IChanging)
 wait Spawn(left, grunt, 10, 0.5)   // a C# coroutine
 ```
 
