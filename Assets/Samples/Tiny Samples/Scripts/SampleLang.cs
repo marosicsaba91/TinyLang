@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace Tiny.Samples;
 
 public class SampleLang : UniLang
@@ -14,5 +16,7 @@ public class SampleLang : UniLang
 		TinyLibrary_Unity.AddRandom(b);
 		TinyLibrary_Unity.AddLogging(b);
 		b.AddEnum<Weather>();
+		b.AddClass<Renderer>();
+		b.AddProperty("Color", r => r.material.color, (Renderer r, Color c) => r.material.color = c);
 	}
 }

@@ -2,15 +2,17 @@ using UnityEngine;
 
 namespace Tiny.Samples;
 
-/// <summary>A value type registered by the language (Color in SampleLang). Tints the camera's background.</summary>
-[RequireComponent(typeof(Camera))]
+/// <summary>A value type registered by the language (Color in SampleLang): the script tints the camera's background.</summary>
 public class ColorSample : MonoBehaviour
 {
 	public TinyUnityMethod<SampleLang, float, Color> sky;
+	public Camera targetCamera;
 
-	Camera _camera;
+	Color _original;
 
-	void Awake() => _camera = GetComponent<Camera>();
+	void OnEnable() => _original = targetCamera.backgroundColor;
 
-	void Update() => _camera.backgroundColor = sky.Run(Time.time, this);
+	void OnDisable() => targetCamera.backgroundColor = _original;
+
+	void Update() => targetCamera.backgroundColor = sky.Run(Time.time, this);
 }

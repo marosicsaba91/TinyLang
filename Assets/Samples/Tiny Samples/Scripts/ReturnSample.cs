@@ -1,18 +1,57 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Tiny.Samples;
 
-/// <summary>return ends the run early.</summary>
+/// <summary>return ends the run early: the grid checks 0..99 one by one and lights up the primes.</summary>
 public class ReturnSample : MonoBehaviour
 {
 	public TinyUnityMethod<UniLang, int, bool> isPrime;
+	public Transform cell;
+	public Text info;
+	public Color primeColor = new(1f, 0.8f, 0.3f);
+	public Color otherColor = new(0.3f, 0.32f, 0.38f);
+
+	readonly List<Transform> _cells = new();
+	int _checked;
+	int _primes;
+	float _next;
 
 	void Start()
 	{
-		string primes = "";
-		for (int n = 0; n < 30; n++)
-			if (isPrime.Run(n, this))
-				primes += n + " ";
-		Debug.Log("Primes below 30: " + primes, this);
+		for (int i = 0; i < 100; i++)
+		{
+			Transform added = Instantiate(cell, cell.parent);
+			added.gameObject.SetActive(true);
+			added.localPosition = cell.localPosition + new Vector3(i % 10, -(i / 10), 0) * 0.6f;
+			_cells.Add(added);
+		}
+		Clear();
+	}
+
+	void Update()
+	{
+		if (Time.time < _next) return;
+		if (_checked == _cells.Count) Clear();
+		bool prime = isPrime.Run(_checked, this);
+		Transform c = _cells[_checked];
+		c.localScale = Vector3.one * (prime ? 0.5f : 0.3f);
+		c.GetComponent<Renderer>().material.color = prime ? primeColor : otherColor;
+		if (prime) _primes++;
+		info.text = $"{_checked} is {(prime ? "" : "not ")}a prime\n{_primes} primes so far";
+		_checked++;
+		_next = Time.time + (_checked == _cells.Count ? 2 : 0.08f);
+	}
+
+	void Clear()
+	{
+		foreach (Transform c in _cells)
+		{
+			c.localScale = Vector3.one * 0.15f;
+			c.GetComponent<Renderer>().material.color = otherColor;
+		}
+		_checked = 0;
+		_primes = 0;
 	}
 }

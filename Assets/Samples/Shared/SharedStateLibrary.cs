@@ -18,7 +18,7 @@ namespace Tiny.Samples;
 public static class SharedStateLibrary
 {
 	/// <summary>Events, and bool, int, float, string, Vector2, Vector3 and Color states. Call AddVectors and AddColor first.</summary>
-	public static void Add(TinyLangBuilder b)
+	public static void AddBasicStateTypes(TinyLangBuilder b)
 	{
 		AddEvent(b);
 		AddState<IBoolState, bool>(b);
