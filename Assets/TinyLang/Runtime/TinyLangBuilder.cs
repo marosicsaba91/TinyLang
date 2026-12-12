@@ -141,7 +141,14 @@ namespace Tiny
         public string Text(object value) => _lang.Text(value);
 
         internal TA Arg<TA>(object[] args, int i) => (TA)_lang.ToHost(args[i], typeof(TA));
-        internal object Ret(object value) => _lang.ToRuntime(value);
+        /// <summary>A lambda's result as the interpreter stores it; a C# tuple becomes its values, each converted (see LanguageSchema.TupleOf).</summary>
+        internal object Ret(object value)
+        {
+            if (value == null || !TupleShape.Of(value.GetType()).isTuple) return _lang.ToRuntime(value);
+            object[] values = TupleShape.Of(value.GetType()).Unpack(value);
+            for (int i = 0; i < values.Length; i++) values[i] = _lang.ToRuntime(values[i]);
+            return values;
+        }
 
         // ---- Globals ------------------------------------------------------------------------
 

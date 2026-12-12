@@ -78,6 +78,22 @@ namespace Tiny.Compiler
         public TinyType MapOf(TinyType key, TinyType value) => CollectionOf(TypeKind.Map, key, value);
         public TinyType PairOf(TinyType key, TinyType value) => CollectionOf(TypeKind.Pair, key, value);
 
+        readonly Dictionary<string, TinyType> _tuples = new();
+
+        /// <summary>
+        /// Several values (two to seven) as a function's or method's result, for a C# tuple: a script takes them apart with
+        /// (a, b) = F(…). One type per element types.
+        /// </summary>
+        public TinyType TupleOf(params TinyType[] elements)
+        {
+            if (elements == null || elements.Length < 2 || elements.Length > 7) throw new ArgumentException("A tuple has 2 to 7 values");
+            foreach (TinyType e in elements) CheckValueType(e);
+            TinyType made = TinyType.CreateTuple((TinyType[])elements.Clone());
+            if (_tuples.TryGetValue(made.name, out TinyType t)) return t;
+            _tuples.Add(made.name, made);
+            return made;
+        }
+
         /// <summary>One type per element types, made on first use with its members; afterwards found by name like any type.</summary>
         TinyType CollectionOf(TypeKind kind, TinyType key, TinyType element)
         {
@@ -202,7 +218,7 @@ namespace Tiny.Compiler
         {
             CheckName(name);
             CheckValueType(owner);
-            if (returnType != TinyType.@void) CheckValueType(returnType);
+            CheckReturnType(returnType);
             foreach (TinyType p in parameters) CheckParameterType(p);
             return owner.AddMethod(name, returnType, parameters);
         }
@@ -225,7 +241,7 @@ namespace Tiny.Compiler
         {
             CheckName(name);
             if (returnType == null) throw new ArgumentNullException(nameof(returnType));
-            if (returnType != TinyType.@void) CheckValueType(returnType);
+            CheckReturnType(returnType);
             parameters = parameters ?? [];
             foreach (TinyType p in parameters) CheckParameterType(p);
             if (variadic && parameters.Length == 0) throw new ArgumentException("A variadic function needs a parameter to repeat");
@@ -322,6 +338,15 @@ namespace Tiny.Compiler
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (FindType(type.name) != type) throw new ArgumentException($"Type '{type.name}' is not registered in this language");
+        }
+
+        /// <summary>Nothing (void), a stored type, or a tuple of this language's.</summary>
+        void CheckReturnType(TinyType type)
+        {
+            if (type == TinyType.@void) return;
+            if (type?.kind != TypeKind.Tuple) CheckValueType(type);
+            else if (!_tuples.TryGetValue(type.name, out TinyType own) || own != type)
+                throw new ArgumentException($"Tuple type '{type.name}' is not made by this language: use TupleOf");
         }
 
         void CheckValueType(TinyType type)

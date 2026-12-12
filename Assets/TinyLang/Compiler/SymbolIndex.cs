@@ -114,6 +114,10 @@ namespace Tiny.Compiler
                         Add(a.Target.Span, a.Object == null ? a.Symbol : a.Property);
                     Expression(a.Value);
                     break;
+                case TupleAssignment t:
+                    Expression(t.Value);
+                    foreach (Assignment ta in t.Targets) Statement(ta);
+                    break;
                 case ExpressionStatement e:
                     Expression(e.Expression);
                     break;

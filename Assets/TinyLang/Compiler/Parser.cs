@@ -405,6 +405,8 @@ namespace Tiny.Compiler
             }
 
             Expression e = ParseExpression();
+            if (e is VectorExpression targets && Current.kind == TokenKind.Assign)
+                return ParseTupleAssignment(targets);
             if ((e is MemberExpression || e is IndexExpression) && (IsAssignmentOperator(Current.kind) || Current.kind == TokenKind.PlusPlus || Current.kind == TokenKind.MinusMinus))
                 return ParseMemberAssignment(e);
             if (e is CallExpression || e is ErrorExpression)
@@ -462,6 +464,41 @@ namespace Tiny.Compiler
             a.Value = ParseInitializer();
             a.Span = From(target);
             return a;
+        }
+
+        /// <summary>(a, b) = F(…): each part of the parentheses is a variable, a property or an item it is stored into.</summary>
+        Statement ParseTupleAssignment(VectorExpression targets)
+        {
+            Token op = Next();
+            var t = new TupleAssignment { OperatorSpan = op.span, Count = targets.Elements.Count };
+            for (int i = 0; i < targets.Elements.Count; i++)
+            {
+                Expression target = targets.Elements[i];
+                var a = new Assignment { Operator = AssignmentOperator.Assign, OperatorSpan = op.span, Span = target.Span };
+                switch (target)
+                {
+                    case NameExpression n:
+                        a.Target = n.Name;
+                        break;
+                    case MemberExpression m:
+                        a.Target = m.Name;
+                        a.Object = m.Object;
+                        break;
+                    case IndexExpression ix:
+                        a.Target = new("[]", ix.Index.Span);
+                        a.Object = ix.Object;
+                        a.Index = ix.Index;
+                        break;
+                    default:
+                        Error(target.Span, "Only a variable, a property or an item can take a value here: (a, b) = F(…)");
+                        continue;
+                }
+                a.Value = new TupleItemExpression { Index = i, Span = target.Span };
+                t.Targets.Add(a);
+            }
+            t.Value = ParseExpression();
+            t.Span = TextSpan.Cover(targets.Span, Previous.span);
+            return t;
         }
 
         /// <summary>v.x = 1, v.x += 1, v.x++, list[i] = 1, map[k] += 1</summary>

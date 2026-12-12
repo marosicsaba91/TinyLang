@@ -50,6 +50,9 @@ namespace Tiny.Runtime
                 case CallExpression call:
                     return EvaluateCall(call);
 
+                case TupleItemExpression item:
+                    return _tupleValues[item.Index];
+
                 case MemberExpression m:
                     return Get(m.Property, Evaluate(m.Object), m.Name.Span);
 

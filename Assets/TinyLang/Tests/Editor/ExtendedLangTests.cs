@@ -56,6 +56,29 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void TupleResultsAreTakenApart()
+        {
+            Dictionary<string, object> vars = new() { ["n"] = 7 };
+            TinyLang.Run<TestLang_Extended>("in int n = 0\nout int q = 0\nout float r = 0\nout float m = 0\n" +
+                                            "(q, r) = DivMod(n, 3)\nSpan s = (0, 10)\n(s.min, q) = DivMod(q + 7, 4)\nm = s.min", vars);
+            Assert.That(vars["q"], Is.EqualTo(1));
+            Assert.That(vars["r"], Is.EqualTo(1f));
+            Assert.That(vars["m"], Is.EqualTo(2f));
+            Assert.That(Lang.Schema.FindFunctions("DivMod")[0].returnType.name, Is.EqualTo("(int, int)"));
+        }
+
+        [TestCase("(a, b, c) = DivMod(7, 2)", "gives 2 values")]
+        [TestCase("a = DivMod(7, 2)", "take them with (a, b) = DivMod")]
+        [TestCase("(a, b) = Abs(1)", "needs a function that gives several values")]
+        [TestCase("(a, 1) = DivMod(7, 2)", "Only a variable, a property or an item")]
+        public void TupleMisuseIsAnError(string line, string message)
+        {
+            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() =>
+                TinyLang.Run<TestLang_Extended>("out int a = 0\nint b = 0\nint c = 0\n" + line, new()));
+            Assert.That(e.Message, Does.Contain(message));
+        }
+
+        [Test]
         public void PlainTinyLangHasNoVectors()
         {
             TinyLang lang = TinyLang.Get<TinyLang>();

@@ -37,6 +37,11 @@ namespace Tiny.Compiler
         Pair,
         /// <summary>Any value, for a C# function's object parameter (Log(object)). Never a variable's or a return type.</summary>
         Any,
+        /// <summary>
+        /// Several values (a C# tuple), only as a function's result: (Vector3, Vector3). Never stored as it is: a script
+        /// takes the values apart at once with (a, b) = F(…).
+        /// </summary>
+        Tuple,
     }
 
     public sealed class TinyType
@@ -65,6 +70,11 @@ namespace Tiny.Compiler
         public TinyType ElementType { get; private set; }
         /// <summary>The key type of a Map or a pair.</summary>
         public TinyType KeyType { get; private set; }
+        /// <summary>The value types of a Tuple, in order; null for any other type.</summary>
+        public IReadOnlyList<TinyType> TupleElements { get; private set; }
+
+        internal static TinyType CreateTuple(TinyType[] elements) =>
+            new("(" + string.Join(", ", elements.Select(e => e.name)) + ")", TypeKind.Tuple) { TupleElements = elements };
 
         readonly List<ConstructorSymbol> _constructors = new();
         public IReadOnlyList<ConstructorSymbol> Constructors => _constructors;
@@ -184,7 +194,7 @@ namespace Tiny.Compiler
         public bool IsNumeric => kind == TypeKind.Int || kind == TypeKind.Float;
         public bool IsError => kind == TypeKind.Error;
         /// <summary>A type a variable can have.</summary>
-        public bool IsStorable => kind != TypeKind.Error && kind != TypeKind.Void && kind != TypeKind.UntypedVector && kind != TypeKind.UntypedCollection && kind != TypeKind.UntypedPair && kind != TypeKind.Any;
+        public bool IsStorable => kind != TypeKind.Error && kind != TypeKind.Void && kind != TypeKind.UntypedVector && kind != TypeKind.UntypedCollection && kind != TypeKind.UntypedPair && kind != TypeKind.Any && kind != TypeKind.Tuple;
         public bool IsCollection => kind == TypeKind.List || kind == TypeKind.Set || kind == TypeKind.Map;
         /// <summary>A literal waiting for its type from its target: a vector or a collection literal.</summary>
         public bool IsUntyped => kind == TypeKind.UntypedVector || kind == TypeKind.UntypedCollection || kind == TypeKind.UntypedPair;

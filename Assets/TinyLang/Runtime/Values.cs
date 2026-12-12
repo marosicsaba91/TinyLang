@@ -94,6 +94,13 @@ namespace Tiny.Runtime
                     if (value == null) { converted = Collections.Create(t); return true; }
                     return Collections.ClrType(t).IsInstanceOfType(value);
                 case TypeKind.Pair: return value is TinyPair;
+                case TypeKind.Tuple:
+                    if (!(value is object[] items) || items.Length != t.TupleElements.Count) return false;
+                    var fitted = new object[items.Length];
+                    for (int k = 0; k < items.Length; k++)
+                        if (!Fits(items[k], t.TupleElements[k], out fitted[k])) return false;
+                    converted = fitted;
+                    return true;
                 default: return false;
             }
         }

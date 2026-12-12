@@ -73,6 +73,8 @@ namespace Tiny.Compiler
 
         /// <summary>The statement whose value may hold a wait, or null where no wait may be.</summary>
         Statement _waitHost;
+        /// <summary>The value of the tuple assignment being checked: the one place a function's several values may be.</summary>
+        Expression _tupleValue;
         /// <summary>Why no wait may be here (when <see cref="_waitHost"/> is null).</summary>
         string _noWaitReason;
         /// <summary>The forks being checked, innermost last: a use of 'prog' belongs to the innermost.</summary>
@@ -645,6 +647,7 @@ namespace Tiny.Compiler
                 {
                     case VariableDeclaration d: CheckDeclaration(d); break;
                     case Assignment a: CheckAssignment(a); break;
+                    case TupleAssignment t: CheckTupleAssignment(t); break;
                     case ExpressionStatement e: CheckExpressionStatement(e); break;
                     case IfStatement i: CheckIf(i); break;
                     case WhileStatement w: CheckWhile(w); break;
@@ -679,6 +682,10 @@ namespace Tiny.Compiler
             {
                 case VariableDeclaration d: Calls(d.Initializer, calls); break;
                 case Assignment a: Calls(a.Object, calls); Calls(a.Index, calls); Calls(a.Value, calls); break;
+                case TupleAssignment t:
+                    Calls(t.Value, calls);
+                    foreach (Assignment a in t.Targets) { Calls(a.Object, calls); Calls(a.Index, calls); }
+                    break;
                 case ExpressionStatement e:
                     Calls(e.Expression, calls);
                     if (e.Expression is CallExpression top && top != s.WaitCall && top.Function != null)
@@ -993,6 +1000,32 @@ namespace Tiny.Compiler
             }
         }
 
+        /// <summary>
+        /// (a, b) = F(…): F gives a tuple of as many values, and each goes into its target like a plain '=' (with the
+        /// same conversions, int to float for example).
+        /// </summary>
+        void CheckTupleAssignment(TupleAssignment t)
+        {
+            Expression saved = _tupleValue;
+            _tupleValue = t.Value;
+            TinyType type;
+            try { type = CheckExpression(t.Value); }
+            finally { _tupleValue = saved; }
+
+            IReadOnlyList<TinyType> items = type.TupleElements;
+            if (!type.IsError && items == null)
+                Error(t.Value.Span, $"(…) = needs a function that gives several values, but this gives {(type == TinyType.@void ? "nothing" : Article(type))}");
+            else if (items != null && items.Count != t.Count)
+                Error(t.OperatorSpan, $"'{(t.Value is CallExpression c ? c.Name.Text : "This")}' gives {items.Count} values {type.name}, but there are {t.Count} places for them");
+            bool fits = items != null && items.Count == t.Count;
+            foreach (Assignment a in t.Targets)
+            {
+                var item = (TupleItemExpression)a.Value;
+                item.Type = item.ConvertedType = fits ? items[item.Index] : TinyType.error;
+                CheckAssignment(a);
+            }
+        }
+
         void CheckExpressionStatement(ExpressionStatement s)
         {
             switch (s.Expression)
@@ -1161,6 +1194,12 @@ namespace Tiny.Compiler
         TinyType CheckExpression(Expression e)
         {
             TinyType t = CheckExpressionCore(e);
+            if (t.kind == TypeKind.Tuple && e != _tupleValue)
+            {
+                string name = e is CallExpression call ? call.Name.Text : "This";
+                Error(e.Span, $"'{name}' gives several values {t.name}: take them with (a, b) = {name}(…)");
+                t = TinyType.error;
+            }
             e.Type = t;
             e.ConvertedType = t;
             return t;
@@ -1202,6 +1241,9 @@ namespace Tiny.Compiler
                 case CallExpression call:
                     CheckCall(call, false);
                     return call.Type;
+
+                case TupleItemExpression item:
+                    return item.Type ?? TinyType.error;
 
                 case MemberExpression m:
                     m.Property = CheckProperty(m.Object, m.Name);

@@ -929,6 +929,9 @@ namespace Tiny.Runtime
                 case Assignment a:
                     ExecuteAssignment(a);
                     break;
+                case TupleAssignment t:
+                    ExecuteTupleAssignment(t);
+                    break;
                 case ExpressionStatement e:
                     if (e.Expression is ForkExpression fork)
                     {
@@ -1041,6 +1044,23 @@ namespace Tiny.Runtime
                     break;
             }
             Write(v, value);
+        }
+
+        /// <summary>The values of the tuple assignment running now, read by its targets' <see cref="TupleItemExpression"/>s.</summary>
+        object[] _tupleValues;
+
+        /// <summary>(a, b) = F(…): the function's values (an object[], see TinyLangBuilder.Ret), then each target, left to right.</summary>
+        void ExecuteTupleAssignment(TupleAssignment t)
+        {
+            if (!(Evaluate(t.Value) is object[] values) || values.Length != t.Count)
+                throw new TinyRuntimeException(t.Value.Span, $"This didn't give {t.Count} values");
+            object[] saved = _tupleValues;
+            _tupleValues = values;
+            try
+            {
+                foreach (Assignment a in t.Targets) ExecuteAssignment(a);
+            }
+            finally { _tupleValues = saved; }
         }
 
         void ExecuteAssignment(Assignment a)

@@ -17,8 +17,7 @@ namespace Tiny
         /// Vector2 / Vector3 as value types with their literals ((1, 2), (1, 2, 3)), the properties x, y, z
         /// (settable), Normalized and Magnitude, + - (vector), * float, unary minus, Distance, MoveTowards and SmoothDamp,
         /// and the explicit casts (Vector2) v3 (drops z) and (Vector3) v2 (z = 0). SmoothDamp(current, target, velocity,
-        /// smoothTime) gives the next value and SmoothDampVelocity (same arguments) the next velocity, since
-        /// scripts have no ref parameters. Scripts' vectors are Unity's own Vector2 / Vector3.
+        /// smoothTime) gives the next value and the next velocity: (pos, velocity) = SmoothDamp(pos, goal, velocity, 0.3). Scripts' vectors are Unity's own Vector2 / Vector3.
         /// </summary>
         public static TinyLangBuilder AddVectors(TinyLangBuilder b)
         {
@@ -40,11 +39,9 @@ namespace Tiny
             b.AddFunction("Distance", (Vector2 x, Vector2 y) => Vector2.Distance(x, y));
             b.AddFunction("MoveTowards", (Vector2 current, Vector2 target, float maxDelta) => Vector2.MoveTowards(current, target, maxDelta));
             b.AddFunction("SmoothDamp", (Vector2 current, Vector2 target, Vector2 velocity, float smoothTime) =>
-                Vector2.SmoothDamp(current, target, ref velocity, smoothTime));
-            b.AddFunction("SmoothDampVelocity", (Vector2 current, Vector2 target, Vector2 velocity, float smoothTime) =>
             {
-                Vector2.SmoothDamp(current, target, ref velocity, smoothTime);
-                return velocity;
+                Vector2 value = Vector2.SmoothDamp(current, target, ref velocity, smoothTime);
+                return (value, velocity);
             });
 
             b.AddProperty("x", v => v.x, (Vector3 v, float x) => { v.x = x; return v; });
@@ -59,11 +56,9 @@ namespace Tiny
             b.AddFunction("Distance", (Vector3 x, Vector3 y) => Vector3.Distance(x, y));
             b.AddFunction("MoveTowards", (Vector3 current, Vector3 target, float maxDelta) => Vector3.MoveTowards(current, target, maxDelta));
             b.AddFunction("SmoothDamp", (Vector3 current, Vector3 target, Vector3 velocity, float smoothTime) =>
-                Vector3.SmoothDamp(current, target, ref velocity, smoothTime));
-            b.AddFunction("SmoothDampVelocity", (Vector3 current, Vector3 target, Vector3 velocity, float smoothTime) =>
             {
-                Vector3.SmoothDamp(current, target, ref velocity, smoothTime);
-                return velocity;
+                Vector3 value = Vector3.SmoothDamp(current, target, ref velocity, smoothTime);
+                return (value, velocity);
             });
 
             b.AddCast((Vector3 v) => new Vector2(v.x, v.y));

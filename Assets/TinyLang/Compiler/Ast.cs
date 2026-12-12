@@ -144,6 +144,25 @@ namespace Tiny.Compiler
         public bool IsStringConcat;
     }
 
+    /// <summary>
+    /// (a, b) = F(…): a function that gives several values (a C# tuple), each stored into a variable, a settable
+    /// property or a collection item, left to right. Each target is a plain '=' whose value is a <see cref="TupleItemExpression"/>.
+    /// </summary>
+    public sealed class TupleAssignment : Statement
+    {
+        public readonly List<Assignment> Targets = new();
+        /// <summary>The number of parts in the parentheses (a part that can't take a value has no target).</summary>
+        public int Count;
+        public TextSpan OperatorSpan;
+        public Expression Value;
+    }
+
+    /// <summary>The value at <see cref="Index"/> of a <see cref="TupleAssignment"/>'s result.</summary>
+    public sealed class TupleItemExpression : Expression
+    {
+        public int Index;
+    }
+
     /// <summary>A function call or a fork used as a whole statement.</summary>
     public sealed class ExpressionStatement : Statement
     {

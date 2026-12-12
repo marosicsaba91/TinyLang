@@ -46,6 +46,7 @@ namespace Tiny.Compiler.Tests
             b.AddFunction("Log", (object value) => Log(b.Text(value)));
             b.AddFunction("Log", (object text, object value) => Log(b.Text(text) + " " + b.Text(value)));
             b.AddFunction("Describe", (object value) => value == null ? "none" : value.ToString());
+            b.AddFunction("DivMod", (int value, int by) => (value / by, value % by));
 
             b.AddClass<Inventory>();
             b.AddProperty("gold", (Inventory inv) => inv.gold, (Inventory inv, int gold) => inv.gold = gold);

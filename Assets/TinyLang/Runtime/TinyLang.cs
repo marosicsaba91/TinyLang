@@ -81,6 +81,15 @@ namespace Tiny
         {
             if (_types.TryGetValue(clr, out TinyType t)) return t;
             if (!clr.IsGenericType) return null;
+            TupleShape tuple = TupleShape.Of(clr);
+            if (tuple.isTuple)
+            {
+                if (tuple.error != null || tuple.Count < 2) return null;
+                var items = new TinyType[tuple.Count];
+                for (int i = 0; i < items.Length; i++)
+                    if ((items[i] = Lookup(tuple.elementTypes[i], schema)) == null) return null;
+                return schema.TupleOf(items);
+            }
             Type d = clr.GetGenericTypeDefinition();
             Type[] args = clr.GetGenericArguments();
             TinyType first = Lookup(args[0], schema);
