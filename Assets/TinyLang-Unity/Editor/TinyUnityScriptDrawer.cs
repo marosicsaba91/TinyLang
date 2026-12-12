@@ -1417,8 +1417,12 @@ namespace Tiny.Editor
 							}
 							else if (e.keyCode == KeyCode.Tab)
 							{
-								if (!AcceptCompletion(property, m, te)) te.ReplaceSelection(_displayTab);
-								changed = true;
+								// A selection over several lines indents them; otherwise the tab replaces the selection.
+								if (!(te.hasSelection && IndentLines(property, m, state, te.cursorIndex, te.selectIndex)))
+								{
+									if (!AcceptCompletion(property, m, te)) te.ReplaceSelection(_displayTab);
+									changed = true;
+								}
 							}
 							// At a soft break of word wrap, Backspace and Delete remove the character beyond it.
 							else if (!te.hasSelection && e.keyCode == KeyCode.Backspace &&
@@ -2763,6 +2767,31 @@ namespace Tiny.Editor
 
 			SetCode(property, m, moved, direction < 0 ? "Move Lines Up" : "Move Lines Down", cursor + shift);
 			RequestCaret(state, ToDisplayIndex(moved, cursor + shift), ToDisplayIndex(moved, select + shift), ToDisplay(moved));
+		}
+
+		/// <summary>
+		/// Tab with a selection over more than one line: one tab at the start of every line it touches (not one that it
+		/// only reaches the start of), the selection kept over them. False when the selection is within one line.
+		/// </summary>
+		bool IndentLines(SerializedProperty property, Model m, State state, int displayCursor, int displaySelect)
+		{
+			string code = m.code;
+			int cursor = CodeIndex(m.display, displayCursor), select = CodeIndex(m.display, displaySelect);
+			int from = Mathf.Min(cursor, select), to = Mathf.Max(cursor, select);
+			if (to > from && code[to - 1] == '\n') to--;
+			if (code.IndexOf('\n', from, to - from) < 0) return false;
+
+			List<int> starts = new() { from == 0 ? 0 : code.LastIndexOf('\n', from - 1) + 1 };
+			for (int i = code.IndexOf('\n', from); i >= 0 && i < to; i = code.IndexOf('\n', i + 1)) starts.Add(i + 1);
+			StringBuilder sb = new(code);
+			for (int i = starts.Count - 1; i >= 0; i--) sb.Insert(starts[i], '\t');
+			string indented = sb.ToString();
+
+			// An index moves by the tabs put in before it; one at the first line's start stays before its tab.
+			int Shifted(int index) => index + starts.Count(at => at < index);
+			SetCode(property, m, indented, "Indent Lines", Shifted(cursor));
+			RequestCaret(state, ToDisplayIndex(indented, Shifted(cursor)), ToDisplayIndex(indented, Shifted(select)), ToDisplay(indented));
+			return true;
 		}
 
 		/// <summary>Shows a code change made outside the TextArea in the code box, with the caret at a code index.</summary>
