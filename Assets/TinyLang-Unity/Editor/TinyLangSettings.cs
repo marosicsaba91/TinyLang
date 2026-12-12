@@ -70,7 +70,7 @@ namespace Tiny.Editor
 
             EditorGUI.BeginChangeCheck();
             bool keep = EditorGUILayout.Toggle(new GUIContent("Keep play mode edits",
-                "The code and [Ref] objects of TinyLang fields on scene MonoBehaviours, changed in play mode, are written back when play mode ends (the scene is marked changed, not saved)"),
+                "The code and link objects of TinyLang fields on scene MonoBehaviours, changed in play mode, are written back when play mode ends (the scene is marked changed, not saved)"),
                 CodeStyles.KeepPlayModeEdits);
             if (EditorGUI.EndChangeCheck())
             {

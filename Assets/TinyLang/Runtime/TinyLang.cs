@@ -121,7 +121,7 @@ namespace Tiny
             foreach (KeyValuePair<string, object> pair in variables) given[pair.Key] = ToRuntime(pair.Value);
             Dictionary<string, object> runtime = new(given);
             MethodRunner.Run(Schema, code, runtime);
-            // Write back only what the run wrote: the [Out] values.
+            // Write back only what the run wrote: the out values.
             foreach (KeyValuePair<string, object> pair in runtime)
                 if (!given.TryGetValue(pair.Key, out object before) || !ReferenceEquals(before, pair.Value))
                     variables[pair.Key] = ToHost(pair.Value, typeof(object));

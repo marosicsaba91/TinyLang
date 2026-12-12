@@ -11,9 +11,9 @@ namespace Tiny.Compiler.Tests
     public class DocExampleRunTests
     {
         // TinyMethod<TestTinyLang_Combat, (Vector2 dir, bool crit), float> damageFormula, with the rows of section 4.2.
-        const string damageFormula = @"[In]  Vector2 hitDir = (1, 0)
-[In]  IStats  target
-[Out] float   damage = 0
+        const string damageFormula = @"in  Vector2 hitDir = (1, 0)
+in  IStats  target
+out float   damage = 0
 
 float bonus = hitDir.x > 0 ? 1.5 : 1
 damage = Max(0, Attack(target) * bonus - Armor(target))
@@ -45,10 +45,10 @@ if (damage > 40)
         [Test]
         public void Check()
         {
-            const string src = @"[In]  string name = ""aaa""
-[In]  int count = 10
-[Out] bool success = false
-[Out] int result = 0
+            const string src = @"in  string name = ""aaa""
+in  int count = 10
+out bool success = false
+out int result = 0
 
 success = name == ""aaa"" & count > 0
 for (int i = 1; i <= count; i += 1)
@@ -62,19 +62,19 @@ for (int i = 1; i <= count; i += 1)
         [Test]
         public void IsEven()
         {
-            const string src = "[In] int input = 0\n[Out] bool result = false\nresult = input % 2 == 0";
+            const string src = "in int input = 0\nout bool result = false\nresult = input % 2 == 0";
             CompiledScript script = CompileOk(src, new CombatRuntime().lang);
             Assert.That(MethodRunner.Run(script, new object[] { 4 }).outputs[0], Is.EqualTo(true));
             Assert.That(MethodRunner.Run(script, new object[] { 7 }).outputs[0], Is.EqualTo(false));
             Assert.That(MethodRunner.Run(script, new object[] { -2 }).outputs[0], Is.EqualTo(true));
         }
 
-        // TinyMethod<TestTinyLang_Combat, (string name, int count), None> log: an action, no [Out] rows.
+        // TinyMethod<TestTinyLang_Combat, (string name, int count), None> log: an action, no out rows.
         [Test]
         public void LogAction()
         {
             CombatRuntime rt = new();
-            MethodResult r = RunOk("[In] string name = \"\"\n[In] int count = 0\nLog(name, count)", rt.lang, "wave", 3);
+            MethodResult r = RunOk("in string name = \"\"\nin int count = 0\nLog(name, count)", rt.lang, "wave", 3);
             Assert.That(r.outputs, Is.Empty);
             Assert.That(rt.log, Is.EqualTo(new[] { "wave 3" }));
         }
@@ -83,7 +83,7 @@ for (int i = 1; i <= count; i += 1)
         [Test]
         public void Getter()
         {
-            const string src = "[Out] string name = \"\"\n[Out] int count = 0\nname = \"wave \" + Round(time / 3, 1)\ncount = 3";
+            const string src = "out string name = \"\"\nout int count = 0\nname = \"wave \" + Round(time / 3, 1)\ncount = 3";
             CombatRuntime rt = new()
 	            { time = 10 };
             Assert.That(RunOk(src, rt.lang).outputs, Is.EqualTo(new object[] { "wave 3.3", 3 }));
@@ -93,19 +93,19 @@ for (int i = 1; i <= count; i += 1)
         [Test]
         public void InlineValueExamples()
         {
-            const string src = "[Out] string o = \"\"\nint i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nfloat t = time * 10\no = i + \" \" + v + \" \" + s + \" \" + f + \" \" + t";
+            const string src = "out string o = \"\"\nint i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nfloat t = time * 10\no = i + \" \" + v + \" \" + s + \" \" + f + \" \" + t";
             Assert.That(RunOk(src, new CombatRuntime().lang).outputs[0], Is.EqualTo("10 (1, 2, 3) Test 0 100"));
         }
 
-        // Inputs left out use the [In] defaults, like the Inspector's ▶.
+        // Inputs left out use the in defaults, like the Inspector's ▶.
         [Test]
         public void EditorRunUsesTheDefaults()
         {
-            const string src = "[In] string name = \"aaa\"\n[In] int count = 10\n[Out] bool success = false\n[Out] int result = 0\nsuccess = name == \"aaa\"\nresult = count * 2";
+            const string src = "in string name = \"aaa\"\nin int count = 10\nout bool success = false\nout int result = 0\nsuccess = name == \"aaa\"\nresult = count * 2";
             Assert.That(RunOk(src, new CombatRuntime().lang).outputs, Is.EqualTo(new object[] { true, 20 }));
         }
 
-        // A reference [In] row defaults to none, so a host function that needs the object fails cleanly.
+        // A reference in row defaults to none, so a host function that needs the object fails cleanly.
         [Test]
         public void EditorRunWithoutATestObject()
         {

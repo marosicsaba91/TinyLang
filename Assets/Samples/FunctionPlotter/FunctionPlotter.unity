@@ -258,7 +258,7 @@ MonoBehaviour:
   plotOnUpdate: 1
   sampleCount: 1000
   curve:
-    code: '[In] float t
+    code: 'in float t
 
 
       float radiusMin = 0.2
@@ -284,7 +284,7 @@ MonoBehaviour:
       float z = r * Sin(an)
 
 
-      [Out] Vector3 point = (x, y, z)'
+      out Vector3 point = (x, y, z)'
     refs: []
     visibleLines: 21
     breakpoints: 
@@ -1444,7 +1444,7 @@ MonoBehaviour:
   plotOnUpdate: 1
   sampleCount: 1000
   curve:
-    code: "[In] float t = 0\nfloat turns = 3\nfloat turns2 = 80\nfloat radius = 2\nfloat radius2 = 0.2\n\nfloat w = 2 * PI * turns\nfloat a = w * t\nradius *= Remap(Sin(t*5+time*4),-1,1,0.5,1)\nVector3 mainPoint = (\n\tradius * Cos(a), \n\tLerp(-3, 10, t),\n\tradius * Sin(a))\n\nfloat b = 2 * PI * turns2 * t+time*10\nfloat len = Sqrt(36 + radius * radius * w * w)\n\n\nVector3 normal = (-Cos(a), 0, -Sin(a))\nVector3 binormal = (\n\t-6 * Sin(a) / len,\n\t-radius * w / len,\n\t6 * Cos(a) / len)\n\nVector3 offset = \n\tnormal * (radius2 * Cos(b)) +\n\tbinormal * (radius2 * Sin(b))\n\n[Out] Vector3 result = mainPoint + offset"
+    code: "in float t = 0\nfloat turns = 3\nfloat turns2 = 80\nfloat radius = 2\nfloat radius2 = 0.2\n\nfloat w = 2 * PI * turns\nfloat a = w * t\nradius *= Remap(Sin(t*5+time*4),-1,1,0.5,1)\nVector3 mainPoint = (\n\tradius * Cos(a), \n\tLerp(-3, 10, t),\n\tradius * Sin(a))\n\nfloat b = 2 * PI * turns2 * t+time*10\nfloat len = Sqrt(36 + radius * radius * w * w)\n\n\nVector3 normal = (-Cos(a), 0, -Sin(a))\nVector3 binormal = (\n\t-6 * Sin(a) / len,\n\t-radius * w / len,\n\t6 * Cos(a) / len)\n\nVector3 offset = \n\tnormal * (radius2 * Cos(b)) +\n\tbinormal * (radius2 * Sin(b))\n\nout Vector3 result = mainPoint + offset"
     refs: []
     visibleLines: 17
     breakpoints: 
@@ -2759,7 +2759,7 @@ MonoBehaviour:
   plotOnUpdate: 1
   sampleCount: 1000
   curve:
-    code: '[In] float t = 0
+    code: 'in float t = 0
 
       float a = 2 * PI * t
 
@@ -2767,7 +2767,7 @@ MonoBehaviour:
 
       float z = 0.8 * Sin(4 * a - time)
 
-      [Out] Vector3  point = (r * Cos(a), r * Sin(a), z)'
+      out Vector3  point = (r * Cos(a), r * Sin(a), z)'
     refs: []
     visibleLines: 12
     breakpoints: 
@@ -3928,9 +3928,9 @@ MonoBehaviour:
   plotOnUpdate: 1
   sampleCount: 1000
   curve:
-    code: '[In] float t = 0
+    code: 'in float t = 0
 
-      [Out] Vector3 point = (0, 0, 0)
+      out Vector3 point = (0, 0, 0)
 
       float turns = 10
 

@@ -12,11 +12,11 @@ namespace Tiny.Compiler
         /// <summary>True when there are no errors. Warnings don't stop the code from running.</summary>
         public bool Success { get; internal set; }
 
-        /// <summary>The [In] rows, by position.</summary>
+        /// <summary>The in rows, by position.</summary>
         public IReadOnlyList<VariableSymbol> Inputs { get; internal set; }
-        /// <summary>The [Out] rows, by position.</summary>
+        /// <summary>The out rows, by position.</summary>
         public IReadOnlyList<VariableSymbol> Outputs { get; internal set; }
-        /// <summary>The "[Ref] T name" rows, in source order.</summary>
+        /// <summary>The "link T name" rows, in source order.</summary>
         public IReadOnlyList<VariableSymbol> Refs { get; internal set; }
         /// <summary>Every variable, header rows included, in declaration order.</summary>
         public IReadOnlyList<VariableSymbol> Variables { get; internal set; }

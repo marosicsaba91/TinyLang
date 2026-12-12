@@ -24,7 +24,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VariablesKeepTheirValuesFromRunToRun()
         {
-            var run = new Execution(CompileOk("[Out] int o = 0\nint n\nn += 1\no = n", Lang()));
+            var run = new Execution(CompileOk("out int o = 0\nint n\nn += 1\no = n", Lang()));
             Assert.That(RunOnce(run), Is.EqualTo(1));
             Assert.That(RunOnce(run), Is.EqualTo(2));
             Assert.That(RunOnce(run), Is.EqualTo(3));
@@ -35,7 +35,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ACompoundDeclarationWorksOnTheKeptValue()
         {
-            var run = new Execution(CompileOk("[In] int g = 0\n[Out] int r = 0\nint o += g\nr = o", Lang()));
+            var run = new Execution(CompileOk("in int g = 0\nout int r = 0\nint o += g\nr = o", Lang()));
             Assert.That(RunOnce(run, 2), Is.EqualTo(2));
             Assert.That(RunOnce(run, 3), Is.EqualTo(5));
             run.Reset();
@@ -45,7 +45,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AnInitializerCanUseTheVariableItself()
         {
-            var run = new Execution(CompileOk("[Out] int r = 0\nint n = n + 1\nr = n", Lang()));
+            var run = new Execution(CompileOk("out int r = 0\nint n = n + 1\nr = n", Lang()));
             Assert.That(RunOnce(run), Is.EqualTo(1));
             Assert.That(RunOnce(run), Is.EqualTo(2));
             run.Reset();
@@ -55,14 +55,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ACompoundDeclarationInALoopAccumulates()
         {
-            var run = new Execution(CompileOk("[Out] int r = 0\nfor (int i = 0; i < 3; i++)\n\tint s += 2\n\tr = s", Lang()));
+            var run = new Execution(CompileOk("out int r = 0\nfor (int i = 0; i < 3; i++)\n\tint s += 2\n\tr = s", Lang()));
             Assert.That(RunOnce(run), Is.EqualTo(6));
         }
 
         [Test]
         public void AnInitializerResetsTheVariableOnEveryRun()
         {
-            var run = new Execution(CompileOk("[Out] int o = 0\nint n = 0\nn += 1\no = n", Lang()));
+            var run = new Execution(CompileOk("out int o = 0\nint n = 0\nn += 1\no = n", Lang()));
             Assert.That(RunOnce(run), Is.EqualTo(1));
             Assert.That(RunOnce(run), Is.EqualTo(1));
         }
@@ -70,7 +70,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void InputsAreOverwrittenWhenTheRunStarts()
         {
-            CompiledScript script = CompileOk("[In] int a = 0\n[Out] int o = 0\no = a", Lang());
+            CompiledScript script = CompileOk("in int a = 0\nout int o = 0\no = a", Lang());
             var run = new Execution(script);
             Assert.That(RunOnce(run, 4), Is.EqualTo(4));
             run.Start(new object[] { 9 });
@@ -81,7 +81,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ValuesCanBeSetBeforeAnyRun()
         {
-            CompiledScript script = CompileOk("[Out] int o = 0\nint n\no = n", Lang());
+            CompiledScript script = CompileOk("out int o = 0\nint n\no = n", Lang());
             var run = new Execution(script);
             run.SetValue(script.variables.First(v => v.name == "n"), 7);
             Assert.That(RunOnce(run), Is.EqualTo(7));
@@ -102,7 +102,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void APointerSetWithoutARunStartsOnePausedThere()
         {
-            CompiledScript script = CompileOk("[Out] int o = 0\no = 1\no = o + 10", Lang());
+            CompiledScript script = CompileOk("out int o = 0\no = 1\no = o + 10", Lang());
             var run = new Execution(script);
             Statement third = run.StatementAtLine(3);
             Assert.That(run.MovePointer(third), Is.True);
@@ -124,10 +124,10 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ResumeTakesTheNewInputs()
         {
-            CompiledScript script = CompileOk("[In] int a = 0\n[Out] int o = 0\no = a", Lang());
+            CompiledScript script = CompileOk("in int a = 0\nout int o = 0\no = a", Lang());
             var run = new Execution(script);
             run.StartDebug(new object[] { 1 });
-            run.Step(); // [In] int a
+            run.Step(); // in int a
             run.Pause();
             run.Resume(new object[] { 6 });
             run.RunToEnd();

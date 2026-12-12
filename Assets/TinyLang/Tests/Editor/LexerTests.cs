@@ -269,11 +269,11 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void Ref()
+        public void Link()
         {
-            Assert.That(Kinds("[Ref] ILight lamp"), Is.EqualTo(new[]
+            Assert.That(Kinds("link ILight lamp"), Is.EqualTo(new[]
             {
-                TokenKind.OpenBracket, TokenKind.Identifier, TokenKind.CloseBracket, TokenKind.Identifier, TokenKind.Identifier, TokenKind.EndOfFile,
+                TokenKind.Identifier, TokenKind.Identifier, TokenKind.Identifier, TokenKind.EndOfFile,
             }));
             Lex("@Ref", out DiagnosticBag d);
             Assert.That(d.Items.Single().Message, Does.Contain("Unexpected character '@'"));

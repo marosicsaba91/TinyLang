@@ -423,12 +423,12 @@ namespace Tiny.Editor
 				case VariableSymbol v:
 					string role = v.kind switch
 					{
-						VariableKind.Input => "[In] row",
-						VariableKind.Output => "[Out] row",
+						VariableKind.Input => "in row",
+						VariableKind.Output => "out row",
 						VariableKind.Progress => "built-in progress (0..1)",
-						_ => v.isRef ? "[Ref] row" : v.IsReadOnly ? "loop name (read-only)" : "variable",
+						_ => v.isRef ? "link row" : v.IsReadOnly ? "loop name (read-only)" : "variable",
 					};
-					if (v.isRef && v.kind == VariableKind.Local) role = "[Ref] row";
+					if (v.isRef && v.kind == VariableKind.Local) role = "link row";
 					return Bold(v.type.name + " " + v.name) + "   " + role;
 				case GlobalSymbol g:
 					return Bold(g.type.name + " " + g.name) + "   global (read-only)";

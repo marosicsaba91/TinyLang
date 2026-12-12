@@ -172,7 +172,7 @@ namespace Tiny
         }
 
         /// <summary>
-        /// Transform as an object type (usable in [Ref] rows), with the settable Position, LocalPosition, Rotation,
+        /// Transform as an object type (usable in link rows), with the settable Position, LocalPosition, Rotation,
         /// LocalRotation, EulerAngles and Scale (local), the read-only Forward, Right and Up, and the methods
         /// Translate and Rotate (in the transform's own space, like Unity's) and LookAt (a point or a Transform). Call AddVectors and AddQuaternion first.
         /// </summary>
@@ -196,7 +196,7 @@ namespace Tiny
         }
 
         /// <summary>
-        /// Camera as an object type (usable in [Ref] rows), the global mainCamera (Camera.main), the settable
+        /// Camera as an object type (usable in link rows), the global mainCamera (Camera.main), the settable
         /// FieldOfView, OrthographicSize and BackgroundColor, and the point conversion methods ScreenToWorldPoint,
         /// WorldToScreenPoint, ViewportToWorldPoint and WorldToViewportPoint. Call AddVectors and AddColor first.
         /// </summary>

@@ -8,16 +8,16 @@ namespace Tiny.Compiler.Tests
     public class DocExampleTests
     {
         // Section 5.4, verbatim.
-        public const string WaveScript = @"[In]  ISpawnPoint left
-[In]  ISpawnPoint right
-[In]  int waveCount = 3
-[In]  bool hardMode = false
-[Out] float waveTime = 0
-[Out] int spawned = 0
+        public const string WaveScript = @"in  ISpawnPoint left
+in  ISpawnPoint right
+in  int waveCount = 3
+in  bool hardMode = false
+out float waveTime = 0
+out int spawned = 0
 
-[Ref] IEnemy grunt
-[Ref] IEnemy brute
-[Ref] ILight alarm
+link IEnemy grunt
+link IEnemy brute
+link ILight alarm
 float startTime = time
 
 // Alarm pulses in the background until stopped
@@ -105,16 +105,16 @@ waveTime = time - startTime
         [Test]
         public void Waits()
         {
-            AssertClean(Coroutine("[In] IDoor door\nwait Seconds(2)\nwait Frame()\nwait until IsOpen(door)"));
+            AssertClean(Coroutine("in IDoor door\nwait Seconds(2)\nwait Frame()\nwait until IsOpen(door)"));
         }
 
         // Sections 4.2 and 2: the damage formula of a TinyMethod<TestTinyLang_Combat, (Vector2 hitDir, IStats target), float>
         [Test]
         public void DamageFormula()
         {
-            const string script = @"[In]  Vector2 hitDir = (1, 0)
-[In]  IStats  target
-[Out] float   damage = 0
+            const string script = @"in  Vector2 hitDir = (1, 0)
+in  IStats  target
+out float   damage = 0
 
 float bonus = hitDir.x > 0 ? 1.5 : 1
 damage = Max(0, Attack(target) * bonus - Armor(target))
@@ -143,7 +143,7 @@ if (damage > 40)
         [Test]
         public void InlineValueColumnExamples()
         {
-            CompileResult r = Coroutine("int i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\n[Ref] ILight lamp\nfloat t = time * 10\nLog(s + i + v + f + t)\nFlash(lamp, 1)");
+            CompileResult r = Coroutine("int i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nlink ILight lamp\nfloat t = time * 10\nLog(s + i + v + f + t)\nFlash(lamp, 1)");
             AssertClean(r);
         }
 
@@ -151,16 +151,16 @@ if (damage > 40)
         [Test]
         public void ShadowingTimeIsAnError()
         {
-            AssertSingleError(Coroutine("[Ref] ITimeSetting time"), "'time' is already a global of this language");
+            AssertSingleError(Coroutine("link ITimeSetting time"), "'time' is already a global of this language");
         }
 
-        // Section 4.4: Restore inserts "[Ref] IWeapon oldWeapon" as the first code line.
+        // Section 4.4: Restore inserts "link IWeapon oldWeapon" as the first code line.
         [Test]
         public void RestoredOrphanLineCompiles()
         {
             LanguageSchema lang = LevelLang();
             lang.AddReferenceType("IWeapon");
-            CompileResult r = Coroutine("[Ref] IWeapon oldWeapon\nwait Frame()", lang);
+            CompileResult r = Coroutine("link IWeapon oldWeapon\nwait Frame()", lang);
             AssertOk(r);
             Assert.That(r.Refs.Single().name, Is.EqualTo("oldWeapon"));
         }
@@ -169,14 +169,14 @@ if (damage > 40)
         [Test]
         public void FreeFunctionCalls()
         {
-            AssertClean(Coroutine("[In] ILight alarm\n[In] ISpawnPoint left\n[In] IEnemy grunt\nFlash(alarm, 3)\nwait Spawn(left, grunt, 20, 0.5)"));
+            AssertClean(Coroutine("in ILight alarm\nin ISpawnPoint left\nin IEnemy grunt\nFlash(alarm, 3)\nwait Spawn(left, grunt, 20, 0.5)"));
         }
 
         // Section 2: Vector2 v = (5, 5.25), Vector3 p = (1, 2, 3), (5) stays a number
         [Test]
         public void VectorLiterals()
         {
-            AssertClean(Method("[Out] float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\nint five = (5)\no = v.x + five\nif (p == (1, 2, 3))\n\to += 1"));
+            AssertClean(Method("out float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\nint five = (5)\no = v.x + five\nif (p == (1, 2, 3))\n\to += 1"));
         }
 
         // Section 5.4: wait until fx and wait until a & b read naturally

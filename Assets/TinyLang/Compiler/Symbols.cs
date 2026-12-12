@@ -21,7 +21,7 @@ namespace Tiny.Compiler
         Float,
         String,
         Task,
-        /// <summary>A whitelisted reference type (an interface, a class, a UnityEngine.Object type...): an opaque handle, can be a [Ref] row.</summary>
+        /// <summary>A whitelisted reference type (an interface, a class, a UnityEngine.Object type...): an opaque handle, can be a link row.</summary>
         Reference,
         /// <summary>Any other registered value type (for example a Vector2 or a Color). Built from a vector literal if it has a constructor.</summary>
         Value,
@@ -340,7 +340,7 @@ namespace Tiny.Compiler
         public readonly TinyType type;
         public readonly VariableKind kind;
         public readonly TextSpan declarationSpan;
-        /// <summary>A "[Ref] T name" row, or an [In] row of a reference type: its object comes from the refs.</summary>
+        /// <summary>A "link T name" row, or an in row of a reference type: its object comes from the refs.</summary>
         public readonly bool isRef;
         /// <summary>0 for header rows and top-level code variables, deeper for block variables.</summary>
         public readonly int scopeDepth;

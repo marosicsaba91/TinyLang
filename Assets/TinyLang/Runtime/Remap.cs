@@ -476,7 +476,7 @@ namespace Tiny.Runtime
             Block root = ix.RootOf(target);
             if (Status != ExecutionStatus.Running)
             {
-                // No run: a pointer set by hand starts one, paused (debug, with the [In] rows' defaults), at
+                // No run: a pointer set by hand starts one, paused (debug, with the in rows' defaults), at
                 // the target. Only the main pointer can be set so; a fork block has no task yet.
                 if (root != null) return false;
                 StartDebug();

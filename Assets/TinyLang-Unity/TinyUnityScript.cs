@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 
 namespace Tiny
 {
-    /// <summary>A "[Ref] T name" object, or the items of a "[Ref] list&lt;T&gt; name" (set, map), matched by variable name.</summary>
+    /// <summary>A "link T name" object, or the items of a "link list&lt;T&gt; name" (set, map), matched by variable name.</summary>
     [Serializable]
     public sealed class TinyRef
     {
@@ -23,7 +23,7 @@ namespace Tiny
         /// <summary>A Map's keys as text, one per item: a string, an int, or an enum value's name.</summary>
         public List<string> keys = new();
 
-        /// <summary>The C# value the core builds the [Ref] value from: the object, the items, or a Map's items by key text (a missing object is none).</summary>
+        /// <summary>The C# value the core builds the link value from: the object, the items, or a Map's items by key text (a missing object is none).</summary>
         public object HostValue(TinyType type)
         {
             if (!type.IsCollection) return value ? value : null;
@@ -37,16 +37,16 @@ namespace Tiny
 
     /// <summary>
     /// The serialized, Inspector-editable part shared by <see cref="TinyUnityMethod{TLang,TIn,TOut}"/> and
-    /// <see cref="TinyUnityCoroutine{TLang,TIn,TOut}"/>: the code (its [In] / [Out] rows are lines of it,
-    /// like any other), the [Ref] objects and the breakpoints. It runs them on a core
-    /// <see cref="TinyScript"/> it holds (<see cref="Script"/>): compiling, [Ref] values, breakpoints and
+    /// <see cref="TinyUnityCoroutine{TLang,TIn,TOut}"/>: the code (its in / out rows are lines of it,
+    /// like any other), the link objects and the breakpoints. It runs them on a core
+    /// <see cref="TinyScript"/> it holds (<see cref="Script"/>): compiling, link values, breakpoints and
     /// the run state are the core's; this adds the Unity storage, the signature rows and logging.
     /// </summary>
     [Serializable]
     public abstract class TinyUnityScript : IRefProvider, ISerializationCallbackReceiver
     {
         [SerializeField, TextArea] internal string code = "";
-        /// <summary>The objects of the code's "[Ref] T name" rows, by name.</summary>
+        /// <summary>The objects of the code's "link T name" rows, by name.</summary>
         [SerializeField] internal List<TinyRef> refs = new();
         /// <summary>How many code lines the Inspector's code box shows.</summary>
         [SerializeField] internal int visibleLines = 8;
@@ -121,8 +121,8 @@ namespace Tiny
         // ---- Rows ---------------------------------------------------------------------------
 
         /// <summary>
-        /// Gives code that has no [In] / [Out] row yet one generated line per row of the C# signature, at
-        /// its start ("[In] float attack = 0"). A row is named after the field's tuple element; a single
+        /// Gives code that has no in / out row yet one generated line per row of the C# signature, at
+        /// its start ("in float attack = 0"). A row is named after the field's tuple element; a single
         /// (non-tuple) value is named "input" / "result"; an unnamed tuple element in1 / out1. Code that
         /// already has a row is never touched: the rows are the code's own lines, matched to the
         /// signature by order. Returns true when the code changed.
@@ -148,9 +148,9 @@ namespace Tiny
             TupleShape.ReadNames(field, inShape, outShape, out string[] inNames, out string[] outNames);
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < ins.Length; i++)
-                AppendRow(sb, "[In]", ins[i].name, inNames[i] ?? (inShape.isTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
+                AppendRow(sb, "in", ins[i].name, inNames[i] ?? (inShape.isTuple ? "in" + (i + 1) : "input"), DefaultLiteral(ins[i]));
             for (int i = 0; i < outs.Length; i++)
-                AppendRow(sb, "[Out]", outs[i].name, outNames[i] ?? (outShape.isTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
+                AppendRow(sb, "out", outs[i].name, outNames[i] ?? (outShape.isTuple ? "out" + (i + 1) : "result"), DefaultLiteral(outs[i]));
             return sb.ToString();
         }
 

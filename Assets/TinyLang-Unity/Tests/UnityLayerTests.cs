@@ -79,23 +79,23 @@ namespace Tiny.Unity.Tests
         public void GeneratedRowsAreNamedAfterTheField()
         {
             TinyUnityMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)> both = Make<TinyUnityMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)>>("both", "");
-            Assert.That(both.Code, Is.EqualTo("[In] string name = \"\"\n[In] int count = 0\n[Out] bool success = false\n[Out] int result = 0\n"));
+            Assert.That(both.Code, Is.EqualTo("in string name = \"\"\nin int count = 0\nout bool success = false\nout int result = 0\n"));
 
             TinyUnityMethod<TinyLangTestCombat, int, bool> single = Make<TinyUnityMethod<TinyLangTestCombat, int, bool>>("single", "result = true");
-            Assert.That(single.Code, Is.EqualTo("[In] int input = 0\n[Out] bool result = false\nresult = true"));
+            Assert.That(single.Code, Is.EqualTo("in int input = 0\nout bool result = false\nresult = true"));
 
             TinyUnityMethod<TinyLangTestCombat, None, (string label, int total)> noInput = Make<TinyUnityMethod<TinyLangTestCombat, None, (string label, int total)>>("noInput", "");
-            Assert.That(noInput.Code, Is.EqualTo("[Out] string label = \"\"\n[Out] int total = 0\n"));
+            Assert.That(noInput.Code, Is.EqualTo("out string label = \"\"\nout int total = 0\n"));
 
             // A subclass loses the tuple names: its rows get the defaults.
             DamageFormula sub = Make<DamageFormula>("subclass", "");
-            Assert.That(sub.Code, Is.EqualTo("[In] Vector2 in1 = (0, 0)\n[In] bool in2 = false\n[Out] float result = 0\n"));
+            Assert.That(sub.Code, Is.EqualTo("in Vector2 in1 = (0, 0)\nin bool in2 = false\nout float result = 0\n"));
         }
 
         [Test]
         public void CodeWithRowsIsNeverChanged()
         {
-            const string code = "[In] Vector2 dir = (1, 2)\n[Out] float result = 0\nresult = dir.x\n[In] int wrong";
+            const string code = "in Vector2 dir = (1, 2)\nout float result = 0\nresult = dir.x\nin int wrong";
             TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
                 { Code = code };
             Assert.That(f.RowsNeedSync(Field("named")), Is.False);
@@ -111,7 +111,7 @@ namespace Tiny.Unity.Tests
             TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
                 { Code = "result = 1" };
             Assert.That(f.Script.GetCompiled(), Is.Not.Null); // without the field, the rows get the default names
-            Assert.That(f.Code, Is.EqualTo("[In] Vector2 in1 = (0, 0)\n[In] bool in2 = false\n[Out] float result = 0\nresult = 1"));
+            Assert.That(f.Code, Is.EqualTo("in Vector2 in1 = (0, 0)\nin bool in2 = false\nout float result = 0\nresult = 1"));
         }
 
         // ---- Language -----------------------------------------------------------------------
@@ -139,7 +139,7 @@ namespace Tiny.Unity.Tests
             Assert.That(TinyLang.Get<UniLang>().Schema.FindType("Vector3").FindProperty("z"), Is.Not.Null);
             Dictionary<string, object> vars = new()
 	            { ["v"] = new Vector3(1, 2, 3) };
-            TinyLang.Run<UniLang>("[In] Vector3 v = (0, 0, 0)\n[Out] float o = 0\no = (-(v * 2) + (0, 0, 10)).z + Clamp(v.x, 0, 0.5)", vars);
+            TinyLang.Run<UniLang>("in Vector3 v = (0, 0, 0)\nout float o = 0\no = (-(v * 2) + (0, 0, 10)).z + Clamp(v.x, 0, 0.5)", vars);
             Assert.That(vars["o"], Is.EqualTo(4.5f));
         }
 
@@ -148,7 +148,7 @@ namespace Tiny.Unity.Tests
         {
             Dictionary<string, object> vars = new()
 	            { ["v"] = new Vector3(1.5f, -2.5f, 3) };
-            TinyLang.Run<UniLang>("[In] Vector3 v = (0, 0, 0)\n[Out] Vector2 flat = (0, 0)\n[Out] Vector2Int cell = (0, 0)\n[Out] Vector3Int r = (0, 0, 0)\n[Out] Vector3 sum = (0, 0, 0)\n" +
+            TinyLang.Run<UniLang>("in Vector3 v = (0, 0, 0)\nout Vector2 flat = (0, 0)\nout Vector2Int cell = (0, 0)\nout Vector3Int r = (0, 0, 0)\nout Vector3 sum = (0, 0, 0)\n" +
                 "flat = (Vector2) v\ncell = (Vector2Int) flat + (1, 1) * 2\nr = Round(v) + (Vector3Int) cell\nsum = v + r", vars);
             Assert.That(vars["flat"], Is.EqualTo(new Vector2(1.5f, -2.5f)));
             Assert.That(vars["cell"], Is.EqualTo(new Vector2Int(3, 0)));
@@ -169,7 +169,7 @@ namespace Tiny.Unity.Tests
         public void UniMethodRunsEndToEnd()
         {
             TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = Make<TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float>>("named",
-                "[Ref] IStats stats\nfloat m = isCrit ? 2.5 : 1\nfloat damage = Max(0, Attack(stats) * m - Armor(stats))\nresult = damage + hitDir.x");
+                "link IStats stats\nfloat m = isCrit ? 2.5 : 1\nfloat damage = Max(0, Attack(stats) * m - Armor(stats))\nresult = damage + hitDir.x");
             TestStats goblin = Stats(40, 8);
             f.refs.Add(new()
                 { name = "stats", value = goblin, typeName = "IStats" });
@@ -189,7 +189,7 @@ namespace Tiny.Unity.Tests
         public void RefListsComeFromTheInspectorObjects()
         {
             TinyUnityMethod<TinyLangTestCombat, None, float> f = new()
-                { Code = "[Out] float result = 0\n[Ref] list<IStats> all\nfor (IStats s in all)\n\tresult += Attack(s)" };
+                { Code = "out float result = 0\nlink list<IStats> all\nfor (IStats s in all)\n\tresult += Attack(s)" };
             TestStats a = Stats(10, 0), b = Stats(5, 0);
             f.refs.Add(new()
                 { name = "all", typeName = "list<IStats>", items = new() { a, b } });
@@ -208,7 +208,7 @@ namespace Tiny.Unity.Tests
         public void MethodRunDebugPausesAtTheFieldsBreakpoints()
         {
             TinyUnityMethod<TinyLangTestCombat, int, int> f = new()
-                { Code = "[In] int input = 0\n[Out] int result = 0\nresult = input\nresult += 1" };
+                { Code = "in int input = 0\nout int result = 0\nresult = input\nresult += 1" };
             f.breakpoints.Add(4);
             Assert.That(f.Run(1), Is.EqualTo(2));
             f.RunDebug(10);
@@ -230,8 +230,8 @@ namespace Tiny.Unity.Tests
         [Test]
         public void RunTakesUnityValuesByName()
         {
-            const string code = "[In] Vector2 dir = (0, 0)\n[Out] Vector2 push = (0, 0)\n[Out] float damage = 0\n" +
-                                "[Ref] IStats stats\npush = dir * 2\ndamage = Attack(stats) - Armor(stats)";
+            const string code = "in Vector2 dir = (0, 0)\nout Vector2 push = (0, 0)\nout float damage = 0\n" +
+                                "link IStats stats\npush = dir * 2\ndamage = Attack(stats) - Armor(stats)";
             TestStats goblin = Stats(40, 8);
             GameObject go = new("not stats");
             try
@@ -286,7 +286,7 @@ namespace Tiny.Unity.Tests
         public void EditorRunUsesTheRowDefaults()
         {
             TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
-                { Code = "[Out] float result = 0\n[In] Vector2 hitDir = (5, 0)\n[In] bool isCrit = true\nresult = hitDir.x + (isCrit ? 100 : 0)" };
+                { Code = "out float result = 0\nin Vector2 hitDir = (5, 0)\nin bool isCrit = true\nresult = hitDir.x + (isCrit ? 100 : 0)" };
             CompiledScript script = f.Script.GetCompiled();
             Execution run = f.Script.GetExecution(script);
             run.Start();
@@ -298,7 +298,7 @@ namespace Tiny.Unity.Tests
         public void RowErrorsPointAtTheRowsLine()
         {
             TinyUnityMethod<TinyLangTestCombat, int, bool> f = new()
-                { Code = "[Out] bool result = false\n[In] int input = 1.5\nresult = true" };
+                { Code = "out bool result = false\nin int input = 1.5\nresult = true" };
             Assert.That(f.Script.GetCompiled(), Is.Null);
             Diagnostic d = f.Script.LastCompileResult.Errors.Single();
             Assert.That(d.Line, Is.EqualTo(2));

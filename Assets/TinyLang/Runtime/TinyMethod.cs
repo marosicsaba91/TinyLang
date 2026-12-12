@@ -7,11 +7,11 @@ namespace Tiny
     /// <summary>
     /// A typed script that runs to completion in one call, usable from any C# host. Waits and fork are
     /// compile errors. TIn / TOut: a tuple for several values, the plain type for one value,
-    /// System.ValueTuple (alias it as None) for nothing. The source holds the [In] / [Out] rows
+    /// System.ValueTuple (alias it as None) for nothing. The source holds the in / out rows
     /// (matched to TIn / TOut by position) and the code:
     /// <code>
     /// TinyMethod&lt;TinyLang, (int a, int b), int&gt; add = new TinyMethod&lt;TinyLang, (int a, int b), int&gt;(
-    ///     "[In] int a = 0\n[In] int b = 0\n[Out] int result = 0\nresult = a + b");
+    ///     "in int a = 0\nin int b = 0\nout int result = 0\nresult = a + b");
     /// int sum = add.Run((2, 3));
     /// </code>
     /// In Unity, use the serialized TinyUnityMethod field.
@@ -69,7 +69,7 @@ namespace Tiny
     /// A typed script that runs over time, usable from any C# host: it may wait ('wait Seconds(1)',
     /// 'wait until c', 'wait UntilChange(x)', C# coroutines and host callbacks) and can be paused, stepped and
     /// stopped. It runs synchronously until it waits; each wait resumes it itself, at once (an event)
-    /// or on a tick of its ticker: the host calls <see cref="Tick"/> for the ticking waits. The source holds the [In] / [Out] rows and the code. In Unity,
+    /// or on a tick of its ticker: the host calls <see cref="Tick"/> for the ticking waits. The source holds the in / out rows and the code. In Unity,
     /// use the serialized TinyUnityCoroutine field, which the shared runner ticks every frame.
     /// </summary>
     public class TinyCoroutine<TLang, TIn, TOut> : TinyScript<TLang, TIn, TOut> where TLang : TinyLang, new()

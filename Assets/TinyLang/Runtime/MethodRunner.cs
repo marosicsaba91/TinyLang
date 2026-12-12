@@ -7,7 +7,7 @@ namespace Tiny.Runtime
     public sealed class MethodResult
     {
         public ExecutionStatus status;
-        /// <summary>The [Out] values by position. On failure: their values at the moment of the error.</summary>
+        /// <summary>The out values by position. On failure: their values at the moment of the error.</summary>
         public object[] outputs;
         public RuntimeError error;
         public int steps;
@@ -38,9 +38,9 @@ namespace Tiny.Runtime
 
         /// <summary>
         /// Compiles <paramref name="code"/> as a method and runs it once, with its variables passed by
-        /// name. Every [In] row and every "[Ref] T name" line reads the entry of its name: a
+        /// name. Every in row and every "link T name" line reads the entry of its name: a
         /// missing entry or a value of the wrong type throws an <see cref="ArgumentException"/>, keys
-        /// the script doesn't use are ignored. When the run finishes, each [Out] row's value is written
+        /// the script doesn't use are ignored. When the run finishes, each out row's value is written
         /// into <paramref name="variables"/> under its name. Compile and runtime errors throw an
         /// <see cref="InvalidOperationException"/>.
         ///

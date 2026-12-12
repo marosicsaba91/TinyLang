@@ -164,15 +164,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.RowsSample
   damage:
-    code: '[In] float attack = 40
+    code: 'in float attack = 40
 
-      [In] float armor = 8
+      in float armor = 8
 
-      [In] bool isCrit = false
+      in bool isCrit = false
 
       float multiplier = isCrit ? 2 : 1
 
-      [Out] float damage = Max(0, attack * multiplier - armor)'
+      out float damage = Max(0, attack * multiplier - armor)'
     inputs: []
     outputs: []
     refs: []
@@ -223,7 +223,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.ConditionsSample
   grade:
-    code: "[In] int score = 72\n[In] bool bonus = false\n[Out] string grade = \"\"\nint total = bonus ? score + 10 : score\nif (total >= 90)\n\tgrade = \"A\"\nelse if (total >= 75)\n\tgrade = \"B\"\nelse if (total >= 50 | bonus)\n\tgrade = \"C\"\nelse\n\tgrade = \"F\""
+    code: "in int score = 72\nin bool bonus = false\nout string grade = \"\"\nint total = bonus ? score + 10 : score\nif (total >= 90)\n\tgrade = \"A\"\nelse if (total >= 75)\n\tgrade = \"B\"\nelse if (total >= 50 | bonus)\n\tgrade = \"C\"\nelse\n\tgrade = \"F\""
     inputs: []
     outputs: []
     refs: []
@@ -274,7 +274,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.LoopsSample
   count:
-    code: "[In] int max = 10\n[Out] int evens = 0\n[Out] int odds = 0\nfor (int i = 1; i <= max; i++)\n\tif (i % 2 == 0)\n\t\tevens++\n\telse\n\t\todds++\n// Collatz: halve even numbers, else 3n + 1, until 1\n[Out] int steps = 0\nint n = max\nwhile (n > 1)\n\tn = n % 2 == 0 ? n / 2 : 3 * n + 1\n\tsteps++"
+    code: "in int max = 10\nout int evens = 0\nout int odds = 0\nfor (int i = 1; i <= max; i++)\n\tif (i % 2 == 0)\n\t\tevens++\n\telse\n\t\todds++\n// Collatz: halve even numbers, else 3n + 1, until 1\nout int steps = 0\nint n = max\nwhile (n > 1)\n\tn = n % 2 == 0 ? n / 2 : 3 * n + 1\n\tsteps++"
     inputs: []
     outputs: []
     refs: []
@@ -327,13 +327,13 @@ MonoBehaviour:
   average:
     code: '// Variables keep their values between runs: += adds to what the last run left (Reset clears it)
 
-      [In] float value = 1
+      in float value = 1
 
       int count += 1
 
       float sum += value
 
-      [Out] float average = sum / count'
+      out float average = sum / count'
     inputs: []
     outputs: []
     refs: []
@@ -384,7 +384,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.ReturnSample
   isPrime:
-    code: "[In] int number = 17\n[Out] bool isPrime = false\nif (number < 2)\n\treturn\nfor (int d = 2; d * d <= number; d++)\n\tif (number % d == 0)\n\t\treturn\nisPrime = true"
+    code: "in int number = 17\nout bool isPrime = false\nif (number < 2)\n\treturn\nfor (int d = 2; d * d <= number; d++)\n\tif (number % d == 0)\n\t\treturn\nisPrime = true"
     inputs: []
     outputs: []
     refs: []
@@ -435,7 +435,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.MathSample
   falloff:
-    code: '[In] float distance = 3
+    code: 'in float distance = 3
 
       float near = 2
 
@@ -445,7 +445,7 @@ MonoBehaviour:
 
       float t = Clamp01(Remap(distance, near, far, 0, 1))
 
-      [Out] float damage = Round(Lerp(100, 10, t * t), 1)'
+      out float damage = Round(Lerp(100, 10, t * t), 1)'
     inputs: []
     outputs: []
     refs: []
@@ -555,7 +555,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.VectorSample
   path:
-    code: '[In] float t = 0
+    code: 'in float t = 0
 
       Vector3 center = (-2.5, 0, 0)
 
@@ -569,7 +569,7 @@ MonoBehaviour:
 
       Vector3 offset = (wave.x, wave.y, 0)
 
-      [Out] Vector3 position = center + offset * radius'
+      out Vector3 position = center + offset * radius'
     inputs: []
     outputs: []
     refs: []
@@ -620,7 +620,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.WaitsSample
   countdown:
-    code: "[In] int from = 3\nfor (int i = from; i > 0; i--)\n\tLog(\"Launch in\", i)\n\twait Seconds(1)\nLog(\"Lift off!\")\nwait Frame()\nfloat launched = time\nwait until time > launched + 2\nLog(\"In orbit after\", Round(time - launched, 1))"
+    code: "in int from = 3\nfor (int i = from; i > 0; i--)\n\tLog(\"Launch in\", i)\n\twait Seconds(1)\nLog(\"Lift off!\")\nwait Frame()\nfloat launched = time\nwait until time > launched + 2\nLog(\"In orbit after\", Round(time - launched, 1))"
     inputs: []
     outputs: []
     refs: []
@@ -781,7 +781,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.RefSample
   behaviour:
-    code: "[Ref] Transform follower\n[Ref] Transform target\nfloat speed = 1;\nwhile (true)\n\tVector3 currentP= follower.Position\n\tVector3 targetP = target.Position\n\tVector3 nextP = MoveTowards(currentP, targetP, speed * deltaTime)\n\tfollower.Position = nextP\n\twait Frame()"
+    code: "link Transform follower\nlink Transform target\nfloat speed = 1;\nwhile (true)\n\tVector3 currentP= follower.Position\n\tVector3 targetP = target.Position\n\tVector3 nextP = MoveTowards(currentP, targetP, speed * deltaTime)\n\tfollower.Position = nextP\n\twait Frame()"
     inputs: []
     outputs: []
     refs:
@@ -897,7 +897,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.RefSample
   behaviour:
-    code: "[Ref] Transform self\nfloat smoothTime = 0.1\nfloat boundX = 5\nfloat boundY = 3\n\nVector3 velocity\nVector3 current = self.Position\n\nwhile (true)\n\tVector3 goal = (Random(-boundX, boundX), Random(-boundY, boundY), 0)\n\twhile (Distance(current, goal) > 0.01) \n\t\tcurrent = self.Position\n\t\tself.Position = SmoothDamp(current, goal, velocity, smoothTime)\n\t\twait Frame()\n\tfloat waitTime = Random(0.5, 2)\n\twait Seconds(waitTime);"
+    code: "link Transform self\nfloat smoothTime = 0.1\nfloat boundX = 5\nfloat boundY = 3\n\nVector3 velocity\nVector3 current = self.Position\n\nwhile (true)\n\tVector3 goal = (Random(-boundX, boundX), Random(-boundY, boundY), 0)\n\twhile (Distance(current, goal) > 0.01) \n\t\tcurrent = self.Position\n\t\tself.Position = SmoothDamp(current, goal, velocity, smoothTime)\n\t\twait Frame()\n\tfloat waitTime = Random(0.5, 2)\n\twait Seconds(waitTime);"
     inputs: []
     outputs: []
     refs:
@@ -951,7 +951,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.CollectionsSample
   rate:
-    code: "[In] list<int> scores = [1,10,10,10]\n[Out] int best = 0\n[Out] list<int> passed = [1,2,3,3,3,3]\n[Out] map<string, int> grades  = [\"a\":1, \"b\":2, \"c\":3]\nset<int> seen = [1,2,3,4,4,4]\nfor (int s in scores)\n\tif (seen.Contains(s))\n\t\tLog(\"again\", s)\n\tseen.Add(s)\n\tif (s > best)\n\t\tbest = s\n\tif (s >= 50)\n\t\tpassed.Add(s)\n\tstring g = s >= 90 ? \"A\" : s >= 70 ? \"B\" : s >= 50 ? \"C\" : \"F\"\n\tif (grades.ContainsKey(g))\n\t\tgrades[g] += 1\n\telse\n\t\tgrades.Add(g: 1)\nLog(\"END\")"
+    code: "in list<int> scores = [1,10,10,10]\nout int best = 0\nout list<int> passed = [1,2,3,3,3,3]\nout map<string, int> grades  = [\"a\":1, \"b\":2, \"c\":3]\nset<int> seen = [1,2,3,4,4,4]\nfor (int s in scores)\n\tif (seen.Contains(s))\n\t\tLog(\"again\", s)\n\tseen.Add(s)\n\tif (s > best)\n\t\tbest = s\n\tif (s >= 50)\n\t\tpassed.Add(s)\n\tstring g = s >= 90 ? \"A\" : s >= 70 ? \"B\" : s >= 50 ? \"C\" : \"F\"\n\tif (grades.ContainsKey(g))\n\t\tgrades[g] += 1\n\telse\n\t\tgrades.Add(g: 1)\nLog(\"END\")"
     inputs: []
     outputs: []
     refs: []
@@ -970,11 +970,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.ColorSample
   sky:
-    code: '[In] float t = 0
+    code: 'in float t = 0
 
       float pulse = (Sin(t) + 1) / 2
 
-      [Out] Color sky = (0.1, 0.2 + pulse * 0.2, 0.35 + pulse * 0.35)'
+      out Color sky = (0.1, 0.2 + pulse * 0.2, 0.35 + pulse * 0.35)'
     inputs: []
     outputs: []
     refs: []
@@ -1026,7 +1026,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.EnumSample
   today: 1
   forecast:
-    code: "[In] Weather today = Weather.Cloudy\n[Out] Weather tomorrow = Weather.Sunny\n[Out] string report = \"\"\nif (today == Weather.Stormy)\n\ttomorrow = Weather.Sunny\nelse\n\ttomorrow = Weather(today.Value + 1)\nfor (Weather w in Weather.All())\n\tif (w == tomorrow)\n\t\treport += \"[\" + w + \"] \"\n\telse\n\t\treport += w + \" \""
+    code: "in Weather today = Weather.Cloudy\nout Weather tomorrow = Weather.Sunny\nout string report = \"\"\nif (today == Weather.Stormy)\n\ttomorrow = Weather.Sunny\nelse\n\ttomorrow = Weather(today.Value + 1)\nfor (Weather w in Weather.All())\n\tif (w == tomorrow)\n\t\treport += \"[\" + w + \"] \"\n\telse\n\t\treport += w + \" \""
     inputs: []
     outputs: []
     refs: []

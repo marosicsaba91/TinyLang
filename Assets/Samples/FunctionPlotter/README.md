@@ -30,8 +30,8 @@ so nothing else from UniLang is visible:
 - `PI` and `time` (read-only globals)
 - `Vector3` literals: `point = (x, y, z)`
 
-The signature is `UniMethod<PlotLang, float, Vector3>`; the code names its rows `[In] float t` and
-`[Out] Vector3 point`.
+The signature is `UniMethod<PlotLang, float, Vector3>`; the code names its rows `in float t` and
+`out Vector3 point`.
 
 ## Scripts
 

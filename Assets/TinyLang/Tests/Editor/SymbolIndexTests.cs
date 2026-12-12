@@ -16,7 +16,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VariableReferences()
         {
-            string code = "[In] float a\nfloat b = a * 2\nif (b > 1)\n\tb += a\nfor (int i = 0; i < 3; i++)\n\tb = b + i";
+            string code = "in float a\nfloat b = a * 2\nif (b > 1)\n\tb += a\nfor (int i = 0; i < 3; i++)\n\tb = b + i";
             SymbolIndex index = Index(code, out _);
             SymbolReference at = index.At(code.IndexOf("b =", System.StringComparison.Ordinal));
             Assert.That(at.Symbol, Is.InstanceOf<VariableSymbol>());
@@ -31,7 +31,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TypesFunctionsAndMembers()
         {
-            string code = "[Ref] IStats s\nVector2 v = (1, 2)\nfloat x = v.x + Attack(s) + time\nlist<int> l = []";
+            string code = "link IStats s\nVector2 v = (1, 2)\nfloat x = v.x + Attack(s) + time\nlist<int> l = []";
             SymbolIndex index = Index(code, out LanguageSchema lang);
             Assert.That(index.At(code.IndexOf("Vector2", System.StringComparison.Ordinal)).Symbol, Is.SameAs(lang.FindType("Vector2")));
             Assert.That(index.At(code.IndexOf("x +", System.StringComparison.Ordinal)).Symbol, Is.SameAs(lang.FindType("Vector2").FindProperty("x")));

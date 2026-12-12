@@ -5,7 +5,7 @@ namespace Tiny.Compiler
 {
     /// <summary>
     /// Code formatting (the editor's Format code): one space around binary operators, '=' and the conditional's
-    /// '?' ':', after a comma, a for header's ';', a keyword, a cast and a header row's ']', and before a '//'
+    /// '?' ':', after a comma, a for header's ';', a keyword, a cast, and before a '//'
     /// comment; a pair's ':' only gets the space after it; no space anywhere else between tokens. Indentation,
     /// strings and comment text stay as they are; trailing spaces go and runs of blank lines become one.
     /// </summary>

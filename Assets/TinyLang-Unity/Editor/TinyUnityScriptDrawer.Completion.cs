@@ -52,7 +52,7 @@ namespace Tiny.Editor
 		const int _completionRows = 8;
 
 		static readonly string[] _keywords =
-			{ "if", "else", "while", "loop", "for", "in", "fork", "stop", "break", "continue", "return", "wait", "until", "all", "any", "true", "false" };
+			{ "if", "else", "while", "loop", "for", "in", "out", "link", "fork", "stop", "break", "continue", "return", "wait", "until", "all", "any", "true", "false" };
 
 		static bool IdentChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 

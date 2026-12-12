@@ -58,7 +58,7 @@ namespace Tiny.Compiler.Tests
             }
         }
 
-        const string spawners = "[In] ISpawnPoint p\n[In] IEnemy e\n";
+        const string spawners = "in ISpawnPoint p\nin IEnemy e\n";
 
         [Test]
         public void ForkedCallsRunInParallel()
@@ -81,7 +81,7 @@ namespace Tiny.Compiler.Tests
         public void ForkBlockRunsUntilStopped()
         {
             Level lv = new();
-            Execution run = lv.Start("[Ref] ILight alarm\ntask fx = fork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\twait Seconds(1.5)\nwait Seconds(4)\nstop fx\nLog(\"stopped\")");
+            Execution run = lv.Start("link ILight alarm\ntask fx = fork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\twait Seconds(1.5)\nwait Seconds(4)\nstop fx\nLog(\"stopped\")");
             lv.RunAll(run, 0.5f);
             Assert.That(lv.log.Count(l => l.StartsWith("flash")), Is.EqualTo(3));
             Assert.That(lv.log.Last(), Is.EqualTo("stopped"));
@@ -95,7 +95,7 @@ namespace Tiny.Compiler.Tests
         public void ReturnStopsTheTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("[Ref] ILight alarm\nfork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\twait Seconds(1)\nwait Seconds(1.5)\nreturn\nLog(\"after\")");
+            Execution run = lv.Start("link ILight alarm\nfork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\twait Seconds(1)\nwait Seconds(1.5)\nreturn\nLog(\"after\")");
             lv.RunAll(run, 0.5f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(run.Tasks[0].IsFinished, Is.True);
@@ -152,7 +152,7 @@ namespace Tiny.Compiler.Tests
         public void TasksShareTopLevelVariables()
         {
             Level lv = new();
-            Execution run = lv.Start("[Out] int n = 0\nint step = 5\ntask t = fork\n\twait Frame()\n\tn += step\ntask u = fork\n\tn += 1\nwait all t, u\nn *= 10");
+            Execution run = lv.Start("out int n = 0\nint step = 5\ntask t = fork\n\twait Frame()\n\tn += step\ntask u = fork\n\tn += 1\nwait all t, u\nn *= 10");
             lv.RunAll(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo(60));
         }
@@ -161,7 +161,7 @@ namespace Tiny.Compiler.Tests
         public void WaitAllTakesAListOfTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("[Out] int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(0.45)\nlist<task> all = [a, b]\nfloat p = wait all all\nn = 1");
+            Execution run = lv.Start("out int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(0.45)\nlist<task> all = [a, b]\nfloat p = wait all all\nn = 1");
             run.Tick(0);
             run.Tick(0.1f);
             Assert.That(run.CurrentWait.Progress, Is.EqualTo((0.4f + 0.1f / 0.45f) / 2).Within(1e-4f));
@@ -174,7 +174,7 @@ namespace Tiny.Compiler.Tests
         public void WaitAnyTakesAListOfTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("[Out] int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(5)\nlist<task> all = [a, b]\nwait any all\nn = IsRunning(b) ? 1 : 2\nstop b");
+            Execution run = lv.Start("out int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(5)\nlist<task> all = [a, b]\nwait any all\nn = IsRunning(b) ? 1 : 2\nstop b");
             lv.RunAll(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo(1));
             Assert.That(lv.time, Is.LessThan(1));
@@ -519,7 +519,7 @@ namespace Tiny.Compiler.Tests
         public void RefCollectionsComeFromTheRefs()
         {
             Level lv = new();
-            Execution run = lv.Start("[Ref] list<ILight> lamps\n[Ref] map<string, ILight> named\nfor (ILight l in lamps)\n\tFlash(l, 1)\nFlash(named[\"b\"], 2)\nLog(\"\" + lamps.Count)");
+            Execution run = lv.Start("link list<ILight> lamps\nlink map<string, ILight> named\nfor (ILight l in lamps)\n\tFlash(l, 1)\nFlash(named[\"b\"], 2)\nLog(\"\" + lamps.Count)");
             run.refs["lamps"] = new List<object> { "x", "y" };
             run.refs["named"] = new Dictionary<string, object> { { "b", "z" } };
             lv.RunAll(run);

@@ -32,7 +32,7 @@ namespace Tiny.Compiler
         // Index of the first token of the statement being parsed. A token that starts a new line
         // only ends a statement when it is not that statement's own first token.
         int _statementStart;
-        /// <summary>The script being parsed: [In] / [Out] rows found among the top-level lines go to its header.</summary>
+        /// <summary>The script being parsed: in / out rows found among the top-level lines go to its header.</summary>
         Script _script;
 
         static readonly LanguageSchema BuiltInTypes = new();
@@ -204,21 +204,21 @@ namespace Tiny.Compiler
             return script;
         }
 
-        /// <summary>[In] Type name = literal. Returns null when the row is too broken to use.</summary>
-        bool IsRefRow => Current.kind == TokenKind.OpenBracket && Peek(1).kind == TokenKind.Identifier && Peek(1).text == "Ref";
+        /// <summary>"in", "out" or "link" before a type, at a line's start: a row.</summary>
+        bool IsRowStart => Current.kind == TokenKind.Identifier && Current.text is "in" or "out" or "link" && Peek(1).kind == TokenKind.Identifier;
 
-        /// <summary>[Ref] Type name: a top-level declaration whose object is set in the Inspector.</summary>
-        VariableDeclaration ParseRefRow()
+        bool IsLinkRow => IsRowStart && Current.text == "link";
+
+        /// <summary>link Type name: a top-level declaration whose object is set in the Inspector.</summary>
+        VariableDeclaration ParseLinkRow()
         {
-            Token open = Next(); // [
-            Next(); // Ref
-            if (Expect(TokenKind.CloseBracket, "']'") == null) { SkipRestOfStatement(); return null; }
+            Token keyword = Next(); // link
             NameToken type = ExpectTypeName();
             Token name = type != null ? ExpectName() : null;
             if (name == null) { SkipRestOfStatement(); return null; }
             if (Current.kind == TokenKind.Assign)
             {
-                Error(Current.span, "A [Ref] row has no value: its object is set in the Inspector");
+                Error(Current.span, "A link row has no value: its object is set in the Inspector");
                 SkipRestOfStatement();
             }
             return new VariableDeclaration
@@ -226,34 +226,21 @@ namespace Tiny.Compiler
                 TypeName = type,
                 Name = new(name.text, name.span),
                 IsRef = true,
-                Span = From(open),
+                Span = From(keyword),
             };
         }
 
+        /// <summary>in Type name = literal, or out Type name = value. Returns null when the row is too broken to use.</summary>
         HeaderRow ParseHeaderRow()
         {
-            Token open = Next(); // [
-            var row = new HeaderRow();
-            Token kind = Current;
-            if (kind.kind == TokenKind.Identifier && (kind.text == "In" || kind.text == "Out"))
-            {
-                row.IsOutput = kind.text == "Out";
-                Next();
-            }
-            else
-            {
-                Error(kind.span, "Expected In, Out or Ref: [In], [Out] or [Ref]");
-                SkipRestOfStatement();
-                return null;
-            }
-            if (Expect(TokenKind.CloseBracket, "']'") == null) { SkipRestOfStatement(); return null; }
-
+            Token keyword = Next(); // in / out
+            var row = new HeaderRow { IsOutput = keyword.text == "out" };
             NameToken type = ExpectTypeName();
             if (type == null) { SkipRestOfStatement(); return null; }
             if (Current.kind == TokenKind.Assign || IsStatementEnd(Current.kind))
             {
-                // "[Out] result = 5": the attribute only goes on the line that declares the row.
-                Error(TextSpan.Cover(open.span, type.Span), $"[In] and [Out] only go on the line that declares the row, with its type: [{kind.text}] Type {type.Text}. Other lines use the name alone");
+                // "out result = 5": the keyword only goes on the line that declares the row.
+                Error(TextSpan.Cover(keyword.span, type.Span), $"'{keyword.text}' only goes on the line that declares the row, with its type: {keyword.text} Type {type.Text}. Other lines use the name alone");
                 SkipRestOfStatement();
                 return null;
             }
@@ -264,7 +251,7 @@ namespace Tiny.Compiler
 
             if (Match(TokenKind.Assign))
                 row.Default = ParseInitializer();
-            row.Span = From(open);
+            row.Span = From(keyword);
             return row;
         }
 
@@ -340,6 +327,13 @@ namespace Tiny.Compiler
             try
             {
                 Token first = Current;
+                if (IsRowStart)
+                {
+                    Error(first.span, "in, out and link rows can't be inside a block: write them with no indentation");
+                    if (IsLinkRow) ParseLinkRow();
+                    else ParseHeaderRow();
+                    return new ErrorStatement { Span = From(first) };
+                }
                 switch (first.kind)
                 {
                     case TokenKind.If: return ParseIf();
@@ -350,11 +344,6 @@ namespace Tiny.Compiler
                     case TokenKind.Return: return new ReturnStatement { Span = Next().span };
                     case TokenKind.Break: return new BreakStatement { Span = Next().span };
                     case TokenKind.Continue: return new ContinueStatement { Span = Next().span };
-                    case TokenKind.OpenBracket:
-                        Error(first.span, "[In], [Out] and [Ref] rows can't be inside a block: write them with no indentation");
-                        if (IsRefRow) ParseRefRow();
-                        else ParseHeaderRow();
-                        return new ErrorStatement { Span = From(first) };
                     case TokenKind.Else:
                         Error(first.span, "'else' without a matching 'if'");
                         Next();
@@ -610,20 +599,20 @@ namespace Tiny.Compiler
                     SkipSeparators();
                     continue;
                 }
-                if (!inBlock && IsRefRow)
+                if (!inBlock && IsLinkRow)
                 {
-                    Statement s = ParseRefRow();
+                    Statement s = ParseLinkRow();
                     if (s != null) statements.Add(s);
                 }
-                else if (!inBlock && Current.kind == TokenKind.OpenBracket)
+                else if (!inBlock && IsRowStart)
                 {
-                    // An [In] / [Out] row: any top-level line, in any place among the code lines.
+                    // An in / out row: any top-level line, in any place among the code lines.
                     _statementStart = _pos;
                     HeaderRow row = ParseHeaderRow();
                     if (row != null)
                     {
                         _script.Header.Add(row);
-                        // An [Out] row's value may be computed (checked and run at the row's line).
+                        // An out row's value may be computed (checked and run at the row's line).
                         if (row.IsOutput && row.Default != null && !TypeChecker.IsLiteral(row.Default))
                         {
                             row.Computed = row.Default;

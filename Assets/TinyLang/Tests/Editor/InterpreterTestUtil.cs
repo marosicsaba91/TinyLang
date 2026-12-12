@@ -66,11 +66,11 @@ namespace Tiny.Compiler.Tests
             return r;
         }
 
-        /// <summary>Evaluates one expression into an [Out] of the given type.</summary>
+        /// <summary>Evaluates one expression into an out of the given type.</summary>
         public static object Eval(string type, string expression, LanguageSchema lang = null)
         {
             string defaultValue = type == "string" ? "\"\"" : type == "bool" ? "false" : type.StartsWith("Vector2") ? "(0, 0)" : type.StartsWith("Vector3") ? "(0, 0, 0)" : "0";
-            string source = $"[In] int i3 = 3\n[In] int i7 = 7\n[In] float f2 = 2.5\n[In] bool yes = true\n[In] bool no = false\n[Out] {type} o = {defaultValue}\no = {expression}";
+            string source = $"in int i3 = 3\nin int i7 = 7\nin float f2 = 2.5\nin bool yes = true\nin bool no = false\nout {type} o = {defaultValue}\no = {expression}";
             return RunOk(source, lang ?? new CombatRuntime().lang).outputs[0];
         }
     }

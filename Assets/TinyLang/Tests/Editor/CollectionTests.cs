@@ -18,19 +18,19 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ListLiteralIndexAndCount()
         {
-            Assert.That(Out("[Out] int o\nlist<int> l = [4, 5, 6]\no = l[1] * 10 + l.Count"), Is.EqualTo(53));
+            Assert.That(Out("out int o\nlist<int> l = [4, 5, 6]\no = l[1] * 10 + l.Count"), Is.EqualTo(53));
         }
 
         [Test]
         public void ListLiteralConvertsItemsToTheTargetType()
         {
-            Assert.That(Out("[Out] float o\nlist<float> l = [1, 2.5]\no = l[0] + l[1]"), Is.EqualTo(3.5f));
+            Assert.That(Out("out float o\nlist<float> l = [1, 2.5]\no = l[0] + l[1]"), Is.EqualTo(3.5f));
         }
 
         [Test]
         public void ListMethods()
         {
-            const string src = "[Out] string o\nlist<int> l = []\nl.Add(3)\nl.Add(5)\nl.Insert(0, 1)\nl.Remove(5)\nl.Add(9)\nl.RemoveAt(1)\n" +
+            const string src = "out string o\nlist<int> l = []\nl.Add(3)\nl.Add(5)\nl.Insert(0, 1)\nl.Remove(5)\nl.Add(9)\nl.RemoveAt(1)\n" +
                                "o = l + \" \" + l.Contains(9) + \" \" + l.IndexOf(9) + \" \" + l.IndexOf(7)";
             Assert.That(Out(src), Is.EqualTo("[1, 9] true 1 -1"));
         }
@@ -38,25 +38,25 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void IndexAssignmentAndCompound()
         {
-            Assert.That(Out("[Out] string o\nlist<int> l = [1, 2, 3]\nl[0] = 7\nl[1] += 5\nl[2]++\no = \"\" + l"), Is.EqualTo("[7, 7, 4]"));
+            Assert.That(Out("out string o\nlist<int> l = [1, 2, 3]\nl[0] = 7\nl[1] += 5\nl[2]++\no = \"\" + l"), Is.EqualTo("[7, 7, 4]"));
         }
 
         [Test]
         public void AssignmentSharesTheList()
         {
-            Assert.That(Out("[Out] int o\nlist<int> a = [1]\nlist<int> b = a\nb.Add(2)\no = a.Count"), Is.EqualTo(2));
+            Assert.That(Out("out int o\nlist<int> a = [1]\nlist<int> b = a\nb.Add(2)\no = a.Count"), Is.EqualTo(2));
         }
 
         [Test]
         public void ADeclarationWithoutValueIsAnEmptyList()
         {
-            Assert.That(Out("[Out] int o = 5\nlist<string> l\nl.Add(\"x\")\no = l.Count"), Is.EqualTo(1));
+            Assert.That(Out("out int o = 5\nlist<string> l\nl.Add(\"x\")\no = l.Count"), Is.EqualTo(1));
         }
 
         [Test]
         public void IndexOutOfRangeIsARuntimeError()
         {
-            MethodResult r = Fails("[Out] int o\nlist<int> l = [1, 2]\no = l[2]");
+            MethodResult r = Fails("out int o\nlist<int> l = [1, 2]\no = l[2]");
             Assert.That(r.status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(r.error.message, Does.Contain("Index 2 is out of range: the list has 2 items"));
         }
@@ -64,20 +64,20 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void NestedLists()
         {
-            Assert.That(Out("[Out] int o\nlist<list<int>> g = [[1, 2], [3]]\ng[1].Add(4)\no = g[1][1] + g.Count"), Is.EqualTo(6));
+            Assert.That(Out("out int o\nlist<list<int>> g = [[1, 2], [3]]\ng[1].Add(4)\no = g[1][1] + g.Count"), Is.EqualTo(6));
         }
 
         [Test]
         public void ForInGoesOverACopyWhenChangedThroughAnotherName()
         {
-            const string src = "[Out] int o\nlist<int> l = [1, 2, 3]\nlist<int> same = l\nfor (int x in l)\n\to += x\n\tsame.Add(x)\no = o * 100 + l.Count";
+            const string src = "out int o\nlist<int> l = [1, 2, 3]\nlist<int> same = l\nfor (int x in l)\n\to += x\n\tsame.Add(x)\no = o * 100 + l.Count";
             Assert.That(Out(src), Is.EqualTo(606));
         }
 
         [Test]
         public void ForInOverALiteral()
         {
-            Assert.That(Out("[Out] float o\nfor (float x in [1, 2.5])\n\to += x"), Is.EqualTo(3.5f));
+            Assert.That(Out("out float o\nfor (float x in [1, 2.5])\n\to += x"), Is.EqualTo(3.5f));
         }
 
         [Test]
@@ -96,7 +96,7 @@ namespace Tiny.Compiler.Tests
         public void RowsTakeAndGiveCSharpLists()
         {
             var given = new List<int> { 1, 2 };
-            MethodResult r = RunOk("[In] list<int> xs\n[Out] list<int> ys = []\nxs.Add(3)\nfor (int x in xs)\n\tys.Add(x * 2)", Lang(), given);
+            MethodResult r = RunOk("in list<int> xs\nout list<int> ys = []\nxs.Add(3)\nfor (int x in xs)\n\tys.Add(x * 2)", Lang(), given);
             Assert.That(given, Is.EqualTo(new[] { 1, 2, 3 }));
             Assert.That(r.outputs[0], Is.EqualTo(new List<int> { 2, 4, 6 }));
         }
@@ -104,13 +104,13 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RowDefaultLiteral()
         {
-            Assert.That(Out("[In] list<int> xs = [4, 5]\n[Out] int o = 0\no = xs[1]"), Is.EqualTo(5));
+            Assert.That(Out("in list<int> xs = [4, 5]\nout int o = 0\no = xs[1]"), Is.EqualTo(5));
         }
 
         [Test]
         public void ListEqualityIsIdentity()
         {
-            Assert.That(Out("[Out] string o\nlist<int> a = [1]\nlist<int> b = [1]\nlist<int> c = a\no = \"\" + (a == b) + (a == c)"), Is.EqualTo("falsetrue"));
+            Assert.That(Out("out string o\nlist<int> a = [1]\nlist<int> b = [1]\nlist<int> c = a\no = \"\" + (a == b) + (a == c)"), Is.EqualTo("falsetrue"));
         }
 
         // ---- Map ----------------------------------------------------------------------------
@@ -118,7 +118,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MapLiteralReadWriteAndMethods()
         {
-            const string src = "[Out] string o\nmap<string, int> m = [\"a\": 1, \"b\": 2]\nm.Add(\"c\": 3)\nm[\"a\"] += 10\n" +
+            const string src = "out string o\nmap<string, int> m = [\"a\": 1, \"b\": 2]\nm.Add(\"c\": 3)\nm[\"a\"] += 10\n" +
                                "m.Merge(\"d\": 4)\nm.Merge([\"d\": 5, \"e\": 6])\nm.Add([\"f\": 7])\nm[\"c\"] = 30\nm.Remove(\"b\")\n" +
                                "o = m + \" \" + m.Count + \" \" + m.ContainsKey(\"b\")";
             Assert.That(Out(src), Is.EqualTo("[\"a\": 11, \"c\": 30, \"d\": 5, \"e\": 6, \"f\": 7] 5 false"));
@@ -127,30 +127,30 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void IndexingAMissingKeyOnlyChanges()
         {
-            MethodResult r = Fails("[Out] int o\nmap<string, int> m = []\nm[\"x\"] = 1");
+            MethodResult r = Fails("out int o\nmap<string, int> m = []\nm[\"x\"] = 1");
             Assert.That(r.error.message, Does.Contain("The map has no key \"x\": add it with Add or Merge"));
         }
 
         [Test]
         public void AddingAKeyTwiceIsARuntimeError()
         {
-            MethodResult r = Fails("[Out] int o\nmap<string, int> m = [\"x\": 1]\nm.Add(\"x\": 2)");
+            MethodResult r = Fails("out int o\nmap<string, int> m = [\"x\": 1]\nm.Add(\"x\": 2)");
             Assert.That(r.error.message, Does.Contain("The map already has the key \"x\""));
         }
 
         [Test]
         public void AddingSeveralIsAllOrNothing()
         {
-            MethodResult r = Fails("[Out] int o\nmap<string, int> m = [\"x\": 1]\nm.Add([\"y\": 2, \"x\": 3])");
+            MethodResult r = Fails("out int o\nmap<string, int> m = [\"x\": 1]\nm.Add([\"y\": 2, \"x\": 3])");
             Assert.That(r.error.message, Does.Contain("nothing was added"));
-            Assert.That(Out("[Out] string o\nmap<string, int> m = [\"x\": 1]\nmap<string, int> n = [\"x\": 2, \"y\": 3]\nm.Merge(n)\no = \"\" + m"),
+            Assert.That(Out("out string o\nmap<string, int> m = [\"x\": 1]\nmap<string, int> n = [\"x\": 2, \"y\": 3]\nm.Merge(n)\no = \"\" + m"),
                 Is.EqualTo("[\"x\": 2, \"y\": 3]"));
         }
 
         [Test]
         public void MissingKeyIsARuntimeError()
         {
-            MethodResult r = Fails("[Out] int o\nmap<string, int> m = []\no = m[\"x\"]");
+            MethodResult r = Fails("out int o\nmap<string, int> m = []\no = m[\"x\"]");
             Assert.That(r.error.message, Does.Contain("The map has no key \"x\""));
         }
 
@@ -162,7 +162,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("for (string k, int v in m)\n\to += k + v", "a1b2")]
         public void ForInOverAMap(string loop, string expected)
         {
-            string src = "[Out] string o\nmap<string, int> m = [\"a\": 1, \"b\": 2]\n" + loop;
+            string src = "out string o\nmap<string, int> m = [\"a\": 1, \"b\": 2]\n" + loop;
             Assert.That(Out(src), Is.EqualTo(expected));
         }
 
@@ -171,7 +171,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void PairsAreWrittenKeyColonValue()
         {
-            const string src = "[Out] string o\npair<string, int> p = \"x\": 3\nlist<pair<string, int>> l = [p, (\"y\": 4)]\n" +
+            const string src = "out string o\npair<string, int> p = \"x\": 3\nlist<pair<string, int>> l = [p, (\"y\": 4)]\n" +
                                "for (pair<string, int> q in l)\n\to += q.key + q.value\no += \" \" + p";
             Assert.That(Out(src), Is.EqualTo("x3y4 \"x\": 3"));
         }
@@ -183,7 +183,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("pair<string, int> p = \"a\": 1\nmap<string, int> m = []\nm.Add(p)\nm.Merge(\"a\": 5)\no = \"\" + m", "[\"a\": 5]")]
         public void PairLiterals(string body, string expected)
         {
-            Assert.That(Out("[Out] string o\n" + body), Is.EqualTo(expected));
+            Assert.That(Out("out string o\n" + body), Is.EqualTo(expected));
         }
 
         // ---- Set ----------------------------------------------------------------------------
@@ -191,7 +191,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void SetLiteralAndMethods()
         {
-            const string src = "[Out] string o\nset<int> s = [1, 2, 2, 3]\ns.Add(3)\ns.Remove(1)\nint sum\nfor (int x in s)\n\tsum += x\n" +
+            const string src = "out string o\nset<int> s = [1, 2, 2, 3]\ns.Add(3)\ns.Remove(1)\nint sum\nfor (int x in s)\n\tsum += x\n" +
                                "o = s.Count + \" \" + s.Contains(2) + \" \" + s.Contains(1) + \" \" + sum";
             Assert.That(Out(src), Is.EqualTo("2 true false 5"));
         }
@@ -199,7 +199,7 @@ namespace Tiny.Compiler.Tests
         // ---- Together -----------------------------------------------------------------------
 
         /// <summary>The code of the Collections sample.</summary>
-        public const string Grades = "[In] list<int> scores\n[Out] int best = 0\n[Out] list<int> passed = []\n[Out] map<string, int> grades = []\n" +
+        public const string Grades = "in list<int> scores\nout int best = 0\nout list<int> passed = []\nout map<string, int> grades = []\n" +
                                      "set<int> seen = []\nfor (int s in scores)\n\tif (seen.Contains(s))\n\t\tLog(\"again\", s)\n\tseen.Add(s)\n" +
                                      "\tif (s > best)\n\t\tbest = s\n\tif (s >= 50)\n\t\tpassed.Add(s)\n" +
                                      "\tstring g = s >= 90 ? \"A\" : s >= 70 ? \"B\" : s >= 50 ? \"C\" : \"F\"\n" +

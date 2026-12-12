@@ -33,7 +33,7 @@ namespace Tiny.Editor
         public static string NumberHex => Pro ? "#B5CEA8" : "#098658";
         public static string StringHex => Pro ? "#CE9178" : "#A31515";
         public static string CommentHex => Pro ? "#6A9955" : "#008000";
-        public static string RefHex => Pro ? "#C586C0" : "#AF00DB";
+        public static string LinkHex => Pro ? "#C586C0" : "#AF00DB";
         public static string SideHex => Pro ? "#569CD6" : "#0000FF";
         public static string PlainHex => Pro ? "#D4D4D4" : "#1E1E1E";
 
@@ -217,7 +217,7 @@ namespace Tiny.Editor
 
         const string KeepPlayModeEditsPref = "TinyLang.KeepPlayModeEdits";
 
-        /// <summary>The code and [Ref] objects of fields on scene MonoBehaviours, changed in play mode, are kept when it ends.</summary>
+        /// <summary>The code and link objects of fields on scene MonoBehaviours, changed in play mode, are kept when it ends.</summary>
         public static bool KeepPlayModeEdits
         {
             get => EditorPrefs.GetBool(KeepPlayModeEditsPref, true);
@@ -369,16 +369,16 @@ namespace Tiny.Editor
                 case TokenKind.StringLiteral:
                     return StringHex;
                 case TokenKind.Identifier:
+                    if ((previous == null || tok.PrecededByNewLine) && next != null && next.kind == TokenKind.Identifier && !next.PrecededByNewLine)
+                    {
+                        // The in / out / link row keywords, in the Vars view's role colors.
+                        if (tok.text == "link") return LinkHex;
+                        if (tok.text == "in") return NumberHex;
+                        if (tok.text == "out") return StringHex;
+                    }
                     if (tok.text == TypeChecker.ProgressName || tok.text == "in") return KeywordHex; // the built-in 'prog', for (x in list)
                     if (previous != null && previous.kind == TokenKind.Wait && Parser.IsWaitForm(tok.text)) return KeywordHex; // wait until / all / any
                     if (LanguageSchema.IsGenericName(tok.text)) return tok.text == "pair" ? ValueTypeHex : TypeHex;
-                    if (next != null && next.kind == TokenKind.CloseBracket && previous != null && previous.kind == TokenKind.OpenBracket)
-                    {
-                        // The [In] / [Out] / [Ref] tags, in the Vars view's role colors.
-                        if (tok.text == "Ref") return RefHex;
-                        if (tok.text == "In") return NumberHex;
-                        if (tok.text == "Out") return StringHex;
-                    }
                     if (schema != null && schema.FindType(tok.text) is TinyType type) return TypeHexOf(type);
                     if (next != null && next.kind == TokenKind.OpenParen) return FunctionHex;
                     return VariableHex;

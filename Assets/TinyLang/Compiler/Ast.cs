@@ -41,7 +41,7 @@ namespace Tiny.Compiler
         public bool UsesProgress;
     }
 
-    /// <summary>[In] Vector2 hitDir = (1, 0)  or  [Out] float damage = 0  or  [Out] float damage = a * 2</summary>
+    /// <summary>in Vector2 hitDir = (1, 0)  or  out float damage = 0  or  out float damage = a * 2</summary>
     public sealed class HeaderRow : Node
     {
         public bool IsOutput;
@@ -49,13 +49,13 @@ namespace Tiny.Compiler
         public NameToken Name;
         /// <summary>The literal value; null when the row has no "= value" or its value is computed.</summary>
         public Expression Default;
-        /// <summary>The value of an [Out] row that is not a literal ("[Out] float r = Max(0, a)"), computed when its line runs.</summary>
+        /// <summary>The value of an out row that is not a literal ("out float r = Max(0, a)"), computed when its line runs.</summary>
         public Expression Computed;
         /// <summary>The row's line among the statements: running it gives the row its value.</summary>
         public RowStatement Statement;
 
         // Bound
-        /// <summary>The row's position among the [In] rows (or among the [Out] rows): its place in the C# signature.</summary>
+        /// <summary>The row's position among the in rows (or among the out rows): its place in the C# signature.</summary>
         public int Index;
 
         // Bound
@@ -75,8 +75,8 @@ namespace Tiny.Compiler
     }
 
     /// <summary>
-    /// An [In] / [Out] row's line, run where it stands: an [In] row takes its input (given when the run
-    /// started, or the row's default), an [Out] row its literal or computed value. Before that line
+    /// An in / out row's line, run where it stands: an in row takes its input (given when the run
+    /// started, or the row's default), an out row its literal or computed value. Before that line
     /// the row's variable holds default(T).
     /// </summary>
     public sealed class RowStatement : Statement
@@ -89,7 +89,7 @@ namespace Tiny.Compiler
         public readonly List<Statement> Statements = new();
     }
 
-    /// <summary>int count = 10 / [Ref] ILight lamp / task t = fork (block under it) / float f</summary>
+    /// <summary>int count = 10 / link ILight lamp / task t = fork (block under it) / float f</summary>
     public sealed class VariableDeclaration : Statement
     {
         public NameToken TypeName;
@@ -101,7 +101,7 @@ namespace Tiny.Compiler
         /// (kept from its last time in scope, or default(T)). Then <see cref="Initializer"/> is null.
         /// </summary>
         public Assignment Compound;
-        /// <summary>"[Ref] Type name": its object is set in the Inspector (no initializer).</summary>
+        /// <summary>"link Type name": its object is set in the Inspector (no initializer).</summary>
         public bool IsRef;
 
         // Bound

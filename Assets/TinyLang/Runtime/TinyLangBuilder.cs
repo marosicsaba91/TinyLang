@@ -26,7 +26,7 @@ namespace Tiny
 
         // ---- Types --------------------------------------------------------------------------
 
-        /// <summary>An interface as an opaque handle: scripts only pass it to registered functions, and can be a [Ref] row.</summary>
+        /// <summary>An interface as an opaque handle: scripts only pass it to registered functions, and can be a link row.</summary>
         public TinyLangBuilder AddInterface<T>() where T : class
         {
             if (!typeof(T).IsInterface) throw new ArgumentException($"{typeof(T).Name} is not an interface: use AddClass or AddValueType");
@@ -34,7 +34,7 @@ namespace Tiny
             return this;
         }
 
-        /// <summary>A class as an opaque handle (in Unity, for example a component or a ScriptableObject), usable in a [Ref] row.</summary>
+        /// <summary>A class as an opaque handle (in Unity, for example a component or a ScriptableObject), usable in a link row.</summary>
         public TinyLangBuilder AddClass<T>() where T : class
         {
             Register(typeof(T), TypeKind.Reference);

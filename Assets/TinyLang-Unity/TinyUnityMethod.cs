@@ -17,7 +17,7 @@ namespace Tiny
     {
         protected override TinyScript CreateScript() => new TinyMethod<TLang, TIn, TOut>();
 
-        /// <summary>The core method, with this field's code, [Ref] objects and breakpoints.</summary>
+        /// <summary>The core method, with this field's code, link objects and breakpoints.</summary>
         public TinyMethod<TLang, TIn, TOut> Method => (TinyMethod<TLang, TIn, TOut>)Script;
 
         /// <summary>

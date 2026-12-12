@@ -8,7 +8,7 @@ namespace Tiny.Compiler.Tests
     /// <summary>Breakpoints: only a run started with StartDebug pauses at them.</summary>
     public class BreakpointTests
     {
-        const string Loop = "[Out] int sum = 0\nfor (int i = 0; i < 3; i += 1)\n\tsum += i\nsum += 100";
+        const string Loop = "out int sum = 0\nfor (int i = 0; i < 3; i += 1)\n\tsum += i\nsum += 100";
 
         static Execution Make(string source, ScriptKind kind, params int[] lines)
         {
@@ -60,7 +60,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void DebugCoroutinePausesUntilContinued()
         {
-            Execution run = Make("[Out] int n = 0\nn += 1\nwait Frame()\nn += 10", ScriptKind.Coroutine, 4);
+            Execution run = Make("out int n = 0\nn += 1\nwait Frame()\nn += 10", ScriptKind.Coroutine, 4);
             run.StartDebug();
             run.Tick(0);
             run.Tick(0.016f);
@@ -78,7 +78,7 @@ namespace Tiny.Compiler.Tests
         public void BreakpointsCanChangeDuringTheRun()
         {
             var lines = new HashSet<int>();
-            Execution run = Make("[Out] int n = 0\nn += 1\nwait Frame()\nn += 10", ScriptKind.Coroutine);
+            Execution run = Make("out int n = 0\nn += 1\nwait Frame()\nn += 10", ScriptKind.Coroutine);
             run.Breakpoints = lines;
             run.StartDebug();
             run.Tick(0);

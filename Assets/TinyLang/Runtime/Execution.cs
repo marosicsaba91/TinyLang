@@ -52,11 +52,11 @@ namespace Tiny.Runtime
         // iteration too) gives them back. A variable is only reset by its own "= value" (or by Start).
         readonly Dictionary<VariableSymbol, object> _kept = new();
 
-        /// <summary>Pass this as an input to use the [In] row's default value instead.</summary>
+        /// <summary>Pass this as an input to use the in row's default value instead.</summary>
         public static readonly object useDefault = new();
 
         /// <summary>
-        /// The objects of the code's "[Ref] T name" lines, by variable name. Filled by the engine
+        /// The objects of the code's "link T name" lines, by variable name. Filled by the engine
         /// layer; a missing entry is null (none).
         /// </summary>
         public readonly Dictionary<string, object> refs = new();
@@ -101,8 +101,8 @@ namespace Tiny.Runtime
         /// <summary>
         /// Puts the pointer before the first statement and runs from there. Variables keep the values they
         /// hold (from earlier runs, or set by hand): only a "= value" in the code, or <see cref="Reset"/>,
-        /// resets one. Inputs are taken by position (checked now) and given to their [In] variables at
-        /// once (the caller always overwrites them); a missing (or too short) list uses the [In] rows'
+        /// resets one. Inputs are taken by position (checked now) and given to their in variables at
+        /// once (the caller always overwrites them); a missing (or too short) list uses the in rows'
         /// default values, as the Inspector's ▶ does.
         /// </summary>
         public void Start(IReadOnlyList<object> inputs = null)
@@ -130,7 +130,7 @@ namespace Tiny.Runtime
 
         /// <summary>
         /// Plays on from the pointer when there is one (a run paused, or a pointer set by hand), with new
-        /// inputs: they overwrite the [In] variables. Without a pointer it starts from the top. Debug or
+        /// inputs: they overwrite the in variables. Without a pointer it starts from the top. Debug or
         /// not, as asked. Returns false when there was no pointer (it started instead).
         /// </summary>
         public bool Resume(IReadOnlyList<object> inputs = null, bool debug = true)
@@ -155,7 +155,7 @@ namespace Tiny.Runtime
             return true;
         }
 
-        /// <summary>Checks the inputs and gives each [In] variable its value now (and to its row's line, when it runs).</summary>
+        /// <summary>Checks the inputs and gives each in variable its value now (and to its row's line, when it runs).</summary>
         void TakeInputs(IReadOnlyList<object> inputs)
         {
             for (int i = 0; i < Program.inputRows.Count; i++)
@@ -592,12 +592,12 @@ namespace Tiny.Runtime
         }
 
         /// <summary>
-        /// Sets the object of a [Ref] variable (the Inspector's object field, also during a run): what its
-        /// "[Ref] T name" line, or its [In] row, gives from now on, and its value if it is declared already.
+        /// Sets the object of a link variable (the Inspector's object field, also during a run): what its
+        /// "link T name" line, or its in row, gives from now on, and its value if it is declared already.
         /// </summary>
         public void SetRef(VariableSymbol variable, object obj)
         {
-            if (variable == null || !variable.isRef) throw new ArgumentException("Not a [Ref] variable");
+            if (variable == null || !variable.isRef) throw new ArgumentException("Not a link variable");
             if (!RuntimeValues.Fits(obj, variable.type, out object fitted))
                 throw new ArgumentException($"'{variable.name}' is {variable.type.name}, not {Describe(obj)}");
             if (variable.kind == VariableKind.Input)
@@ -675,7 +675,7 @@ namespace Tiny.Runtime
             RaiseEnded();
         }
 
-        /// <summary>The [Out] values by position (their current values: final once the run has finished).</summary>
+        /// <summary>The out values by position (their current values: final once the run has finished).</summary>
         public object[] GetOutputs()
         {
             var result = new object[Program.outputs.Count];
@@ -962,7 +962,7 @@ namespace Tiny.Runtime
             }
         }
 
-        /// <summary>An [In] row takes the input the run was started with; an [Out] row its literal or computed value.</summary>
+        /// <summary>An in row takes the input the run was started with; an out row its literal or computed value.</summary>
         void ExecuteRow(HeaderRow row)
         {
             object value;
@@ -990,7 +990,7 @@ namespace Tiny.Runtime
                 case null when d.IsRef:
                     refs.TryGetValue(v.name, out value);
                     if (!RuntimeValues.Fits(value, v.type, out value))
-                        throw new TinyRuntimeException(d.Span, $"The [Ref] object of '{v.name}' is not {v.type.name}");
+                        throw new TinyRuntimeException(d.Span, $"The link object of '{v.name}' is not {v.type.name}");
                     break;
                 case null:
                     // "int x" declares without touching the value: the slot already holds default(T) from its

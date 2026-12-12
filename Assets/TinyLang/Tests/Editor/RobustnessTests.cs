@@ -32,11 +32,11 @@ namespace Tiny.Compiler.Tests
         [TestCase("{")]
         [TestCase("}")]
         [TestCase("[")]
-        [TestCase("[In]")]
-        [TestCase("[In] int")]
-        [TestCase("[In] int a =")]
-        [TestCase("[Ref] int a = 1")]
-        [TestCase("[Ref]")]
+        [TestCase("in")]
+        [TestCase("in int")]
+        [TestCase("in int a =")]
+        [TestCase("link int a = 1")]
+        [TestCase("link")]
         [TestCase("int")]
         [TestCase("int a =")]
         [TestCase("a +=")]
@@ -131,7 +131,7 @@ namespace Tiny.Compiler.Tests
             for (int i = 0; i < 40; i++) sb.Append('\t', i).Append("if (true)\n");
             string ifs = sb.Append('\t', 40).Append("wait Frame()\n").ToString();
             AssertClean(Coroutine(ifs));
-            string sum = "[Out] int o = 0\no = 1" + Repeat(" + 1", 100);
+            string sum = "out int o = 0\no = 1" + Repeat(" + 1", 100);
             AssertClean(Method(sum));
         }
 
@@ -173,7 +173,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MutatedScriptsThatCompileRunWithoutInternalErrors()
         {
-            const string baseText = "[In] int n = 5\n[In] float f = 2.5\n[In] bool b = true\n[Out] int o = 0\n[Out] string s = \"\"\n" +
+            const string baseText = "in int n = 5\nin float f = 2.5\nin bool b = true\nout int o = 0\nout string s = \"\"\n" +
                                     "for (int i = 0; i < n; i++)\n\tif (i % 2 == 0 & b)\n\t\to += i * 2\n\telse if (f > i)\n\t\to -= 1\n" +
                                     "int k = 3\nwhile (k > 0)\n\tk--\n\ts += \"\" + k + f / k\no = Max(o, 0) + (b ? 1 : 2)\n";
             Random rng = new(4242);
@@ -207,7 +207,7 @@ namespace Tiny.Compiler.Tests
             Random rng = new(777);
             string[] words =
             {
-                "if", "else", "while", "for", "fork", "true", "false", "[Ref]", "[In]", "[Out]", "int", "float",
+                "if", "else", "while", "for", "fork", "true", "false", "link", "in", "out", "int", "float",
                 "bool", "string", "Vector2", "Vector3", "task", "ILight", "x", "y", "time", "Max", "WaitSeconds",
                 "WaitAll", "Stop", "Spawn", "Log", "(", ")", "{", "}", "[", "]", "++", "--", "\t", "\n\t", "\n\t\t", ",", ";", "?", ":", "+", "-", "*",
                 "/", "%", "!", "&", "&&", "|", "||", "=", "+=", "-=", "*=", "/=", "==", "!=", "<", "<=", ">", ">=",

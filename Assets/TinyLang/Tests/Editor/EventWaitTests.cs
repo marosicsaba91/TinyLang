@@ -76,7 +76,7 @@ namespace Tiny.Compiler.Tests
     {
         static TinyCoroutine<EventWaitLang, Flag, int> Run(string code, Flag flag)
         {
-            TinyCoroutine<EventWaitLang, Flag, int> c = new("[In] Flag flag\n[Out] int result = 0\n" + code);
+            TinyCoroutine<EventWaitLang, Flag, int> c = new("in Flag flag\nout int result = 0\n" + code);
             c.Run(flag);
             return c;
         }
@@ -117,7 +117,7 @@ namespace Tiny.Compiler.Tests
         public void AStateConvertsInsideOperatorsAndTheWaitStaysEventDriven()
         {
             Counter turned = new();
-            TinyCoroutine<EventWaitLang, Counter, string> c = new("[In] Counter turned\n[Out] string result = \"\"\nwait until turned >= 360\nfloat half = -turned / 2.0\nresult = \"turned \" + turned + \" \" + half + \" \" + (turned == 400)");
+            TinyCoroutine<EventWaitLang, Counter, string> c = new("in Counter turned\nout string result = \"\"\nwait until turned >= 360\nfloat half = -turned / 2.0\nresult = \"turned \" + turned + \" \" + half + \" \" + (turned == 400)");
             c.Run(turned);
             Assert.That(c.Execution.Ticker.Count, Is.EqualTo(0));
             turned.Value = 200;
@@ -130,7 +130,7 @@ namespace Tiny.Compiler.Tests
         public void AssigningAValueToAStateSetsIt()
         {
             Counter turned = new();
-            TinyCoroutine<EventWaitLang, Counter, int> c = new("[In] Counter turned\n[Out] int result = 0\nturned = 10\nturned += 5\nturned++\nCounter local = turned\nlocal = 20\nresult = turned");
+            TinyCoroutine<EventWaitLang, Counter, int> c = new("in Counter turned\nout int result = 0\nturned = 10\nturned += 5\nturned++\nCounter local = turned\nlocal = 20\nresult = turned");
             c.Run(turned);
             Assert.That(turned.Value, Is.EqualTo(20));
             Assert.That(c.Result, Is.EqualTo(20));
@@ -140,7 +140,7 @@ namespace Tiny.Compiler.Tests
         public void AssigningAnotherStateToALocalRebindsIt()
         {
             Counter a = new(), b = new();
-            TinyCoroutine<EventWaitLang, Counter, Counter> c = new("[In] Counter a\n[Out] Counter result\nresult = a\nresult = 3");
+            TinyCoroutine<EventWaitLang, Counter, Counter> c = new("in Counter a\nout Counter result\nresult = a\nresult = 3");
             c.Run(a);
             Assert.That(c.Result, Is.SameAs(a));
             Assert.That(a.Value, Is.EqualTo(3));
@@ -150,14 +150,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void SettingALoopVariablesStateCountsAsUsingIt()
         {
-            CompileResult r = TinyCompiler.Compile("[In] list<Counter> counters\nfor (Counter c in counters)\n\tc = 0", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
+            CompileResult r = TinyCompiler.Compile("in list<Counter> counters\nfor (Counter c in counters)\n\tc = 0", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
             Assert.That(r.Diagnostics, Is.Empty);
         }
 
         [Test]
         public void AStateWithoutASetterCantBeAssigned()
         {
-            CompileResult r = TinyCompiler.Compile("[Ref] Gauge g\ng = 2", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
+            CompileResult r = TinyCompiler.Compile("link Gauge g\ng = 2", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
             TestUtil.AssertSingleError(r, "'g' is a Gauge, and its value can't be set");
         }
 
@@ -165,7 +165,7 @@ namespace Tiny.Compiler.Tests
         public void SettingAStateWakesItsWaitAtOnce()
         {
             Counter turned = new();
-            TinyCoroutine<EventWaitLang, Counter, int> c = new("[In] Counter turned\n[Out] int result = 0\ntask t = fork\n\twait until turned >= 3\n\tresult = turned\nturned = 3\nwait all t");
+            TinyCoroutine<EventWaitLang, Counter, int> c = new("in Counter turned\nout int result = 0\ntask t = fork\n\twait until turned >= 3\n\tresult = turned\nturned = 3\nwait all t");
             c.Run(turned);
             Assert.That(c.Result, Is.EqualTo(3));
         }
@@ -181,7 +181,7 @@ namespace Tiny.Compiler.Tests
         public void AnObjectThatDoesntTellIsPolled()
         {
             Door door = new();
-            TinyCoroutine<EventWaitLang, Door, int> c = new("[In] Door door\n[Out] int result = 0\nwait until door.IsOpen\nresult = 1");
+            TinyCoroutine<EventWaitLang, Door, int> c = new("in Door door\nout int result = 0\nwait until door.IsOpen\nresult = 1");
             c.Run(door);
             Assert.That(c.Execution.Ticker.Count, Is.EqualTo(1));
             door.open = true;
@@ -193,7 +193,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void UntilChangeNeedsAnObjectThatTells()
         {
-            CompileResult r = TinyCompiler.Compile("[In] Door door\nwait UntilChange(door)", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
+            CompileResult r = TinyCompiler.Compile("in Door door\nwait UntilChange(door)", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
             TestUtil.AssertSingleError(r, "UntilChange needs an object that tells when it changes");
         }
 
@@ -227,7 +227,7 @@ namespace Tiny.Compiler.Tests
         public void OnEndGetsTheOutputsOnlyWhenItsOwnRunFinishes()
         {
             Flag flag = new();
-            TinyCoroutine<EventWaitLang, Flag, int> c = new("[In] Flag flag\n[Out] int result = 0\nwait UntilChange(flag)\nresult = 7");
+            TinyCoroutine<EventWaitLang, Flag, int> c = new("in Flag flag\nout int result = 0\nwait UntilChange(flag)\nresult = 7");
             List<int> ended = new();
             c.Run(flag, ended.Add);
             c.Stop();

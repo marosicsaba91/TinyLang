@@ -136,7 +136,7 @@ namespace Tiny.Compiler
 
         // ---- Registration -------------------------------------------------------------------
 
-        /// <summary>Registers a whitelisted reference type (an opaque handle; scripts get values of it through [Ref] rows).</summary>
+        /// <summary>Registers a whitelisted reference type (an opaque handle; scripts get values of it through link rows).</summary>
         public TinyType AddReferenceType(string name, object hostType = null) => AddType(name, TypeKind.Reference, hostType);
 
         /// <summary>Registers another value type. Give it a constructor to build it from a vector literal.</summary>

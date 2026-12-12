@@ -10,7 +10,7 @@ namespace Tiny.Editor
 {
 	/// <summary>
 	/// Keeps the play mode edits of TinyLang fields on scene MonoBehaviours (Preferences > TinyLang, and a button on
-	/// each field). Entering play mode notes every field's code and [Ref] objects; leaving it collects the fields that
+	/// each field). Entering play mode notes every field's code and link objects; leaving it collects the fields that
 	/// changed, and back in edit mode they are written to the same objects, found by scene and hierarchy path, as one
 	/// undo step. A field whose object no longer exists in the edit-mode scene is skipped. The scene is marked
 	/// changed, not saved.

@@ -15,9 +15,9 @@ namespace Tiny.Compiler
     public sealed class CompileOptions
     {
         public ScriptKind Kind = ScriptKind.Method;
-        /// <summary>When set, the [In] rows must have exactly these types, by position.</summary>
+        /// <summary>When set, the in rows must have exactly these types, by position.</summary>
         public IReadOnlyList<TinyType> ExpectedInputs;
-        /// <summary>When set, the [Out] rows must have exactly these types, by position.</summary>
+        /// <summary>When set, the out rows must have exactly these types, by position.</summary>
         public IReadOnlyList<TinyType> ExpectedOutputs;
         /// <summary>Warn about local variables whose value is never read.</summary>
         public bool WarnUnusedVariables = true;
@@ -266,7 +266,7 @@ namespace Tiny.Compiler
         void CheckHeaderRow(HeaderRow row)
         {
             TinyType type = ResolveType(row.TypeName);
-            string side = row.IsOutput ? "[Out]" : "[In]";
+            string side = row.IsOutput ? "out" : "in";
             Expression value = row.Default;
             if (value != null)
             {
@@ -336,7 +336,7 @@ namespace Tiny.Compiler
         void CheckSignatureSide(Script script, bool output, IReadOnlyList<TinyType> expected, List<VariableSymbol> actual)
         {
             if (expected == null) return;
-            string side = output ? "[Out]" : "[In]";
+            string side = output ? "out" : "in";
             var rows = new List<HeaderRow>();
             foreach (HeaderRow r in script.Header)
                 if (r.IsOutput == output) rows.Add(r);
@@ -631,14 +631,14 @@ namespace Tiny.Compiler
         }
 
         /// <summary>
-        /// A row's line declares its variable. A computed [Out] value is checked first, like a local's
+        /// A row's line declares its variable. A computed out value is checked first, like a local's
         /// initializer, so it sees only what is declared above the row.
         /// </summary>
         void CheckRow(HeaderRow row)
         {
             Expression computed = row.Computed;
             bool fork = computed is ForkExpression;
-            if (fork) Error(computed.Span, "An [Out] row's value can't be a fork");
+            if (fork) Error(computed.Span, "An out row's value can't be a fork");
             else if (computed != null) CheckExpression(computed);
             CheckHeaderRow(row);
             if (computed != null && !fork && row.Symbol != null) Convert(computed, row.Symbol.type);
@@ -658,7 +658,7 @@ namespace Tiny.Compiler
             bool isRef = d.IsRef;
             Expression init = d.Initializer;
             if (isRef && !type.IsError && !IsRefType(type))
-                Error(d.TypeName.Span, $"A [Ref] row needs a reference type, or a list, set or map of one (a map's keys string, int or an enum), but '{type.name}' is not one");
+                Error(d.TypeName.Span, $"A link row needs a reference type, or a list, set or map of one (a map's keys string, int or an enum), but '{type.name}' is not one");
             if (init is ForkExpression fork)
             {
                 // Declared first, so the fork block can stop its own task: "task t = fork" … "stop t".
@@ -697,11 +697,11 @@ namespace Tiny.Compiler
             }
         }
 
-        /// <summary>A [Ref] collection is set in the Inspector: the code can read it, not change it.</summary>
+        /// <summary>A link collection is set in the Inspector: the code can read it, not change it.</summary>
         void CheckNotRef(Expression collection, TextSpan at)
         {
             if (collection is NameExpression n && n.Variable != null && n.Variable.isRef)
-                Error(at, $"'{n.Name.Text}' is a [Ref] row: its items are set in the Inspector, and the code can't change them");
+                Error(at, $"'{n.Name.Text}' is a link row: its items are set in the Inspector, and the code can't change them");
         }
 
         void CheckAssignment(Assignment a)
@@ -770,7 +770,7 @@ namespace Tiny.Compiler
 
         /// <summary>
         /// A variable of a state type: a value (or a compound operator) sets the state's value; another state rebinds a
-        /// writable variable. A [Ref] row or a loop variable can only have its value set.
+        /// writable variable. A link row or a loop variable can only have its value set.
         /// </summary>
         TinyType CheckValueTarget(Assignment a)
         {
@@ -805,7 +805,7 @@ namespace Tiny.Compiler
             a.Symbol = target;
             if (target == _progress) UseProgress(a.Target.Span);
             if (target.isRef)
-                Error(a.Target.Span, $"'{a.Target.Text}' is a [Ref] row: its object is set in the Inspector, and the code can't change it");
+                Error(a.Target.Span, $"'{a.Target.Text}' is a link row: its object is set in the Inspector, and the code can't change it");
             if (target.IsReadOnly)
                 Error(a.Target.Span, $"'{a.Target.Text}' names a part of the loop's pair, and the code can't change it");
             return target.type;

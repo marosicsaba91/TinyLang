@@ -23,22 +23,22 @@ namespace Tiny.Compiler.Tests
 
         // ---- Math ---------------------------------------------------------------------------
 
-        [TestCase("[In] int a = 0\n[In] int b = 0\n[Out] int o = 0\no = a + b * 2", 3, 4, 11)]
-        [TestCase("[In] int a = 0\n[In] int b = 0\n[Out] int o = 0\no = (a + b) * 2", 3, 4, 14)]
-        [TestCase("[In] int a = 0\n[In] int b = 0\n[Out] int o = 0\no = a / b", 7, 2, 3)]
-        [TestCase("[In] int a = 0\n[In] int b = 0\n[Out] int o = 0\no = a % b", 7, 3, 1)]
-        [TestCase("[In] int a = 0\n[In] int b = 0\n[Out] int o = 0\no = -a - b", 3, 4, -7)]
-        [TestCase("[In] int a = 0\n[In] int b = 0\n[Out] int o = 0\no = Max(a, b) - Min(a, b)", 3, 9, 6)]
+        [TestCase("in int a = 0\nin int b = 0\nout int o = 0\no = a + b * 2", 3, 4, 11)]
+        [TestCase("in int a = 0\nin int b = 0\nout int o = 0\no = (a + b) * 2", 3, 4, 14)]
+        [TestCase("in int a = 0\nin int b = 0\nout int o = 0\no = a / b", 7, 2, 3)]
+        [TestCase("in int a = 0\nin int b = 0\nout int o = 0\no = a % b", 7, 3, 1)]
+        [TestCase("in int a = 0\nin int b = 0\nout int o = 0\no = -a - b", 3, 4, -7)]
+        [TestCase("in int a = 0\nin int b = 0\nout int o = 0\no = Max(a, b) - Min(a, b)", 3, 9, 6)]
         public void IntMath(string code, int a, int b, int expected)
         {
             Assert.That(Run(code, new()
 	            { ["a"] = a, ["b"] = b })["o"], Is.EqualTo(expected));
         }
 
-        [TestCase("[In] float x = 0\n[Out] float o = 0\no = x * 1.5", 2f, 3f)]
-        [TestCase("[In] float x = 0\n[Out] float o = 0\no = x / 4", 1f, 0.25f)]
-        [TestCase("[In] float x = 0\n[Out] float o = 0\no = Clamp(x, 0, 1)", 7.5f, 1f)]
-        [TestCase("[In] float x = 0\n[Out] float o = 0\no = Abs(x) + 0.5", -2f, 2.5f)]
+        [TestCase("in float x = 0\nout float o = 0\no = x * 1.5", 2f, 3f)]
+        [TestCase("in float x = 0\nout float o = 0\no = x / 4", 1f, 0.25f)]
+        [TestCase("in float x = 0\nout float o = 0\no = Clamp(x, 0, 1)", 7.5f, 1f)]
+        [TestCase("in float x = 0\nout float o = 0\no = Abs(x) + 0.5", -2f, 2.5f)]
         public void FloatMath(string code, float x, float expected)
         {
             Assert.That((float)RunOne(code, "x", x), Is.EqualTo(expected).Within(1e-5f));
@@ -47,13 +47,13 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void IntPassedToAFloatInputIsWidened()
         {
-            Assert.That(RunOne("[In] float x = 0\n[Out] float o = 0\no = x / 2", "x", 3), Is.EqualTo(1.5f));
+            Assert.That(RunOne("in float x = 0\nout float o = 0\no = x / 2", "x", 3), Is.EqualTo(1.5f));
         }
 
         [Test]
         public void VectorMath()
         {
-            const string code = "[In] Vector2 v = (0, 0)\n[Out] float o = 0\no = v.x * 10 + v.y";
+            const string code = "in Vector2 v = (0, 0)\nout float o = 0\no = v.x * 10 + v.y";
             Assert.That(RunOne(code, "v", new TinyVector2(3, 4)), Is.EqualTo(34f));
         }
 
@@ -65,8 +65,8 @@ namespace Tiny.Compiler.Tests
         [TestCase(0, 0)]
         public void ForLoopSums(int n, int expected)
         {
-            const string code = @"[In]  int n = 0
-[Out] int sum = 0
+            const string code = @"in  int n = 0
+out int sum = 0
 for (int i = 1; i <= n; i += 1)
 	sum += i";
             Assert.That(RunOne(code, "n", n, "sum"), Is.EqualTo(expected));
@@ -77,8 +77,8 @@ for (int i = 1; i <= n; i += 1)
         [TestCase(1000, 9)]
         public void WhileLoopHalves(int n, int expectedSteps)
         {
-            const string code = @"[In]  int n = 1
-[Out] int steps = 0
+            const string code = @"in  int n = 1
+out int steps = 0
 int x = n
 while (x > 1)
 	x = x / 2
@@ -89,9 +89,9 @@ while (x > 1)
         [Test]
         public void NestedLoops()
         {
-            const string code = @"[In]  int rows = 0
-[In]  int cols = 0
-[Out] int cells = 0
+            const string code = @"in  int rows = 0
+in  int cols = 0
+out int cells = 0
 for (int r = 0; r < rows; r += 1)
 	for (int c = 0; c < cols; c += 1)
 		cells += 1";
@@ -102,7 +102,7 @@ for (int r = 0; r < rows; r += 1)
         [Test]
         public void EndlessLoopIsStopped()
         {
-            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("[Out] int o = 0\nwhile (true)\n\to += 1", new()));
+            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("out int o = 0\nwhile (true)\n\to += 1", new()));
             Assert.That(e.Message, Does.Contain("Stopped after"));
         }
 
@@ -114,8 +114,8 @@ for (int r = 0; r < rows; r += 1)
         [TestCase(10, "big")]
         public void IfElseChain(int n, string expected)
         {
-            const string code = @"[In]  int n = 0
-[Out] string o = """"
+            const string code = @"in  int n = 0
+out string o = """"
 if (n < 0)
 	o = ""negative""
 else if (n == 0)
@@ -132,7 +132,7 @@ else
         [TestCase(-2, true)]
         public void IsEven(int n, bool expected)
         {
-            Assert.That(RunOne("[In] int n = 0\n[Out] bool o = false\no = n % 2 == 0", "n", n), Is.EqualTo(expected));
+            Assert.That(RunOne("in int n = 0\nout bool o = false\no = n % 2 == 0", "n", n), Is.EqualTo(expected));
         }
 
         [TestCase(true, 2.5f)]
@@ -141,7 +141,7 @@ else
         {
             Dictionary<string, object> vars = new()
 	            { ["crit"] = crit };
-            Run("[In] bool crit = false\n[Out] float a = 0\na = crit ? 2.5 : 1", vars);
+            Run("in bool crit = false\nout float a = 0\na = crit ? 2.5 : 1", vars);
             Assert.That(vars["a"], Is.EqualTo(expected));
         }
 
@@ -151,10 +151,10 @@ else
         public void SeveralOutputsAreWrittenBackIntoTheSameDictionary()
         {
             const string code = 
-                @"[In]  string name = """"
-[In]  int count = 0
-[Out] bool success = false
-[Out] int result = 0
+                @"in  string name = """"
+in  int count = 0
+out bool success = false
+out int result = 0
 success = name == ""aaa"" & count > 0
 for (int i = 1; i <= count; i += 1)
 	result += i";
@@ -173,7 +173,7 @@ for (int i = 1; i <= count; i += 1)
         public void NoInputsAndNoOutputs()
         {
             CombatRuntime rt = new();
-            Run("[Out] string label = \"\"\nlabel = \"sum\"", new(), rt.lang);
+            Run("out string label = \"\"\nlabel = \"sum\"", new(), rt.lang);
             Run("Log(\"wave\", 3)", new(), rt.lang);
             Assert.That(rt.log, Is.EqualTo(new[] { "wave 3" }));
         }
@@ -182,7 +182,7 @@ for (int i = 1; i <= count; i += 1)
         public void AnOutputOverwritesAnExistingEntry()
         {
             Dictionary<string, object> vars = new() { ["o"] = 99 };
-            Run("[Out] int o = 0\no = 1", vars);
+            Run("out int o = 0\no = 1", vars);
             Assert.That(vars["o"], Is.EqualTo(1));
         }
 
@@ -191,7 +191,7 @@ for (int i = 1; i <= count; i += 1)
         {
             Dictionary<string, object> vars = new()
                 { ["n"] = 2, ["unused"] = "anything" };
-            Run("[In] int n = 0\n[Out] int o = 0\no = n * n", vars);
+            Run("in int n = 0\nout int o = 0\no = n * n", vars);
             Assert.That(vars["o"], Is.EqualTo(4));
             Assert.That(vars["unused"], Is.EqualTo("anything"));
         }
@@ -199,7 +199,7 @@ for (int i = 1; i <= count; i += 1)
         [Test]
         public void RowDefaultsAreNotUsedForMissingInputs()
         {
-            ArgumentException e = Assert.Throws<ArgumentException>(() => Run("[In] int n = 5\n[Out] int o = 0\no = n", new()));
+            ArgumentException e = Assert.Throws<ArgumentException>(() => Run("in int n = 5\nout int o = 0\no = n", new()));
             Assert.That(e.Message, Is.EqualTo("Missing variable 'n' (int)"));
         }
 
@@ -208,15 +208,15 @@ for (int i = 1; i <= count; i += 1)
         {
             Dictionary<string, object> vars = new()
 	            { ["a"] = 1 };
-            ArgumentException e = Assert.Throws<ArgumentException>(() => Run("[In] int a = 0\n[In] float b = 0\n[Out] float o = 0\no = a + b", vars));
+            ArgumentException e = Assert.Throws<ArgumentException>(() => Run("in int a = 0\nin float b = 0\nout float o = 0\no = a + b", vars));
             Assert.That(e.Message, Is.EqualTo("Missing variable 'b' (float)"));
             Assert.That(vars.ContainsKey("o"), Is.False);
         }
 
-        [TestCase("[In] int n = 0\n[Out] int o = 0\no = n", "n", 1.5f, "'n' expects int, got Single")]
-        [TestCase("[In] bool b = false\n[Out] bool o = false\no = b", "b", 1, "'b' expects bool, got Int32")]
-        [TestCase("[In] string s = \"\"\n[Out] string o = \"\"\no = s", "s", 3, "'s' expects string, got Int32")]
-        [TestCase("[In] Vector2 v = (0, 0)\n[Out] float o = 0\no = v.x", "v", 2f, "'v' expects Vector2, got Single")]
+        [TestCase("in int n = 0\nout int o = 0\no = n", "n", 1.5f, "'n' expects int, got Single")]
+        [TestCase("in bool b = false\nout bool o = false\no = b", "b", 1, "'b' expects bool, got Int32")]
+        [TestCase("in string s = \"\"\nout string o = \"\"\no = s", "s", 3, "'s' expects string, got Int32")]
+        [TestCase("in Vector2 v = (0, 0)\nout float o = 0\no = v.x", "v", 2f, "'v' expects Vector2, got Single")]
         public void TypeMismatchIsAnError(string code, string name, object value, string message)
         {
             ArgumentException e = Assert.Throws<ArgumentException>(() => RunOne(code, name, value));
@@ -226,9 +226,9 @@ for (int i = 1; i <= count; i += 1)
         // ---- References ---------------------------------------------------------------------
 
         const string damageFormula = 
-            @"[In]  Vector2 hitDir = (1, 0)
-[In]  IStats  target
-[Out] float   damage = 0
+            @"in  Vector2 hitDir = (1, 0)
+in  IStats  target
+out float   damage = 0
 float bonus = hitDir.x > 0 ? 1.5 : 1
 damage = Max(0, Attack(target) * bonus - Armor(target))";
 
@@ -248,14 +248,14 @@ damage = Max(0, Attack(target) * bonus - Armor(target))";
         [Test]
         public void RefInTheCodeIsAPlainVariable()
         {
-            const string code = "[Out] float o = 0\n[Ref] IStats stats\no = Attack(stats) - Armor(stats)";
+            const string code = "out float o = 0\nlink IStats stats\no = Attack(stats) - Armor(stats)";
             Assert.That(RunOne(code, "stats", new FakeStats { attack = 40, armor = 8 }), Is.EqualTo(32f));
         }
 
         [Test]
         public void MissingRefIsAnError()
         {
-            const string code = "[Out] float o = 0\n[Ref] IStats stats\no = Attack(stats)";
+            const string code = "out float o = 0\nlink IStats stats\no = Attack(stats)";
             ArgumentException e = Assert.Throws<ArgumentException>(() => Run(code, new()));
             Assert.That(e.Message, Is.EqualTo("Missing variable 'stats' (IStats)"));
         }
@@ -268,7 +268,7 @@ damage = Max(0, Attack(target) * bonus - Armor(target))";
 	                { ["hitDir"] = new TinyVector2(1, 0), ["target"] = new NotStats() }));
             Assert.That(e.Message, Is.EqualTo("'target' expects IStats, got NotStats"));
 
-            const string code = "[Out] float o = 0\n[Ref] IStats stats\no = Attack(stats)";
+            const string code = "out float o = 0\nlink IStats stats\no = Attack(stats)";
             e = Assert.Throws<ArgumentException>(() => RunOne(code, "stats", "a string"));
             Assert.That(e.Message, Is.EqualTo("'stats' expects IStats, got String"));
         }
@@ -276,7 +276,7 @@ damage = Max(0, Attack(target) * bonus - Armor(target))";
         [Test]
         public void NullReferenceIsNone()
         {
-            const string code = "[In] IStats target\n[Out] int o = 0\no = 1";
+            const string code = "in IStats target\nout int o = 0\no = 1";
             Assert.That(RunOne(code, "target", null), Is.EqualTo(1));
         }
 
@@ -287,7 +287,7 @@ damage = Max(0, Attack(target) * bonus - Armor(target))";
         [Test]
         public void CompileErrorThrows()
         {
-            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("[Out] int o = 0\no = nope", new()));
+            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("out int o = 0\no = nope", new()));
             Assert.That(e.Message, Does.Contain("error 2:"));
             Assert.That(e.Message, Does.Contain("Unknown name 'nope'"));
         }
@@ -297,7 +297,7 @@ damage = Max(0, Attack(target) * bonus - Armor(target))";
         {
             Dictionary<string, object> vars = new()
 	            { ["n"] = 0 };
-            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("[In] int n = 0\n[Out] int o = 0\no = 1\no = 10 / n", vars));
+            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("in int n = 0\nout int o = 0\no = 1\no = 10 / n", vars));
             Assert.That(e.Message, Does.Contain("runtime error 4:"));
             Assert.That(e.Message, Does.Contain("Division by zero"));
             Assert.That(vars.ContainsKey("o"), Is.False);

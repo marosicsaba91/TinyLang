@@ -102,7 +102,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void Declarations()
         {
-            Script s = ParseClean("int count = 10\nfloat f\n[Ref] ILight lamp");
+            Script s = ParseClean("int count = 10\nfloat f\nlink ILight lamp");
             VariableDeclaration d0 = (VariableDeclaration)s.Statements[0];
             Assert.That(d0.TypeName.Text, Is.EqualTo("int"));
             Assert.That(d0.Name.Text, Is.EqualTo("count"));
@@ -238,7 +238,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void HeaderRows()
         {
-            Script s = ParseClean("[In]  Vector2 hitDir = (1, 0)\n[In]  IStats  target\n[Out] float   damage = 0\n[Out] int n\n\nx = 1");
+            Script s = ParseClean("in  Vector2 hitDir = (1, 0)\nin  IStats  target\nout float   damage = 0\nout int n\n\nx = 1");
             Assert.That(s.Header.Count, Is.EqualTo(4));
             Assert.That(s.Statements.Take(4), Is.EqualTo(s.Header.Select(r => r.Statement))); // each row's line is a statement too
             Assert.That(s.Header[0].IsOutput, Is.False);
@@ -254,7 +254,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void CommentsBetweenHeaderRows()
         {
-            Script s = ParseClean("// inputs\n[In] int a = 1 // first\n// outputs\n[Out] int b = 2\n");
+            Script s = ParseClean("// inputs\nin int a = 1 // first\n// outputs\nout int b = 2\n");
             Assert.That(s.Header.Count, Is.EqualTo(2));
         }
 
@@ -388,11 +388,11 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void RefRowErrors()
+        public void LinkRowErrors()
         {
-            Assert.That(SingleError("[Ref] ILight lamp = x").Message, Does.Contain("A [Ref] row has no value"));
-            Assert.That(SingleError("if (a)\n\t[Ref] ILight lamp").Message, Does.Contain("can't be inside a block"));
-            Assert.That(SingleError("[Ref] lamp").Message, Does.Contain("a name"));
+            Assert.That(SingleError("link ILight lamp = x").Message, Does.Contain("A link row has no value"));
+            Assert.That(SingleError("if (a)\n\tlink ILight lamp").Message, Does.Contain("can't be inside a block"));
+            Assert.That(SingleError("link lamp").Message, Does.Contain("a name"));
         }
 
         [Test]
@@ -405,7 +405,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RowsMayStandAmongTheCode()
         {
-            Script s = ParseClean("x = 1\n[Out] int b = 2\ny = 2\n[In] int a = 1\n// end");
+            Script s = ParseClean("x = 1\nout int b = 2\ny = 2\nin int a = 1\n// end");
             Assert.That(s.Header.Select(r => r.Name.Text), Is.EqualTo(new[] { "b", "a" }));
             Assert.That(s.Header[0].Span.Line, Is.EqualTo(2));
             Assert.That(s.Statements.Select(st => st.GetType().Name), Is.EqualTo(new[] { "Assignment", "RowStatement", "Assignment", "RowStatement" }));
@@ -414,13 +414,21 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RowsCantBeInsideABlock()
         {
-            Assert.That(SingleError("if (a)\n\t[In] int b = 1").Message, Does.Contain("can't be inside a block"));
+            Assert.That(SingleError("if (a)\n\tin int b = 1").Message, Does.Contain("can't be inside a block"));
         }
 
         [Test]
-        public void BadHeaderKind()
+        public void TheOldBracketRowIsAnError()
         {
-            Assert.That(SingleError("[Inn] int a = 1").Message, Does.Contain("Expected In, Out or Ref"));
+            Parse("[In] int a = 1", out DiagnosticBag d);
+            Assert.That(d.HasErrors, Is.True);
+        }
+
+        [Test]
+        public void RowKeywordsAreStillNames()
+        {
+            Parse("int out = 1\nout = 2\nlist<int> link = []\nlink.Add(out)", out DiagnosticBag d);
+            Assert.That(d.HasErrors, Is.False);
         }
 
         [Test]

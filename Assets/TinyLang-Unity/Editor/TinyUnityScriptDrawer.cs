@@ -15,7 +15,7 @@ namespace Tiny.Editor
 {
 	/// <summary>
 	/// The Inspector of TinyUnityMethod / TinyUnityCoroutine fields (design doc, section 4): a foldout header with
-	/// the language, signature and state glyph; a control bar; one box with the code (its [In] / [Out]
+	/// the language, signature and state glyph; a control bar; one box with the code (its in / out
 	/// rows are lines of it), a gutter with line numbers and the pointer, and a value column; a resize
 	/// grip; and an error panel that appears only when there is something to report.
 	/// </summary>
@@ -422,7 +422,7 @@ namespace Tiny.Editor
 						r.items is { Count: > 0 } ? $" ({r.items.Count} items)" : "";
 					m.panel.Add(new PanelItem
 					{
-						kind = ItemKind.Orphan, text = $"Orphaned [Ref] '{r.name}'{obj}: no line declares it",
+						kind = ItemKind.Orphan, text = $"Orphaned link '{r.name}'{obj}: no line declares it",
 						orphanIndex = i
 					});
 				}
@@ -701,8 +701,8 @@ namespace Tiny.Editor
 			// Paused (or a pointer set by hand): the play arrow on yellow; clicking plays on from the pointer.
 			else if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Left, "PlayButton",
 				         m.Paused
-					         ? "Play on from the pointer, with the [In] values"
-					         : "Play from the top, with the [In] values", compiled, m.Paused, true))
+					         ? "Play on from the pointer, with the in values"
+					         : "Play from the top, with the in values", compiled, m.Paused, true))
 				Act(property, m, run =>
 				{
 					// A run with a pointer (paused, or set by hand) plays on from it; otherwise it starts from the top.
@@ -774,7 +774,7 @@ namespace Tiny.Editor
 			bool onBehaviour = property.serializedObject.targetObject is MonoBehaviour;
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid,
 				    KeepIcon("Keep play mode edits: " + (keep ? "ON" : "OFF") +
-				             (onBehaviour ? " (the code and [Ref] objects changed in play mode are written back when it ends)"
+				             (onBehaviour ? " (the code and link objects changed in play mode are written back when it ends)"
 					             : " (only for fields on MonoBehaviours)")), onBehaviour, false, toggled: keep && onBehaviour))
 				CodeStyles.KeepPlayModeEdits = !keep;
 			x += _commandWidth;
@@ -1567,7 +1567,7 @@ namespace Tiny.Editor
 				strip => DrawMarks(strip, contentHeight, state, m, rows));
 		}
 
-		/// <summary>The value cells beside the code: declarations, [In] / [Out] rows and waits, on their lines. The fields reach the box's right edge.</summary>
+		/// <summary>The value cells beside the code: declarations, in / out rows and waits, on their lines. The fields reach the box's right edge.</summary>
 		void DrawValueColumn(SerializedProperty property, Model m, RowMap rows, float cellX, int first, int last, float lineH, float innerWidth)
 		{
 			float cellWidth = innerWidth - cellX;
@@ -1583,7 +1583,7 @@ namespace Tiny.Editor
 				else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.type);
 			}
 
-			// The [In] / [Out] rows: their values.
+			// The in / out rows: their values.
 			foreach (KeyValuePair<int, HeaderRow> kv in m.rowsByLine)
 			{
 				int line = kv.Key;
@@ -1616,7 +1616,7 @@ namespace Tiny.Editor
 		// its line, its role (In, Out, Ref, Loop, or none for a plain local), its type and name, and its value in
 		// the same column (and width) as in the split view. Only the value can be edited, on the same terms.
 
-		/// <summary>A row of the variables table: a declaration, or an [In] / [Out] row.</summary>
+		/// <summary>A row of the variables table: a declaration, or an in / out row.</summary>
 		sealed class VariableRow
 		{
 			public int line;
@@ -1635,7 +1635,7 @@ namespace Tiny.Editor
 			{
 				VariableDeclaration d = kv.Value;
 				if (d.Symbol == null) continue;
-				string role = d.IsRef ? "Ref" : m.loopDeclarations.Contains(d) ? "Loop" : "";
+				string role = d.IsRef ? "Link" : m.loopDeclarations.Contains(d) ? "Loop" : "";
 				list.Add(new VariableRow { line = kv.Key, role = role, symbol = d.Symbol, declaration = d });
 			}
 
@@ -1650,7 +1650,7 @@ namespace Tiny.Editor
 		{
 			"In" => CodeStyles.NumberHex,
 			"Out" => CodeStyles.StringHex,
-			"Ref" => CodeStyles.RefHex,
+			"Link" => CodeStyles.LinkHex,
 			"Loop" => CodeStyles.FunctionHex,
 			_ => CodeStyles.PlainHex,
 		};
@@ -3446,7 +3446,7 @@ namespace Tiny.Editor
 			return value != null;
 		}
 
-		// ---- [Ref] --------------------------------------------------------------------------
+		// ---- link --------------------------------------------------------------------------
 
 		void DrawRefCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
 		{
@@ -3489,7 +3489,7 @@ namespace Tiny.Editor
 			});
 		}
 
-		/// <summary>A [Ref] List, Set or Map: its item count, and a dropdown at the end that lists its objects to pick.</summary>
+		/// <summary>A link List, Set or Map: its item count, and a dropdown at the end that lists its objects to pick.</summary>
 		static void DrawRefCollectionCell(Rect cell, SerializedProperty property, Model m, VariableSymbol symbol)
 		{
 			const float buttonWidth = 18;
@@ -3507,7 +3507,7 @@ namespace Tiny.Editor
 		}
 
 		/// <summary>
-		/// The objects of a [Ref] List, Set or Map, saved with the field: an object field per item (a Map's
+		/// The objects of a link List, Set or Map, saved with the field: an object field per item (a Map's
 		/// key in front of it), × to remove one, + to add an empty one (a Map's new key is set up first).
 		/// A run in progress uses the new items from now on.
 		/// </summary>
@@ -3698,7 +3698,7 @@ namespace Tiny.Editor
 				!EditorUtility.IsPersistent(property.serializedObject.targetObject), set);
 
 		/// <summary>
-		/// Keeps the [Ref] objects attached to their lines while code is edited in this drawer: a ref
+		/// Keeps the link objects attached to their lines while code is edited in this drawer: a ref
 		/// renamed in place (same type, same position) keeps its object, and deleting a ref's line
 		/// removes its object (with Undo). Edits made elsewhere never delete anything: they leave orphans.
 		/// </summary>
@@ -3766,7 +3766,7 @@ namespace Tiny.Editor
 				y += messages + _spacing;
 			}
 
-			// Orphaned [Ref] entries keep their own rows, with the Select / Restore / Delete buttons.
+			// Orphaned link entries keep their own rows, with the Select / Restore / Delete buttons.
 			GUIStyle style = new(EditorStyles.label) { clipping = TextClipping.Clip };
 			style.normal.textColor = CodeStyles.WarningColor;
 			foreach (PanelItem item in m.panel)
@@ -3868,10 +3868,10 @@ namespace Tiny.Editor
 			using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(typeName)))
 			{
 				if (GUI.Button(new Rect(r.x + 24, r.y, 22, r.height),
-					    new GUIContent("⇑", $"Restore: insert '[Ref] {typeName} {name}' as the first line")))
+					    new GUIContent("⇑", $"Restore: insert 'link {typeName} {name}' as the first line")))
 				{
 					SerializedProperty codeProp = property.FindPropertyRelative("code");
-					codeProp.stringValue = $"[Ref] {typeName} {name}\n" + codeProp.stringValue;
+					codeProp.stringValue = $"link {typeName} {name}\n" + codeProp.stringValue;
 					ApplyAndStop(property, m);
 				}
 			}

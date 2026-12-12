@@ -96,7 +96,7 @@ namespace Tiny.Compiler.Tests
         public void WaitFrameWaitsOneTick()
         {
             Level lv = new();
-            Execution run = lv.Start("[Out] int frames = 0\nfor (int i = 0; i < 3; i += 1)\n\tframes += 1\n\twait Frame()");
+            Execution run = lv.Start("out int frames = 0\nfor (int i = 0; i < 3; i += 1)\n\tframes += 1\n\twait Frame()");
             int ticks = 0;
             while (run.Status == ExecutionStatus.Running && ticks < 100)
             {
@@ -111,7 +111,7 @@ namespace Tiny.Compiler.Tests
         public void WaitUntilChecksEveryTick()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] IDoor door\nwait until IsOpen(door)\nLog(\"through\")");
+            Execution run = lv.Start("in IDoor door\nwait until IsOpen(door)\nLog(\"through\")");
             run.Tick(0.1f);
             run.Tick(0.1f);
             Assert.That(run.CurrentWait, Is.InstanceOf<UntilWait>());
@@ -127,7 +127,7 @@ namespace Tiny.Compiler.Tests
         {
             Level lv = new()
 	            { doorOpen = true };
-            Execution run = lv.Start("[In] IDoor door\nwait until IsOpen(door)\nLog(\"through\")");
+            Execution run = lv.Start("in IDoor door\nwait until IsOpen(door)\nLog(\"through\")");
             run.Tick(0);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
         }
@@ -136,7 +136,7 @@ namespace Tiny.Compiler.Tests
         public void WaitUntilAtTheEndOfALoopSeesTheBlocksVariables()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] IDoor door\nint n = 0\nwhile (n < 1)\n\tbool shut = false\n\tn++\n\twait until !shut & IsOpen(door)\nLog(\"through\")");
+            Execution run = lv.Start("in IDoor door\nint n = 0\nwhile (n < 1)\n\tbool shut = false\n\tn++\n\twait until !shut & IsOpen(door)\nLog(\"through\")");
             run.Tick(0.1f);
             run.Tick(0.1f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Running));
@@ -150,7 +150,7 @@ namespace Tiny.Compiler.Tests
         public void BlockingCoroutineCallRunsLikeUnity()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] IDoor door\nwait OpenSlowly(door)\nLog(\"after\")");
+            Execution run = lv.Start("in IDoor door\nwait OpenSlowly(door)\nLog(\"after\")");
             run.Tick(0.016f); // runs until the coroutine's first yield
             Assert.That(lv.log, Is.EqualTo(new[] { "opening" }));
             Assert.That(run.CurrentWait, Is.InstanceOf<CoroutineWait>());
@@ -165,7 +165,7 @@ namespace Tiny.Compiler.Tests
         public void CoroutineYieldingSecondsWaits()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] ISpawnPoint p\n[In] IEnemy e\nwait Spawn(p, e, 3, 1)\nLog(\"all spawned\")");
+            Execution run = lv.Start("in ISpawnPoint p\nin IEnemy e\nwait Spawn(p, e, 3, 1)\nLog(\"all spawned\")");
             run.Tick(0.1f);
             Assert.That(lv.spawned, Is.EqualTo(1));
             run.Tick(0.5f);
@@ -240,9 +240,9 @@ namespace Tiny.Compiler.Tests
         public void StepOnABlockingCoroutineAdvancesIt()
         {
             Level lv = new();
-            Execution run = lv.Start("[In] IDoor door\nwait OpenSlowly(door)\nLog(\"after\")");
+            Execution run = lv.Start("in IDoor door\nwait OpenSlowly(door)\nLog(\"after\")");
             run.Pause();
-            run.Step(); // the [In] row
+            run.Step(); // the in row
             run.Step(); // starts it: runs to its first yield
             Assert.That(lv.log, Is.EqualTo(new[] { "opening" }));
             run.Step();
@@ -256,7 +256,7 @@ namespace Tiny.Compiler.Tests
         public void LoopWithoutWaitYieldsInsteadOfFreezing()
         {
             Level lv = new();
-            CompiledScript script = CompileOk("[Out] int n = 0\nwhile (true)\n\tn += 1", lv.lang, ScriptKind.Coroutine);
+            CompiledScript script = CompileOk("out int n = 0\nwhile (true)\n\tn += 1", lv.lang, ScriptKind.Coroutine);
             Execution run = new(script, new()
 	            { maxStepsPerTick = 100 });
             run.Start();
@@ -265,7 +265,7 @@ namespace Tiny.Compiler.Tests
             int after1 = (int)run.GetOutputs()[0];
             run.Tick(0.016f);
             Assert.That((int)run.GetOutputs()[0], Is.GreaterThan(after1));
-            Assert.That(after1, Is.EqualTo(49)); // 100 steps: the [Out] row, 50 conditions + 49 bodies
+            Assert.That(after1, Is.EqualTo(49)); // 100 steps: the out row, 50 conditions + 49 bodies
             run.Stop();
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Stopped));
         }
@@ -274,7 +274,7 @@ namespace Tiny.Compiler.Tests
         public void TimeAndWaitsInALoop()
         {
             Level lv = new();
-            Execution run = lv.Start("[Out] float took = 0\n[Ref] ILight lamp\nfloat start = time\nfor (int i = 1; i <= 3; i += 1)\n\tFlash(lamp, i)\n\twait Seconds(0.5)\ntook = time - start");
+            Execution run = lv.Start("out float took = 0\nlink ILight lamp\nfloat start = time\nfor (int i = 1; i <= 3; i += 1)\n\tFlash(lamp, i)\n\twait Seconds(0.5)\ntook = time - start");
             int ticks = 0;
             while (run.Status == ExecutionStatus.Running && ticks < 1000)
             {
@@ -302,7 +302,7 @@ namespace Tiny.Compiler.Tests
         {
             Level lv = new();
             lv.lang.FindFunctions("OpenSlowly")[0].Implement(a => Throwing());
-            Execution run = lv.Start("[In] IDoor door\nwait OpenSlowly(door)");
+            Execution run = lv.Start("in IDoor door\nwait OpenSlowly(door)");
             run.Tick(0.1f);
             run.Tick(0.1f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Failed));

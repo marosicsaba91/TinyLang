@@ -7,13 +7,13 @@ using Tiny.Runtime;
 namespace Tiny
 {
     /// <summary>
-    /// Where the values of a script's "[Ref] T name" lines come from: the platform injects them (in
+    /// Where the values of a script's "link T name" lines come from: the platform injects them (in
     /// Unity, the objects picked in the Inspector). <see cref="TinyScript.Refs"/> is used without one.
     /// </summary>
     public interface IRefProvider
     {
         /// <summary>
-        /// The C# value of the [Ref] line <paramref name="name"/> of <paramref name="type"/>: an object, or
+        /// The C# value of the link line <paramref name="name"/> of <paramref name="type"/>: an object, or
         /// for a collection its items as any C# collection (a Map as an IDictionary, its keys may be text).
         /// False: none given (null).
         /// </summary>
@@ -23,7 +23,7 @@ namespace Tiny
     /// <summary>
     /// The non-generic part of every script (<see cref="TinyMethod{TLang,TIn,TOut}"/>,
     /// <see cref="TinyCoroutine{TLang,TIn,TOut}"/>): the source, the C# signature, the cached compiled
-    /// script, the [Ref] values, the breakpoints and the run state. There is one run at a time: the
+    /// script, the link values, the breakpoints and the run state. There is one run at a time: the
     /// instance is its run. A new run stops the current one and starts from the top; the variables keep
     /// their values from one run to the next (only <see cref="Reset"/> or a "= value" resets them).
     /// 'await' the instance to wait until its run ends (finished, failed or stopped: check <see cref="Status"/>).
@@ -46,17 +46,17 @@ namespace Tiny
         public TupleShape InputShape => TupleShape.Of(InputType);
         public TupleShape OutputShape => TupleShape.Of(OutputType);
 
-        /// <summary>The whole script: the code, with its [In] / [Out] rows among its lines.</summary>
+        /// <summary>The whole script: the code, with its in / out rows among its lines.</summary>
         public string Source
         {
             get => _source;
             set => _source = value ?? "";
         }
 
-        /// <summary>The values of the code's "[Ref] T name" lines, by name, as C# values, when there is no <see cref="RefProvider"/>. A missing one is null (none).</summary>
+        /// <summary>The values of the code's "link T name" lines, by name, as C# values, when there is no <see cref="RefProvider"/>. A missing one is null (none).</summary>
         public Dictionary<string, object> Refs { get; } = new();
 
-        /// <summary>Supplies the [Ref] values instead of <see cref="Refs"/> (the platform's own storage).</summary>
+        /// <summary>Supplies the link values instead of <see cref="Refs"/> (the platform's own storage).</summary>
         public IRefProvider RefProvider { get; set; }
 
         /// <summary>
@@ -129,10 +129,10 @@ namespace Tiny
             {
                 TinyLang lang = Language;
                 LanguageSchema unused = lang.Schema;
-                if (InputShape.error != null) { error = "[In]: " + InputShape.error; return false; }
-                if (OutputShape.error != null) { error = "[Out]: " + OutputShape.error; return false; }
-                inputTypes = Map(lang, InputShape, "[In]", ref error);
-                outputTypes = Map(lang, OutputShape, "[Out]", ref error);
+                if (InputShape.error != null) { error = "in: " + InputShape.error; return false; }
+                if (OutputShape.error != null) { error = "out: " + OutputShape.error; return false; }
+                inputTypes = Map(lang, InputShape, "in", ref error);
+                outputTypes = Map(lang, OutputShape, "out", ref error);
                 return error == null;
             }
             catch (Exception e)
@@ -204,7 +204,7 @@ namespace Tiny
         // ---- Running ------------------------------------------------------------------------
 
         /// <summary>
-        /// The interpreter state for <paramref name="script"/>, with the current [Ref] values and
+        /// The interpreter state for <paramref name="script"/>, with the current link values and
         /// breakpoints. When the code changed, a run in progress follows the edited code (spec 5.3) and
         /// the values are carried over.
         /// </summary>
@@ -251,7 +251,7 @@ namespace Tiny
         }
 
         /// <summary>
-        /// A [Ref] value from its C# value: an object as it is, a collection of the declared type as it
+        /// A link value from its C# value: an object as it is, a collection of the declared type as it
         /// is (shared), any other C# collection copied into a new one of that type (an item that doesn't
         /// fit is none, a Map's text key is parsed).
         /// </summary>
