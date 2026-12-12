@@ -2756,8 +2756,8 @@ namespace Tiny.Editor
 			}
 
 			// Both rows' buttons take the same block at the right, in whole pixels so the rows line up: Aa ab ↑ ↓,
-			// 2 px apart ⇄ above, "Replace:" Next All below.
-			const float small = _toggleWidth, gap = 4, toggleGap = 2;
+			// 3 px apart ⇄ above, "Replace:" Next All below.
+			const float small = _toggleWidth, gap = 4, toggleGap = 3;
 			float h = Line, block = small * 5 + toggleGap, left = Mathf.Round(r.xMax - block);
 			Rect matchCase = new(left, r.y, small, h),
 				word = new(left + small, r.y, small, h),
