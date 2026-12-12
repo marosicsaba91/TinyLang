@@ -2756,7 +2756,7 @@ namespace Tiny.Editor
 			}
 
 			// Both rows' buttons take the same block at the right, in whole pixels so the rows line up: Aa ab ↑ ↓,
-			// 3 px apart ⇄ above, "Replace:" Next All below.
+			// 3 px apart ⇄ above; Replace Next and All below.
 			const float small = _toggleWidth, gap = 4, toggleGap = 3;
 			float h = Line, block = small * 5 + toggleGap, left = Mathf.Round(r.xMax - block);
 			Rect matchCase = new(left, r.y, small, h),
@@ -2817,14 +2817,13 @@ namespace Tiny.Editor
 
 			if (!s.replaceOpen || !canReplace) return;
 			float y = r.y + h + _spacing;
-			const float buttonWidth = 41;
-			Rect all = new(left + block - buttonWidth, y, buttonWidth, h), one = new(all.x - buttonWidth, y, buttonWidth, h);
+			// Replace Next under Aa ab ↑ ↓, All under ⇄.
+			Rect one = new(left, y, small * 4, h), all = new(replace.x, y, small, h);
 			GUI.SetNextControlName(replaceName);
 			s.replaceText = EditorGUI.TextField(new Rect(r.x, y, field.width, h), s.replaceText);
-			GUI.Label(new (left, y, one.x - left, h), "Replace");
-			if (Command(one, CommandStyle.Left, new ("Next", "Replace this match (Enter in the replace field)"), any, false))
+			if (Command(one, CommandStyle.Single, new GUIContent("Replace Next", "Replace this match (Enter in the replace field)"), any, false))
 				ReplaceCurrent(property, m, s, matches);
-			if (Command(all, CommandStyle.Right, new ("All", "Replace every match"), any, false))
+			if (Command(all, CommandStyle.Single, new GUIContent("All", "Replace every match"), any, false))
 				ReplaceAll(property, m, s, matches);
 		}
 
