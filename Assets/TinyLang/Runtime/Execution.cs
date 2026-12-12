@@ -379,7 +379,11 @@ namespace Tiny.Runtime
             foreach (ForkTask t in _tasks)
                 if (t.IsRunning) return;
             if (Repeats?.Invoke() == true) StartOver();
-            else Status = ExecutionStatus.Finished;
+            else
+            {
+                ParkValues();
+                Status = ExecutionStatus.Finished;
+            }
         }
 
         /// <summary>
@@ -737,6 +741,8 @@ namespace Tiny.Runtime
         void Leave(Flow flow)
         {
             Frame f = flow.Pop();
+            // The main code's own variables (link rows too) stay while its forks may still run: the run's end parks them.
+            if (flow == main && flow.IsFinished) return;
             Dictionary<VariableSymbol, object> store = StoreOf(flow);
             foreach (VariableSymbol v in f.locals)
             {

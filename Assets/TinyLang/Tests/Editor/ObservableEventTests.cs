@@ -20,6 +20,60 @@ namespace Tiny.Compiler.Tests
         }
     }
 
+    public interface IBoolState : IChanging
+    {
+        bool Value { get; set; }
+    }
+
+    public sealed class BoolState : IBoolState
+    {
+        bool _value;
+        public event Action OnChanged;
+
+        public bool Value
+        {
+            get => _value;
+            set
+            {
+                if (_value == value) return;
+                _value = value;
+                OnChanged?.Invoke();
+            }
+        }
+    }
+
+    public interface IEvent
+    {
+        event Action Raised;
+        void Raise();
+    }
+
+    public sealed class Bell : IEvent
+    {
+        public event Action Raised;
+        public void Raise() => Raised?.Invoke();
+    }
+
+    /// <summary>The shared state names the samples use: IBoolState, IEvent and wait Raised(e).</summary>
+    public class StateLang : TinyLang
+    {
+        protected override void Define(TinyLangBuilder b)
+        {
+            b.AddInterface<IBoolState>();
+            b.AddValue((IBoolState s) => s.Value, (IBoolState s, bool v) => s.Value = v);
+            b.AddInterface<IEvent>();
+            b.AddWait("Raised", (IEvent e, Action resume) =>
+            {
+                void Once()
+                {
+                    e.Raised -= Once;
+                    resume();
+                }
+                e.Raised += Once;
+            });
+        }
+    }
+
     /// <summary>TinyObservable: a value computed from its links, kept up to date while observed.</summary>
     public class ObservableTests
     {
@@ -305,5 +359,52 @@ namespace Tiny.Compiler.Tests
             c.GetCompiled();
             AssertError(c.LastCompileResult, "UntilChange needs objects that tell when they change (IChanging), not Door");
         }
-    }
+    
+        const string LeversAndBell = "link IBoolState leverA\nlink IBoolState leverB\nlink IEvent event\n\nfork loop \n\twait UntilChange(leverA, leverB)\n\tif(leverA & leverB)\n\t\tinvoke\n\nfork loop \n\twait Raised(event) \n\tinvoke";
+
+        [Test]
+        public void LinksAreVisibleInForksAfterTheMainCodeEnded()
+        {
+            BoolState a = new(), b = new();
+            Bell bell = new();
+            TinyEvent<StateLang> e = new(LeversAndBell);
+            e.Refs["leverA"] = a;
+            e.Refs["leverB"] = b;
+            e.Refs["event"] = bell;
+            int pings = 0;
+            e.Invoked += () => pings++;
+            Assert.That(e.LastCompileResult.Diagnostics.Count, Is.EqualTo(0), Dump(e.LastCompileResult));
+            a.Value = true;
+            b.Value = true;
+            bell.Raise();
+            Assert.That(e.RuntimeProblem(), Is.Null);
+            Assert.That(pings, Is.EqualTo(2));
+            Assert.That(e.Execution.Round, Is.EqualTo(0)); // never starts over while its forks run
+        }
+
+        [Test]
+        public void ItDoesNotStartOverWhileAForkRuns()
+        {
+            Counter c = new();
+            TinyEvent<ObservableLang> e = new("link Counter c\nfork\n\twait UntilChange(c)\n\tinvoke");
+            e.Refs["c"] = c;
+            int pings = 0;
+            e.Invoked += () => pings++;
+            Assert.That(e.Execution.Round, Is.EqualTo(0));
+            c.Value = 1;
+            Assert.That(pings, Is.EqualTo(1));
+            Assert.That(e.Execution.Round, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ACoroutineForkSeesTheMainCodesVariablesAfterItEnded()
+        {
+            Flag f = new();
+            TinyCoroutine<ObservableLang, ValueTuple, int> c = new("link Flag f\nout int result = 0\nint k = 5\nfork\n\twait UntilChange(f)\n\tresult = k");
+            c.Refs["f"] = f;
+            c.Run(default);
+            f.Value = true;
+            Assert.That(c.Result, Is.EqualTo(5));
+        }
+}
 }
