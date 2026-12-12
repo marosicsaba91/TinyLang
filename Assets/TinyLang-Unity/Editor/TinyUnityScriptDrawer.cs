@@ -130,7 +130,7 @@ namespace Tiny.Editor
 			public int findCurrent;
 
 			// Pick the current match from the caret; scroll it into view; focus the find field (all in the next pass).
-			public bool findFromCaret, findReveal, focusFind;
+			public bool findFromCaret, findReveal, focusFind, focusReplace;
 
 			// A selection to put in the variables table once it has focus again (after the bar closes); -1: none.
 			public int selectStart = -1, selectEnd;
@@ -809,7 +809,10 @@ namespace Tiny.Editor
 			if (Command(new Rect(x, y, _toggleWidth, h), CommandStyle.Right,
 				    SearchIcon("Search: " + (state.findOpen ? "On" : "Off") + (TinyShortcuts.Text(TinyCommand.Find) is { Length: > 0 } keys ? "\n" + keys : "")), true, false,
 				    toggled: state.findOpen))
-				RunCommand(TinyCommand.Find, property, m, state, CodeStyles.View != CodeView.Variables);
+			{
+				if (state.findOpen) CloseFind(state, property, false);
+				else RunCommand(TinyCommand.Find, property, m, state, CodeStyles.View != CodeView.Variables);
+			}
 			x += _toggleWidth + _settingsGap;
 
 			if (Command(new Rect(x, y, _toggleWidth, h), CommandStyle.Single, SettingsIcon("Preferences > TinyLang"), true, false))
@@ -2620,12 +2623,16 @@ namespace Tiny.Editor
 		static Color MatchColor => new(0.35f, 0.85f, 0.35f, 0.22f);
 		static Color CurrentMatchColor => new(0.35f, 0.85f, 0.35f, 0.5f);
 
+		/// <summary>Opens the bar (and with <paramref name="replace"/> the replace row) and focuses its field.</summary>
 		static void OpenFind(State s, bool replace, string selected)
 		{
+			bool wasOpen = s.findOpen;
 			s.findOpen = true;
-			s.replaceOpen = replace;
+			if (replace) s.replaceOpen = true;
 			if (!string.IsNullOrEmpty(selected) && selected.IndexOf('\n') < 0) s.findText = selected;
-			s.focusFind = s.findFromCaret = true;
+			if (replace) s.focusReplace = true;
+			else s.focusFind = true;
+			if (!wasOpen || !string.IsNullOrEmpty(selected)) s.findFromCaret = true;
 			RepaintView();
 		}
 
@@ -2676,10 +2683,6 @@ namespace Tiny.Editor
 		{
 			switch (command)
 			{
-				case TinyCommand.Find when state.findOpen:
-					state.findOpen = state.replaceOpen = false;
-					RepaintView();
-					break;
 				case TinyCommand.Find or TinyCommand.Replace:
 					string selected = FocusedTextEditor() is TextEditor te ? te.SelectedText : "";
 					OpenFind(state, inCode && command == TinyCommand.Replace, inCode ? FromDisplay(selected) : selected);
@@ -2739,7 +2742,8 @@ namespace Tiny.Editor
 			if (e.type == EventType.KeyDown && (focused == findName || focused == replaceName))
 			{
 				TinyCommand? command = null;
-				if (e.keyCode == KeyCode.Escape || (TinyShortcuts.Match(e, out command) && command == TinyCommand.Find))
+				// Ctrl+F / Ctrl+H in its own field closes it (the bar, the replace row); in the other one it moves there.
+				if (e.keyCode == KeyCode.Escape || (TinyShortcuts.Match(e, out command) && command == TinyCommand.Find && focused == findName))
 				{
 					e.Use();
 					CloseFind(s, property, true);
@@ -2749,7 +2753,18 @@ namespace Tiny.Editor
 				if (command != null)
 				{
 					e.Use();
-					if (command == TinyCommand.Replace) s.replaceOpen = !s.replaceOpen;
+					if (command == TinyCommand.Find) s.focusFind = true;
+					else if (command == TinyCommand.Replace && focused == replaceName)
+					{
+						s.replaceOpen = false;
+						s.focusFind = true;
+					}
+					else if (command == TinyCommand.Replace && CodeStyles.View != CodeView.Variables)
+					{
+						s.replaceOpen = true;
+						s.focusReplace = true;
+					}
+					RepaintView();
 				}
 
 				if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
@@ -2820,7 +2835,10 @@ namespace Tiny.Editor
 			bool canReplace = CodeStyles.View != CodeView.Variables; // nothing to replace in the table
 			if (Command(replace, CommandStyle.Single, new GUIContent("⇄", "Replace: " + (s.replaceOpen ? "On" : "Off")), canReplace, false,
 				    toggled: s.replaceOpen && canReplace))
+			{
 				s.replaceOpen = !s.replaceOpen;
+				if (s.replaceOpen) s.focusReplace = true;
+			}
 
 			if (!s.replaceOpen || !canReplace) return;
 			float y = r.y + h + _spacing;
@@ -2828,6 +2846,12 @@ namespace Tiny.Editor
 			Rect one = new(left, y, small * 4, h), all = new(replace.x, y, small, h);
 			GUI.SetNextControlName(replaceName);
 			s.replaceText = EditorGUI.TextField(new Rect(r.x, y, field.width, h), s.replaceText);
+			if (s.focusReplace && e.type != EventType.Used)
+			{
+				s.focusReplace = false;
+				EditorGUI.FocusTextInControl(replaceName);
+				RepaintView();
+			}
 			if (Command(one, CommandStyle.Single, new GUIContent("Replace Next", "Replace this match (Enter in the replace field)"), any, false))
 				ReplaceCurrent(property, m, s, matches);
 			if (Command(all, CommandStyle.Single, new GUIContent("All", "Replace every match"), any, false))
