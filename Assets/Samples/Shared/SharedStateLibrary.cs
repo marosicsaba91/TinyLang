@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Tiny.Samples;
 
 /// <summary>
-/// The TinyLang bridge to the shared states: link IFloatState speed, then speed.Value to read and set (events fire only
+/// The TinyLang bridge to the shared states: link IFloat speed, then speed.Value to read and set (events fire only
 /// on a change), speed.ForceSet(x) to always fire them. A state converts to its value by itself (wait until inMarker,
 /// float s = speed, speed * 2) and assigning a value sets it (speed = 3, cube = false, turned += 90), and is IChanging: wait UntilChange(speed) or wait Changed(speed) waits for its next change, and
 /// 'wait until' re-checks only when it changes. wait Changed(states) waits for the next change of any state of a List or Set.
@@ -21,13 +21,13 @@ public static class SharedStateLibrary
 	public static void AddBasicStateTypes(TinyLangBuilder b)
 	{
 		AddEvent(b);
-		AddState<IBoolState, bool>(b);
-		AddState<IIntState, int>(b);
-		AddState<IFloatState, float>(b);
-		AddState<IStringState, string>(b);
-		AddState<IVector2State, Vector2>(b);
-		AddState<IVector3State, Vector3>(b);
-		AddState<IColorState, Color>(b);
+		AddState<IBool, bool>(b);
+		AddState<IInt, int>(b);
+		AddState<IFloat, float>(b);
+		AddState<IString, string>(b);
+		AddState<IVector2, Vector2>(b);
+		AddState<IVector3, Vector3>(b);
+		AddState<IColor, Color>(b);
 	}
 
 	/// <summary>One more state type, for example an enum's: b.AddEnum&lt;MyEnum&gt;(), then AddState&lt;IMyEnumState, MyEnum&gt;(b).</summary>

@@ -20,12 +20,12 @@ namespace Tiny.Compiler.Tests
         }
     }
 
-    public interface IBoolState : IChanging
+    public interface IBool : IChanging
     {
         bool Value { get; set; }
     }
 
-    public sealed class BoolState : IBoolState
+    public sealed class BoolState : IBool
     {
         bool _value;
         public event Action OnChanged;
@@ -54,13 +54,13 @@ namespace Tiny.Compiler.Tests
         public void Raise() => Raised?.Invoke();
     }
 
-    /// <summary>The shared state names the samples use: IBoolState, IEvent and wait Raised(e).</summary>
+    /// <summary>The shared state names the samples use: IBool, IEvent and wait Raised(e).</summary>
     public class StateLang : TinyLang
     {
         protected override void Define(TinyLangBuilder b)
         {
-            b.AddInterface<IBoolState>();
-            b.AddValue((IBoolState s) => s.Value, (IBoolState s, bool v) => s.Value = v);
+            b.AddInterface<IBool>();
+            b.AddValue((IBool s) => s.Value, (IBool s, bool v) => s.Value = v);
             b.AddInterface<IEvent>();
             b.AddWait("Raised", (IEvent e, Action resume) =>
             {
@@ -360,7 +360,7 @@ namespace Tiny.Compiler.Tests
             AssertError(c.LastCompileResult, "UntilChange needs objects that tell when they change (IChanging), not Door");
         }
     
-        const string LeversAndBell = "link IBoolState leverA\nlink IBoolState leverB\nlink IEvent event\n\nfork loop \n\twait UntilChange(leverA, leverB)\n\tif(leverA & leverB)\n\t\tinvoke\n\nfork loop \n\twait Raised(event) \n\tinvoke";
+        const string LeversAndBell = "link IBool leverA\nlink IBool leverB\nlink IEvent event\n\nfork loop \n\twait UntilChange(leverA, leverB)\n\tif(leverA & leverB)\n\t\tinvoke\n\nfork loop \n\twait Raised(event) \n\tinvoke";
 
         [Test]
         public void LinksAreVisibleInForksAfterTheMainCodeEnded()

@@ -7,7 +7,7 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(Text))]
 public class ObservableText : MonoBehaviour
 {
-	public TinyUnityObservable<TrainingLang, string> text;
+	[SerializeField] TinyUnityObservable<TrainingLang, string> text;
 	Text label;
 
 	void Awake() => label = GetComponent<Text>();

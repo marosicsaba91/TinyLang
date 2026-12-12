@@ -2,4 +2,4 @@ using UnityEngine;
 
 namespace SharedState;
 
-public class ColorState : State<Color>, IColorState { }
+public class ColorState : State<Color>, IColor { }

@@ -6,8 +6,8 @@ namespace Tiny.Samples;
 /// <summary>Look at a CarryBox and press E to pick it up: it is carried in front of the view until E puts it down.</summary>
 public class Carrier : MonoBehaviour
 {
-	public float reach = 3;
-	public float holdDistance = 1.5f;
+	[SerializeField] float reach = 3;
+	[SerializeField] float holdDistance = 1.5f;
 
 	CarryBox held;
 

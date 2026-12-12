@@ -1,3 +1,3 @@
 namespace SharedState;
 
-public class IntState : State<int>, IIntState { }
+public class IntState : State<int>, IInt { }

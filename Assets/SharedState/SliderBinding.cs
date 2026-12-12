@@ -7,7 +7,7 @@ namespace SharedState;
 [RequireComponent(typeof(Slider))]
 public class SliderBinding : MonoBehaviour
 {
-	[SerializeField] UniRef<IFloatState> state;
+	[SerializeField] UniRef<IFloat> state;
 	Slider slider;
 
 	void Awake()

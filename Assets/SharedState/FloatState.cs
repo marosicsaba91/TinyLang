@@ -1,3 +1,3 @@
 namespace SharedState;
 
-public class FloatState : State<float>, IFloatState { }
+public class FloatState : State<float>, IFloat { }

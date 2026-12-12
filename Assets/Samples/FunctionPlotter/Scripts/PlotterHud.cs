@@ -4,7 +4,7 @@ namespace Tiny.Samples.FunctionPlotter;
 
 public class PlotterHud : MonoBehaviour
 {
-	public CurvePlotter[] plotters = [];
+	[SerializeField] CurvePlotter[] plotters = [];
         
 	void OnGUI()
 	{

@@ -11,10 +11,10 @@ public class TrainingLang : UniLang
 		TinyLibrary_Unity.AddUnityTime(b);
 		TinyLibrary_Unity.AddLogging(b);
 		SharedStateLibrary.AddEvent(b);
-		SharedStateLibrary.AddState<IBoolState, bool>(b);
-		SharedStateLibrary.AddState<IIntState, int>(b);
-		SharedStateLibrary.AddState<IFloatState, float>(b);
-		SharedStateLibrary.AddState<IStringState, string>(b);
+		SharedStateLibrary.AddState<IBool, bool>(b);
+		SharedStateLibrary.AddState<IInt, int>(b);
+		SharedStateLibrary.AddState<IFloat, float>(b);
+		SharedStateLibrary.AddState<IString, string>(b);
 		TinyLibrary_Unity.AddVectors(b);
 	}
 }

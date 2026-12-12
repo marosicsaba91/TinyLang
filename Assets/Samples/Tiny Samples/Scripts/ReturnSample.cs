@@ -7,11 +7,11 @@ namespace Tiny.Samples;
 /// <summary>return ends the run early: the grid checks 0..99 one by one and lights up the primes.</summary>
 public class ReturnSample : MonoBehaviour
 {
-	public TinyUnityMethod<UniLang, int, bool> isPrime;
-	public Transform cell;
-	public Text info;
-	public Color primeColor = new(1f, 0.8f, 0.3f);
-	public Color otherColor = new(0.3f, 0.32f, 0.38f);
+	[SerializeField] TinyUnityMethod<UniLang, int, bool> isPrime;
+	[SerializeField] Transform cell;
+	[SerializeField] Text info;
+	[SerializeField] Color primeColor = new(1f, 0.8f, 0.3f);
+	[SerializeField] Color otherColor = new(0.3f, 0.32f, 0.38f);
 
 	readonly List<Transform> _cells = new();
 	int _checked;

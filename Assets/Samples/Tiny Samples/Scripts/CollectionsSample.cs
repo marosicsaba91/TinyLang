@@ -9,9 +9,9 @@ namespace Tiny.Samples;
 public class CollectionsSample : MonoBehaviour
 {
 	public TinyUnityMethod<UniLang, List<int>, (int best, List<int> passed, Dictionary<string, int> grades)> rate;
-	public Transform[] bars;
-	public Text[] labels;
-	public Text info;
+	[SerializeField] Transform[] bars;
+	[SerializeField] Text[] labels;
+	[SerializeField] Text info;
 
 	float _next;
 

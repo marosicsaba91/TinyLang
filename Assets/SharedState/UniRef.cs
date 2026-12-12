@@ -17,7 +17,7 @@ public abstract class UniRef
 }
 
 /// <summary>
-/// A component or an asset that implements the interface T: <code>[SerializeField] UniRef&lt;IFloatState&gt; speed;</code>
+/// A component or an asset that implements the interface T: <code>[SerializeField] UniRef&lt;IFloat&gt; speed;</code>
 /// The Inspector takes only such objects, and its picker lists only them.
 /// </summary>
 [Serializable]

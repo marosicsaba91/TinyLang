@@ -7,7 +7,7 @@ namespace SharedState;
 [RequireComponent(typeof(Text))]
 public class TextBinding : MonoBehaviour
 {
-	[SerializeField] UniRef<IStringState> state;
+	[SerializeField] UniRef<IString> state;
 	Text text;
 
 	void Awake()

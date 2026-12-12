@@ -1,3 +1,3 @@
 namespace SharedState;
 
-public class BoolState : State<bool>, IBoolState { }
+public class BoolState : State<bool>, IBool { }

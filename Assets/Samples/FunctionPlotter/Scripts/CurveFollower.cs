@@ -4,9 +4,9 @@ namespace Tiny.Samples.FunctionPlotter;
 
 public class CurveFollower : MonoBehaviour
 {
-	public CurvePlotter plotter;
+	[SerializeField] CurvePlotter plotter;
 	[Range(0, 10)] public float speed = 0.1f;
-	public bool faceTangent = true;
+	[SerializeField] bool faceTangent = true;
 
 	float _distance;
 

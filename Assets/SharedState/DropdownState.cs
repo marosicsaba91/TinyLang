@@ -6,7 +6,7 @@ namespace SharedState;
 
 /// <summary>The Dropdown as an int state: the index of the selected option.</summary>
 [RequireComponent(typeof(Dropdown))]
-public class DropdownState : ControlState<Dropdown, int>, IIntState
+public class DropdownState : ControlState<Dropdown, int>, IInt
 {
 	protected override int Read(Dropdown control) => control.value;
 

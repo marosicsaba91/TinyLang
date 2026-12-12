@@ -6,7 +6,7 @@ namespace SharedState;
 
 /// <summary>The Text as a string state, with no state object in between: setting Value shows it.</summary>
 [RequireComponent(typeof(Text))]
-public class TextState : MonoBehaviour, IStringState
+public class TextState : MonoBehaviour, IString
 {
 	Text _text;
 

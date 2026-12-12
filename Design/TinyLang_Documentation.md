@@ -92,7 +92,7 @@ The Unity fields are `TinyUnityMethod`, `TinyUnityCoroutine`, `TinyUnityObservab
 **Observables and events** have no inputs; their `out` rows are what they give C#. Neither is a shared state: scripts still talk only through shared states, and C# forwards a value where needed (`isOpen.OnChanged += () => doorState.Value = isOpen.Value;`).
 
 ```csharp
-[SerializeField] TinyUnityObservable<UniLang, bool> isOpen;      // link IBoolState a ... out bool open = a | b
+[SerializeField] TinyUnityObservable<UniLang, bool> isOpen;      // link IBool a ... out bool open = a | b
 [SerializeField] TinyUnityEvent<UniLang, (float out1, bool out2)> trigger;
 [SerializeField] TinyUnityEvent<UniLang> ping;
 

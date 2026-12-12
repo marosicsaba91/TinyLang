@@ -6,14 +6,14 @@ namespace Tiny.Samples;
 
 public class FPSTraining : MonoBehaviour
 {
-	public FirstPersonPlayer player;
-	public RectTransform progressFill;
-	public GameObject stepDoneBanner;
-	public float stepDoneSeconds = 1.5f;
-	public GameObject completePanel;
-	public Button restartButton;
+	[SerializeField] FirstPersonPlayer player;
+	[SerializeField] RectTransform progressFill;
+	[SerializeField] GameObject stepDoneBanner;
+	[SerializeField] float stepDoneSeconds = 1.5f;
+	[SerializeField] GameObject completePanel;
+	[SerializeField] Button restartButton;
 	[Space]
-	public TinyUnityCoroutine<TrainingLang, None, None> training;
+	[SerializeField] TinyUnityCoroutine<TrainingLang, None, None> training;
 
 	float _stepDoneUntil;
 

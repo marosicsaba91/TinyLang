@@ -8,14 +8,14 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(CharacterController))]
 public class FirstPersonPlayer : MonoBehaviour
 {
-	[SerializeField] UniRef<IFloatState> turned;
+	[SerializeField] UniRef<IFloat> turned;
 	[SerializeField] UniRef<IEvent> jumped;
-	public Transform head;
-	public float speed = 3;
-	public float sprintSpeed = 6;
-	public float jumpSpeed = 5;
-	public float gravity = 15;
-	public float lookSensitivity = 0.05f;
+	[SerializeField] Transform head;
+	[SerializeField] float speed = 3;
+	[SerializeField] float sprintSpeed = 6;
+	[SerializeField] float jumpSpeed = 5;
+	[SerializeField] float gravity = 15;
+	[SerializeField] float lookSensitivity = 0.05f;
 
 	CharacterController controller;
 	float pitch;

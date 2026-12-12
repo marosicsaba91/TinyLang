@@ -368,7 +368,7 @@ namespace Tiny
         /// </summary>
         /// <summary>
         /// A state's value: the property "Value" and an implicit cast to it, and with a setter, assigning a value to a
-        /// variable of the state sets it: b.AddValue((IFloatState s) => s.Value, (IFloatState s, float v) => s.Value = v).
+        /// variable of the state sets it: b.AddValue((IFloat s) => s.Value, (IFloat s, float v) => s.Value = v).
         /// </summary>
         public TinyLangBuilder AddValue<TO, TV>(Func<TO, TV> get, Action<TO, TV> set = null) where TO : class
         {

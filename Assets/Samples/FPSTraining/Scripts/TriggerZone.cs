@@ -7,7 +7,7 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(Collider))]
 public class TriggerZone : MonoBehaviour
 {
-	[SerializeField] UniRef<IBoolState> inside;
+	[SerializeField] UniRef<IBool> inside;
 
 	void Awake() => inside.Interface.Value = false;
 

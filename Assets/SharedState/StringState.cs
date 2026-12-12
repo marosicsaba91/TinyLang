@@ -1,3 +1,3 @@
 namespace SharedState;
 
-public class StringState : State<string>, IStringState { }
+public class StringState : State<string>, IString { }

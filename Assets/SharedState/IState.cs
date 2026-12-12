@@ -20,10 +20,10 @@ public interface IStateSettable<T> : IState<T>
 }
 
 // One non-generic interface per type, for code and tools that can't name generic types.
-public interface IBoolState : IStateSettable<bool> { }
-public interface IIntState : IStateSettable<int> { }
-public interface IFloatState : IStateSettable<float> { }
-public interface IStringState : IStateSettable<string> { }
-public interface IVector2State : IStateSettable<Vector2> { }
-public interface IVector3State : IStateSettable<Vector3> { }
-public interface IColorState : IStateSettable<Color> { }
+public interface IBool : IStateSettable<bool> { }
+public interface IInt : IStateSettable<int> { }
+public interface IFloat : IStateSettable<float> { }
+public interface IString : IStateSettable<string> { }
+public interface IVector2 : IStateSettable<Vector2> { }
+public interface IVector3 : IStateSettable<Vector3> { }
+public interface IColor : IStateSettable<Color> { }

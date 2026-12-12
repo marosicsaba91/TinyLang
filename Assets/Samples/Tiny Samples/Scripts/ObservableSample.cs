@@ -1,38 +1,30 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Tiny.Samples;
 
-/// <summary>A TinyUnityObservable: a value computed from its links, run again when one of them changes. Flip the levers to open the door.</summary>
 public class ObservableSample : MonoBehaviour
 {
-	public TinyUnityObservable<SampleLang, (bool open, string text)> door;
-	public Transform doorPanel;
-	public Text status;
+	[SerializeField] TinyUnityObservable<SampleLang, bool> door;
+	[SerializeField] Transform doorPanel;
 
-	Vector3 _closed;
-	bool _open;
+	Vector3 _closedState;
+	bool _isOpen;
 
-	void Awake() => _closed = doorPanel.localPosition;
-
-	void OnEnable()
+	void Awake()
 	{
+		_closedState = doorPanel.localPosition;
 		door.OnChanged += Report;
-		Report();
 	}
 
-	void OnDisable() => door.OnChanged -= Report;
+	void Start() => _isOpen = door.Value;
+
+	void Report() => _isOpen = door.Value;
+
+	void OnDestroy() => door.OnChanged -= Report;
 
 	void Update()
 	{
-		Vector3 target = _open ? _closed + Vector3.up * 3.5f : _closed;
+		Vector3 target = _isOpen ? _closedState + Vector3.up * 3.5f : _closedState;
 		doorPanel.localPosition = Vector3.MoveTowards(doorPanel.localPosition, target, 6 * Time.deltaTime);
-	}
-
-	void Report()
-	{
-		(bool open, string text) = door.Value;
-		_open = open;
-		status.text = "Door: " + text;
 	}
 }

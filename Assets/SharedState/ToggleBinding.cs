@@ -7,7 +7,7 @@ namespace SharedState;
 [RequireComponent(typeof(Toggle))]
 public class ToggleBinding : MonoBehaviour
 {
-	[SerializeField] UniRef<IBoolState> state;
+	[SerializeField] UniRef<IBool> state;
 	Toggle toggle;
 
 	void Awake()

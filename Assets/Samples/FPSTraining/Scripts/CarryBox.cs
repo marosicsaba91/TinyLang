@@ -10,8 +10,8 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(Rigidbody))]
 public class CarryBox : MonoBehaviour
 {
-	[SerializeField] UniRef<IBoolState> delivered;
-	public Collider targetArea;
+	[SerializeField] UniRef<IBool> delivered;
+	[SerializeField] Collider targetArea;
 
 	Rigidbody body;
 	Collider boxCollider;

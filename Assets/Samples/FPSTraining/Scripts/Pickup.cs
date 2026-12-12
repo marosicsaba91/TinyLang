@@ -7,7 +7,7 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(Collider))]
 public class Pickup : MonoBehaviour
 {
-	[SerializeField] UniRef<IBoolState> pickedUp;
+	[SerializeField] UniRef<IBool> pickedUp;
 
 	void Awake()
 	{

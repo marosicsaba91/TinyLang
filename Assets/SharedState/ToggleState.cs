@@ -6,7 +6,7 @@ namespace SharedState;
 
 /// <summary>The Toggle as a bool state: on or off.</summary>
 [RequireComponent(typeof(Toggle))]
-public class ToggleState : ControlState<Toggle, bool>, IBoolState
+public class ToggleState : ControlState<Toggle, bool>, IBool
 {
 	protected override bool Read(Toggle control) => control.isOn;
 

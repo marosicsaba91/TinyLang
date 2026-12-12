@@ -6,7 +6,7 @@ namespace SharedState;
 
 /// <summary>The Slider as a float state: its value.</summary>
 [RequireComponent(typeof(Slider))]
-public class SliderState : ControlState<Slider, float>, IFloatState
+public class SliderState : ControlState<Slider, float>, IFloat
 {
 	protected override float Read(Slider control) => control.value;
 
