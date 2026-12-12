@@ -126,19 +126,43 @@ namespace Tiny.Editor
 		static void AppendSoftBreak(StringBuilder sb, int indent) => sb.Append(_softMark).Append('\n').Append(_nbsp, indent);
 
 		/// <summary>Maps an index in the code to the same place in <see cref="ToDisplay"/>'s text (after a soft break there).</summary>
-		static int ToDisplayIndex(string code, int index)
+		static int ToDisplayIndex(string code, int index) => new DisplayMap(code).Start(index);
+
+		/// <summary>
+		/// Maps code indices, given in rising order, to the display text in one pass. A span's start goes after a soft
+		/// break there (where its row shows it); its end before one (at the end of the row it ends on).
+		/// </summary>
+		sealed class DisplayMap
 		{
-			int display = index;
-			for (int i = 0; i < index && i < code.Length; i++)
-				if (code[i] == '\t')
-					display += CodeStyles.TabWidth - 1;
-			foreach (SoftBreak b in BreaksOf(code))
+			readonly string _code;
+			readonly List<SoftBreak> _breaks;
+			int _index, _display, _next;
+
+			public DisplayMap(string code)
 			{
-				if (b.at > index) break;
-				display += 2 + b.indent;
+				_code = code;
+				_breaks = BreaksOf(code);
 			}
 
-			return display;
+			public int Start(int index)
+			{
+				Advance(index);
+				while (_next < _breaks.Count && _breaks[_next].at <= index) _display += 2 + _breaks[_next++].indent;
+				return _display + index - _index;
+			}
+
+			public int End(int index)
+			{
+				if (index <= 0) return Start(index);
+				int last = Start(index - 1);
+				return last + (index - 1 < _code.Length && _code[index - 1] == '\t' ? CodeStyles.TabWidth : 1);
+			}
+
+			void Advance(int index)
+			{
+				for (; _index < index && _index < _code.Length; _index++)
+					_display += _code[_index] == '\t' ? CodeStyles.TabWidth : 1;
+			}
 		}
 
 		/// <summary>

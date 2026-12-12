@@ -2633,19 +2633,16 @@ namespace Tiny.Editor
 				return list;
 			}
 
-			int tabs = 0, lines = 1, at = 0;
+			DisplayMap map = new(code);
+			int lines = 1, at = 0;
 			for (int i = code.IndexOf(find, comparison); i >= 0; i = code.IndexOf(find, i + find.Length, comparison))
 			{
 				if (s.wholeWord && (WordChar(code, i - 1) || WordChar(code, i + find.Length))) continue;
 				for (; at < i; at++)
-				{
-					if (code[at] == '\t') tabs++;
-					else if (code[at] == '\n') lines++;
-				}
-
-				int start = i + tabs * (CodeStyles.TabWidth - 1);
-				int end = ToDisplayIndex(code, i + find.Length);
-				list.Add(new Occurrence { start = start, end = end, line = lines, codeStart = i });
+					if (code[at] == '\n')
+						lines++;
+				int start = map.Start(i);
+				list.Add(new Occurrence { start = start, end = map.End(i + find.Length), line = lines, codeStart = i });
 			}
 
 			return list;
@@ -2919,28 +2916,25 @@ namespace Tiny.Editor
 		/// <summary>The identifier tokens of the code, with their spans in the display text; measured once per text.</summary>
 		static List<Occurrence> IdentifiersOf(State s, Model m)
 		{
-			if (s.identifiersOf == m.code) return s.identifiers;
+			if (s.identifiersOf == m.display) return s.identifiers;
 			List<Occurrence> list = new();
-			int tabs = 0, at = 0;
+			DisplayMap map = new(m.code);
 			foreach (Token t in Lexer.Tokenize(m.code, new DiagnosticBag()))
 			{
 				// Every word: names, types and keywords (if, while, wait, true ...) alike.
 				if (t.span.Length == 0 || t.span.End > m.code.Length) continue;
 				char first = m.code[t.span.Start];
 				if (!char.IsLetter(first) && first != '_') continue;
-				for (; at < t.span.Start; at++)
-					if (m.code[at] == '\t')
-						tabs++;
-				int start = t.span.Start + tabs * (CodeStyles.TabWidth - 1);
+				int start = map.Start(t.span.Start);
 				list.Add(new Occurrence
 				{
-					name = m.code.Substring(t.span.Start, t.span.Length), start = start, end = start + t.span.Length,
+					name = m.code.Substring(t.span.Start, t.span.Length), start = start, end = map.End(t.span.End),
 					line = t.span.Line
 				});
 			}
 
 			s.identifiers = list;
-			s.identifiersOf = m.code;
+			s.identifiersOf = m.display;
 			return list;
 		}
 
