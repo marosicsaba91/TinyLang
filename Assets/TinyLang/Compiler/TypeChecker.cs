@@ -19,6 +19,8 @@ namespace Tiny.Compiler
         public IReadOnlyList<TinyType> ExpectedInputs;
         /// <summary>When set, the out rows must have exactly these types, by position.</summary>
         public IReadOnlyList<TinyType> ExpectedOutputs;
+        /// <summary>The C# names of the expected inputs / outputs (null where one has none), for the signature errors.</summary>
+        public IReadOnlyList<string> ExpectedInputNames, ExpectedOutputNames;
         /// <summary>Warn about local variables whose value is never read.</summary>
         public bool WarnUnusedVariables = true;
     }
@@ -329,30 +331,36 @@ namespace Tiny.Compiler
 
         void CheckSignature(Script script)
         {
-            CheckSignatureSide(script, false, _options.ExpectedInputs, Inputs);
-            CheckSignatureSide(script, true, _options.ExpectedOutputs, Outputs);
+            CheckSignatureSide(script, false, _options.ExpectedInputs, _options.ExpectedInputNames);
+            CheckSignatureSide(script, true, _options.ExpectedOutputs, _options.ExpectedOutputNames);
         }
 
-        void CheckSignatureSide(Script script, bool output, IReadOnlyList<TinyType> expected, List<VariableSymbol> actual)
+        void CheckSignatureSide(Script script, bool output, IReadOnlyList<TinyType> expected, IReadOnlyList<string> names)
         {
             if (expected == null) return;
             string side = output ? "out" : "in";
-            var rows = new List<HeaderRow>();
+            List<HeaderRow> rows = new();
             foreach (HeaderRow r in script.Header)
                 if (r.IsOutput == output) rows.Add(r);
 
-            if (rows.Count != expected.Count)
+            for (int i = 0; i < expected.Count || i < rows.Count; i++)
             {
-                TextSpan span = rows.Count > 0 ? rows[rows.Count - 1].Span : new(0, 0, 1, 1);
-                Error(span, $"The C# signature has {expected.Count} {side} row{(expected.Count == 1 ? "" : "s")}, but the code has {rows.Count}");
-            }
-            int n = rows.Count < expected.Count ? rows.Count : expected.Count;
-            for (int i = 0; i < n; i++)
-            {
+                string name = names != null && i < names.Count ? names[i] : null;
+                if (i >= rows.Count)
+                {
+                    TextSpan span = rows.Count > 0 ? rows[rows.Count - 1].Span : new(0, 0, 1, 1);
+                    Error(span, $"Missing signature variable: {side} {expected[i]?.name ?? "?"}{(string.IsNullOrEmpty(name) ? "" : " " + name)}");
+                    continue;
+                }
+                if (i >= expected.Count)
+                {
+                    Error(rows[i].Span, $"Extra signature variable: the C# signature has {expected.Count} {(output ? "output" : "input")}{(expected.Count == 1 ? "" : "s")}");
+                    continue;
+                }
                 TinyType want = expected[i];
                 TinyType got = rows[i].Symbol != null ? rows[i].Symbol.type : TinyType.error;
                 if (got.IsError || want == null || got == want) continue;
-                Error(rows[i].TypeName.Span, $"The {Ordinal(i + 1)} {side} row must be '{want.name}' to match the method signature");
+                Error(rows[i].TypeName.Span, $"Wrong signature variable: the {Ordinal(i + 1)} {(output ? "output" : "input")}'s type should be {want.name}{(string.IsNullOrEmpty(name) ? "" : $" ({name})")} instead of {got.name}");
             }
         }
 

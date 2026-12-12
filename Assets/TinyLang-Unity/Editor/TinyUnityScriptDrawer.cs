@@ -321,6 +321,7 @@ namespace Tiny.Editor
 			}
 			catch (Exception) { m.inNames = m.outNames = null; }
 
+			field.Script.SetSignatureNames(m.inNames, m.outNames);
 			m.script = field.Script.GetCompiled();
 			m.result = field.Script.LastCompileResult;
 			m.signatureError = field.Script.SignatureError;

@@ -518,22 +518,34 @@ namespace Tiny.Compiler.Tests
             AssertClean(TinyCompiler.Compile("in Vector2 dir = (1, 0)\nin bool crit = false\nout float dmg = 0", lang, options));
 
             CompileResult r = TinyCompiler.Compile("in Vector2 dir = (1, 0)\nin int crit = 0\nout float dmg = 0", lang, options);
-            AssertSingleError(r, "The 2nd in row must be 'bool' to match the method signature", 2, 4);
+            AssertSingleError(r, "Wrong signature variable: the 2nd input's type should be bool instead of int", 2, 4);
 
             r = TinyCompiler.Compile("in Vector2 dir = (1, 0)\nout float dmg = 0", lang, options);
-            AssertSingleError(r, "The C# signature has 2 in rows, but the code has 1");
+            AssertSingleError(r, "Missing signature variable: in bool");
 
             r = TinyCompiler.Compile("in Vector2 dir = (1, 0)\nin bool crit = false", lang, options);
-            AssertSingleError(r, "The C# signature has 1 out row, but the code has 0");
+            AssertSingleError(r, "Missing signature variable: out float");
 
             // Rows may stand anywhere among the code lines; each side is matched in its own order.
             AssertClean(TinyCompiler.Compile("out float dmg = 0\nin Vector2 dir = (1, 0)\ndmg = 2\nin bool crit = false", lang, options));
             r = TinyCompiler.Compile("in bool crit = false\nout float dmg = 0\nin Vector2 dir = (1, 0)", lang, options);
             Assert.That(r.Errors.Select(e => e.Message), Is.EqualTo(new[]
             {
-                "The 1st in row must be 'Vector2' to match the method signature",
-                "The 2nd in row must be 'bool' to match the method signature",
+                "Wrong signature variable: the 1st input's type should be Vector2 instead of bool",
+                "Wrong signature variable: the 2nd input's type should be bool instead of Vector2",
             }));
+
+            options.ExpectedInputNames = new[] { "hitDir", null };
+            options.ExpectedOutputNames = new[] { "damage" };
+            r = TinyCompiler.Compile("in int x = 0", lang, options);
+            Assert.That(r.Errors.Select(e => e.Message), Is.EqualTo(new[]
+            {
+                "Missing signature variable: in bool",
+                "Missing signature variable: out float damage",
+                "Wrong signature variable: the 1st input's type should be Vector2 (hitDir) instead of int",
+            }));
+            r = TinyCompiler.Compile("in Vector2 dir = (1, 0)\nin bool crit = false\nin int more = 0\nout float dmg = 0", lang, options);
+            AssertSingleError(r, "Extra signature variable: the C# signature has 2 inputs", 3, 1);
         }
 
         [Test]

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using Tiny.Compiler;
 using Tiny.Runtime;
 
@@ -158,7 +159,20 @@ namespace Tiny
 
         public CompileOptions MakeOptions(TinyType[] ins, TinyType[] outs) =>
             new()
-                { Kind = Kind, ExpectedInputs = ins, ExpectedOutputs = outs };
+                { Kind = Kind, ExpectedInputs = ins, ExpectedOutputs = outs, ExpectedInputNames = _inputNames, ExpectedOutputNames = _outputNames };
+
+        string[] _inputNames, _outputNames;
+
+        /// <summary>The C# names of the signature's values (null where one has none), named in the signature errors. The platform knows them (a field's tuple names).</summary>
+        public void SetSignatureNames(string[] inputs, string[] outputs)
+        {
+            if (SameNames(inputs, _inputNames) && SameNames(outputs, _outputNames)) return;
+            _inputNames = inputs;
+            _outputNames = outputs;
+            _compileResult = null;
+        }
+
+        static bool SameNames(string[] a, string[] b) => a == null ? b == null : b != null && a.SequenceEqual(b);
 
         // ---- Compiling ----------------------------------------------------------------------
 

@@ -56,7 +56,7 @@ namespace Tiny.Unity.Tests
             TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
                 { Code = code };
             Assert.That(f.Script.GetCompiled(), Is.Null); // the rows don't match the signature: an error, not a rewrite
-            Assert.That(f.Script.LastCompileResult.Errors.Single().Message, Does.Contain("must be 'bool'"));
+            Assert.That(f.Script.LastCompileResult.Errors.Single().Message, Does.Contain("should be bool"));
             Assert.That(f.Code, Is.EqualTo(code));
         }
 
