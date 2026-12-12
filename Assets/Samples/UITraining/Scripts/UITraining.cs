@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using None = System.ValueTuple;
@@ -19,19 +18,12 @@ public class UITraining : MonoBehaviour
 		Restart();
 	}
 
-	void Update() => progressFill.anchorMax = new Vector2(training.Coroutine.Progress, 1);
+	void Update() => progressFill.anchorMax = new Vector2(training.Progress, 1);
 
 	void Restart()
 	{
 		completePanel.SetActive(false);
-		StartCoroutine(Train());
-	}
-
-	IEnumerator Train()
-	{
-		TinyCoroutine<TrainingLang, None, None> run = training.Run(default, this);
-		yield return run;
-		if (run.IsDone) OnTrainingComplete();
+		training.Run(default, this, OnTrainingComplete);
 	}
 
 	void OnTrainingComplete() => completePanel.SetActive(true);

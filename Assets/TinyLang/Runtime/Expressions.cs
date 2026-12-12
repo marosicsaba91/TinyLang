@@ -24,6 +24,7 @@ namespace Tiny.Runtime
             if (from == TinyType.task && to == TinyType.@bool) return !(value is TaskHandle t) || !t.IsRunning;
             FunctionSymbol cast = from.FindCast(to, true);
             if (cast != null) return CallHost(cast, [value], default);
+            if (to == TinyType.@float && (cast = from.FindCast(TinyType.@int, true)) != null) return (float)(int)CallHost(cast, [value], default);
             return value; // vector literals are built as their target type already
         }
 
@@ -146,7 +147,7 @@ namespace Tiny.Runtime
             if (fn != null && fn.kind != FunctionKind.Normal)
             {
                 // A wait gives its progress: the flow's wait while it goes on, 1 once it is over.
-                ActiveWait w = Current.Wait;
+                TinyWait w = Current.Wait;
                 return w != null && w.Call == call ? w.Progress : 1f;
             }
 

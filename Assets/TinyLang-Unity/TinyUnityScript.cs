@@ -65,6 +65,7 @@ namespace Tiny
                 if (_core != null) return _core;
                 _core = CreateScript();
                 _core.RefProvider = this;
+                _core.Ticker = TinyRunner.Ticker;
                 return _core;
             }
         }
@@ -85,6 +86,23 @@ namespace Tiny
                 return core;
             }
         }
+
+        // The field is the handle of its one run.
+        public bool IsRunning => Core.IsRunning;
+        public bool IsPaused => Core.IsPaused;
+        public bool IsDone => Core.IsDone;
+        public float Progress => Core.Progress;
+
+        /// <summary>Raised when the run's prog changes (the script sets prog, or a wait reports).</summary>
+        public event Action<float> ProgressChanged
+        {
+            add => Core.ProgressChanged += value;
+            remove => Core.ProgressChanged -= value;
+        }
+
+        public void Pause() => Core.Pause();
+        public void Continue() => Core.Continue();
+        public void Stop() => Core.Stop();
 
         public string Code
         {
@@ -203,12 +221,15 @@ namespace Tiny
             return r != null;
         }
 
-        /// <summary>Hands the started run, unless it has ended, to the <see cref="TinyRunner"/>, which ticks it every frame. A runtime error is logged when the run ends.</summary>
-        public void StartTicking(Object owner)
+        /// <summary>
+        /// Hands the started run, unless it has ended, to the <see cref="TinyRunner"/>: <paramref name="owner"/>
+        /// gates it (destroyed stops it, disabled holds it) and a runtime error is logged when it ends.
+        /// </summary>
+        public void Track(Object owner)
         {
             TinyScript core = Core;
-            if (core.Status != ExecutionStatus.Running) return;
-            TinyRunner.Register(core.Execution, owner, ended =>
+            if (core.Status == ExecutionStatus.Failed && core.Error != null) Debug.LogError(core.RuntimeProblem(), owner);
+            TinyRunner.Track(core.Execution, owner, ended =>
             {
                 if (ended.Status == ExecutionStatus.Failed && ended.Error != null) Debug.LogError(core.RuntimeProblem(), owner);
             });

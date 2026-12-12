@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -212,11 +211,12 @@ namespace Tiny.Unity.Tests
                 { Code = "[In] int input = 0\n[Out] int result = 0\nresult = input\nresult += 1" };
             f.breakpoints.Add(4);
             Assert.That(f.Run(1), Is.EqualTo(2));
-            TinyMethod<TinyLangTestCombat, int, int> method = f.RunDebug(10);
+            f.RunDebug(10);
+            TinyMethod<TinyLangTestCombat, int, int> method = f.Method;
             try
             {
                 Assert.That(method.IsPaused, Is.True);
-                Assert.That(TinyRunner.IsRegistered(method.Execution), Is.True);
+                Assert.That(TinyRunner.IsTracked(method.Execution), Is.True);
                 method.Continue();
                 Assert.That(method.Result, Is.EqualTo(11));
             }
@@ -320,10 +320,11 @@ namespace Tiny.Unity.Tests
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
                 { Code = "result = input * 2" };
             f.SyncRows(null);
-            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Run(21);
+            f.Run(21);
+            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             Assert.That(run.IsDone, Is.True);
             Assert.That(run.Result, Is.EqualTo(42));
-            Assert.That(TinyRunner.IsRegistered(f.Script.Execution), Is.False);
+            Assert.That(TinyRunner.IsTracked(f.Script.Execution), Is.False);
         }
 
         [Test]
@@ -332,11 +333,11 @@ namespace Tiny.Unity.Tests
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
                 { Code = "result = 1\nwait Seconds(1)\nresult = input" };
             f.SyncRows(null);
-            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Run(7);
+            f.Run(7);
+            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             try
             {
                 Assert.That(run.IsRunning, Is.True);
-                Assert.That(((IEnumerator)run).MoveNext(), Is.True);
                 Assert.Throws<InvalidOperationException>(() => { int unused = run.Result; });
                 TinyRunner.TickAll(0.6f);
                 run.Pause();
@@ -362,11 +363,11 @@ namespace Tiny.Unity.Tests
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
                 { Code = "wait Seconds(1)\nresult = input" };
             f.SyncRows(null);
-            TinyCoroutine<TinyLangTestCombat, int, int> first = f.Run(1);
-            TinyCoroutine<TinyLangTestCombat, int, int> second = f.Run(2);
+            f.Run(1);
+            f.Run(2);
+            TinyCoroutine<TinyLangTestCombat, int, int> second = f.Coroutine;
             try
             {
-                Assert.That(second, Is.SameAs(first));
                 Assert.That(second.IsRunning, Is.True);
                 TinyRunner.TickAll(2f);
                 Assert.That(second.Result, Is.EqualTo(2));
@@ -384,7 +385,8 @@ namespace Tiny.Unity.Tests
             TinyUnityCoroutine<TinyLangTestCombat, None, int> f = new()
                 { Code = "task a = fork\n\twait Seconds(1)\ntask b = fork\n\twait Seconds(0.5)\n\tresult += 1\nwait all a, b\nresult += 10" };
             f.SyncRows(null);
-            TinyCoroutine<TinyLangTestCombat, None, int> run = f.Run(default);
+            f.Run(default);
+            TinyCoroutine<TinyLangTestCombat, None, int> run = f.Coroutine;
             try
             {
                 TinyRunner.TickAll(0.6f);
@@ -407,7 +409,8 @@ namespace Tiny.Unity.Tests
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
                 { Code = "int a = input\nwait Seconds(1)\nresult = a" };
             f.SyncRows(null);
-            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Run(5);
+            f.Run(5);
+            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             try
             {
                 run.Pause();
@@ -434,7 +437,8 @@ namespace Tiny.Unity.Tests
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
                 { Code = "wait Seconds(1)\nresult = 1" };
             f.SyncRows(null);
-            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Run(0, go);
+            f.Run(0, go);
+            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             UnityEngine.Object.DestroyImmediate(go);
             TinyRunner.TickAll(0.1f);
             Assert.That(run.IsRunning, Is.False);
@@ -449,7 +453,8 @@ namespace Tiny.Unity.Tests
                 { Code = "wait Shake(0.5)\nresult = 1" };
             f.SyncRows(null);
             LogAssert.Expect(LogType.Log, "Shaking...");
-            TinyCoroutine<TinyLangTestCombat, None, int> run = f.Run(default);
+            f.Run(default);
+            TinyCoroutine<TinyLangTestCombat, None, int> run = f.Coroutine;
             try
             {
                 TinyRunner.TickAll(0.3f);
@@ -471,7 +476,8 @@ namespace Tiny.Unity.Tests
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
                 { Code = "wait Frame()\nresult = 1 / input" };
             f.SyncRows(null);
-            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Run(0);
+            f.Run(0);
+            TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             LogAssert.Expect(LogType.Error, new Regex("Line 4: Division by zero"));
             TinyRunner.TickAll(0.1f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Failed));

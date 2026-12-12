@@ -26,9 +26,9 @@ namespace Tiny
     /// script, the [Ref] values, the breakpoints and the run state. There is one run at a time: the
     /// instance is its run. A new run stops the current one and starts from the top; the variables keep
     /// their values from one run to the next (only <see cref="Reset"/> or a "= value" resets them).
-    /// Yield the instance from a C# coroutine to wait until its run ends.
+    /// 'await' the instance to wait until its run ends (finished, failed or stopped: check <see cref="Status"/>).
     /// </summary>
-    public abstract class TinyScript : IEnumerator
+    public abstract class TinyScript
     {
         string _source = "";
         string _compiledSource;
@@ -109,9 +109,11 @@ namespace Tiny
         /// <summary>Stops a run in progress, clears the pointers, and puts every variable back to default(T).</summary>
         public void Reset() => Execution?.Reset();
 
-        object IEnumerator.Current => null;
-        bool IEnumerator.MoveNext() => Status == ExecutionStatus.Running;
-        void IEnumerator.Reset() { }
+        /// <summary>
+        /// The ticker the runs' ticking waits (Seconds, a polled 'wait until', C# coroutines) register with.
+        /// Null: each run has its own, ticked by TinyCoroutine.Tick. Unity shares TinyRunner's.
+        /// </summary>
+        public TinyTicker Ticker { get; set; }
 
         // ---- Signature ----------------------------------------------------------------------
 
@@ -222,6 +224,7 @@ namespace Tiny
             }
             FillRefs(Execution);
             Execution.Breakpoints = _breakpoints;
+            if (Ticker != null) Execution.Ticker = Ticker;
             return Execution;
         }
 
@@ -314,6 +317,23 @@ namespace Tiny
                 if (!IsDone) throw new InvalidOperationException(RuntimeProblem() ?? "The TinyLang run is not done");
                 return (TOut)PackOutputs(Execution.GetOutputs());
             }
+        }
+
+        Action<TOut> _onEnd;
+
+        /// <summary>The next run's onEnd: called with the outputs if that run finishes (not when it stops, fails or resets), then dropped.</summary>
+        protected void OnEnd(Execution run, Action<TOut> onEnd)
+        {
+            run.Ended -= RunEnded;
+            run.Ended += RunEnded;
+            _onEnd = onEnd;
+        }
+
+        void RunEnded(Execution run)
+        {
+            Action<TOut> onEnd = _onEnd;
+            _onEnd = null;
+            if (onEnd != null && run.Status == ExecutionStatus.Finished) onEnd((TOut)PackOutputs(run.GetOutputs()));
         }
     }
 }

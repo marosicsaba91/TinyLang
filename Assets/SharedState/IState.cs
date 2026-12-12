@@ -1,16 +1,15 @@
-using System;
+using Tiny;
 using UnityEngine;
 
 namespace SharedState;
 
 public delegate void ValueChanged<in T>(T oldValue, T newValue);
 
-/// <summary>A value shared between systems, with events when it changes.</summary>
-public interface IState<T>
+/// <summary>A value shared between systems, with events when it changes (OnChanged, from IChanging: TinyLang scripts wait for it without ticking).</summary>
+public interface IState<T> : IChanging
 {
 	T Value { get; }
 	event ValueChanged<T> ValueChangedFromTo;
-	event Action Changed;
 }
 
 /// <summary>Setting Value fires the events only on a change; SetValueWithForcedInvoke always fires them.</summary>

@@ -15,10 +15,10 @@ public class TextBinding : MonoBehaviour
 	{
 		text = GetComponent<Text>();
 		Show();
-		state.Interface.Changed += Show;
+		state.Interface.OnChanged += Show;
 	}
 
-	void OnDestroy() => state.Interface.Changed -= Show;
+	void OnDestroy() => state.Interface.OnChanged -= Show;
 
 	void Show() => text.text = state.Interface.Value;
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Tiny.Compiler;
 using Tiny.Runtime;
 
@@ -121,6 +122,7 @@ namespace Tiny
         {
             if (TryGet(clr) != null) throw new ArgumentException($"{clr.Name} is already registered");
             TinyType t = kind == TypeKind.Reference ? Schema.AddReferenceType(clr.Name, clr) : Schema.AddValueType(clr.Name, clr);
+            t.isChanging = typeof(IChanging).IsAssignableFrom(clr);
             _lang.Map(clr, t);
             return t;
         }
@@ -168,7 +170,7 @@ namespace Tiny
         static FunctionSymbol Named(FunctionSymbol fn, Delegate source)
         {
             System.Reflection.ParameterInfo[] ps = source.Method.GetParameters();
-            if (ps.Length == fn.parameters.Length) fn.parameterNames = Array.ConvertAll(ps, p => p.Name);
+            if (ps.Length >= fn.parameters.Length) fn.parameterNames = Array.ConvertAll(ps[..fn.parameters.Length], p => p.Name); // a wait's resume callback comes last
             return fn;
         }
 
@@ -288,6 +290,55 @@ namespace Tiny
         public TinyLangBuilder AddCoroutine<TA, TB, TC, TD>(string name, Func<TA, TB, TC, TD, IEnumerator> f) =>
             Co(f, name, [typeof(TA), typeof(TB), typeof(TC), typeof(TD)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1), Arg<TC>(a, 2), Arg<TD>(a, 3)));
 
+        // ---- Waits --------------------------------------------------------------------------
+
+        /// <summary>
+        /// wait name(…), implemented by the wait <paramref name="start"/> makes (a <see cref="TinyWait"/>
+        /// subclass: event-driven, or ticking). A wait of an intrinsic's name and parameters (Seconds)
+        /// replaces the intrinsic's implementation for this language.
+        /// </summary>
+        public TinyLangBuilder AddWait(string name, Delegate signature, Type[] parameters, Func<object[], TinyWait> start)
+        {
+            TinyType[] types = Ts(parameters);
+            FunctionSymbol fn = null;
+            foreach (FunctionSymbol f in Schema.FindFunctions(name))
+                if (f.isIntrinsic && f.kind == FunctionKind.Wait && ((IStructuralEquatable)f.parameters).Equals(types, EqualityComparer<TinyType>.Default)) fn = f;
+            fn ??= Named(Schema.AddWait(name, types), signature);
+            fn.hostData = (WaitStart)(a => start(a));
+            return this;
+        }
+
+        public TinyLangBuilder AddWait(string name, Func<TinyWait> f) =>
+            AddWait(name, f, [], _ => f());
+
+        public TinyLangBuilder AddWait<TA>(string name, Func<TA, TinyWait> f) =>
+            AddWait(name, f, [typeof(TA)], a => f(Arg<TA>(a, 0)));
+
+        public TinyLangBuilder AddWait<TA, TB>(string name, Func<TA, TB, TinyWait> f) =>
+            AddWait(name, f, [typeof(TA), typeof(TB)], a => f(Arg<TA>(a, 0), Arg<TB>(a, 1)));
+
+        /// <summary>A wait the host ends by calling resume: b.AddWait("Signal", (Action resume) => door.Opened += resume). A call after the run stopped does nothing.</summary>
+        public TinyLangBuilder AddWait(string name, Action<Action> f) =>
+            AddWait(name, f, [], _ => new ResumeWait(f));
+
+        public TinyLangBuilder AddWait<TA>(string name, Action<TA, Action> f) =>
+            AddWait(name, f, [typeof(TA)], a =>
+            {
+                TA x = Arg<TA>(a, 0);
+                return new ResumeWait(resume => f(x, resume));
+            });
+
+        public TinyLangBuilder AddWait<TA, TB>(string name, Action<TA, TB, Action> f) =>
+            AddWait(name, f, [typeof(TA), typeof(TB)], a =>
+            {
+                TA x = Arg<TA>(a, 0);
+                TB y = Arg<TB>(a, 1);
+                return new ResumeWait(resume => f(x, y, resume));
+            });
+
+        /// <summary>The C# value of a wait's argument (for <see cref="AddWait(string, Delegate, Type[], Func{object[], TinyWait})"/>).</summary>
+        public TA Argument<TA>(object[] args, int index) => Arg<TA>(args, index);
+
         // ---- Operators ----------------------------------------------------------------------
 
         /// <summary>For example b.AddOperator(BinaryOperator.Add, (Vector2 x, Vector2 y) => x + y).</summary>
@@ -308,6 +359,18 @@ namespace Tiny
         /// A conversion scripts write as (TR) x, for example b.AddCast((Vector3 v) => (Vector2)v).
         /// An implicit one also applies without the cast, wherever a TR is expected.
         /// </summary>
+        /// <summary>
+        /// A state's value: the property "Value" and an implicit cast to it, and with a setter, assigning a value to a
+        /// variable of the state sets it: b.AddValue((IFloatState s) => s.Value, (IFloatState s, float v) => s.Value = v).
+        /// </summary>
+        public TinyLangBuilder AddValue<TO, TV>(Func<TO, TV> get, Action<TO, TV> set = null) where TO : class
+        {
+            PropertySymbol p = Prop("Value", get, set != null);
+            if (set != null) p.setter.Implement(a => { set(Arg<TO>(a, 0), Arg<TV>(a, 1)); return null; });
+            T(typeof(TO)).valueProperty = p;
+            return AddCast(get, true);
+        }
+
         public TinyLangBuilder AddCast<TA, TR>(Func<TA, TR> f, bool isImplicit = false)
         {
             Schema.AddCast(T(typeof(TA)), T(typeof(TR)), isImplicit).Implement(a => Ret(f(Arg<TA>(a, 0))));

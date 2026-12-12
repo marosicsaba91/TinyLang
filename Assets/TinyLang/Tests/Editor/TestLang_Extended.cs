@@ -69,6 +69,7 @@ namespace Tiny.Compiler.Tests
             b.AddGlobal("clock", () => clock);
 
             b.AddCoroutine("Countdown", (int from) => Countdown(from));
+            b.AddWait("Frame", () => new NextTickWait());
         }
 
         void Log(string text) => logged.Add(text);

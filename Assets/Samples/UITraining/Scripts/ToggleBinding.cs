@@ -16,10 +16,10 @@ public class ToggleBinding : MonoBehaviour
 		toggle = GetComponent<Toggle>();
 		state.Interface.Value = toggle.isOn;
 		toggle.onValueChanged.AddListener(on => state.Interface.Value = on);
-		state.Interface.Changed += Show;
+		state.Interface.OnChanged += Show;
 	}
 
-	void OnDestroy() => state.Interface.Changed -= Show;
+	void OnDestroy() => state.Interface.OnChanged -= Show;
 
 	void Show() => toggle.SetIsOnWithoutNotify(state.Interface.Value);
 }

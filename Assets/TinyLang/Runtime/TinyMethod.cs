@@ -53,22 +53,23 @@ namespace Tiny
         /// Like <see cref="Run"/>, in debug mode: the run pauses at each breakpoint it reaches, until
         /// <see cref="TinyScript.Continue"/> runs it on. When the run has a pointer (paused, or set by
         /// hand), it plays on from there with these inputs instead of starting from the top. Without a
-        /// breakpoint hit it is done at once. Read <see cref="TinyScript{TLang,TIn,TOut}.Result"/> when
-        /// it is done; yield it from a C# coroutine to wait. A compile error throws an <see cref="InvalidOperationException"/>.
+        /// breakpoint hit it is done at once. <paramref name="onEnd"/> gets the outputs when it finishes.
+        /// A compile error throws an <see cref="InvalidOperationException"/>.
         /// </summary>
-        public TinyMethod<TLang, TIn, TOut> RunDebug(TIn input)
+        public void RunDebug(TIn input, Action<TOut> onEnd = null)
         {
             Execution run = Prepare();
+            OnEnd(run, onEnd);
             run.Resume(ToRuntimeInputs(input), true);
             run.RunToEnd();
-            return this;
         }
     }
 
     /// <summary>
     /// A typed script that runs over time, usable from any C# host: it may wait ('wait Seconds(1)',
-    /// 'wait until c', C# coroutines) and can be paused, stepped and stopped. The host
-    /// drives it with <see cref="Tick"/>. The source holds the [In] / [Out] rows and the code. In Unity,
+    /// 'wait until c', 'wait UntilChange(x)', C# coroutines and host callbacks) and can be paused, stepped and
+    /// stopped. It runs synchronously until it waits; each wait resumes it itself, at once (an event)
+    /// or on a tick of its ticker: the host calls <see cref="Tick"/> for the ticking waits. The source holds the [In] / [Out] rows and the code. In Unity,
     /// use the serialized TinyUnityCoroutine field, which the shared runner ticks every frame.
     /// </summary>
     public class TinyCoroutine<TLang, TIn, TOut> : TinyScript<TLang, TIn, TOut> where TLang : TinyLang, new()
@@ -85,22 +86,24 @@ namespace Tiny
         /// <summary>
         /// Starts the script from the beginning (a run in progress stops; there is no queue) and runs it
         /// up to its first wait. Breakpoints are ignored. The variables keep their values from the last
-        /// run (see <see cref="ResetAndRun"/>). Returns this instance: yield it from a C# coroutine to
-        /// wait for the end. A compile error throws an <see cref="InvalidOperationException"/>.
+        /// run (see <see cref="ResetAndRun"/>). <paramref name="onEnd"/> gets the outputs if this run
+        /// finishes (not when it stops or fails); the script's own members and events tell the rest
+        /// (IsRunning, Stop, ProgressChanged). A compile error throws an <see cref="InvalidOperationException"/>.
         /// </summary>
-        public TinyCoroutine<TLang, TIn, TOut> Run(TIn input)
+        public void Run(TIn input, Action<TOut> onEnd = null)
         {
             Execution run = Prepare();
+            run.Stop();
+            OnEnd(run, onEnd);
             run.Start(ToRuntimeInputs(input));
-            run.Tick(0);
-            return this;
+            run.Advance();
         }
 
         /// <summary><see cref="TinyScript.Reset"/> (every variable back to default), then <see cref="Run"/>.</summary>
-        public TinyCoroutine<TLang, TIn, TOut> ResetAndRun(TIn input)
+        public void ResetAndRun(TIn input, Action<TOut> onEnd = null)
         {
             Reset();
-            return Run(input);
+            Run(input, onEnd);
         }
 
         /// <summary>
@@ -108,15 +111,28 @@ namespace Tiny
         /// continued. When the run has a pointer (paused, or set by hand), it plays on from there with
         /// these inputs instead of starting from the top.
         /// </summary>
-        public TinyCoroutine<TLang, TIn, TOut> RunDebug(TIn input)
+        public void RunDebug(TIn input, Action<TOut> onEnd = null)
         {
             Execution run = Prepare();
+            OnEnd(run, onEnd);
             run.Resume(ToRuntimeInputs(input), true);
-            run.Tick(0);
-            return this;
+            run.Advance();
         }
 
-        /// <summary>Advances the run by <paramref name="deltaTime"/> seconds. Returns its status.</summary>
+        /// <summary>Gives the run's ticking waits <paramref name="deltaTime"/> seconds (see <see cref="Execution.Tick"/>). Returns its status.</summary>
         public ExecutionStatus Tick(float deltaTime) => Execution?.Tick(deltaTime) ?? ExecutionStatus.NotStarted;
+    }
+
+    /// <summary>A coroutine without outputs takes a plain onEnd: coroutine.Run(input, () => Done()).</summary>
+    public static class TinyCoroutineExtensions
+    {
+        public static void Run<TLang, TIn>(this TinyCoroutine<TLang, TIn, ValueTuple> c, TIn input, Action onEnd) where TLang : TinyLang, new() =>
+            c.Run(input, _ => onEnd());
+
+        public static void ResetAndRun<TLang, TIn>(this TinyCoroutine<TLang, TIn, ValueTuple> c, TIn input, Action onEnd) where TLang : TinyLang, new() =>
+            c.ResetAndRun(input, _ => onEnd());
+
+        public static void RunDebug<TLang, TIn>(this TinyCoroutine<TLang, TIn, ValueTuple> c, TIn input, Action onEnd) where TLang : TinyLang, new() =>
+            c.RunDebug(input, _ => onEnd());
     }
 }

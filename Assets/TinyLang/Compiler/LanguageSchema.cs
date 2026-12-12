@@ -211,6 +211,13 @@ namespace Tiny.Compiler
         public FunctionSymbol AddCoroutine(string name, params TinyType[] parameters) =>
             AddFunction(name, FunctionKind.Coroutine, false, TinyType.@float, parameters);
 
+        /// <summary>
+        /// Registers a wait function (wait Name(…)): it gives its progress, a float. Coroutine scripts only.
+        /// The runtime implements it with a wait it makes from the arguments.
+        /// </summary>
+        public FunctionSymbol AddWait(string name, params TinyType[] parameters) =>
+            AddFunction(name, FunctionKind.Wait, false, TinyType.@float, parameters);
+
         public FunctionSymbol AddVariadicFunction(string name, TinyType returnType, params TinyType[] parameters) =>
             AddFunction(name, FunctionKind.Normal, true, returnType, parameters);
 
@@ -297,8 +304,10 @@ namespace Tiny.Compiler
         void AddIntrinsics()
         {
             TinyType task = TinyType.task;
+            // Seconds has a core implementation a language may replace (Unity's ticks with its main loop);
+            // UntilChange takes any object whose type isChanging (checked by the type checker).
             AddFunction("Seconds", FunctionKind.Wait, false, TinyType.@float, [TinyType.@float], true);
-            AddFunction("Frame", FunctionKind.Wait, false, TinyType.@float, [], true);
+            AddFunction("UntilChange", FunctionKind.Wait, false, TinyType.@float, [TinyType.any], true);
             // The keyword forms: wait until c, wait all a, b, wait any list.
             AddFunction("until", FunctionKind.Wait, false, TinyType.@float, [TinyType.@bool], true);
             AddFunction("all", FunctionKind.Wait, true, TinyType.@float, [task], true);

@@ -357,8 +357,8 @@ namespace Tiny.Runtime
         {
             if (flow.IsFinished && flow.Wait == null) return;
 
-            ActiveWait wait = flow.Wait;
-            Statement oldTarget = wait != null ? wait.Statement : flow.CurrentStatement;
+            TinyWait wait = flow.Wait;
+            Statement oldTarget = wait?.Statement ?? flow.CurrentStatement;
             Statement target = null;
             bool after = false;
 
@@ -368,7 +368,7 @@ namespace Tiny.Runtime
                 if (mapped != null && newIx.loc.ContainsKey(mapped) && newIx.RootOf(mapped) == root)
                 {
                     target = mapped;
-                    if (wait != null && identical(oldTarget) && mapped.WaitCall is CallExpression call &&
+                    if (wait?.Statement != null && identical(oldTarget) && mapped.WaitCall is CallExpression call &&
                         call.Function == wait.Call.Function)
                     {
                         // The wait's line is unchanged: it keeps waiting where it was.

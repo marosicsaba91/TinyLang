@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Tiny.Runtime;
 
 namespace Tiny.Compiler.Tests
 {
@@ -20,6 +21,13 @@ namespace Tiny.Compiler.Tests
             b.AddFunction("Push", TinyType.@void, stats, v2);
             b.AddFunction("Log", TinyType.@void, s, f);
             b.AddGlobal("time", f);
+            return AddFrame(b);
+        }
+
+        /// <summary>wait Frame(): Unity's, for the tests (the core has none): over at the next tick.</summary>
+        public static LanguageSchema AddFrame(LanguageSchema b)
+        {
+            b.AddWait("Frame").hostData = (WaitStart)(_ => new NextTickWait());
             return b;
         }
 
@@ -39,7 +47,7 @@ namespace Tiny.Compiler.Tests
             b.AddFunction("IsOpen", TinyType.@bool, door);
             b.AddFunction("Log", TinyType.@void, s);
             b.AddGlobal("time", f);
-            return b;
+            return AddFrame(b);
         }
 
         public static CompileResult Method(string source, LanguageSchema lang = null) =>

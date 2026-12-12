@@ -9,67 +9,90 @@ using Unity.Scripting.LifecycleManagement;
 namespace Tiny
 {
 	/// <summary>
-	/// Ticks every active coroutine run once per frame. In Play mode a single hidden, DontDestroyOnLoad
-	/// GameObject drives it from Update with scaled Time.deltaTime; in Edit mode the editor drives it
-	/// (Inspector runs). A run whose owner is destroyed is stopped; while its owner is a disabled
-	/// Behaviour it doesn't tick (it is held, not paused).
+	/// Holds the waits that need ticks (Seconds, Frame, a polled 'wait until', C# coroutines), not the
+	/// scripts: in Play mode a single hidden, DontDestroyOnLoad GameObject ticks them from Update with
+	/// scaled Time.deltaTime; in Edit mode the editor does (Inspector runs). A script parked on an event
+	/// costs nothing. It also tracks the runs started from Unity fields: a run whose owner is destroyed is
+	/// stopped when one of its waits wants to go on; while the owner is a disabled Behaviour the run is
+	/// held (its ticking waits get no time) and resumes when the owner is enabled again.
 	/// </summary>
 	[AddComponentMenu("")]
 	public sealed partial class TinyRunner : MonoBehaviour
 	{
-		sealed record Entry(Execution Run, UnityEngine.Object Owner, bool HasOwner, Action<Execution> OnEnd);
-
-		[AutoStaticsCleanup] static readonly List<Entry> _active = [];
+		[NoAutoStaticsCleanup] static readonly TinyTicker _ticker = new();
+		[AutoStaticsCleanup] static readonly HashSet<Execution> _runs = new();
+		[AutoStaticsCleanup] static readonly Dictionary<Execution, UnityEngine.Object> _held = new();
 		[AutoStaticsCleanup] static TinyRunner _driver;
 
-		public static int ActiveCount => _active.Count;
-
-		public static void Register(Execution run, UnityEngine.Object owner, Action<Execution> onEnd = null)
+		/// <summary>The ticker of every run started from Unity, ticked with Unity's main loop.</summary>
+		public static TinyTicker Ticker
 		{
-			Unregister(run);
-			_active.Add(new Entry(run, owner, !ReferenceEquals(owner, null), onEnd));
-			if (Application.isPlaying && _driver == null)
+			get
 			{
-				// Not DontSave: a DontSave object outlives Play mode, and every leftover driver would tick the runs again.
-				GameObject go = new("TinyRunner") { hideFlags = HideFlags.HideInHierarchy | HideFlags.NotEditable };
-				DontDestroyOnLoad(go);
-				_driver = go.AddComponent<TinyRunner>();
+				EnsureDriver();
+				return _ticker;
 			}
 		}
 
-		public static void Unregister(Execution run) => _active.RemoveAll(e => e.Run == run);
+		/// <summary>The tracked runs that haven't ended.</summary>
+		public static int ActiveCount => _runs.Count;
 
-		public static bool IsRegistered(Execution run) => _active.Exists(e => e.Run == run);
+		static void EnsureDriver()
+		{
+			if (!Application.isPlaying || _driver != null) return;
+			// Not DontSave: a DontSave object outlives Play mode, and every leftover driver would tick the waits again.
+			GameObject go = new("TinyRunner") { hideFlags = HideFlags.HideInHierarchy | HideFlags.NotEditable };
+			DontDestroyOnLoad(go);
+			_driver = go.AddComponent<TinyRunner>();
+		}
+
+		/// <summary>Tracks a running run until it ends: its owner gates it (null: none), and <paramref name="onEnd"/> gets it when it ends.</summary>
+		public static void Track(Execution run, UnityEngine.Object owner, Action<Execution> onEnd = null)
+		{
+			if (run.Status != ExecutionStatus.Running) return;
+			EnsureDriver();
+			run.Gate = ReferenceEquals(owner, null) ? null : () => Gate(run, owner);
+			if (!_runs.Add(run)) return;
+			void Ended(Execution e)
+			{
+				e.Ended -= Ended;
+				_runs.Remove(e);
+				_held.Remove(e);
+				onEnd?.Invoke(e);
+			}
+			run.Ended += Ended;
+		}
+
+		public static bool IsTracked(Execution run) => _runs.Contains(run);
+
+		static ResumeGate Gate(Execution run, UnityEngine.Object owner)
+		{
+			if (owner == null) return ResumeGate.Stop;
+			if (owner is Behaviour b && !b.isActiveAndEnabled)
+			{
+				_held[run] = owner;
+				return ResumeGate.Hold;
+			}
+			return ResumeGate.Go;
+		}
 
 		public static void StopAll()
 		{
-			foreach (Entry e in _active.ToArray()) e.Run.Stop();
-			_active.Clear();
+			foreach (Execution run in new List<Execution>(_runs)) run.Stop();
+			_runs.Clear();
+			_held.Clear();
 		}
 
+		/// <summary>One tick: the ticking waits get <paramref name="deltaTime"/>, then the held runs whose owner is back resume.</summary>
 		public static void TickAll(float deltaTime)
 		{
-			foreach (Entry e in _active.ToArray())
-				TickEntry(e, deltaTime);
-		}
-
-		/// <summary>One tick for one registered run (used to run a new run up to its first wait).</summary>
-		public static void TickRun(Execution run, float deltaTime)
-		{
-			Entry e = _active.Find(x => x.Run == run);
-			if (e != null) TickEntry(e, deltaTime);
-		}
-
-		static void TickEntry(Entry e, float deltaTime)
-		{
+			_ticker.Tick(deltaTime);
+			if (_held.Count == 0) return;
+			foreach (KeyValuePair<Execution, UnityEngine.Object> h in new List<KeyValuePair<Execution, UnityEngine.Object>>(_held))
 			{
-				Execution run = e.Run;
-				if (e.HasOwner && e.Owner == null) run.Stop();
-				else if (run.Status == ExecutionStatus.Running && !(e.Owner is Behaviour b && !b.isActiveAndEnabled))
-					run.Tick(deltaTime);
-				if (run.Status == ExecutionStatus.Running) return;
-				_active.Remove(e);
-				e.OnEnd?.Invoke(run);
+				if (h.Value != null && h.Value is Behaviour b && !b.isActiveAndEnabled) continue;
+				_held.Remove(h.Key);
+				h.Key.Advance();
 			}
 		}
 
@@ -126,5 +149,19 @@ namespace Tiny
 				while (!op.isDone) yield return null;
 			}
 		}
+	}
+}
+namespace Tiny
+{
+	/// <summary>Unity's wait Seconds(t): ticked by <see cref="TinyRunner"/> with the main loop's scaled time.</summary>
+	public sealed class UnitySecondsWait(float seconds) : SecondsWait(seconds)
+	{
+		protected override TinyTicker Ticker => TinyRunner.Ticker;
+	}
+
+	/// <summary>wait Frame(): over at the next frame of <see cref="TinyRunner"/>.</summary>
+	public sealed class FrameWait : NextTickWait
+	{
+		protected override TinyTicker Ticker => TinyRunner.Ticker;
 	}
 }

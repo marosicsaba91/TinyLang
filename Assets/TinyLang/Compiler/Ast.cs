@@ -136,6 +136,8 @@ namespace Tiny.Compiler
         /// <summary>The assigned variable; for a property of a value type, the variable its changed copy is stored back into.</summary>
         public VariableSymbol Symbol;
         public PropertySymbol Property;
+        /// <summary>"turned = 0" on a state variable: sets the state's value property (Property), not the variable.</summary>
+        public bool SetsValue;
         /// <summary>For compound assignments: the operator function when it is a registered operator, otherwise null.</summary>
         public FunctionSymbol OperatorFunction;
         /// <summary>For compound assignments: true when "+=" is string concatenation.</summary>

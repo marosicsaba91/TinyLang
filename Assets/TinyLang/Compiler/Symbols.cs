@@ -45,6 +45,8 @@ namespace Tiny.Compiler
         public readonly TypeKind kind;
         /// <summary>Optional host type (for example typeof(UnityEngine.Vector2)), set by the engine layer.</summary>
         public object hostType;
+        /// <summary>Its objects tell when they change (the host type implements IChanging): wait UntilChange takes it, and 'wait until' hears it without ticking.</summary>
+        public bool isChanging;
         /// <summary>
         /// The runtime default of a registered <see cref="TypeKind.Value"/> type (for example a boxed default(Color)),
         /// set by the engine layer. Built-in and reference types have fixed defaults.
@@ -154,6 +156,21 @@ namespace Tiny.Compiler
         public FunctionSymbol FindCast(TinyType to, bool implicitOnly) =>
             _casts.TryGetValue(to, out (FunctionSymbol function, bool isImplicit) c) && (c.isImplicit || !implicitOnly) ? c.function : null;
 
+        /// <summary>A state's "Value": assigning a value to a variable of this type sets it (turned = 0 means turned.Value = 0).</summary>
+        public PropertySymbol valueProperty;
+
+        /// <summary>The bool, int, float or string this type implicitly converts to (a shared state's value), else this type.</summary>
+        public TinyType ValueType
+        {
+            get
+            {
+                foreach (KeyValuePair<TinyType, (FunctionSymbol function, bool isImplicit)> c in _casts)
+                    if (c.Value.isImplicit && c.Key.kind is TypeKind.Bool or TypeKind.Int or TypeKind.Float or TypeKind.String)
+                        return c.Key;
+                return this;
+            }
+        }
+
         internal void AddCast(FunctionSymbol fn, bool isImplicit) => _casts.Add(fn.returnType, (fn, isImplicit));
 
         internal static bool SameTypes(IReadOnlyList<TinyType> a, IReadOnlyList<TinyType> b)
@@ -213,7 +230,7 @@ namespace Tiny.Compiler
         /// <summary>Runs at once and returns. Usable anywhere.</summary>
         Normal,
         /// <summary>
-        /// wait Seconds / Frame / until / all / any. Coroutine only. Gives its overall
+        /// wait Seconds / until / all / any / UntilChange, or a wait the language registered (Frame in Unity). Coroutine only. Gives its overall
         /// progress (0..1, 1 when over), and may be the value of '=' or of a declaration; that statement
         /// runs again on every frame of the wait.
         /// </summary>

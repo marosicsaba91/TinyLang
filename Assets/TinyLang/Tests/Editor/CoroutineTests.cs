@@ -71,7 +71,7 @@ namespace Tiny.Compiler.Tests
             Execution run = lv.Start("Log(\"a\")\nwait Seconds(2)\nLog(\"b\")");
             run.Tick(0.016f);
             Assert.That(lv.log, Is.EqualTo(new[] { "a" }));
-            Assert.That(run.CurrentWait.kind, Is.EqualTo(WaitKind.Seconds));
+            Assert.That(run.CurrentWait, Is.InstanceOf<SecondsWait>());
             Assert.That(Line(run), Is.EqualTo(2)); // the pointer stays on the wait
             run.Tick(1.5f);
             Assert.That(run.CurrentWait.Progress, Is.EqualTo(0.75f).Within(1e-4f));
@@ -114,7 +114,7 @@ namespace Tiny.Compiler.Tests
             Execution run = lv.Start("[In] IDoor door\nwait until IsOpen(door)\nLog(\"through\")");
             run.Tick(0.1f);
             run.Tick(0.1f);
-            Assert.That(run.CurrentWait.kind, Is.EqualTo(WaitKind.Until));
+            Assert.That(run.CurrentWait, Is.InstanceOf<UntilWait>());
             Assert.That(run.CurrentWait.Text, Is.EqualTo("false"));
             lv.doorOpen = true;
             run.Tick(0.1f);
@@ -153,7 +153,7 @@ namespace Tiny.Compiler.Tests
             Execution run = lv.Start("[In] IDoor door\nwait OpenSlowly(door)\nLog(\"after\")");
             run.Tick(0.016f); // runs until the coroutine's first yield
             Assert.That(lv.log, Is.EqualTo(new[] { "opening" }));
-            Assert.That(run.CurrentWait.kind, Is.EqualTo(WaitKind.Coroutine));
+            Assert.That(run.CurrentWait, Is.InstanceOf<CoroutineWait>());
             run.Tick(0.016f); // resumes: nested runs right away until its yield
             Assert.That(lv.log, Is.EqualTo(new[] { "opening", "nested" }));
             run.Tick(0.016f); // nested ends, parent continues, coroutine ends, the script continues
@@ -187,7 +187,7 @@ namespace Tiny.Compiler.Tests
             run.Pause();
             Assert.That(run.IsPaused, Is.True);
             run.Tick(10f);
-            Assert.That(run.CurrentWait.Elapsed, Is.EqualTo(0.5f));
+            Assert.That(((SecondsWait)run.CurrentWait).Elapsed, Is.EqualTo(0.5f));
             run.Continue();
             run.Tick(0.5f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
@@ -200,8 +200,8 @@ namespace Tiny.Compiler.Tests
             Execution run = lv.Start("wait Seconds(10)\nLog(\"b\")");
             run.Tick(1f);
             run.Pause();
-            run.CurrentWait.Remaining = 0.25f;
-            Assert.That(run.CurrentWait.Elapsed, Is.EqualTo(9.75f));
+            ((SecondsWait)run.CurrentWait).Remaining = 0.25f;
+            Assert.That(((SecondsWait)run.CurrentWait).Elapsed, Is.EqualTo(9.75f));
             run.Continue();
             run.Tick(0.3f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
@@ -221,7 +221,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(run.CurrentWait, Is.Not.Null);
             Assert.That(Line(run), Is.EqualTo(2));
             run.Step(); // 0.1 s of the wait
-            Assert.That(run.CurrentWait.Elapsed, Is.EqualTo(0.1f).Within(1e-5f));
+            Assert.That(((SecondsWait)run.CurrentWait).Elapsed, Is.EqualTo(0.1f).Within(1e-5f));
             run.Step(); // 0.2 s
             Assert.That(Line(run), Is.EqualTo(2));
             run.Step(); // the last 0.05 s: the wait is over

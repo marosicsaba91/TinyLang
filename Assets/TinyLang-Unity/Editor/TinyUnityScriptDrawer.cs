@@ -710,8 +710,8 @@ namespace Tiny.Editor
 					if (!coroutine) run.RunToEnd();
 					else
 					{
-						m.field.StartTicking(null);
-						if (!run.IsPaused) TinyRunner.TickRun(run, 0);
+						m.field.Track(null);
+						run.Advance();
 					}
 				});
 
@@ -727,7 +727,7 @@ namespace Tiny.Editor
 					{
 						run.StartDebug();
 						run.Pause();
-						if (coroutine) m.field.StartTicking(null);
+						if (coroutine) m.field.Track(null);
 						return;
 					}
 
@@ -1597,11 +1597,11 @@ namespace Tiny.Editor
 			// Every flow's current wait (the main code's and each running task's) shows its progress on its own line.
 			if (m.Active)
 			{
-				List<ActiveWait> waits = new() { m.run.CurrentWait };
+				List<TinyWait> waits = new() { m.run.CurrentWait };
 				foreach (ForkTask t in m.run.Tasks)
 					if (t.IsRunning)
 						waits.Add(t.flow.Wait);
-				foreach (ActiveWait wait in waits)
+				foreach (TinyWait wait in waits)
 				{
 					if (wait?.Statement == null) continue;
 					int line = wait.Statement.Span.Line;
@@ -3084,13 +3084,13 @@ namespace Tiny.Editor
 		/// A wait's bar, on its line: wait Seconds (draggable while paused, to change the time left) and a
 		/// C# coroutine that reports its progress. The other waits (Frame, until, all, any) have no bar.
 		/// </summary>
-		void DrawWaitCell(Rect cell, Model m, ActiveWait wait)
+		void DrawWaitCell(Rect cell, Model m, TinyWait wait)
 		{
-			if (wait.kind != WaitKind.Seconds && wait.kind != WaitKind.Coroutine) return;
+			if (!(wait is SecondsWait) && !(wait is CoroutineWait)) return;
 			bool paused = !m.Running;
 			DrawProgressBar(cell, wait.Progress, paused, wait.Text);
 
-			if (!paused || wait.kind != WaitKind.Seconds) return;
+			if (!paused || !(wait is SecondsWait seconds)) return;
 			int id = GUIUtility.GetControlID(FocusType.Passive, cell);
 			Event e = Event.current;
 			EditorGUIUtility.AddCursorRect(cell, MouseCursor.SlideArrow);
@@ -3098,11 +3098,11 @@ namespace Tiny.Editor
 			{
 				case EventType.MouseDown when e.button == 0 && cell.Contains(e.mousePosition):
 					GUIUtility.hotControl = id;
-					SetElapsed(cell, wait, e.mousePosition.x);
+					SetElapsed(cell, seconds, e.mousePosition.x);
 					e.Use();
 					break;
 				case EventType.MouseDrag when GUIUtility.hotControl == id:
-					SetElapsed(cell, wait, e.mousePosition.x);
+					SetElapsed(cell, seconds, e.mousePosition.x);
 					e.Use();
 					break;
 				case EventType.MouseUp when GUIUtility.hotControl == id:
@@ -3112,7 +3112,7 @@ namespace Tiny.Editor
 			}
 		}
 
-		static void SetElapsed(Rect cell, ActiveWait wait, float mouseX)
+		static void SetElapsed(Rect cell, SecondsWait wait, float mouseX)
 		{
 			float t = Mathf.Clamp01((mouseX - cell.x) / Mathf.Max(1, cell.width));
 			wait.Remaining = wait.Duration * (1 - t);

@@ -290,7 +290,8 @@ namespace Tiny.Compiler.Tests
             m.Breakpoints.Add(4);
             Assert.That(m.Run(1), Is.EqualTo(2));
 
-            Assert.That(m.RunDebug(10).IsPaused, Is.True);
+            m.RunDebug(10);
+            Assert.That(m.IsPaused, Is.True);
             Assert.That(m.Execution.BreakpointLine, Is.EqualTo(4));
             Assert.Throws<InvalidOperationException>(() => { int unused = m.Result; });
             m.Continue();
@@ -397,13 +398,14 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void ACoroutineIsAnEnumeratorThatEndsWithItsRun()
+        public void OnEndIsCalledWhenTheRunFinishes()
         {
             TinyCoroutine<TestLang_Extended, None, None> c = new("wait Seconds(1)");
-            System.Collections.IEnumerator e = c.Run(default);
-            Assert.That(e.MoveNext(), Is.True);
+            bool ended = false;
+            c.Run(default, () => ended = true);
+            Assert.That(ended, Is.False);
             c.Tick(2);
-            Assert.That(e.MoveNext(), Is.False);
+            Assert.That(ended, Is.True);
         }
     }
 }

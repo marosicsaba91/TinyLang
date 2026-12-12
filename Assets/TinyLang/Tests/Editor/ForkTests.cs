@@ -219,7 +219,7 @@ namespace Tiny.Compiler.Tests
             run.Tick(1f);
             Assert.That(t.StatusText, Is.EqualTo("t: 2/3 · wait Seconds 1.0/2 s"));
             Assert.That(t.Progress, Is.EqualTo(0.5f).Within(1e-4f)); // what the block set its progress to
-            Assert.That(run.CurrentWait.kind, Is.EqualTo(WaitKind.All));
+            Assert.That(run.CurrentWait, Is.InstanceOf<JoinWait>());
             Assert.That(run.CurrentWait.Progress, Is.EqualTo(t.Progress).Within(1e-4f));
             run.Tick(1f);
             Assert.That(t.StatusText, Is.EqualTo("t: done"));

@@ -26,7 +26,7 @@ public abstract class GlobalState<T> : GlobalState, IStateSettable<T>
 	[NonSerialized] T _value;
 
 	public event ValueChanged<T> ValueChangedFromTo;
-	public event Action Changed;
+	public event Action OnChanged;
 
 	public T Value
 	{
@@ -49,7 +49,7 @@ public abstract class GlobalState<T> : GlobalState, IStateSettable<T>
 		_value = value;
 		if (debugLogChanged) Debug.Log($"{name} changed from {oldValue} to {_value}", this);
 		ValueChangedFromTo?.Invoke(oldValue, _value);
-		Changed?.Invoke();
+		OnChanged?.Invoke();
 	}
 
 #if UNITY_EDITOR

@@ -47,20 +47,23 @@ namespace Tiny
 
         /// <summary>
         /// <see cref="TinyMethod{TLang,TIn,TOut}.RunDebug"/>: pauses at the breakpoints until continued
-        /// (the Inspector's Play button, or the method's Continue). Yield the returned method from a Unity
-        /// coroutine, then read its Result. Errors are logged; <paramref name="owner"/> ties a paused run
-        /// to an object: destroyed stops it.
+        /// (the Inspector's Play button, or Continue); <paramref name="onEnd"/> gets the outputs when it
+        /// finishes. Errors are logged; <paramref name="owner"/> ties a paused run to an object: destroyed stops it.
         /// </summary>
-        public TinyMethod<TLang, TIn, TOut> RunDebug(TIn input, Object owner = null)
+        public void RunDebug(TIn input, Object owner = null, Action<TOut> onEnd = null)
         {
             TinyMethod<TLang, TIn, TOut> method = Method;
-            if (!TryStart(() => method.RunDebug(input), owner)) return method;
-            if (method.Status == ExecutionStatus.Running) StartTicking(owner);
+            if (!TryStart(() => method.RunDebug(input, onEnd), owner)) return;
+            if (method.Status == ExecutionStatus.Running) Track(owner);
             else if (method.Status != ExecutionStatus.Finished) Debug.LogError(method.RuntimeProblem(), owner);
-            return method;
         }
     }
 
+    /// <summary>
+    /// A serialized, Inspector-editable script that runs over time: the Unity field of a core
+    /// <see cref="TinyCoroutine{TLang,TIn,TOut}"/>. The field is the run's handle (IsRunning, Stop,
+    /// ProgressChanged); onEnd gets the outputs when a run finishes: <c>training.Run(default, this, _ => ShowComplete());</c>
+    /// </summary>
     [Serializable]
     public class TinyUnityCoroutine<TLang, TIn, TOut> : TinyUnityScript where TLang : TinyLang, new()
     {
@@ -68,29 +71,44 @@ namespace Tiny
 
         public TinyCoroutine<TLang, TIn, TOut> Coroutine => (TinyCoroutine<TLang, TIn, TOut>)Script;
 
-        public TinyCoroutine<TLang, TIn, TOut> Run(TIn input, Object owner = null)
+        /// <summary>
+        /// Starts the script from the top (see <see cref="TinyCoroutine{TLang,TIn,TOut}.Run"/>), run by the shared
+        /// runner and tied to <paramref name="owner"/> (destroyed stops it, disabled holds it).
+        /// </summary>
+        public void Run(TIn input, Object owner = null, Action<TOut> onEnd = null)
         {
             TinyCoroutine<TLang, TIn, TOut> coroutine = Coroutine;
-            if (TryStart(() => coroutine.Run(input), owner)) StartTicking(owner);
-            return coroutine;
+            if (TryStart(() => coroutine.Run(input, onEnd), owner)) Track(owner);
         }
 
-        public TinyCoroutine<TLang, TIn, TOut> ResetAndRun(TIn input, Object owner = null)
+        public void ResetAndRun(TIn input, Object owner = null, Action<TOut> onEnd = null)
         {
             Coroutine.Reset();
-            return Run(input, owner);
+            Run(input, owner, onEnd);
         }
 
         /// <summary>
         /// Like <see cref="Run"/>, in debug mode: the run pauses at each breakpoint it reaches, until it
-        /// is continued (the Inspector's Play button, or the coroutine's Continue). When the run has a
-        /// pointer (paused, or set by hand in the Inspector), it plays on from there with these inputs.
+        /// is continued (the Inspector's Play button, or Continue). When the run has a pointer (paused,
+        /// or set by hand in the Inspector), it plays on from there with these inputs.
         /// </summary>
-        public TinyCoroutine<TLang, TIn, TOut> RunDebug(TIn input, Object owner = null)
+        public void RunDebug(TIn input, Object owner = null, Action<TOut> onEnd = null)
         {
             TinyCoroutine<TLang, TIn, TOut> coroutine = Coroutine;
-            if (TryStart(() => coroutine.RunDebug(input), owner)) StartTicking(owner);
-            return coroutine;
+            if (TryStart(() => coroutine.RunDebug(input, onEnd), owner)) Track(owner);
         }
+    }
+
+    /// <summary>A coroutine field without outputs takes a plain onEnd: training.Run(default, this, OnTrainingComplete).</summary>
+    public static class TinyUnityCoroutineExtensions
+    {
+        public static void Run<TLang, TIn>(this TinyUnityCoroutine<TLang, TIn, ValueTuple> c, TIn input, Object owner, Action onEnd) where TLang : TinyLang, new() =>
+            c.Run(input, owner, _ => onEnd());
+
+        public static void ResetAndRun<TLang, TIn>(this TinyUnityCoroutine<TLang, TIn, ValueTuple> c, TIn input, Object owner, Action onEnd) where TLang : TinyLang, new() =>
+            c.ResetAndRun(input, owner, _ => onEnd());
+
+        public static void RunDebug<TLang, TIn>(this TinyUnityCoroutine<TLang, TIn, ValueTuple> c, TIn input, Object owner, Action onEnd) where TLang : TinyLang, new() =>
+            c.RunDebug(input, owner, _ => onEnd());
     }
 }

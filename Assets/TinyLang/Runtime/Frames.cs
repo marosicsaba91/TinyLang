@@ -148,15 +148,15 @@ namespace Tiny.Runtime
         /// </summary>
         internal int heldLine;
 
-        ActiveWait _wait;
+        TinyWait _wait;
 
-        /// <summary>The wait this flow is in (its pointer stays on the wait statement), or null. A wait left before it is over (stop, a moved pointer) ends its C# coroutine.</summary>
-        public ActiveWait Wait
+        /// <summary>The wait this flow is parked on (its pointer stays on the wait statement), or null. A wait that is left stops listening.</summary>
+        public TinyWait Wait
         {
             get => _wait;
             internal set
             {
-                if (_wait != null && _wait != value) _wait.End();
+                if (_wait != null && _wait != value) _wait.Release();
                 _wait = value;
             }
         }
@@ -170,6 +170,6 @@ namespace Tiny.Runtime
         internal Dictionary<Tiny.Compiler.VariableSymbol, object> captured;
 
         /// <summary>The statement the innermost level points at, or null when the flow has finished.</summary>
-        public Statement CurrentStatement => Wait != null ? Wait.Statement : _frames.Count == 0 ? null : Top.Current;
+        public Statement CurrentStatement => Wait?.Statement ?? (_frames.Count == 0 ? null : Top.Current);
     }
 }

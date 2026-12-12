@@ -61,7 +61,28 @@ namespace Tiny.Runtime
         /// </summary>
         public readonly Dictionary<string, object> refs = new();
 
-        public ExecutionStatus Status { get; private set; }
+        ExecutionStatus _status;
+        bool _endPending, _advancing;
+
+        public ExecutionStatus Status
+        {
+            get => _status;
+            private set
+            {
+                if (_status == ExecutionStatus.Running && value != ExecutionStatus.Running) _endPending = true;
+                _status = value;
+            }
+        }
+
+        /// <summary>Raised once when a run ends: finished, failed, stopped (also by a new start) or reset. Check <see cref="Status"/>.</summary>
+        public event Action<Execution> Ended;
+
+        void RaiseEnded()
+        {
+            if (!_endPending || _advancing) return;
+            _endPending = false;
+            Ended?.Invoke(this);
+        }
         public RuntimeError Error { get; private set; }
         /// <summary>Statements executed since the last <see cref="Start"/>.</summary>
         public int StepCount { get; private set; }
@@ -86,6 +107,7 @@ namespace Tiny.Runtime
         /// </summary>
         public void Start(IReadOnlyList<object> inputs = null)
         {
+            if (Status == ExecutionStatus.Running) Stop();
             ClearPointer();
             RunId++;
             Status = ExecutionStatus.Running;
@@ -103,6 +125,7 @@ namespace Tiny.Runtime
             {
                 Fail(e, new(0, 0, 1, 1));
             }
+            RaiseEnded();
         }
 
         /// <summary>
@@ -251,6 +274,7 @@ namespace Tiny.Runtime
             IsPaused = false;
             IsDebug = false;
             BreakpointLine = 0;
+            RaiseEnded();
         }
 
         static string Describe(object v) => v == null ? "null" : v.GetType().Name;
@@ -263,43 +287,53 @@ namespace Tiny.Runtime
 
         /// <summary>
         /// Runs exactly one statement (a loop or if header counts as one) and stops on the next: the
-        /// Inspector's ⏭. Works while paused. A flow that is waiting gets 0.1 s of its wait instead (see StepWait)
-        /// and moves on once the wait is over.
+        /// Inspector's ⏭. Works while paused. A flow that is waiting gets its wait's step instead (0.1 s of a
+        /// Seconds; most other waits end) and moves on once the wait is over.
         /// Returns true while the run can continue.
         /// </summary>
         public bool Step()
         {
             if (Status != ExecutionStatus.Running) return false;
-            // Every flow (the main flow, then each running task in start order) moves by one statement;
-            // a flow that is waiting ends its wait instead.
-            foreach (Flow flow in Flows())
+            _advancing = true;
+            try
             {
-                if (Status != ExecutionStatus.Running) break;
-                if (flow.Wait != null)
+                // Every flow (the main flow, then each running task in start order) moves by one statement;
+                // a flow that is waiting steps its wait instead.
+                foreach (Flow flow in Flows())
                 {
-                    Statement at = flow.Wait.Statement;
-                    Current = flow;
-                    try
+                    if (Status != ExecutionStatus.Running) break;
+                    if (flow.Wait != null)
                     {
-                        AfterWait(flow, StepWait(flow.Wait));
-                        StepCount++;
+                        Current = flow;
+                        try
+                        {
+                            if (!flow.Wait.IsOver) flow.Wait.Step();
+                            StepCount++;
+                        }
+                        catch (Exception e)
+                        {
+                            Fail(e, flow.Wait?.Span ?? new(0, 0, 1, 1));
+                        }
+                        finally
+                        {
+                            Current = main;
+                        }
                     }
-                    catch (Exception e)
+                    else if (CanRun(flow))
                     {
-                        Fail(e, at.Span);
-                    }
-                    finally
-                    {
-                        Current = main;
+                        StepFlow(flow);
                     }
                 }
-                else if (CanRun(flow))
-                {
-                    StepFlow(flow);
-                }
+                FinishOverWaits();
+                RecheckWatchers();
+                UpdateStatus();
             }
-            UpdateStatus();
+            finally
+            {
+                _advancing = false;
+            }
             ReportProgress();
+            RaiseEnded();
             return Status == ExecutionStatus.Running;
         }
 
@@ -355,10 +389,12 @@ namespace Tiny.Runtime
             if (Status == ExecutionStatus.Running) IsPaused = true;
         }
 
+        /// <summary>Unpauses. A coroutine runs on at once (see <see cref="Advance"/>).</summary>
         public void Continue()
         {
             IsPaused = false;
             BreakpointLine = 0;
+            if (Program.kind == ScriptKind.Coroutine) Advance();
         }
 
         /// <summary>0..1: what the main code set its 'prog' to (clamped), 1 once the run has finished. See <see cref="CompiledScript.script"/>'s UsesProgress.</summary>
@@ -379,66 +415,67 @@ namespace Tiny.Runtime
 
         internal static float Clamp01(float f) => float.IsNaN(f) ? 0 : f < 0 ? 0 : f > 1 ? 1 : f;
 
-        /// <summary>The wait the run is in, or null.</summary>
-        public ActiveWait CurrentWait => Status == ExecutionStatus.Running ? main.Wait : null;
+        /// <summary>The wait the main flow is in, or null.</summary>
+        public TinyWait CurrentWait => Status == ExecutionStatus.Running ? main.Wait : null;
 
         /// <summary>
-        /// Advances a coroutine run by one frame: first the current wait gets <paramref name="deltaTime"/>
-        /// (scaled seconds), then statements run until the next wait starts, the run ends, or
-        /// <see cref="ExecutionOptions.maxStepsPerTick"/> statements ran without waiting, in which case the
-        /// run yields to the next frame instead of freezing the game. Does nothing while paused.
+        /// Runs every flow that can run (the waits that are over first), the flows taking turns one statement
+        /// each, until each one waits or ends. A wait that ends calls this itself, so a script resumes inside the
+        /// call that ended its wait. Does nothing while paused, held by <see cref="Gate"/> or already running;
+        /// after <see cref="ExecutionOptions.maxStepsPerTick"/> statements without a wait the run yields to the next tick.
         /// </summary>
-        public ExecutionStatus Tick(float deltaTime)
+        public void Advance()
         {
-            TickFlows(deltaTime);
-            ReportProgress();
-            return Status;
-        }
-
-        void TickFlows(float deltaTime)
-        {
-            if (Status != ExecutionStatus.Running || IsPaused) return;
-
-            // 1. Waits get the frame's time: the main flow first, then the tasks in start order. Joins
-            //    (wait all / wait any) are checked last, so a task that ends in this frame releases them at once.
-            foreach (Flow flow in StableJoinOrder(Flows()))
+            if (!_advancing && Status == ExecutionStatus.Running && !IsPaused && MayResume())
             {
-                if (flow.Wait == null) continue;
-                Statement at = flow.Wait.Statement;
-                Current = flow;
+                _advancing = true;
                 try
                 {
-                    AfterWait(flow, AdvanceWait(flow.Wait, deltaTime));
-                }
-                catch (Exception e)
-                {
-                    Fail(e, at.Span);
-                    return;
+                    RunFlows();
                 }
                 finally
                 {
-                    Current = main;
+                    _advancing = false;
                 }
+                ReportProgress();
             }
+            RaiseEnded();
+        }
 
-            // 2. Green threads: the flows take turns, one statement each (main first, then tasks in
-            //    start order; a task forked in this round joins the next), until every flow waits or ends.
+        void RunFlows()
+        {
             int budget = options.maxStepsPerTick;
-            bool progressed = true;
-            while (progressed && budget > 0 && Status == ExecutionStatus.Running && !IsPaused)
+            while (Status == ExecutionStatus.Running && !IsPaused)
             {
-                progressed = false;
+                bool moved = FinishOverWaits();
+                moved |= RecheckWatchers();
                 foreach (Flow flow in Flows())
                 {
-                    if (budget <= 0 || Status != ExecutionStatus.Running || IsPaused) break;
+                    if (Status != ExecutionStatus.Running || IsPaused) break;
                     if (!CanRun(flow)) continue;
                     if (HitsBreakpoint(flow)) break;
+                    if (budget-- <= 0)
+                    {
+                        YieldFlows();
+                        break;
+                    }
                     StepFlow(flow);
-                    budget--;
-                    progressed = true;
+                    moved = true;
                 }
+                if (!moved) break;
             }
             UpdateStatus();
+        }
+
+        /// <summary>
+        /// One tick of this run's <see cref="Ticker"/> (<paramref name="deltaTime"/> scaled seconds for its
+        /// ticking waits; a shared ticker ticks every run on it), then <see cref="Advance"/>. Does nothing while paused.
+        /// </summary>
+        public ExecutionStatus Tick(float deltaTime)
+        {
+            Ticker.Tick(deltaTime);
+            Advance();
+            return Status;
         }
 
         /// <summary>
@@ -449,7 +486,8 @@ namespace Tiny.Runtime
         /// </summary>
         public ExecutionStatus RunToEnd()
         {
-            Continue();
+            IsPaused = false;
+            BreakpointLine = 0;
             int budget = options.maxSteps;
             while (Status == ExecutionStatus.Running)
             {
@@ -477,6 +515,7 @@ namespace Tiny.Runtime
                 }
             }
             ReportProgress();
+            RaiseEnded();
             return Status;
         }
 
@@ -487,6 +526,9 @@ namespace Tiny.Runtime
             else
                 Error = new("Internal runtime error: " + e.GetType().Name + ": " + e.Message, fallback);
             Status = ExecutionStatus.Failed;
+            // The pointers stay to show where it failed; their waits stop listening.
+            main.Wait?.Release();
+            foreach (ForkTask t in _tasks) t.flow.Wait?.Release();
         }
 
         // ---- State access -------------------------------------------------------------------
@@ -542,6 +584,11 @@ namespace Tiny.Runtime
             }
             // A variable set before its declaration ran stays undeclared (it keeps no shown value of its own).
             if (_shown.ContainsKey(variable)) _shown[variable] = converted;
+            if (watchers.Count > 0 && Status == ExecutionStatus.Running && Program.kind == ScriptKind.Coroutine)
+            {
+                NotifyWritten(variable);
+                Advance();
+            }
         }
 
         /// <summary>
@@ -576,9 +623,11 @@ namespace Tiny.Runtime
         void Write(VariableSymbol v, object value)
         {
             Flow f = Current;
+            if (watchers.Count > 0) NotifyWritten(v);
             if (v.kind == VariableKind.Progress)
             {
                 f.Progress = ToFloat(value);
+                if (f.Task != null) _tasksChanged = true;
                 return;
             }
             if (f.vars != null && f.vars.ContainsKey(v)) f.vars[v] = value;
@@ -623,6 +672,7 @@ namespace Tiny.Runtime
             main.Clear();
             StopTasks();
             Status = ExecutionStatus.Stopped;
+            RaiseEnded();
         }
 
         /// <summary>The [Out] values by position (their current values: final once the run has finished).</summary>
@@ -671,6 +721,12 @@ namespace Tiny.Runtime
         /// where it is, so the wait's variables stay in scope; it settles when the wait is over.
         /// </summary>
         void Settle(Flow flow)
+        {
+            SettleFrames(flow);
+            if (flow.IsFinished && flow.Task != null) _tasksChanged = true;
+        }
+
+        void SettleFrames(Flow flow)
         {
             while (!flow.IsFinished && flow.Wait == null)
             {
@@ -906,15 +962,6 @@ namespace Tiny.Runtime
             }
         }
 
-        /// <summary>A wait got time (or was skipped): its statement runs again with the new progress; at the end the flow moves on.</summary>
-        void AfterWait(Flow flow, bool over)
-        {
-            ActiveWait w = flow.Wait;
-            if (over) flow.Wait = null;
-            if (w?.Statement != null && w.Statement.WaitCall != null) RunWaitStatement(w.Statement);
-            if (over) Settle(flow);
-        }
-
         /// <summary>An [In] row takes the input the run was started with; an [Out] row its literal or computed value.</summary>
         void ExecuteRow(HeaderRow row)
         {
@@ -970,6 +1017,7 @@ namespace Tiny.Runtime
             }
             PropertySymbol p = a.Property;
             object obj = a.Object != null ? Evaluate(a.Object) : null;
+            if (a.SetsValue && !TryRead(v, out obj)) throw new TinyRuntimeException(a.Target.Span, $"'{v.name}' is not in scope");
             object index = a.Index != null ? Evaluate(a.Index) : null;
             object right = Evaluate(a.Value);
             if (a.Operator == AssignmentOperator.Assign)
@@ -1042,7 +1090,7 @@ namespace Tiny.Runtime
                 return;
             }
             object changed = CallHost(a.Property.setter, [obj, value], a.Target.Span);
-            if (a.Symbol != null) Write(a.Symbol, changed);
+            if (a.Symbol != null && !a.SetsValue) Write(a.Symbol, changed);
         }
     }
 }

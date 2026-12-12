@@ -52,6 +52,7 @@ namespace Tiny.Runtime
         {
             if (IsFinished) return;
             flow.Clear();
+            _run.TasksChanged();
             foreach (ForkTask t in _run.Tasks)
                 if (t.Parent == this) t.Stop();
         }
@@ -72,22 +73,8 @@ namespace Tiny.Runtime
                     text += " " + (index + 1).ToString(CultureInfo.InvariantCulture) + "/" + root.statements.Count.ToString(CultureInfo.InvariantCulture);
                 }
                 if (flow.Wait != null)
-                    text += (steps ? " ·" : "") + " " + Describe(flow.Wait);
+                    text += (steps ? " ·" : "") + " " + flow.Wait.Describe();
                 return text;
-            }
-        }
-
-        static string Describe(ActiveWait w)
-        {
-            switch (w.kind)
-            {
-                case WaitKind.Seconds:
-                    return "wait Seconds " + w.Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + "/" + ValueText.Float(w.Duration) + " s";
-                case WaitKind.Frame: return "wait Frame";
-                case WaitKind.Until: return "wait until " + (w.LastCondition ? "true" : "false");
-                case WaitKind.All: return "wait all";
-                case WaitKind.Any: return "wait any";
-                default: return "wait " + w.Call.Function.name + "…";
             }
         }
 
@@ -116,19 +103,6 @@ namespace Tiny.Runtime
             foreach (ForkTask t in _tasks) flows.Add(t.flow);
             return flows;
         }
-
-        /// <summary>The flows in order, but those waiting on 'wait all' / 'wait any' last (each group keeps its order).</summary>
-        static List<Flow> StableJoinOrder(List<Flow> flows)
-        {
-            var result = new List<Flow>(flows.Count);
-            foreach (Flow f in flows)
-                if (!IsJoin(f)) result.Add(f);
-            foreach (Flow f in flows)
-                if (IsJoin(f)) result.Add(f);
-            return result;
-        }
-
-        static bool IsJoin(Flow f) => f.Wait != null && (f.Wait.kind == WaitKind.All || f.Wait.kind == WaitKind.Any);
 
         void StopTasks()
         {

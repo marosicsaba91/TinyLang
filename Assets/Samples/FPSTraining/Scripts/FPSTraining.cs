@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using None = System.ValueTuple;
@@ -18,15 +17,20 @@ public class FPSTraining : MonoBehaviour
 
 	float _stepDoneUntil;
 
+	void Awake()
+	{
+		training.ProgressChanged += OnProgressChanged;
+		restartButton.onClick.AddListener(Restart);
+	}
+
 	void Start()
 	{
-		restartButton.onClick.AddListener(Restart);
 		Restart();
 	}
 
 	void Update()
 	{
-		progressFill.anchorMax = new Vector2(training.Coroutine.Progress, 1);
+		progressFill.anchorMax = new(training.Progress, 1);
 		stepDoneBanner.SetActive(Time.time < _stepDoneUntil);
 	}
 
@@ -34,16 +38,7 @@ public class FPSTraining : MonoBehaviour
 	{
 		completePanel.SetActive(false);
 		SetPlayerControl(true);
-		StartCoroutine(Train());
-	}
-
-	IEnumerator Train()
-	{
-		TinyCoroutine<TrainingLang, None, None> run = training.Run(default, this);
-		run.ProgressChanged += OnProgressChanged;
-		yield return run;
-		run.ProgressChanged -= OnProgressChanged;
-		if (run.IsDone) OnTrainingComplete();
+		training.Run(default, this, OnTrainingComplete);
 	}
 
 	void OnProgressChanged(float progress)
@@ -51,7 +46,7 @@ public class FPSTraining : MonoBehaviour
 		if (progress < 1) _stepDoneUntil = Time.time + stepDoneSeconds;
 	}
 
-	void OnTrainingComplete()
+	void OnTrainingComplete(None _)
 	{
 		SetPlayerControl(false);
 		completePanel.SetActive(true);

@@ -1,3 +1,4 @@
+using System.Threading;
 using Tiny.Compiler;
 using Tiny.Runtime;
 using UnityEngine;
@@ -225,10 +226,13 @@ namespace Tiny
 
         /// <summary>
         /// The read-only globals time, deltaTime, fixedDeltaTime and unscaledDeltaTime (Unity's Time.time,
-        /// Time.deltaTime...), read again on every use.
+        /// Time.deltaTime...), read again on every use, and the waits in step with Unity's main loop:
+        /// wait Seconds(t) (replacing the core's) and wait Frame(), both ticked by <see cref="TinyRunner"/>.
         /// </summary>
         public static TinyLangBuilder AddUnityTime(TinyLangBuilder b)
         {
+            b.AddWait("Seconds", (float seconds) => new UnitySecondsWait(seconds));
+            b.AddWait("Frame", () => new FrameWait());
             b.AddGlobal("time", () => Time.time);
             b.AddGlobal("deltaTime", () => Time.deltaTime);
             b.AddGlobal("fixedDeltaTime", () => Time.fixedDeltaTime);

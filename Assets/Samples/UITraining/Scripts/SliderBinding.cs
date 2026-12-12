@@ -16,10 +16,10 @@ public class SliderBinding : MonoBehaviour
 		slider = GetComponent<Slider>();
 		state.Interface.Value = slider.value;
 		slider.onValueChanged.AddListener(v => state.Interface.Value = v);
-		state.Interface.Changed += Show;
+		state.Interface.OnChanged += Show;
 	}
 
-	void OnDestroy() => state.Interface.Changed -= Show;
+	void OnDestroy() => state.Interface.OnChanged -= Show;
 
 	void Show() => slider.SetValueWithoutNotify(state.Interface.Value);
 }

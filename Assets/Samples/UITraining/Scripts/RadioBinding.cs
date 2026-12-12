@@ -19,10 +19,10 @@ public class RadioBinding : MonoBehaviour
 			options[i].onValueChanged.AddListener(on => state.Interface.Value = on ? index : -1);
 		}
 		state.Interface.Value = Array.FindIndex(options, o => o.isOn);
-		state.Interface.Changed += Show;
+		state.Interface.OnChanged += Show;
 	}
 
-	void OnDestroy() => state.Interface.Changed -= Show;
+	void OnDestroy() => state.Interface.OnChanged -= Show;
 
 	void Show()
 	{

@@ -706,7 +706,7 @@ namespace Tiny.Compiler
 
         void CheckAssignment(Assignment a)
         {
-            TinyType targetType = a.Index != null ? CheckIndex(a.Object, a.Index) : a.Object != null ? CheckPropertyTarget(a) : CheckVariableTarget(a);
+            TinyType targetType = a.Index != null ? CheckIndex(a.Object, a.Index) : a.Object != null ? CheckPropertyTarget(a) : CheckValueTarget(a);
             if (a.Index != null)
             {
                 CheckNotIterated(a.Object, a.Index.Span);
@@ -734,7 +734,7 @@ namespace Tiny.Compiler
                 return;
             }
 
-            CheckExpression(value);
+            if (value.Type == null) CheckExpression(value);
             if (a.Operator == AssignmentOperator.Assign)
             {
                 Convert(value, targetType);
@@ -766,6 +766,29 @@ namespace Tiny.Compiler
             if (bin.Type.IsError) return;
             if (ConversionCost(bin.Type, targetType) < 0)
                 Error(a.Span, $"'{a.Target.Text} {LanguageSchema.OperatorText(ToBinary(a.Operator))}= …' gives {Article(bin.Type)}, which can't be stored in {Article(targetType)} variable");
+        }
+
+        /// <summary>
+        /// A variable of a state type: a value (or a compound operator) sets the state's value; another state rebinds a
+        /// writable variable. A [Ref] row or a loop variable can only have its value set.
+        /// </summary>
+        TinyType CheckValueTarget(Assignment a)
+        {
+            VariableSymbol v = FindVariable(a.Target.Text);
+            PropertySymbol p = v?.type.valueProperty;
+            if (p == null || a.Value is ForkExpression) return CheckVariableTarget(a);
+            if (a.Operator == AssignmentOperator.Assign && !v.isRef && !v.IsReadOnly && !CheckExpression(a.Value).IsError && ConversionCost(a.Value, v.type) >= 0)
+                return CheckVariableTarget(a);
+            a.Symbol = v;
+            a.SetsValue = true;
+            v.IsRead = true; // setting the value reads the variable's state
+            if (p.setter == null)
+            {
+                Error(a.Target.Span, $"'{a.Target.Text}' is {Article(v.type)}, and its value can't be set");
+                return TinyType.error;
+            }
+            a.Property = p;
+            return p.type;
         }
 
         TinyType CheckVariableTarget(Assignment a)
@@ -1262,6 +1285,12 @@ namespace Tiny.Compiler
                 return;
             }
             if (fn.kind == FunctionKind.Normal) return;
+            if (fn.isIntrinsic && fn.name == "UntilChange" && call.Arguments.Count == 1)
+            {
+                TinyType t = call.Arguments[0].Type;
+                if (t != null && !t.IsError && !t.isChanging)
+                    Error(call.Arguments[0].Span, $"UntilChange needs an object that tells when it changes (IChanging), not {t.name}");
+            }
             if (_waitHost == null)
             {
                 Error(waitSpan, $"Misplaced 'wait': {_noWaitReason}");
@@ -1389,6 +1418,11 @@ namespace Tiny.Compiler
 
             if (u.Operator == UnaryOperator.Cast) return CheckCast(u);
             if (t.IsNumeric) return t;
+            if (t.ValueType.IsNumeric)
+            {
+                ApplyConversion(u.Operand, t.ValueType);
+                return t.ValueType;
+            }
             IReadOnlyList<FunctionSymbol> ops = _schema.FindOperators(u.Operator);
             if (ops.Count > 0)
             {
@@ -1456,8 +1490,10 @@ namespace Tiny.Compiler
                     }
                     break;
 
-                case BinaryOperator.Add when lt == TinyType.@string || rt == TinyType.@string:
+                case BinaryOperator.Add when lt.ValueType == TinyType.@string || rt.ValueType == TinyType.@string:
                     if (!RequireTyped(l) || !RequireTyped(r)) return;
+                    ApplyConversion(l, lt.ValueType);
+                    ApplyConversion(r, rt.ValueType);
                     b.IsStringConcat = true;
                     result = TinyType.@string;
                     break;
@@ -1479,7 +1515,7 @@ namespace Tiny.Compiler
                         ApplyConversion(r, fn.parameters[1]);
                         result = fn.returnType;
                     }
-                    else result = ResolveBuiltInBinary(b, lt, rt);
+                    else result = ResolveBuiltInBinary(b, lt, rt) ?? ResolveBuiltInBinary(b, lt.ValueType, rt.ValueType);
                     if (result == null)
                     {
                         if (lt.IsUntyped) { RequireTyped(l); return; }
@@ -1632,6 +1668,7 @@ namespace Tiny.Compiler
             if (from == TinyType.@int && to == TinyType.@float) return 1;
             if (from == TinyType.task && to == TinyType.@bool) return 1;
             if (from.FindCast(to, true) != null) return 2;
+            if (to == TinyType.@float && from.FindCast(TinyType.@int, true) != null) return 3;
             return -1;
         }
 

@@ -14,7 +14,7 @@ public abstract class State<T> : State, IStateSettable<T>
 	T _value;
 
 	public event ValueChanged<T> ValueChangedFromTo;
-	public event Action Changed;
+	public event Action OnChanged;
 
 	public T Value
 	{
@@ -36,6 +36,6 @@ public abstract class State<T> : State, IStateSettable<T>
 		T oldValue = _value;
 		_value = value;
 		ValueChangedFromTo?.Invoke(oldValue, _value);
-		Changed?.Invoke();
+		OnChanged?.Invoke();
 	}
 }

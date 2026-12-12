@@ -18,10 +18,10 @@ public class Pickup : MonoBehaviour
 	void Awake()
 	{
 		pickedUp.Interface.Value = false;
-		pickedUp.Interface.Changed += Show;
+		pickedUp.Interface.OnChanged += Show;
 	}
 
-	void OnDestroy() => pickedUp.Interface.Changed -= Show;
+	void OnDestroy() => pickedUp.Interface.OnChanged -= Show;
 
 	void Show() => gameObject.SetActive(!pickedUp.Interface.Value);
 

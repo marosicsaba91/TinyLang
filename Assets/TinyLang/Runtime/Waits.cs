@@ -6,262 +6,565 @@ using Tiny.Compiler;
 
 namespace Tiny.Runtime
 {
-    public enum WaitKind
+    /// <summary>Makes the wait of a registered wait function from its (already converted) arguments.</summary>
+    public delegate TinyWait WaitStart(object[] args);
+
+    /// <summary>What <see cref="Execution.Gate"/> allows when a wait wants to resume its script.</summary>
+    public enum ResumeGate
     {
-        /// <summary>wait Seconds(t): scaled time, frozen while paused.</summary>
-        Seconds,
-        /// <summary>wait Frame(): until the next tick.</summary>
-        Frame,
-        /// <summary>wait until cond: the condition is evaluated again every tick.</summary>
-        Until,
-        /// <summary>A C# coroutine registered with AddCoroutine.</summary>
-        Coroutine,
-        /// <summary>wait all tasks: until every task has finished.</summary>
-        All,
-        /// <summary>wait any tasks: until one task has finished.</summary>
-        Any,
+        /// <summary>The script resumes.</summary>
+        Go,
+        /// <summary>The script stays where it is until the host calls <see cref="Execution.Advance"/> again (ticking waits get no time meanwhile).</summary>
+        Hold,
+        /// <summary>The run stops.</summary>
+        Stop,
     }
 
     /// <summary>
-    /// What a flow is waiting for. Waits happen only between statements (as whole statements), so
-    /// the value stack is always empty here; the pointer stays on the wait statement.
+    /// What a flow is parked on. A script runs synchronously until it reaches a wait; the wait decides how
+    /// the script is woken: it subscribes to an event (<see cref="IChanging"/>, a host callback...) or asks for
+    /// ticks (<see cref="StartTicking"/>). <see cref="Complete"/> resumes the script at once, inside the
+    /// call that completed it. Waits happen only between statements, so the pointer stays on the wait statement.
     /// </summary>
-    public sealed class ActiveWait
+    public abstract class TinyWait
     {
-        public readonly WaitKind kind;
+        TinyTicker _ticker;
+        bool _released, _beginning;
+        internal Flow flow;
+
+        /// <summary>The run whose flow waits.</summary>
+        public Execution Run { get; private set; }
+        /// <summary>The wait statement, or null for the yield of a run that used up its steps.</summary>
         public Statement Statement { get; internal set; }
         public CallExpression Call { get; internal set; }
+        /// <summary>Completed: the flow moves on as soon as its run may resume.</summary>
+        public bool IsOver { get; private set; }
 
-        /// <summary>Seconds: its length and the scaled time waited so far.</summary>
-        public float Duration { get; internal set; }
-        public float Elapsed { get; internal set; }
-        /// <summary>until: the condition's value at the last check.</summary>
-        public bool LastCondition { get; internal set; }
-
-        internal readonly Stack<IEnumerator> coroutine = new();
-
-        /// <summary>Disposes a C# coroutine that hasn't finished, so its finally blocks run (unsubscribing, for example).</summary>
-        internal void End()
+        internal void Attach(Execution run, Flow waiting, Statement statement, CallExpression call)
         {
-            while (coroutine.Count > 0) (coroutine.Pop() as IDisposable)?.Dispose();
-        }
-        internal float coroutineDelay;
-        /// <summary>A C# coroutine's own progress report (yield return a <see cref="ProgressReport"/>), 0 until it reports.</summary>
-        public float ReportedProgress { get; internal set; }
-        internal object[] tasks;
-        internal int ticksSeen;
-
-        internal ActiveWait(WaitKind kind, Statement statement, CallExpression call)
-        {
-            this.kind = kind;
+            Run = run;
+            flow = waiting;
             Statement = statement;
             Call = call;
         }
 
-        /// <summary>Seconds: the time left. Settable while paused (the Inspector's draggable bar).</summary>
+        internal void Start()
+        {
+            _beginning = true;
+            try
+            {
+                Begin();
+            }
+            finally
+            {
+                _beginning = false;
+            }
+        }
+
+        /// <summary>The ticker <see cref="StartTicking"/> registers with: the run's <see cref="Execution.Ticker"/>.</summary>
+        protected virtual TinyTicker Ticker => Run.Ticker;
+
+        /// <summary>Starts waiting: subscribe to what ends the wait, or <see cref="StartTicking"/>. Completing here means no wait at all.</summary>
+        protected internal abstract void Begin();
+
+        /// <summary>Called once when the wait is left: over, or abandoned (a stop, an error, a moved pointer). Unsubscribe here.</summary>
+        protected virtual void End() { }
+
+        /// <summary>One tick of a ticking wait (scaled seconds).</summary>
+        protected internal virtual void Tick(float deltaTime) { }
+
+        /// <summary>The ⏭ on a paused run: by default the wait ends.</summary>
+        protected internal virtual void Step() => Complete();
+
+        /// <summary>A change-driven wait checks itself again (a variable it reads was written, a task ended).</summary>
+        internal virtual void Recheck(bool tasksChanged) { }
+
+        internal virtual void Written(VariableSymbol variable) { }
+
+        /// <summary>0..1 where it can be measured, otherwise 0.</summary>
+        public virtual float Progress => 0;
+
+        /// <summary>Text for the Inspector's value column.</summary>
+        public virtual string Text => "";
+
+        /// <summary>The wait in a task's status: "wait Seconds 0.4/1.5 s".</summary>
+        public virtual string Describe() => Call == null ? "yield" : "wait " + Call.Function.name + "…";
+
+        /// <summary>Asks for a <see cref="Tick"/> on every tick of <see cref="Ticker"/>, until the wait is over.</summary>
+        protected void StartTicking()
+        {
+            if (_ticker != null || _released) return;
+            _ticker = Ticker;
+            _ticker.Add(this);
+        }
+
+        internal TinyTicker RegisteredTicker => _ticker;
+
+        /// <summary>The wait is over: the script resumes now (or when the run may resume: unpaused, its owner active).</summary>
+        protected void Complete()
+        {
+            if (IsOver || _released) return;
+            IsOver = true;
+            TinyTicker ticker = _ticker;
+            _ticker?.Remove(this);
+            _ticker = null;
+            Run.WaitOver(ticker);
+        }
+
+        /// <summary>The progress changed: the wait statement runs again with it (float p = wait Seconds(2)).</summary>
+        protected void Report()
+        {
+            if (!IsOver && !_released) Run.WaitProgressed(this);
+        }
+
+        /// <summary>The run fails with this message, at the wait.</summary>
+        protected void Fail(string message) => Fail(new TinyRuntimeException(Span, message));
+
+        internal TextSpan Span => Call != null ? Call.Name.Span : Statement != null ? Statement.Span : new(0, 0, 1, 1);
+
+        internal void Fail(Exception e)
+        {
+            if (_released) return;
+            if (_beginning) throw e is TinyRuntimeException ? e : new TinyRuntimeException(Span, e.Message);
+            Run.WaitFailed(e, Span);
+        }
+
+        internal void Release()
+        {
+            if (_released) return;
+            _released = true;
+            _ticker?.Remove(this);
+            _ticker = null;
+            End();
+        }
+
+        internal void TickSafe(float deltaTime)
+        {
+            try
+            {
+                Tick(deltaTime);
+            }
+            catch (Exception e)
+            {
+                Fail(e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Holds the waits that need ticks (Seconds, a polled 'wait until', C# coroutines), not the scripts:
+    /// a script that waits for an event costs nothing here. The host calls <see cref="Tick"/> once per
+    /// frame. Waits of a paused or held run get no time.
+    /// </summary>
+    public sealed class TinyTicker
+    {
+        readonly List<TinyWait> _waits = new();
+        readonly List<Execution> _deferred = new();
+        bool _ticking;
+
+        public int Count => _waits.Count;
+
+        internal void Add(TinyWait w) => _waits.Add(w);
+        internal void Remove(TinyWait w) => _waits.Remove(w);
+
+        /// <summary>While ticking, the runs resume after every wait got its time (so one tick's order doesn't depend on registration).</summary>
+        internal bool Defer(Execution run)
+        {
+            if (!_ticking) return false;
+            if (!_deferred.Contains(run)) _deferred.Add(run);
+            return true;
+        }
+
+        public void Tick(float deltaTime)
+        {
+            if (_ticking) return;
+            TinyWait[] round = _waits.ToArray();
+            _ticking = true;
+            try
+            {
+                foreach (TinyWait w in round)
+                    if (w.RegisteredTicker == this && w.Run.MayTick()) w.TickSafe(deltaTime);
+            }
+            finally
+            {
+                _ticking = false;
+            }
+            Execution[] runs = _deferred.ToArray();
+            _deferred.Clear();
+            foreach (Execution run in runs) run.Advance();
+        }
+    }
+
+    /// <summary>wait Seconds(t): scaled time from the ticker, frozen while the run is paused or held.</summary>
+    public class SecondsWait : TinyWait
+    {
+        public float Duration { get; }
+        public float Elapsed { get; internal set; }
+
+        public SecondsWait(float seconds)
+        {
+            Duration = seconds;
+        }
+
+        protected internal override void Begin()
+        {
+            if (Duration > 0) StartTicking();
+            else Complete(); // 0, negative or NaN: no wait
+        }
+
+        protected internal override void Tick(float deltaTime)
+        {
+            if (deltaTime > 0) Elapsed += deltaTime;
+            if (Elapsed >= Duration) Complete();
+            else Report();
+        }
+
+        protected internal override void Step()
+        {
+            Elapsed = Math.Min(Duration, Elapsed + Execution.stepSeconds);
+            if (Elapsed >= Duration) Complete();
+            else Report();
+        }
+
+        /// <summary>The time left. Settable while paused (the Inspector's draggable bar).</summary>
         public float Remaining
         {
             get => Math.Max(0, Duration - Elapsed);
             set => Elapsed = Math.Max(0, Math.Min(Duration, Duration - value));
         }
 
-        /// <summary>0..1 where it can be measured (Seconds, all, any, a reporting C# coroutine), otherwise 0.</summary>
-        public float Progress
+        public override float Progress => Duration > 0 ? Math.Min(1, Elapsed / Duration) : 1;
+        public override string Text => Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + " / " + ValueText.Float(Duration) + " s";
+        public override string Describe() => "wait Seconds " + Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + "/" + ValueText.Float(Duration) + " s";
+    }
+
+    /// <summary>Over at the next tick: Unity's wait Frame(), and the yield of a run that used up its steps.</summary>
+    public class NextTickWait : TinyWait
+    {
+        protected internal override void Begin() => StartTicking();
+        protected internal override void Tick(float deltaTime) => Complete();
+        public override string Describe() => Call == null ? "yield" : "wait " + Call.Function.name;
+    }
+
+    /// <summary>
+    /// wait until c. Without ticking when every part of c is a script variable, an <see cref="IChanging"/>
+    /// object (its members and conversions too), a task, a literal or an operator on values: c is checked
+    /// again when one of them changes. Anything else (a global, a function, a member of another object, a
+    /// collection) can't tell when it changes, so c is also checked on every tick.
+    /// </summary>
+    sealed class UntilWait : TinyWait
+    {
+        readonly List<VariableSymbol> _vars = new();
+        readonly List<VariableSymbol> _sourceVars = new();
+        readonly List<IChanging> _sources = new();
+        CallExpression _analyzed;
+        bool _tasks, _poll, _dirty;
+
+        /// <summary>The condition's value at the last check.</summary>
+        public bool LastCondition { get; private set; }
+
+        Expression Condition => Call.Arguments[0];
+
+        protected internal override void Begin()
         {
-            get
+            LastCondition = Run.EvaluateBoolIn(flow, Condition);
+            if (LastCondition)
             {
-                switch (kind)
+                Complete();
+                return;
+            }
+            Run.watchers.Add(this);
+            Listen();
+        }
+
+        void Listen()
+        {
+            if (_analyzed != Call)
+            {
+                _analyzed = Call;
+                _vars.Clear();
+                _sourceVars.Clear();
+                _tasks = _poll = false;
+                Walk(Condition);
+                if (_poll) StartTicking();
+            }
+            Unsubscribe();
+            foreach (VariableSymbol v in _sourceVars)
+                if (Run.ReadIn(flow, v) is IChanging c)
                 {
-                    case WaitKind.Seconds:
-                        return Duration > 0 ? Math.Min(1, Elapsed / Duration) : 1;
-                    case WaitKind.Coroutine:
-                        return ReportedProgress;
-                    case WaitKind.All:
-                    case WaitKind.Any:
-                        // all: the average of its tasks (2 done + 1 half done = 5/6); any: the maximum.
-                        if (tasks == null || tasks.Length == 0) return 1;
-                        float sum = 0, max = 0;
-                        foreach (object t in tasks)
-                        {
-                            float p = t is TaskHandle h ? (h.IsRunning ? h.Progress : 1) : 1;
-                            sum += p;
-                            if (p > max) max = p;
-                        }
-                        return kind == WaitKind.All ? sum / tasks.Length : max;
-                    default:
-                        return 0;
+                    c.OnChanged += Changed;
+                    _sources.Add(c);
                 }
+        }
+
+        void Unsubscribe()
+        {
+            foreach (IChanging c in _sources) c.OnChanged -= Changed;
+            _sources.Clear();
+        }
+
+        void Changed()
+        {
+            if (Run.IsAdvancing) _dirty = true;
+            else Check();
+        }
+
+        internal override void Written(VariableSymbol variable)
+        {
+            if (_vars.Contains(variable)) _dirty = true;
+        }
+
+        internal override void Recheck(bool tasksChanged)
+        {
+            if (!_dirty && !(_tasks && tasksChanged)) return;
+            _dirty = false;
+            Check();
+        }
+
+        protected internal override void Tick(float deltaTime) => Check();
+
+        void Check()
+        {
+            if (IsOver) return;
+            bool value;
+            try
+            {
+                value = Run.EvaluateBoolIn(flow, Condition);
+            }
+            catch (Exception e)
+            {
+                Fail(e);
+                return;
+            }
+            LastCondition = value;
+            if (value) Complete();
+            else Listen();
+        }
+
+        protected override void End()
+        {
+            Unsubscribe();
+            Run.watchers.Remove(this);
+        }
+
+        void Walk(Expression e)
+        {
+            if (e == null) return;
+            if (e.ConvertedType != null && e.Type != null && e.ConvertedType != e.Type && e.Type.kind == TypeKind.Reference && !e.Type.isChanging)
+                _poll = true; // a host conversion that reads an object nobody hears change
+            switch (e)
+            {
+                case LiteralExpression _:
+                    return;
+                case NameExpression n:
+                    if (n.Variable != null) Read(n.Variable);
+                    else if (n.Global != null) _poll = true;
+                    return;
+                case CallExpression c:
+                    if (c.Function != null)
+                    {
+                        if (c.Function.isIntrinsic && !c.IsMethod) _tasks = true; // IsRunning, Progress
+                        else if (!c.IsMethod || !Pure(c.Arguments[0].Type)) _poll = true;
+                    }
+                    foreach (Expression a in c.Arguments) Walk(a);
+                    return;
+                case MemberExpression m:
+                    if (!Pure(m.Object.Type)) _poll = true;
+                    Walk(m.Object);
+                    return;
+                case UnaryExpression u:
+                    Walk(u.Operand);
+                    return;
+                case BinaryExpression b:
+                    Walk(b.Left);
+                    Walk(b.Right);
+                    return;
+                case ConditionalExpression c:
+                    Walk(c.Condition);
+                    Walk(c.WhenTrue);
+                    Walk(c.WhenFalse);
+                    return;
+                case VectorExpression v:
+                    foreach (Expression x in v.Elements) Walk(x);
+                    return;
+                case PairExpression p:
+                    Walk(p.Key);
+                    Walk(p.Value);
+                    return;
+                case CollectionExpression col:
+                    foreach (Expression x in col.Elements) Walk(x);
+                    if (col.Keys != null)
+                        foreach (Expression x in col.Keys) Walk(x);
+                    return;
+                default:
+                    _poll = true;
+                    return;
             }
         }
 
-        /// <summary>Text for the Inspector's value column: "1.2 / 2 s", the condition ("false"), or "".</summary>
-        public string Text
+        void Read(VariableSymbol v)
         {
-            get
+            if (!_vars.Contains(v)) _vars.Add(v);
+            if (v.type.isChanging)
             {
-                switch (kind)
-                {
-                    case WaitKind.Seconds:
-                        return Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + " / " + ValueText.Float(Duration) + " s";
-                    case WaitKind.Until:
-                        return LastCondition ? "true" : "false";
-                    case WaitKind.Coroutine:
-                        return Call.Function.name + "…";
-                    case WaitKind.All:
-                    case WaitKind.Any:
-                        int done = 0;
-                        foreach (object t in tasks) if (!(t is TaskHandle h) || !h.IsRunning) done++;
-                        return done + "/" + tasks.Length + " done";
-                    default:
-                        return "";
-                }
+                if (!_sourceVars.Contains(v)) _sourceVars.Add(v);
             }
+            else if (v.type.kind == TypeKind.Task) _tasks = true;
+            else if (v.type.IsCollection) _poll = true;
+        }
+
+        static bool Pure(TinyType t) =>
+            t != null && (t.isChanging || t.kind is TypeKind.Bool or TypeKind.Int or TypeKind.Float or TypeKind.String or TypeKind.Value or TypeKind.Enum or TypeKind.Pair);
+
+        public override string Text => LastCondition ? "true" : "false";
+        public override string Describe() => "wait until " + Text;
+    }
+
+    /// <summary>wait UntilChange(x): over at x's next OnChanged.</summary>
+    sealed class UntilChangeWait(object target) : TinyWait
+    {
+        IChanging _target;
+
+        protected internal override void Begin()
+        {
+            _target = target as IChanging ?? throw new TinyRuntimeException(Call.Arguments[0].Span, "UntilChange got none: it needs an object to wait for");
+            _target.OnChanged += Complete;
+        }
+
+        protected override void End()
+        {
+            if (_target != null) _target.OnChanged -= Complete;
         }
     }
 
-    public sealed partial class Execution
+    /// <summary>wait all / wait any: checked again whenever a task of the run ends.</summary>
+    sealed class JoinWait(bool all, object[] tasks) : TinyWait
     {
-        /// <summary>
-        /// Starts the wait of a wait statement. A wait that is already
-        /// satisfied (wait Seconds(0), a true 'wait until', a coroutine that ends before its first yield,
-        /// finished tasks) doesn't wait at all.
-        /// </summary>
-        void BeginWait(Flow flow, Statement statement, CallExpression call)
+        protected internal override void Begin()
         {
-            FunctionSymbol fn = call.Function;
-            var args = new object[call.Arguments.Count];
-            if (fn.name != "until" || !fn.isIntrinsic)
-                for (int i = 0; i < args.Length; i++) args[i] = Evaluate(call.Arguments[i]);
+            if (Done) Complete();
+            else Run.watchers.Add(this);
+        }
 
-            ActiveWait wait;
-            if (fn.kind == FunctionKind.Coroutine)
+        internal override void Recheck(bool tasksChanged)
+        {
+            if (tasksChanged && Done) Complete();
+        }
+
+        protected internal override void Step()
+        {
+            if (Done) Complete();
+        }
+
+        protected override void End() => Run.watchers.Remove(this);
+
+        bool Done
+        {
+            get
             {
-                if (!(fn.hostData is HostFunction start))
-                    throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' has no implementation in this language");
-                object started;
-                try
+                bool allDone = true, anyDone = false;
+                foreach (object t in tasks)
                 {
-                    started = start(args);
+                    bool done = !(t is TaskHandle h) || !h.IsRunning;
+                    allDone &= done;
+                    anyDone |= done;
                 }
-                catch (Exception ex)
+                return all ? allDone : anyDone || tasks.Length == 0;
+            }
+        }
+
+        /// <summary>all: the average of its tasks (2 done + 1 half done = 5/6); any: the maximum.</summary>
+        public override float Progress
+        {
+            get
+            {
+                if (tasks.Length == 0) return 1;
+                float sum = 0, max = 0;
+                foreach (object t in tasks)
                 {
-                    throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' failed: {ex.GetType().Name}: {ex.Message}");
+                    float p = t is TaskHandle h ? (h.IsRunning ? h.Progress : 1) : 1;
+                    sum += p;
+                    if (p > max) max = p;
                 }
-                wait = new(WaitKind.Coroutine, statement, call);
-                if (started is IEnumerator routine) wait.coroutine.Push(routine);
-                if (wait.coroutine.Count == 0 || RunCoroutine(wait, 0)) return;
-            }
-            else
-            {
-                switch (fn.name)
-                {
-                    case "Seconds":
-                        wait = new(WaitKind.Seconds, statement, call) { Duration = (float)args[0] };
-                        if (!(wait.Duration > 0)) return; // 0, negative or NaN: no wait
-                        break;
-                    case "Frame":
-                        wait = new(WaitKind.Frame, statement, call);
-                        break;
-                    case "until":
-                        wait = new(WaitKind.Until, statement, call);
-                        wait.LastCondition = EvaluateBool(call.Arguments[0]);
-                        if (wait.LastCondition) return;
-                        break;
-                    case "all":
-                    case "any":
-                        // all / any of a List<task>: the tasks the list holds when the wait starts.
-                        object[] tasks = args.Length == 1 && args[0] is List<TaskHandle> list ? list.ToArray() : args;
-                        wait = new(fn.name == "all" ? WaitKind.All : WaitKind.Any, statement, call) { tasks = tasks };
-                        if (TasksDone(wait)) return;
-                        break;
-                    default:
-                        throw new TinyRuntimeException(call.Name.Span, $"Unknown wait '{fn.name}'");
-                }
-            }
-            flow.Wait = wait;
-        }
-
-        /// <summary>One tick of a wait. True when it is over.</summary>
-        bool AdvanceWait(ActiveWait w, float deltaTime)
-        {
-            w.ticksSeen++;
-            switch (w.kind)
-            {
-                case WaitKind.Seconds:
-                    if (deltaTime > 0) w.Elapsed += deltaTime;
-                    return w.Elapsed >= w.Duration;
-                case WaitKind.Frame:
-                    return true;
-                case WaitKind.Until:
-                    w.LastCondition = EvaluateBool(w.Call.Arguments[0]);
-                    return w.LastCondition;
-                case WaitKind.Coroutine:
-                    return RunCoroutine(w, deltaTime);
-                default:
-                    return TasksDone(w);
+                return all ? sum / tasks.Length : max;
             }
         }
 
-        /// <summary>How much time one ⏭ gives a waiting flow (scaled seconds).</summary>
-        public const float stepSeconds = 0.1f;
-
-        /// <summary>
-        /// The ⏭ on a waiting flow: the wait gets <see cref="stepSeconds"/> at most, so a Seconds wait is
-        /// stepped through slowly (a C# coroutine's number wait too, then it runs one of its own steps).
-        /// all / any check their tasks (which step too), Frame ends, and until is skipped
-        /// (its condition may never come true while paused). True when it is over.
-        /// </summary>
-        bool StepWait(ActiveWait w)
+        public override string Text
         {
-            switch (w.kind)
+            get
             {
-                case WaitKind.Seconds:
-                    w.Elapsed = Math.Min(w.Duration, w.Elapsed + stepSeconds);
-                    return w.Elapsed >= w.Duration;
-                case WaitKind.Coroutine:
-                    if (w.coroutineDelay > stepSeconds)
-                    {
-                        w.coroutineDelay -= stepSeconds;
-                        return false;
-                    }
-                    w.coroutineDelay = 0;
-                    return RunCoroutine(w, 0);
-                case WaitKind.All:
-                case WaitKind.Any:
-                    return TasksDone(w);
-                default:
-                    return true;
+                int done = 0;
+                foreach (object t in tasks)
+                    if (!(t is TaskHandle h) || !h.IsRunning) done++;
+                return done + "/" + tasks.Length + " done";
             }
         }
 
-        static bool TasksDone(ActiveWait w)
+        public override string Describe() => all ? "wait all" : "wait any";
+    }
+
+    /// <summary>
+    /// A C# coroutine registered with AddCoroutine, run like Unity does on every tick: "yield return null"
+    /// (or anything unknown) waits one tick, a number waits that many scaled seconds, a nested IEnumerator
+    /// runs right away and the parent continues when it ends.
+    /// </summary>
+    public sealed class CoroutineWait : TinyWait
+    {
+        readonly Stack<IEnumerator> _stack = new();
+        float _delay;
+
+        /// <summary>The coroutine's own progress report (yield return a <see cref="ProgressReport"/>), 0 until it reports.</summary>
+        public float ReportedProgress { get; private set; }
+
+        internal CoroutineWait(IEnumerator routine)
         {
-            bool all = true, any = false;
-            foreach (object t in w.tasks)
-            {
-                bool done = !(t is TaskHandle h) || !h.IsRunning;
-                all &= done;
-                any |= done;
-            }
-            return w.kind == WaitKind.All ? all : any || w.tasks.Length == 0;
+            if (routine != null) _stack.Push(routine);
         }
 
-        /// <summary>
-        /// Runs a C# coroutine like Unity does: until its next yield. "yield return null" (or anything
-        /// unknown) waits one tick, a number waits that many scaled seconds, a nested IEnumerator runs
-        /// right away and the parent continues when it ends. True when the coroutine is finished.
-        /// </summary>
-        bool RunCoroutine(ActiveWait w, float deltaTime)
+        protected internal override void Begin()
         {
-            if (w.coroutineDelay > 0)
+            if (Advance(0)) Complete();
+            else StartTicking();
+        }
+
+        protected internal override void Tick(float deltaTime)
+        {
+            if (Advance(deltaTime)) Complete();
+            else Report();
+        }
+
+        protected internal override void Step()
+        {
+            if (_delay > Execution.stepSeconds)
             {
-                w.coroutineDelay -= deltaTime;
-                if (w.coroutineDelay > 0) return false;
+                _delay -= Execution.stepSeconds;
+                Report();
+                return;
+            }
+            _delay = 0;
+            if (Advance(0)) Complete();
+            else Report();
+        }
+
+        /// <summary>Disposes a coroutine that hasn't finished, so its finally blocks run (unsubscribing, for example).</summary>
+        protected override void End()
+        {
+            while (_stack.Count > 0) (_stack.Pop() as IDisposable)?.Dispose();
+        }
+
+        /// <summary>Runs the coroutine until its next yield. True when it is finished.</summary>
+        bool Advance(float deltaTime)
+        {
+            if (_delay > 0)
+            {
+                _delay -= deltaTime;
+                if (_delay > 0) return false;
             }
             for (int guard = 0; guard < 100_000; guard++)
             {
-                if (w.coroutine.Count == 0) return true;
-                IEnumerator top = w.coroutine.Peek();
+                if (_stack.Count == 0) return true;
+                IEnumerator top = _stack.Peek();
                 bool moved;
                 try
                 {
@@ -269,35 +572,269 @@ namespace Tiny.Runtime
                 }
                 catch (Exception ex)
                 {
-                    throw new TinyRuntimeException(w.Call.Name.Span, $"'{w.Call.Function.name}' failed: {ex.GetType().Name}: {ex.Message}");
+                    throw new TinyRuntimeException(Span, $"'{Call.Function.name}' failed: {ex.GetType().Name}: {ex.Message}");
                 }
                 if (!moved)
                 {
-                    w.coroutine.Pop();
+                    _stack.Pop();
                     continue;
                 }
                 switch (top.Current)
                 {
                     case ProgressReport report:
-                        w.ReportedProgress = report.value; // not a wait: the coroutine goes on in the same tick
+                        ReportedProgress = report.value; // not a wait: the coroutine goes on in the same tick
                         continue;
                     case IEnumerator nested:
-                        w.coroutine.Push(nested);
+                        _stack.Push(nested);
                         continue;
                     case float f:
-                        w.coroutineDelay = f;
+                        _delay = f;
                         return false;
                     case int i:
-                        w.coroutineDelay = i;
+                        _delay = i;
                         return false;
                     case double d:
-                        w.coroutineDelay = (float)d;
+                        _delay = (float)d;
                         return false;
                     default:
                         return false;
                 }
             }
-            throw new TinyRuntimeException(w.Call.Name.Span, $"'{w.Call.Function.name}' never yields");
+            throw new TinyRuntimeException(Span, $"'{Call.Function.name}' never yields");
+        }
+
+        public override float Progress => ReportedProgress;
+        public override string Text => Call.Function.name + "…";
+    }
+
+    /// <summary>A wait function that gets a resume callback (AddWait with an Action last): over when the host calls it. A late call, after the run stopped, does nothing.</summary>
+    sealed class ResumeWait(Action<Action> start) : TinyWait
+    {
+        protected internal override void Begin() => start(Complete);
+    }
+
+    public sealed partial class Execution
+    {
+        /// <summary>How much time one ⏭ gives a waiting flow (scaled seconds).</summary>
+        public const float stepSeconds = 0.1f;
+
+        /// <summary>The ticker this run's ticking waits register with: its own, unless the host shares one (Unity's TinyRunner).</summary>
+        public TinyTicker Ticker { get; set; } = new();
+
+        /// <summary>
+        /// Asked before a wait resumes the script and before a ticking wait gets time: the host's owner
+        /// check (Unity: a destroyed owner stops the run, a disabled one holds it). Null: always Go.
+        /// </summary>
+        public Func<ResumeGate> Gate { get; set; }
+
+        /// <summary>The change-driven waits (until, all, any) checked inside the run.</summary>
+        internal readonly List<TinyWait> watchers = new();
+        bool _tasksChanged;
+
+        internal void TasksChanged() => _tasksChanged = true;
+
+        /// <summary>
+        /// Starts the wait of a wait statement. A wait that is over at once (wait Seconds(0), a true
+        /// 'wait until', a coroutine that ends before its first yield, finished tasks) doesn't wait at all.
+        /// </summary>
+        void BeginWait(Flow flow, Statement statement, CallExpression call)
+        {
+            FunctionSymbol fn = call.Function;
+            TinyWait wait;
+            if (fn.isIntrinsic && fn.name == "until") wait = new UntilWait();
+            else
+            {
+                object[] args = new object[call.Arguments.Count];
+                for (int i = 0; i < args.Length; i++) args[i] = Evaluate(call.Arguments[i]);
+                wait = MakeWait(fn, args, call);
+            }
+            wait.Attach(this, flow, statement, call);
+            flow.Wait = wait;
+            wait.Start();
+            if (wait.IsOver) flow.Wait = null;
+        }
+
+        static TinyWait MakeWait(FunctionSymbol fn, object[] args, CallExpression call)
+        {
+            try
+            {
+                switch (fn.hostData)
+                {
+                    case WaitStart start:
+                        return start(args) ?? throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' gave no wait");
+                    case HostFunction routine when fn.kind == FunctionKind.Coroutine:
+                        return new CoroutineWait(routine(args) as IEnumerator);
+                }
+            }
+            catch (TinyRuntimeException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' failed: {ex.GetType().Name}: {ex.Message}");
+            }
+            if (fn.isIntrinsic)
+                switch (fn.name)
+                {
+                    case "Seconds":
+                        return new SecondsWait((float)args[0]);
+                    case "UntilChange":
+                        return new UntilChangeWait(args[0]);
+                    case "all":
+                    case "any":
+                        // all / any of a List<task>: the tasks the list holds when the wait starts.
+                        object[] tasks = args.Length == 1 && args[0] is List<TaskHandle> list ? list.ToArray() : args;
+                        return new JoinWait(fn.name == "all", tasks);
+                }
+            throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' has no implementation in this language");
+        }
+
+        /// <summary>A wait is over: the run resumes now, or after the tick that completed it.</summary>
+        internal void WaitOver(TinyTicker from)
+        {
+            if (from != null && from.Defer(this)) return;
+            Advance();
+        }
+
+        /// <summary>A wait's progress changed: its statement runs again with it.</summary>
+        internal void WaitProgressed(TinyWait w)
+        {
+            if (_advancing || Status != ExecutionStatus.Running || w.Statement?.WaitCall == null || w.flow.Wait != w) return;
+            Flow saved = _currentFlow;
+            Current = w.flow;
+            try
+            {
+                RunWaitStatement(w.Statement);
+            }
+            catch (Exception e)
+            {
+                Fail(e, w.Statement.Span);
+            }
+            finally
+            {
+                _currentFlow = saved;
+            }
+            ReportProgress();
+            if (!(w.RegisteredTicker?.Defer(this) ?? false)) Advance();
+        }
+
+        internal void WaitFailed(Exception e, TextSpan at)
+        {
+            if (Status != ExecutionStatus.Running) return;
+            Fail(e, at);
+            RaiseEnded();
+        }
+
+        /// <summary>True while the run executes statements: a change heard now is checked after the statement.</summary>
+        internal bool IsAdvancing => _advancing;
+
+        /// <summary>Ticking waits get time only while the run goes: not paused, and its gate lets it.</summary>
+        internal bool MayTick() => Status == ExecutionStatus.Running && !IsPaused && MayResume();
+
+        bool MayResume()
+        {
+            if (Gate == null) return true;
+            switch (Gate())
+            {
+                case ResumeGate.Go:
+                    return true;
+                case ResumeGate.Stop:
+                    Stop();
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        internal bool EvaluateBoolIn(Flow flow, Expression e)
+        {
+            Flow saved = _currentFlow;
+            Current = flow;
+            try
+            {
+                return EvaluateBool(e);
+            }
+            finally
+            {
+                _currentFlow = saved;
+            }
+        }
+
+        internal object ReadIn(Flow flow, VariableSymbol v)
+        {
+            Flow saved = _currentFlow;
+            Current = flow;
+            try
+            {
+                return TryRead(v, out object value) ? value : null;
+            }
+            finally
+            {
+                _currentFlow = saved;
+            }
+        }
+
+        /// <summary>Moves every flow whose wait is over past its wait statement. True when one did.</summary>
+        bool FinishOverWaits()
+        {
+            bool any = false;
+            foreach (Flow flow in Flows())
+            {
+                if (Status != ExecutionStatus.Running) break;
+                TinyWait w = flow.Wait;
+                if (w == null || !w.IsOver) continue;
+                any = true;
+                flow.Wait = null;
+                Current = flow;
+                try
+                {
+                    if (w.Statement?.WaitCall != null) RunWaitStatement(w.Statement);
+                    Settle(flow);
+                }
+                catch (Exception e)
+                {
+                    Fail(e, w.Span);
+                }
+                finally
+                {
+                    Current = main;
+                }
+            }
+            return any;
+        }
+
+        /// <summary>Lets the change-driven waits check themselves. True when one is newly over.</summary>
+        bool RecheckWatchers()
+        {
+            bool tasks = _tasksChanged;
+            _tasksChanged = false;
+            bool over = false;
+            foreach (TinyWait w in watchers.ToArray())
+            {
+                if (w.IsOver || Status != ExecutionStatus.Running) continue;
+                w.Recheck(tasks);
+                over |= w.IsOver;
+            }
+            return over;
+        }
+
+        /// <summary>A run that used up its steps without waiting yields to the next tick instead of freezing.</summary>
+        void YieldFlows()
+        {
+            foreach (Flow flow in Flows())
+            {
+                if (!CanRun(flow)) continue;
+                NextTickWait w = new();
+                w.Attach(this, flow, null, null);
+                flow.Wait = w;
+                w.Start();
+            }
+        }
+
+        void NotifyWritten(VariableSymbol v)
+        {
+            foreach (TinyWait w in watchers) w.Written(v);
         }
     }
 }
