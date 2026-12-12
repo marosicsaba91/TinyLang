@@ -2715,6 +2715,9 @@ namespace Tiny.Editor
 					CompletionOf(property).pendingOpen = int.MaxValue;
 					RepaintView();
 					break;
+				case TinyCommand.MoveLinesUp or TinyCommand.MoveLinesDown when inCode:
+					MoveLines(property, m, state, command == TinyCommand.MoveLinesUp ? -1 : 1);
+					break;
 				case TinyCommand.Format when inCode:
 					string formatted = Formatter.Format(m.code);
 					if (formatted == m.code) break;
@@ -2723,6 +2726,43 @@ namespace Tiny.Editor
 					ShowEdit(state, formatted, caret);
 					break;
 			}
+		}
+
+		/// <summary>Moves the caret's line, or every line the selection touches, one line up or down; the selection moves with them.</summary>
+		void MoveLines(SerializedProperty property, Model m, State state, int direction)
+		{
+			string code = m.code;
+			int cursor = CodeIndex(m.display, state.cursor), select = CodeIndex(m.display, state.select);
+			int from = Mathf.Min(cursor, select), to = Mathf.Max(cursor, select);
+			// A selection that ends at a line's start doesn't take that line.
+			if (to > from && code[to - 1] == '\n') to--;
+			int start = from == 0 ? 0 : code.LastIndexOf('\n', from - 1) + 1;
+			int end = code.IndexOf('\n', to);
+			if (end < 0) end = code.Length;
+			string block = code.Substring(start, end - start);
+
+			string moved;
+			int shift;
+			if (direction < 0)
+			{
+				if (start == 0) return;
+				int previous = start == 1 ? 0 : code.LastIndexOf('\n', start - 2) + 1;
+				string line = code.Substring(previous, start - 1 - previous);
+				moved = code.Substring(0, previous) + block + "\n" + line + code.Substring(end);
+				shift = -(line.Length + 1);
+			}
+			else
+			{
+				if (end == code.Length) return;
+				int next = code.IndexOf('\n', end + 1);
+				if (next < 0) next = code.Length;
+				string line = code.Substring(end + 1, next - end - 1);
+				moved = code.Substring(0, start) + line + "\n" + block + code.Substring(next);
+				shift = line.Length + 1;
+			}
+
+			SetCode(property, m, moved, direction < 0 ? "Move Lines Up" : "Move Lines Down", cursor + shift);
+			RequestCaret(state, ToDisplayIndex(moved, cursor + shift), ToDisplayIndex(moved, select + shift), ToDisplay(moved));
 		}
 
 		/// <summary>Shows a code change made outside the TextArea in the code box, with the caret at a code index.</summary>

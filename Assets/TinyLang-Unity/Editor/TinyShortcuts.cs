@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Tiny.Editor
 {
-	enum TinyCommand { Find, Replace, Save, Format, Rename, GoToDeclaration, Info, Complete }
+	enum TinyCommand { Find, Replace, Save, Format, Rename, GoToDeclaration, Info, Complete, MoveLinesUp, MoveLinesDown }
 
 	/// <summary>One key press: a key and its modifiers. Ctrl is the action key (Cmd on macOS).</summary>
 	readonly struct KeyStroke : IEquatable<KeyStroke>
@@ -79,6 +79,8 @@ namespace Tiny.Editor
 			[TinyCommand.GoToDeclaration] = new[] { new KeyStroke(KeyCode.F12) },
 			[TinyCommand.Info] = new[] { new KeyStroke(KeyCode.K, true), new KeyStroke(KeyCode.I, true) },
 			[TinyCommand.Complete] = new[] { new KeyStroke(KeyCode.Space, true) },
+			[TinyCommand.MoveLinesUp] = new[] { new KeyStroke(KeyCode.UpArrow, alt: true) },
+			[TinyCommand.MoveLinesDown] = new[] { new KeyStroke(KeyCode.DownArrow, alt: true) },
 		};
 
 		static readonly Dictionary<TinyCommand, KeyStroke[]> _bindings = new();
@@ -97,6 +99,8 @@ namespace Tiny.Editor
 			TinyCommand.GoToDeclaration => "Go to declaration",
 			TinyCommand.Info => "Info",
 			TinyCommand.Complete => "Complete word",
+			TinyCommand.MoveLinesUp => "Move lines up",
+			TinyCommand.MoveLinesDown => "Move lines down",
 			_ => c.ToString(),
 		};
 
