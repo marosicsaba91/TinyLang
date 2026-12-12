@@ -771,49 +771,64 @@ namespace Tiny.Editor
 				GUI.changed = true;
 			}
 
-			// Right: the toggles and the settings.
-			x = Mathf.Round(Mathf.Max(x + _commandWidth + gap, r.xMax - groupWidth));
+			// Right: the toggles, then apart the settings.
+			x = Mathf.Round(Mathf.Max(x + _commandWidth + gap, r.xMax - 5 * _toggleWidth - _settingsGap));
 			bool wrap = CodeStyles.WordWrap;
-			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Left,
+			if (Command(new Rect(x, y, _toggleWidth, h), CommandStyle.Left,
 				    new GUIContent("↩", "Word wrap: " + (wrap ? "On" : "Off")), true, false, toggled: wrap))
 			{
 				CodeStyles.WordWrap = !wrap;
 				UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
 			}
 
-			x += _commandWidth;
+			x += _toggleWidth;
 
 			bool follow = CodeStyles.FollowPointer;
-			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid,
+			if (Command(new Rect(x, y, _toggleWidth, h), CommandStyle.Mid,
 				    new GUIContent("↕", "Follow pointer: " + (follow ? "On" : "Off") +
 				                       "\nDuring a debug run of a method and any run of a coroutine, the code scrolls to the pointer when it moves out of view"),
 				    true, false, toggled: follow))
 				CodeStyles.FollowPointer = !follow;
-			x += _commandWidth;
+			x += _toggleWidth;
 
 			// Keeping play mode edits: only for fields on MonoBehaviours (scene objects); one setting for every field.
 			bool keep = CodeStyles.KeepPlayModeEdits;
 			bool onBehaviour = property.serializedObject.targetObject is MonoBehaviour;
-			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid,
+			if (Command(new Rect(x, y, _toggleWidth, h), CommandStyle.Mid,
 				    KeepIcon("Keep play mode edits: " + (keep ? "On" : "Off") +
 				             (onBehaviour ? "\nThe code and link objects changed in play mode are written back when it ends"
 					             : "\nOnly for fields on MonoBehaviours")), onBehaviour, false, toggled: keep && onBehaviour))
 				CodeStyles.KeepPlayModeEdits = !keep;
-			x += _commandWidth;
+			x += _toggleWidth;
 
-			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Right, SettingsIcon("Preferences > TinyLang"), true, false))
+			State state = StateOf(property);
+			if (Command(new Rect(x, y, _toggleWidth, h), CommandStyle.Right,
+				    SearchIcon("Search: " + (state.findOpen ? "On" : "Off") + (TinyShortcuts.Text(TinyCommand.Find) is { Length: > 0 } keys ? "\n" + keys : "")), true, false,
+				    toggled: state.findOpen))
+				RunCommand(TinyCommand.Find, property, m, state, CodeStyles.View != CodeView.Variables);
+			x += _toggleWidth + _settingsGap;
+
+			if (Command(new Rect(x, y, _toggleWidth, h), CommandStyle.Single, SettingsIcon("Preferences > TinyLang"), true, false))
 				SettingsService.OpenUserPreferences(TinyLangSettings.Path);
 		}
 
 		enum CommandStyle { Left, Mid, Right, Single }
 
 		const float _viewWidth = 42;
+		const float _toggleWidth = 22;
+		const float _settingsGap = 3;
 
 		/// <summary>The keep-play-mode-edits button: Unity's save icon, or a glyph when the icon is missing.</summary>
 		static GUIContent KeepIcon(string tooltip)
 		{
 			GUIContent icon = Icon("SaveAs", tooltip);
 			return icon.image != null ? icon : new GUIContent("⤓", tooltip);
+		}
+
+		static GUIContent SearchIcon(string tooltip)
+		{
+			GUIContent icon = Icon("Search Icon", tooltip);
+			return icon.image != null ? icon : new GUIContent("⌕", tooltip);
 		}
 
 		static GUIContent SettingsIcon(string tooltip)
