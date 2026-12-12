@@ -1579,7 +1579,7 @@ namespace Tiny.Editor
 				GUI.EndScrollView();
 			}
 
-			DrawScrollBar(new Rect(area.x + innerWidth + _barGap, area.y, _barWidth, area.height), ref state.scroll.y, contentHeight,
+			DrawScrollBar(FieldKey(property) + "/code", new Rect(area.x + innerWidth + _barGap, area.y, _barWidth, area.height), ref state.scroll.y, contentHeight,
 				strip => DrawMarks(strip, contentHeight, state, m, rows));
 		}
 
@@ -1881,7 +1881,7 @@ namespace Tiny.Editor
 			}
 
 			// Marks: the find matches, and the row of the caret on top.
-			DrawScrollBar(new Rect(area.x + innerWidth + _barGap, area.y, _barWidth, area.height), ref state.varScroll.y, contentHeight,
+			DrawScrollBar(FieldKey(property) + "/state", new Rect(area.x + innerWidth + _barGap, area.y, _barWidth, area.height), ref state.varScroll.y, contentHeight,
 				strip =>
 				{
 					float h = Mathf.Max(2, Mathf.Round(lineH / contentHeight * strip.height));
@@ -1915,8 +1915,13 @@ namespace Tiny.Editor
 		const float _markWidth = 3;
 		const float _minThumb = 12;
 		static float _thumbGrab;
+		/// <summary>
+		/// The bar being dragged, by its key. The drag is kept here, not just in hotControl: the control id follows
+		/// the number of controls drawn before the bar, which changes from event to event, and a changed id lost the drag.
+		/// </summary>
+		static string _draggedBar;
 
-		static void DrawScrollBar(Rect bar, ref float scrollY, float contentHeight, Action<Rect> marks)
+		static void DrawScrollBar(string key, Rect bar, ref float scrollY, float contentHeight, Action<Rect> marks)
 		{
 			int id = GUIUtility.GetControlID(FocusType.Passive);
 			Event e = Event.current;
@@ -1928,7 +1933,15 @@ namespace Tiny.Editor
 			float ScrollFor(float thumbTop) =>
 				track <= 0 ? 0 : Mathf.Clamp(Mathf.Round(thumbTop / track * max / lineH) * lineH, 0, max);
 
-			switch (e.GetTypeForControl(id))
+			bool dragging = _draggedBar == key;
+			// A press missed its release (let go outside the editor): a new press ends the old drag.
+			if (dragging && e.rawType == EventType.MouseDown && !bar.Contains(e.mousePosition))
+			{
+				_draggedBar = null;
+				dragging = false;
+			}
+			if (dragging && GUIUtility.hotControl != id) GUIUtility.hotControl = id;
+			switch (dragging ? e.rawType : e.GetTypeForControl(id))
 			{
 				case EventType.MouseDown when e.button == 0 && bar.Contains(e.mousePosition):
 					if (thumb.Contains(e.mousePosition))
@@ -1943,15 +1956,17 @@ namespace Tiny.Editor
 					}
 
 					GUIUtility.hotControl = id;
+					_draggedBar = key;
 					e.Use();
 					RepaintView();
 					break;
-				case EventType.MouseDrag when GUIUtility.hotControl == id:
+				case EventType.MouseDrag when dragging:
 					scrollY = ScrollFor(e.mousePosition.y - _thumbGrab - bar.y);
 					e.Use();
 					RepaintView();
 					break;
-				case EventType.MouseUp when GUIUtility.hotControl == id:
+				case EventType.MouseUp when dragging:
+					_draggedBar = null;
 					GUIUtility.hotControl = 0;
 					e.Use();
 					break;
@@ -1960,7 +1975,7 @@ namespace Tiny.Editor
 					bool pro = EditorGUIUtility.isProSkin;
 					// The background is drawn 3 px, the thumb 2 px past the bar at both ends.
 					EditorGUI.DrawRect(new Rect(bar.x, bar.y - 3, bar.width, bar.height + 6), pro ? new Color(0, 0, 0, 0.2f) : new Color(0, 0, 0, 0.08f));
-					bool active = GUIUtility.hotControl == id, hover = bar.Contains(e.mousePosition);
+					bool active = dragging, hover = bar.Contains(e.mousePosition);
 					float alpha = (active ? 0.3f : hover ? 0.22f : 0.14f) * (pro ? 1 : 0.6f);
 					Color tint = pro ? Color.white : Color.black;
 					Rect drawn = new(thumb.x, thumb.y - 2, thumb.width, thumb.height + 4);
