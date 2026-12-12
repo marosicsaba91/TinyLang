@@ -120,7 +120,7 @@ public class EnemyCombat : MonoBehaviour
 ```
 
 - **`Run`** is the only call. A `TinyMethod` returns `TOut`. A `TinyCoroutine` returns a run handle, and the outputs are read from the handle when it is done (5.2).
-- **Signature rows take their names from the field.** The C# compiler stores tuple element names in a `TupleElementNamesAttribute` on the field. When a field's code has no `in`/`out` row yet, the drawer writes one line per row into the code, named after the tuple elements (4.2). The script can still rename them, because rows are matched by order, not by name. Unnamed tuples get `in1`, `in2` / `out1`, `out2`.
+- **Signature rows take their names from the field.** The C# compiler stores tuple element names in a `TupleElementNamesAttribute` on the field. The header shows the signature with these names. The editor never writes rows into the code: the script declares its own rows, matched by order, not by name, so it can name them freely.
 - **No `[InOut]`.** A reference type (a `List`, an `IStats`) is shared, so the script can mutate it anyway. A value type that should be changed is passed in and returned in `TOut`.
 - **Packing.** The runtime packs and unpacks tuples through `ITuple`, or through a cached converter per tuple type. This costs a little per call, which is accepted because speed is not a goal (section 1).
 - **Loose typing is accepted.** C# can't constrain `TIn` / `TOut` to "a tuple or a single value". Any type that is not a `ValueTuple` is treated as one value. Tuples nest after 7 elements, so more than 7 inputs or outputs are reported as an Inspector error.
@@ -178,7 +178,7 @@ out float damage = 0               → 42.5
 ```
 
 - **Anywhere in the code.** A row may stand on any line that is not inside a block (no indentation), before or after code lines. The row declares its variable, like `float x = 0` does: lines below it can use it, a line above it can't (it isn't declared yet). `in` / `out` only go on that declaration line; later lines use the name alone. The `in` rows must be in the order of the C# inputs and the `out` rows in the order of the C# outputs; the two sides may be mixed. A row's **type** must match the C# signature at its position, and the number of rows must match; otherwise it is a compile error.
-- **Generated once.** When a field's code has no row at all, the drawer adds one line per row at the start of the code, named after the field's tuple element names (section 3), with the type's default value. After that the rows belong to the code: they are never rewritten, also not when the C# signature changes (then the code shows the error until it is edited).
+- **Written by hand.** The editor never adds or rewrites rows. A new field's code, or code whose rows don't match the C# signature (also after a signature change), shows the signature compile error until it is edited.
 - The value is the **default**. It is used only when the field is invoked from the editor ▶. A call from C# always passes real arguments. For `out`, the value is the start value of the result variable.
 - **A row runs where it stands.** Its line is a step of the run like any other line, so ⏭ Step stops on it. When its line runs, an `in` row gets its input (passed in when the run started) and an `out` row its value.
 - `in` default values must be literals (`3`, `true`, `(1, 2)`). They cannot reference other variables, so they can always be evaluated in the editor.

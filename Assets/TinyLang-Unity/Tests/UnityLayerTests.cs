@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Tiny.Compiler;
@@ -14,34 +13,9 @@ namespace Tiny.Unity.Tests
 {
     public class UnityLayerTests
     {
-        // Fields whose tuple names the tests read back.
-#pragma warning disable 0649
-        class Holder
-        {
-            public TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> named;
-            public TinyUnityMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)> both;
-            public TinyUnityMethod<TinyLangTestCombat, int, bool> single;
-            public TinyUnityMethod<TinyLangTestCombat, None, (string label, int total)> noInput;
-            public DamageFormula subclass;
-        }
-#pragma warning restore 0649
-
-        [Serializable]
-        class DamageFormula : TinyUnityMethod<TinyLangTestCombat, (Vector2 dir, bool crit), float> { }
-
         class BrokenLang : TinyLang
         {
             protected override void Define(TinyLangBuilder b) => b.AddFunction("Bad", (IStats s) => s.Attack);
-        }
-
-        static FieldInfo Field(string name) => typeof(Holder).GetField(name);
-
-        static T Make<T>(string field, string code) where T : TinyUnityScript, new()
-        {
-            T f = new()
-                { Code = code };
-            f.SyncRows(Field(field));
-            return f;
         }
 
         static TestStats Stats(float attack, float armor)
@@ -76,42 +50,14 @@ namespace Tiny.Unity.Tests
         }
 
         [Test]
-        public void GeneratedRowsAreNamedAfterTheField()
-        {
-            TinyUnityMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)> both = Make<TinyUnityMethod<TinyLangTestCombat, (string name, int count), (bool success, int result)>>("both", "");
-            Assert.That(both.Code, Is.EqualTo("in string name = \"\"\nin int count = 0\nout bool success = false\nout int result = 0\n"));
-
-            TinyUnityMethod<TinyLangTestCombat, int, bool> single = Make<TinyUnityMethod<TinyLangTestCombat, int, bool>>("single", "result = true");
-            Assert.That(single.Code, Is.EqualTo("in int input = 0\nout bool result = false\nresult = true"));
-
-            TinyUnityMethod<TinyLangTestCombat, None, (string label, int total)> noInput = Make<TinyUnityMethod<TinyLangTestCombat, None, (string label, int total)>>("noInput", "");
-            Assert.That(noInput.Code, Is.EqualTo("out string label = \"\"\nout int total = 0\n"));
-
-            // A subclass loses the tuple names: its rows get the defaults.
-            DamageFormula sub = Make<DamageFormula>("subclass", "");
-            Assert.That(sub.Code, Is.EqualTo("in Vector2 in1 = (0, 0)\nin bool in2 = false\nout float result = 0\n"));
-        }
-
-        [Test]
         public void CodeWithRowsIsNeverChanged()
         {
             const string code = "in Vector2 dir = (1, 2)\nout float result = 0\nresult = dir.x\nin int wrong";
             TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
                 { Code = code };
-            Assert.That(f.RowsNeedSync(Field("named")), Is.False);
-            Assert.That(f.SyncRows(Field("named")), Is.False);
             Assert.That(f.Script.GetCompiled(), Is.Null); // the rows don't match the signature: an error, not a rewrite
             Assert.That(f.Script.LastCompileResult.Errors.Single().Message, Does.Contain("must be 'bool'"));
             Assert.That(f.Code, Is.EqualTo(code));
-        }
-
-        [Test]
-        public void CompilingCodeWithoutRowsAddsThem()
-        {
-            TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
-                { Code = "result = 1" };
-            Assert.That(f.Script.GetCompiled(), Is.Not.Null); // without the field, the rows get the default names
-            Assert.That(f.Code, Is.EqualTo("in Vector2 in1 = (0, 0)\nin bool in2 = false\nout float result = 0\nresult = 1"));
         }
 
         // ---- Language -----------------------------------------------------------------------
@@ -168,8 +114,8 @@ namespace Tiny.Unity.Tests
         [Test]
         public void UniMethodRunsEndToEnd()
         {
-            TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = Make<TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float>>("named",
-                "link IStats stats\nfloat m = isCrit ? 2.5 : 1\nfloat damage = Max(0, Attack(stats) * m - Armor(stats))\nresult = damage + hitDir.x");
+            TinyUnityMethod<TinyLangTestCombat, (Vector2 hitDir, bool isCrit), float> f = new()
+                { Code = "in Vector2 hitDir = (0, 0)\nin bool isCrit = false\nout float result = 0\nlink IStats stats\nfloat m = isCrit ? 2.5 : 1\nfloat damage = Max(0, Attack(stats) * m - Armor(stats))\nresult = damage + hitDir.x" };
             TestStats goblin = Stats(40, 8);
             f.refs.Add(new()
                 { name = "stats", value = goblin, typeName = "IStats" });
@@ -260,15 +206,15 @@ namespace Tiny.Unity.Tests
         public void VectorsCrossTheBoundary()
         {
             TinyUnityMethod<TinyLangTestCombat, Vector2, Vector2> f = new()
-                { Code = "result = -(input * 2) + (1, 1)" };
-            f.SyncRows(null);
+                { Code = "in Vector2 input = (0, 0)\nout Vector2 result = (0, 0)\nresult = -(input * 2) + (1, 1)" };
             Assert.That(f.Run(new(1, 2)), Is.EqualTo(new Vector2(-1, -3)));
         }
 
         [Test]
         public void CompileErrorsLogAndReturnDefault()
         {
-            TinyUnityMethod<TinyLangTestCombat, int, bool> f = Make<TinyUnityMethod<TinyLangTestCombat, int, bool>>("single", "result = nope");
+            TinyUnityMethod<TinyLangTestCombat, int, bool> f = new()
+                { Code = "in int input = 0\nout bool result = false\nresult = nope" };
             LogAssert.Expect(LogType.Error, new Regex("Line 3: Unknown name 'nope'"));
             Assert.That(f.Run(4), Is.False);
         }
@@ -276,7 +222,8 @@ namespace Tiny.Unity.Tests
         [Test]
         public void RuntimeErrorsLogAndReturnDefault()
         {
-            TinyUnityMethod<TinyLangTestCombat, int, bool> f = Make<TinyUnityMethod<TinyLangTestCombat, int, bool>>("single", "int z = 0\nint x = input / z\nresult = true");
+            TinyUnityMethod<TinyLangTestCombat, int, bool> f = new()
+                { Code = "in int input = 0\nout bool result = false\nint z = 0\nint x = input / z\nresult = true" };
             LogAssert.Expect(LogType.Error, new Regex("Line 4: Division by zero"));
             Assert.That(f.Run(4), Is.False);
             Assert.That(f.Script.Execution.Status, Is.EqualTo(ExecutionStatus.Failed));
@@ -318,8 +265,7 @@ namespace Tiny.Unity.Tests
         public void CoroutineWithoutWaitsFinishesInRun()
         {
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "result = input * 2" };
-            f.SyncRows(null);
+                { Code = "in int input = 0\nout int result = 0\nresult = input * 2" };
             f.Run(21);
             TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             Assert.That(run.IsDone, Is.True);
@@ -331,8 +277,7 @@ namespace Tiny.Unity.Tests
         public void CoroutineWaitsAndIsTickedByTheRunner()
         {
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "result = 1\nwait Seconds(1)\nresult = input" };
-            f.SyncRows(null);
+                { Code = "in int input = 0\nout int result = 0\nresult = 1\nwait Seconds(1)\nresult = input" };
             f.Run(7);
             TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             try
@@ -361,8 +306,7 @@ namespace Tiny.Unity.Tests
         public void RunAgainRestartsTheSameRun()
         {
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "wait Seconds(1)\nresult = input" };
-            f.SyncRows(null);
+                { Code = "in int input = 0\nout int result = 0\nwait Seconds(1)\nresult = input" };
             f.Run(1);
             f.Run(2);
             TinyCoroutine<TinyLangTestCombat, int, int> second = f.Coroutine;
@@ -383,8 +327,7 @@ namespace Tiny.Unity.Tests
         public void ForkedTasksRunOnTheRunner()
         {
             TinyUnityCoroutine<TinyLangTestCombat, None, int> f = new()
-                { Code = "task a = fork\n\twait Seconds(1)\ntask b = fork\n\twait Seconds(0.5)\n\tresult += 1\nwait all a, b\nresult += 10" };
-            f.SyncRows(null);
+                { Code = "out int result = 0\ntask a = fork\n\twait Seconds(1)\ntask b = fork\n\twait Seconds(0.5)\n\tresult += 1\nwait all a, b\nresult += 10" };
             f.Run(default);
             TinyCoroutine<TinyLangTestCombat, None, int> run = f.Coroutine;
             try
@@ -407,8 +350,7 @@ namespace Tiny.Unity.Tests
         public void EditingThePausedCodeKeepsTheRunGoing()
         {
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "int a = input\nwait Seconds(1)\nresult = a" };
-            f.SyncRows(null);
+                { Code = "in int input = 0\nout int result = 0\nint a = input\nwait Seconds(1)\nresult = a" };
             f.Run(5);
             TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             try
@@ -435,8 +377,7 @@ namespace Tiny.Unity.Tests
         {
             GameObject go = new("owner");
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "wait Seconds(1)\nresult = 1" };
-            f.SyncRows(null);
+                { Code = "in int input = 0\nout int result = 0\nwait Seconds(1)\nresult = 1" };
             f.Run(0, go);
             TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             UnityEngine.Object.DestroyImmediate(go);
@@ -450,8 +391,7 @@ namespace Tiny.Unity.Tests
         {
             // TinyLangTestCombat's Shake yields a WaitForSeconds: the runner reads its seconds.
             TinyUnityCoroutine<TinyLangTestCombat, None, int> f = new()
-                { Code = "wait Shake(0.5)\nresult = 1" };
-            f.SyncRows(null);
+                { Code = "out int result = 0\nwait Shake(0.5)\nresult = 1" };
             LogAssert.Expect(LogType.Log, "Shaking...");
             f.Run(default);
             TinyCoroutine<TinyLangTestCombat, None, int> run = f.Coroutine;
@@ -474,8 +414,7 @@ namespace Tiny.Unity.Tests
         public void RuntimeErrorInACoroutineIsLoggedWhenItEnds()
         {
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "wait Frame()\nresult = 1 / input" };
-            f.SyncRows(null);
+                { Code = "in int input = 0\nout int result = 0\nwait Frame()\nresult = 1 / input" };
             f.Run(0);
             TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             LogAssert.Expect(LogType.Error, new Regex("Line 4: Division by zero"));

@@ -313,17 +313,6 @@ namespace Tiny.Editor
 			if (!(PropertyUtil.GetTargetObject(property) is TinyUnityScript field)) return null;
 			Model m = new() { field = field };
 
-			if (field.RowsNeedSync(fieldInfo))
-			{
-				Object target = property.serializedObject.targetObject;
-				Undo.RecordObject(target, "Add TinyLang signature rows");
-				field.SyncRows(fieldInfo);
-				EditorUtility.SetDirty(target);
-				if (PrefabUtility.IsPartOfPrefabInstance(target))
-					PrefabUtility.RecordPrefabInstancePropertyModifications(target);
-				property.serializedObject.Update();
-			}
-
 			field.Script.TryGetSignature(out m.inTypes, out m.outTypes, out _);
 			try
 			{
