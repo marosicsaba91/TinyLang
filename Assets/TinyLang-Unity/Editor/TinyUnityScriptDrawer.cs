@@ -577,21 +577,23 @@ namespace Tiny.Editor
 		static bool _undoExit;
 
 		/// <summary>
-		/// The whole signature, for the header's tooltip: "float attack, float armor → float", each type, then
-		/// the C# tuple element's name when it has one; a side with no values is "void".
+		/// The header's tooltip: the language, a blank line, then one line per signature row as the code
+		/// writes it ("in float attack", "out Vector3 point"), with the C# tuple name when there is one.
 		/// </summary>
-		static string Signature(Model m)
+		static string HeaderTip(Model m, string lang)
 		{
-			string Types(TinyType[] ts, string[] names) => ts == null ? "?"
-				: ts.Length == 0 ? "void"
-				: string.Join(", ", ts.Select((t, i) =>
+			List<string> rows = new();
+			void Rows(string side, TinyType[] ts, string[] names)
+			{
+				for (int i = 0; ts != null && i < ts.Length; i++)
 				{
-					string type = t == null ? "?" : t.name;
 					string name = names != null && i < names.Length ? names[i] : null;
-					return string.IsNullOrEmpty(name) ? type : type + " " + name;
-				}));
-
-			return Types(m.inTypes, m.inNames) + " → " + Types(m.outTypes, m.outNames);
+					rows.Add(side + " " + (ts[i]?.name ?? "?") + (string.IsNullOrEmpty(name) ? "" : " " + name));
+				}
+			}
+			Rows("in", m.inTypes, m.inNames);
+			Rows("out", m.outTypes, m.outNames);
+			return rows.Count == 0 ? lang : lang + "\n\n" + string.Join("\n", rows);
 		}
 
 		/// <summary>
@@ -658,7 +660,7 @@ namespace Tiny.Editor
 			}
 
 			GUI.Label(new Rect(x, headerRect.y, Mathf.Max(0, right - x), headerRect.height),
-				new GUIContent(text, Signature(m) + "\n" + m.field.Script.LanguageType.FullName), CodeStyles.Summary);
+				new GUIContent(text, HeaderTip(m, lang)), CodeStyles.Summary);
 		}
 
 		static GUIStyle _headerPercent;

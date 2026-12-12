@@ -140,7 +140,7 @@ public class EnemyCombat : MonoBehaviour
 
 ### 4.1 Field layout
 
-- **Foldout header.** The field label, then gray text showing the language, the kind and the short signature, and one state icon at the end of the line: `CombatLang · Method · float → Vector3 · ✅`, `LevelLang · Coroutine · (...) → void · ▶️`. A side with one value shows its type, with several `(...)`, with none `void`; when both sides have none the signature is left out (`CombatLang · Method · ✅`). Hovering shows the whole signature, each type with its C# tuple name (`Vector2 hitDir, bool isCrit → float`). It does not show the C# type name. The icon stays visible when the foldout is collapsed:
+- **Foldout header.** The field label, then gray text showing the language, the kind and the short signature, and one state icon at the end of the line: `CombatLang · Method · float → Vector3 · ✅`, `LevelLang · Coroutine · (...) → void · ▶️`. A side with one value shows its type, with several `(...)`, with none `void`; when both sides have none the signature is left out (`CombatLang · Method · ✅`). Hovering shows the language, then one line per signature row as the code writes it, with the C# tuple name when there is one (`in Vector2 hitDir`, `in bool isCrit`, `out float`). It does not show the C# type name. The icon stays visible when the foldout is collapsed:
   - `✅` the code compiles and nothing is running (never run, finished or stopped all look the same)
   - `▶️` running (including while waiting, since a wait is part of running)
   - `⏸` paused
