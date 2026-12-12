@@ -978,7 +978,7 @@ namespace Tiny.Editor
 			// Code only: no value column, the code takes its place.
 			float valueWidth = view == CodeView.Code ? 0 : ValueWidth(box.width, LeftWidth(m.codeLineCount));
 			// The dark code background ends just before the value column: the values sit outside it.
-			float codeWidth = box.width - _barWidth - valueWidth - (view == CodeView.Code ? 0 : _codeGap);
+			float codeWidth = box.width - _barSpace - valueWidth - (view == CodeView.Code ? 0 : _codeGap);
 			float y = box.y + _pad;
 			float codeHeight = VisibleLines(m) * CodeLine;
 			// It takes the whole box height (the corner grip sits in its bottom-right corner).
@@ -986,7 +986,7 @@ namespace Tiny.Editor
 			// The value column has the same background, from just after the code to the box's scrollbar.
 			float valueX = Mathf.Max(0, codeWidth) + 2;
 			EditorGUI.DrawRect(
-				new Rect(box.x + valueX, box.y, Mathf.Max(0, box.width - _barWidth - valueX), box.height),
+				new Rect(box.x + valueX, box.y, Mathf.Max(0, box.width - _barSpace - valueX), box.height),
 				CodeStyles.ValueBackground);
 			// One resize handle, in the code box's bottom-right corner: sideways the value column's width,
 			// up and down the number of lines shown. Handled before the code, so the text area under it
@@ -1155,7 +1155,7 @@ namespace Tiny.Editor
 			RowMap rows = RowsOf(state, m);
 			float contentHeight = Mathf.Max(rows.Total, visible) * lineH;
 			// The scroll bar, with the marks in it, takes the right edge (see DrawScrollBar).
-			float innerWidth = area.width - _barWidth;
+			float innerWidth = area.width - _barSpace;
 			float maxScroll = Mathf.Max(0, contentHeight - area.height);
 
 			// The code scrolls by whole rows: the wheel moves a row per notch step (at least one), and the
@@ -1558,7 +1558,7 @@ namespace Tiny.Editor
 				GUI.EndScrollView();
 			}
 
-			DrawScrollBar(new Rect(area.x + innerWidth, area.y, _barWidth, area.height), ref state.scroll.y, contentHeight,
+			DrawScrollBar(new Rect(area.x + innerWidth + _barGap, area.y, _barWidth, area.height), ref state.scroll.y, contentHeight,
 				strip => DrawMarks(strip, contentHeight, state, m, rows));
 		}
 
@@ -1722,7 +1722,7 @@ namespace Tiny.Editor
 			float lineH = CodeLine;
 			int visible = VisibleLines(m);
 			float contentHeight = Mathf.Max(list.Count, visible) * lineH;
-			float innerWidth = area.width - _barWidth;
+			float innerWidth = area.width - _barSpace;
 			float maxScroll = Mathf.Max(0, contentHeight - area.height);
 			Event e = Event.current;
 			bool focused = GUI.GetNameOfFocusedControl() == varsName;
@@ -1861,7 +1861,7 @@ namespace Tiny.Editor
 			}
 
 			// Marks: the find matches, and the row of the caret on top.
-			DrawScrollBar(new Rect(area.x + innerWidth, area.y, _barWidth, area.height), ref state.varScroll.y, contentHeight,
+			DrawScrollBar(new Rect(area.x + innerWidth + _barGap, area.y, _barWidth, area.height), ref state.varScroll.y, contentHeight,
 				strip =>
 				{
 					float h = Mathf.Max(2, Mathf.Round(lineH / contentHeight * strip.height));
@@ -1887,7 +1887,12 @@ namespace Tiny.Editor
 		// see-through thumb over the lines in view. Dragging the thumb scrolls by whole lines; a click beside it
 		// centers that spot (and the drag goes on from there). Always shown, even when everything fits.
 
-		const float _barWidth = 14;
+		const float _barWidth = 9;
+		/// <summary>The gap between the code (or the table) and the bar.</summary>
+		const float _barGap = 2;
+		const float _barSpace = _barWidth + _barGap;
+		/// <summary>The thumb is drawn thin, in the middle of the bar; it is grabbed across the bar's whole width.</summary>
+		const float _thumbWidth = 3;
 		const float _minThumb = 12;
 		static float _thumbGrab;
 
@@ -1936,9 +1941,10 @@ namespace Tiny.Editor
 					EditorGUI.DrawRect(bar, pro ? new Color(0, 0, 0, 0.2f) : new Color(0, 0, 0, 0.08f));
 					marks?.Invoke(bar);
 					bool active = GUIUtility.hotControl == id, hover = bar.Contains(e.mousePosition);
-					float alpha = active ? 0.3f : hover ? 0.22f : 0.14f;
+					float alpha = active ? 0.6f : hover ? 0.5f : 0.35f;
 					Color tint = pro ? Color.white : Color.black;
-					EditorGUI.DrawRect(thumb, new Color(tint.r, tint.g, tint.b, alpha * (pro ? 1 : 0.6f)));
+					Rect drawn = new(Mathf.Round(bar.x + (bar.width - _thumbWidth) / 2), thumb.y, _thumbWidth, thumb.height);
+					EditorGUI.DrawRect(drawn, new Color(tint.r, tint.g, tint.b, alpha * (pro ? 1 : 0.6f)));
 					break;
 				}
 			}
