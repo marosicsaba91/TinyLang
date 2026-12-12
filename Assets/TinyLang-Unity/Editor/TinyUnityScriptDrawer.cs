@@ -1909,7 +1909,7 @@ namespace Tiny.Editor
 
 		const float _barWidth = 9;
 		/// <summary>The gap between the code (or the table) and the bar.</summary>
-		const float _barGap = 4;
+		const float _barGap = 2;
 		const float _barSpace = _barWidth + _barGap;
 		/// <summary>The marks are thin lines in the middle of the bar, drawn over the thumb.</summary>
 		const float _markWidth = 3;
