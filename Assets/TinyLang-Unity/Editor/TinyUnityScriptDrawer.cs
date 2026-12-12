@@ -1962,13 +1962,14 @@ namespace Tiny.Editor
 					bool active = GUIUtility.hotControl == id, hover = bar.Contains(e.mousePosition);
 					float alpha = (active ? 0.3f : hover ? 0.22f : 0.14f) * (pro ? 1 : 0.6f);
 					Color tint = pro ? Color.white : Color.black;
-					EditorGUI.DrawRect(thumb, new Color(tint.r, tint.g, tint.b, alpha));
-					// A 1 px frame around the thumb.
+					// Drawn 2 px taller at both ends (within the bar), with a 1 px frame.
+					Rect drawn = Rect.MinMaxRect(thumb.x, Mathf.Max(bar.y, thumb.y - 2), thumb.xMax, Mathf.Min(bar.yMax, thumb.yMax + 2));
+					EditorGUI.DrawRect(drawn, new Color(tint.r, tint.g, tint.b, alpha));
 					Color frame = new(tint.r, tint.g, tint.b, Mathf.Min(1, alpha * 2.5f));
-					EditorGUI.DrawRect(new Rect(thumb.x, thumb.y, thumb.width, 1), frame);
-					EditorGUI.DrawRect(new Rect(thumb.x, thumb.yMax - 1, thumb.width, 1), frame);
-					EditorGUI.DrawRect(new Rect(thumb.x, thumb.y + 1, 1, thumb.height - 2), frame);
-					EditorGUI.DrawRect(new Rect(thumb.xMax - 1, thumb.y + 1, 1, thumb.height - 2), frame);
+					EditorGUI.DrawRect(new Rect(drawn.x, drawn.y, drawn.width, 1), frame);
+					EditorGUI.DrawRect(new Rect(drawn.x, drawn.yMax - 1, drawn.width, 1), frame);
+					EditorGUI.DrawRect(new Rect(drawn.x, drawn.y + 1, 1, drawn.height - 2), frame);
+					EditorGUI.DrawRect(new Rect(drawn.xMax - 1, drawn.y + 1, 1, drawn.height - 2), frame);
 					marks?.Invoke(new Rect(Mathf.Round(bar.x + (bar.width - _markWidth) / 2), bar.y, _markWidth, bar.height));
 					break;
 				}
