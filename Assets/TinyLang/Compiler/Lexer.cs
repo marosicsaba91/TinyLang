@@ -50,8 +50,8 @@ namespace Tiny.Compiler
         Percent,
         Caret,          // ^ (power)
         Bang,
-        And,            // & or &&
-        Or,             // | or ||
+        And,            // & (&& is read as & and reported)
+        Or,             // | (|| is read as | and reported)
 
         Assign,         // =
         PlusAssign,     // +=
@@ -250,7 +250,11 @@ namespace Tiny.Compiler
                     TokenKind k = op.Value;
                     if (k == TokenKind.OpenParen || k == TokenKind.OpenBracket) _groupDepth++;
                     else if ((k == TokenKind.CloseParen || k == TokenKind.CloseBracket) && _groupDepth > 0) _groupDepth--;
-                    Add(new(k, _text.Substring(start, _pos - start), SpanFrom(start, line, column)));
+                    string text = _text.Substring(start, _pos - start);
+                    // TinyLang's & and | are already lazy, like C#'s && and ||: one form only (Csaba 2026-12-12).
+                    if (text == "&&" || text == "||")
+                        _diagnostics.Error(SpanFrom(start, line, column), $"Write '{text[0]}' instead of '{text}': TinyLang's '{text[0]}' is already lazy (the right side runs only when needed)");
+                    Add(new(k, text, SpanFrom(start, line, column)));
                     continue;
                 }
 

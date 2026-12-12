@@ -124,7 +124,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("!no & yes", true)]
         [TestCase("yes & no | yes", true)]
         [TestCase("no | no", false)]
-        [TestCase("yes && !no || no", true)]
+        [TestCase("yes & !no | no", true)]
         [TestCase("i7 % 2 == 1 & i3 % 2 == 1", true)]
         public void BoolExpressions(string expression, bool expected)
         {
@@ -185,7 +185,7 @@ namespace Tiny.Compiler.Tests
             LanguageSchema lang = new CombatRuntime().lang;
             lang.AddFunction("T", TinyType.@bool, TinyType.@string).Implement(a => { calls.Add((string)a[0]); return true; });
             lang.AddFunction("F", TinyType.@bool, TinyType.@string).Implement(a => { calls.Add((string)a[0]); return false; });
-            RunOk("out bool o = false\no = F(\"a\") & T(\"b\")\no = T(\"c\") | F(\"d\")\no = T(\"e\") && F(\"f\")", lang);
+            RunOk("out bool o = false\no = F(\"a\") & T(\"b\")\no = T(\"c\") | F(\"d\")\no = T(\"e\") & F(\"f\")", lang);
             Assert.That(calls, Is.EqualTo(new[] { "a", "c", "e", "f" }));
         }
 

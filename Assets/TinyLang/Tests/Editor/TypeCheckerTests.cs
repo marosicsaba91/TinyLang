@@ -228,7 +228,7 @@ namespace Tiny.Compiler.Tests
         {
             AssertSingleError(Method("out bool o = false\no = 1 & true"), "'&' needs bool values on both sides, not int and bool");
             AssertSingleError(Method("out bool o = false\no = !3"), "'!' needs a bool");
-            AssertClean(Method("out bool o = false\no = !(1 < 2) && true || false"));
+            AssertClean(Method("out bool o = false\no = !(1 < 2) & true | false"));
         }
 
         [Test]

@@ -38,7 +38,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("a | b & c", "(a | (b & c))")]
         [TestCase("hardMode & wave % 2 == 0", "(hardMode & ((wave % 2) == 0))")]
         [TestCase("a == b & c != d", "((a == b) & (c != d))")]
-        [TestCase("a && b || c", "((a & b) | c)")]
+        [TestCase("a & b | c", "((a & b) | c)")]
         [TestCase("!a & b", "((!a) & b)")]
         [TestCase("-a * b", "((-a) * b)")]
         [TestCase("- -a", "(-(-a))")]

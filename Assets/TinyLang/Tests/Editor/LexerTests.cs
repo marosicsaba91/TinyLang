@@ -107,14 +107,25 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void Operators()
         {
-            Assert.That(Kinds("+ += ++ - -= -- * *= / /= ^ ^= % ! != = == < <= > >= & && | || ? :"), Is.EqualTo(new[]
+            Assert.That(Kinds("+ += ++ - -= -- * *= / /= ^ ^= % ! != = == < <= > >= & | ? :"), Is.EqualTo(new[]
             {
                 TokenKind.Plus, TokenKind.PlusAssign, TokenKind.PlusPlus, TokenKind.Minus, TokenKind.MinusAssign, TokenKind.MinusMinus,
                 TokenKind.Star, TokenKind.StarAssign, TokenKind.Slash, TokenKind.SlashAssign, TokenKind.Caret, TokenKind.CaretAssign,
                 TokenKind.Percent, TokenKind.Bang, TokenKind.NotEqual, TokenKind.Assign, TokenKind.Equal,
                 TokenKind.Less, TokenKind.LessEqual, TokenKind.Greater, TokenKind.GreaterEqual,
-                TokenKind.And, TokenKind.And, TokenKind.Or, TokenKind.Or, TokenKind.Question, TokenKind.Colon,
+                TokenKind.And, TokenKind.Or, TokenKind.Question, TokenKind.Colon,
                 TokenKind.EndOfFile,
+            }));
+        }
+
+        [Test]
+        public void DoubleAndAndOrAreErrors()
+        {
+            Lex("a && b || c", out DiagnosticBag d);
+            Assert.That(d.Items.Select(i => i.Message), Is.EqualTo(new[]
+            {
+                "Write '&' instead of '&&': TinyLang's '&' is already lazy (the right side runs only when needed)",
+                "Write '|' instead of '||': TinyLang's '|' is already lazy (the right side runs only when needed)",
             }));
         }
 
@@ -230,7 +241,7 @@ namespace Tiny.Compiler.Tests
                 TokenKind.Plus, TokenKind.Identifier, TokenKind.NewLine, TokenKind.Identifier, TokenKind.EndOfFile,
             }));
             // Under an if, the deeper line is its block; inside its open '(' it continues the condition.
-            Assert.That(Kinds("if (a &&\n\tb)\n\tc"), Is.EqualTo(new[]
+            Assert.That(Kinds("if (a &\n\tb)\n\tc"), Is.EqualTo(new[]
             {
                 TokenKind.If, TokenKind.OpenParen, TokenKind.Identifier, TokenKind.And, TokenKind.Identifier,
                 TokenKind.CloseParen, TokenKind.NewLine, TokenKind.Indent, TokenKind.Identifier, TokenKind.NewLine,

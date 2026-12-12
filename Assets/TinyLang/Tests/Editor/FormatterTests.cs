@@ -9,7 +9,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("x ++", "x++")]
         [TestCase("y = - x", "y = -x")]
         [TestCase("y = 2^-1", "y = 2 ^ -1")]
-        [TestCase("b = ! done&&ok", "b = !done && ok")]
+        [TestCase("b = ! done&ok", "b = !done & ok")]
         [TestCase("v = Min( a ,b )", "v = Min(a, b)")]
         [TestCase("t . LookAt ( p )", "t.LookAt(p)")]
         [TestCase("if(a<b)break", "if (a < b) break")]
