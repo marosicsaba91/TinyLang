@@ -1630,28 +1630,28 @@ namespace Tiny.Editor
 			{
 				VariableDeclaration d = kv.Value;
 				if (d.Symbol == null) continue;
-				string role = d.IsRef ? "Link" : m.loopDeclarations.Contains(d) ? "Loop" : "";
+				string role = d.IsRef ? "link" : m.loopDeclarations.Contains(d) ? "loop" : "";
 				list.Add(new VariableRow { line = kv.Key, role = role, symbol = d.Symbol, declaration = d });
 			}
 
 			foreach (KeyValuePair<int, HeaderRow> kv in m.rowsByLine)
 				if (!m.declarationsByLine.ContainsKey(kv.Key))
-					list.Add(new VariableRow { line = kv.Key, role = kv.Value.IsOutput ? "Out" : "In", symbol = kv.Value.Symbol, header = kv.Value });
+					list.Add(new VariableRow { line = kv.Key, role = kv.Value.IsOutput ? "out" : "in", symbol = kv.Value.Symbol, header = kv.Value });
 			list.Sort((a, b) => a.line.CompareTo(b.line));
 			return m.variableRows = list;
 		}
 
 		static string RoleHex(string role) => role switch
 		{
-			"In" => CodeStyles.NumberHex,
-			"Out" => CodeStyles.StringHex,
-			"Link" => CodeStyles.LinkHex,
-			"Loop" => CodeStyles.FunctionHex,
+			"in" => CodeStyles.NumberHex,
+			"out" => CodeStyles.StringHex,
+			"link" => CodeStyles.LinkHex,
+			"loop" => CodeStyles.KeywordHex,
 			_ => CodeStyles.PlainHex,
 		};
 
 		static string VarText(VariableRow row) =>
-			(row.role.Length > 0 ? $"[{row.role}] " : "") + row.symbol.type.name + " " + row.symbol.name;
+			(row.role.Length > 0 ? row.role + " " : "") + row.symbol.type.name + " " + row.symbol.name;
 
 		/// <summary>The rows' "[Role] type name" texts, one line each: what the table shows, selects and searches.</summary>
 		static string VarsText(Model m)
@@ -1670,10 +1670,9 @@ namespace Tiny.Editor
 			{
 				VariableRow row = list[i];
 				if (i > 0) sb.Append('\n');
-				// The code's colors: plain brackets around the tag, the type's parts, the name.
+				// The code's colors: the role keyword, the type's parts, the name.
 				if (row.role.Length > 0)
-					sb.Append(CodeStyles.Colored("[", CodeStyles.PlainHex)).Append(CodeStyles.Colored(row.role, RoleHex(row.role)))
-						.Append(CodeStyles.Colored("] ", CodeStyles.PlainHex));
+					sb.Append(CodeStyles.Colored(row.role + " ", RoleHex(row.role)));
 				sb.Append(CodeStyles.ColoredType(row.symbol.type)).Append(' ')
 					.Append(CodeStyles.Colored(row.symbol.name, CodeStyles.VariableHex));
 			}
