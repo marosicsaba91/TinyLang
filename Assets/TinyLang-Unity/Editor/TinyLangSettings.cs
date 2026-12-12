@@ -48,9 +48,9 @@ namespace Tiny.Editor
             EditorGUI.BeginChangeCheck();
             // In the action bar's order and names.
             CodeView view = (CodeView)EditorGUILayout.IntPopup(
-                new GUIContent("View", "Code: the code only; Vars: a table of the variables and their values; Both: the code and its values"),
+                new GUIContent("View", "Code: the code only; State: a table of the variables and their values; Both: the code and its values"),
                 (int)CodeStyles.View,
-                new[] { new GUIContent("Code"), new GUIContent("Vars"), new GUIContent("Both") },
+                new[] { new GUIContent("Code"), new GUIContent("State"), new GUIContent("Both") },
                 new[] { (int)CodeView.Code, (int)CodeView.Variables, (int)CodeView.Split });
             if (EditorGUI.EndChangeCheck())
             {

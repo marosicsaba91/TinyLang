@@ -371,7 +371,7 @@ namespace Tiny.Editor
                 case TokenKind.Identifier:
                     if ((previous == null || tok.PrecededByNewLine) && next != null && next.kind == TokenKind.Identifier && !next.PrecededByNewLine)
                     {
-                        // The in / out / link row keywords, in the Vars view's role colors.
+                        // The in / out / link row keywords, in the State view's role colors.
                         if (tok.text == "link") return LinkHex;
                         if (tok.text == "in") return NumberHex;
                         if (tok.text == "out") return StringHex;

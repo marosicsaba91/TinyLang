@@ -695,7 +695,29 @@ namespace Tiny.Editor
 			bool coroutine = m.field.Script.Kind == ScriptKind.Coroutine;
 			// Whole pixels, so the 1 px gaps between the joined buttons all look the same.
 			float y = Mathf.Round(r.y), h = Mathf.Round(r.height), x = Mathf.Round(r.x);
+			const float groupWidth = 4 * _commandWidth, gap = 6;
 
+			// Left: the layout: the code only, the state (the variables table), or both (one setting for every field).
+			CodeView view = CodeStyles.View;
+			(CodeView view, CommandStyle side, string text, string hint)[] views =
+			{
+				(CodeView.Code, CommandStyle.Left, "Code", "The code only"),
+				(CodeView.Variables, CommandStyle.Mid, "State", "The state: line, role, type and name, value of each variable"),
+				(CodeView.Split, CommandStyle.Right, "Both", "The code, with the values beside it"),
+			};
+			foreach ((CodeView v, CommandStyle side, string text, string hint) in views)
+			{
+				if (Command(new Rect(x, y, _viewWidth, h), side, new GUIContent(text, hint), true, false, toggled: view == v) && view != v)
+				{
+					CodeStyles.View = v;
+					UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+				}
+
+				x += _viewWidth;
+			}
+
+			// Middle: the run controls, centred while there is room.
+			x = Mathf.Round(Mathf.Max(x + gap, r.center.x - groupWidth / 2));
 			if (running)
 			{
 				// Running: the pause icon on blue.
@@ -753,8 +775,8 @@ namespace Tiny.Editor
 				GUI.changed = true;
 			}
 
-			x += _commandWidth + 6;
-
+			// Right: the toggles and the settings.
+			x = Mathf.Round(Mathf.Max(x + _commandWidth + gap, r.xMax - groupWidth));
 			bool wrap = CodeStyles.WordWrap;
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Left,
 				    new GUIContent("↩", "Word wrap: " + (wrap ? "ON" : "OFF")), true, false, toggled: wrap))
@@ -763,7 +785,7 @@ namespace Tiny.Editor
 				UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
 			}
 
-				x += _commandWidth;
+			x += _commandWidth;
 
 			bool follow = CodeStyles.FollowPointer;
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Mid,
@@ -785,27 +807,6 @@ namespace Tiny.Editor
 
 			if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Right, SettingsIcon("Preferences > TinyLang"), true, false))
 				SettingsService.OpenUserPreferences(TinyLangSettings.Path);
-			x += _commandWidth + 6;
-
-			// The view: the code and its values, the code only, or the variables table (one setting for every field).
-			CodeView view = CodeStyles.View;
-			(CodeView view, CommandStyle side, string text, string hint)[] views =
-			{
-				(CodeView.Code, CommandStyle.Left, "Code", "The code only"),
-				(CodeView.Variables, CommandStyle.Mid, "Vars", "The variables: line, role, type and name, value"),
-				(CodeView.Split, CommandStyle.Right, "Both", "The code, with the values beside it"),
-			};
-			foreach ((CodeView v, CommandStyle side, string text, string hint) in views)
-			{
-				if (Command(new Rect(x, y, _viewWidth, h), side, new GUIContent(text, hint), true, false, toggled: view == v) && view != v)
-				{
-					CodeStyles.View = v;
-					UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
-				}
-
-				x += _viewWidth;
-			}
-
 		}
 
 		enum CommandStyle { Left, Mid, Right, Single }
