@@ -1,8 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
-using SharedState;
 
-namespace Tiny.Samples;
+namespace SharedState;
 
 /// <summary>Shows a string state in the Text.</summary>
 [RequireComponent(typeof(Text))]

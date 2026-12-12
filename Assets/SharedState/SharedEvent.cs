@@ -38,6 +38,9 @@ public abstract class EventEditor : UnityEditor.Editor
 [CustomEditor(typeof(SharedEvent))]
 public class SharedEventEditor : EventEditor { }
 
+[CustomEditor(typeof(ButtonEvent))]
+public class ButtonEventEditor : EventEditor { }
+
 [CustomEditor(typeof(GlobalEvent))]
 public class GlobalEventEditor : EventEditor { }
 #endif

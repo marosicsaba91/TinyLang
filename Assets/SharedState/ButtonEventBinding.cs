@@ -1,12 +1,10 @@
 using UnityEngine;
 using UnityEngine.UI;
-using SharedState;
 
-namespace Tiny.Samples;
+namespace SharedState;
 
-/// <summary>Raises an event on each click of the Button, so a script can wait Raised(button).</summary>
 [RequireComponent(typeof(Button))]
-public class ButtonEvent : MonoBehaviour
+public class ButtonEventBinding : MonoBehaviour
 {
 	[SerializeField] UniRef<IEvent> clicked;
 

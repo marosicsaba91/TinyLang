@@ -1,8 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
-using SharedState;
 
-namespace Tiny.Samples;
+namespace SharedState;
 
 /// <summary>Keeps the Slider and a float state in sync, both ways.</summary>
 [RequireComponent(typeof(Slider))]
