@@ -452,7 +452,7 @@ GameObject:
   - component: {fileID: 1004}
   - component: {fileID: 1108}
   m_Layer: 0
-  m_Name: Rows
+  m_Name: Function
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -489,11 +489,11 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7ab7d4d2f3fa44dea18ba705f251fce9, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.RowsSample
+  m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.FunctionSample
   damage:
-    code: "in float attack = 40\nin float armor = 8\nin bool isCrit = false\nfloat multiplier = isCrit ? 2 : 1\nout float damage = Max(0, attack * multiplier - armor)"
+    code: "in float attack = 40\nin float armor = 8\nin float critChance = 25\nout bool isCrit = Random(0, 100) < critChance\nfloat multiplier = isCrit ? 2 : 1\nout float damage = Max(0, attack * multiplier - armor)"
     refs: []
-    visibleLines: 6
+    visibleLines: 7
     breakpoints: 
   attack: {fileID: 1084}
   critChance: {fileID: 1103}
@@ -706,7 +706,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: "Click an enemy: each hit runs damage(attack, armor, isCrit), in rows from C#, the out row back"
+  m_Text: "Click an enemy: each hit runs damage(attack, armor, critChance); the script rolls the crit with Random"
 --- !u!1 &1014
 GameObject:
   m_ObjectHideFlags: 0

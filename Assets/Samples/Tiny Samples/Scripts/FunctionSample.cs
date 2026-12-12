@@ -7,8 +7,8 @@ using Random = UnityEngine.Random;
 
 namespace Tiny.Samples;
 
-/// <summary>in rows take the C# inputs in order, out rows give the outputs. Every click on an enemy runs damage.</summary>
-public class RowsSample : MonoBehaviour
+/// <summary>A function: in rows take the C# inputs in order, out rows give the outputs. Every click on an enemy runs damage, which rolls the crit itself.</summary>
+public class FunctionSample : MonoBehaviour
 {
 	[Serializable]
 	public class Enemy
@@ -25,7 +25,7 @@ public class RowsSample : MonoBehaviour
 		[NonSerialized] public Vector2 popupStart;
 	}
 
-	public TinyUnityMethod<UniLang, (float attack, float armor, bool isCrit), float> damage;
+	public TinyUnityMethod<SampleLang, (float attack, float armor, float critChance), (bool isCrit, float damage)> damage;
 	public Slider attack;
 	public Slider critChance;
 	public Text attackLabel;
@@ -76,13 +76,12 @@ public class RowsSample : MonoBehaviour
 
 	void Hit(Enemy e)
 	{
-		bool isCrit = Random.value * 100 < critChance.value;
-		float dealt = damage.Run((attack.value, e.armor, isCrit), this);
+		(bool isCrit, float dealt) = damage.Run((attack.value, e.armor, critChance.value), this);
 		e.hp = Mathf.Max(0, e.hp - dealt);
 		e.hitTime = Time.time;
 		e.popup.text = isCrit ? $"CRIT {dealt}!" : dealt.ToString();
 		e.popup.color = isCrit ? new Color(1, 0.35f, 0.25f) : Color.white;
-		info.text = $"damage(attack {attack.value}, armor {e.armor}, isCrit {isCrit}) = {dealt}";
+		info.text = $"damage(attack {attack.value}, armor {e.armor}, critChance {critChance.value}) = crit {isCrit}, {dealt}";
 		if (e.hp > 0)
 		{
 			ShowStats(e);
