@@ -1958,8 +1958,8 @@ namespace Tiny.Editor
 				case EventType.Repaint:
 				{
 					bool pro = EditorGUIUtility.isProSkin;
-					// The background and the thumb are drawn 2 px past the bar at both ends.
-					EditorGUI.DrawRect(new Rect(bar.x, bar.y - 2, bar.width, bar.height + 4), pro ? new Color(0, 0, 0, 0.2f) : new Color(0, 0, 0, 0.08f));
+					// The background is drawn 3 px, the thumb 2 px past the bar at both ends.
+					EditorGUI.DrawRect(new Rect(bar.x, bar.y - 3, bar.width, bar.height + 6), pro ? new Color(0, 0, 0, 0.2f) : new Color(0, 0, 0, 0.08f));
 					bool active = GUIUtility.hotControl == id, hover = bar.Contains(e.mousePosition);
 					float alpha = (active ? 0.3f : hover ? 0.22f : 0.14f) * (pro ? 1 : 0.6f);
 					Color tint = pro ? Color.white : Color.black;
