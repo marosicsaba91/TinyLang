@@ -3,11 +3,12 @@ using UnityEngine.UI;
 
 namespace Tiny.Samples;
 
-/// <summary>Shows a slider's current value in a Text.</summary>
+/// <summary>Shows a slider's title and current value in its label, like "Damage: 20".</summary>
 [RequireComponent(typeof(Slider))]
 public class SliderValueText : MonoBehaviour
 {
-	[SerializeField] Text text;
+	[SerializeField] Text label;
+	[SerializeField] string title;
 	[SerializeField] string format = "0.#";
 
 	Slider _slider;
@@ -21,5 +22,5 @@ public class SliderValueText : MonoBehaviour
 
 	void OnDestroy() => _slider.onValueChanged.RemoveListener(Show);
 
-	void Show(float value) => text.text = value.ToString(format);
+	void Show(float value) => label.text = $"{title}: {value.ToString(format)}";
 }
