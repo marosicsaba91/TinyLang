@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Text;
 using Tiny.Compiler;
 using UnityEditor;
 using UnityEngine;
@@ -22,20 +20,20 @@ namespace Tiny.Editor
 
         static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out Color c) ? c : Color.magenta;
 
-        // Palette (dark skin / light skin), close to the mockups.
-        public static string KeywordHex => Pro ? "#C586C0" : "#AF00DB";
-        /// <summary>Reference types: objects, list / set / map, task.</summary>
-        public static string TypeHex => Pro ? "#4EC9B0" : "#267F99";
-        /// <summary>Value (data) types: bool, int, float, string, registered values (Vector2...), enums, pair.</summary>
-        public static string ValueTypeHex => Pro ? "#86C691" : "#2E7D32";
-        public static string FunctionHex => Pro ? "#DCDCAA" : "#795E26";
-        public static string VariableHex => Pro ? "#9CDCFE" : "#001080";
-        public static string NumberHex => Pro ? "#B5CEA8" : "#098658";
-        public static string StringHex => Pro ? "#CE9178" : "#A31515";
-        public static string CommentHex => Pro ? "#6A9955" : "#008000";
-        public static string LinkHex => Pro ? "#C586C0" : "#AF00DB";
-        public static string SideHex => Pro ? "#569CD6" : "#0000FF";
-        public static string PlainHex => Pro ? "#D4D4D4" : "#1E1E1E";
+        /// <summary>The code's colors for the editor skin.</summary>
+        public static CodePalette Palette => Pro ? CodePalette.Dark : CodePalette.Light;
+
+        public static string KeywordHex => Palette.keyword;
+        public static string TypeHex => Palette.type;
+        public static string ValueTypeHex => Palette.valueType;
+        public static string FunctionHex => Palette.function;
+        public static string VariableHex => Palette.variable;
+        public static string NumberHex => Palette.number;
+        public static string StringHex => Palette.@string;
+        public static string CommentHex => Palette.comment;
+        public static string LinkHex => Palette.link;
+        public static string SideHex => Palette.side;
+        public static string PlainHex => Palette.plain;
 
         public static Color BoxBackground => Pro ? new(0.13f, 0.13f, 0.13f) : new Color(0.97f, 0.97f, 0.97f);
         /// <summary>The value column beside the code: the code box's colour, apart from it by a thin seam.</summary>
@@ -275,117 +273,10 @@ namespace Tiny.Editor
             }
         }
 
-        public static string Colored(string text, string hex) => "<color=" + hex + ">" + Escape(text) + "</color>";
-
-        /// <summary>Keeps code text from being read as a rich-text tag.</summary>
-        public static string Escape(string text)
-        {
-            if (text.IndexOf('<') < 0) return text;
-            var sb = new StringBuilder(text.Length + 8);
-            for (int i = 0; i < text.Length; i++)
-            {
-                sb.Append(text[i]);
-                if (text[i] == '<' && i + 1 < text.Length && "bisc/mqBISCMQ".IndexOf(text[i + 1]) >= 0) sb.Append('​');
-            }
-            return sb.ToString();
-        }
-
-        /// <summary>Rich text for the code, colored by token. The characters are exactly the code's, so it lines up with the TextArea.</summary>
-        public static string Highlight(string code, LanguageSchema schema)
-        {
-            if (string.IsNullOrEmpty(code)) return "";
-            List<Token> tokens = Lexer.Tokenize(code, new());
-            var sb = new StringBuilder(code.Length * 2);
-            int pos = 0;
-            for (int t = 0; t < tokens.Count; t++)
-            {
-                Token tok = tokens[t];
-                if (tok.kind == TokenKind.EndOfFile || tok.kind == TokenKind.NewLine ||
-                    tok.kind == TokenKind.Indent || tok.kind == TokenKind.Dedent) continue;
-                if (tok.span.Start > pos) AppendGap(sb, code, pos, tok.span.Start);
-                string text = code.Substring(tok.span.Start, tok.span.Length);
-                sb.Append(Colored(text, ColorOf(tok, t > 0 ? tokens[t - 1] : null, t + 1 < tokens.Count ? tokens[t + 1] : null, schema)));
-                pos = tok.span.End;
-            }
-            if (pos < code.Length) AppendGap(sb, code, pos, code.Length);
-            return sb.ToString();
-        }
-
-        /// <summary>Whitespace, comments and characters the lexer skipped.</summary>
-        public static string TypeHexOf(TinyType t) =>
-            t.kind is TypeKind.Reference or TypeKind.List or TypeKind.Set or TypeKind.Map or TypeKind.Task ? TypeHex : ValueTypeHex;
-
-        /// <summary>A type's name in the code's colors: map&lt;string, list&lt;int&gt;&gt; colors each part.</summary>
-        public static string ColoredType(TinyType t)
-        {
-            if (!t.IsCollection && t.kind != TypeKind.Pair) return Colored(t.name, TypeHexOf(t));
-            var sb = new StringBuilder(Colored(t.name.Substring(0, t.name.IndexOf('<')), TypeHexOf(t))).Append(Colored("<", PlainHex));
-            if (t.KeyType != null) sb.Append(ColoredType(t.KeyType)).Append(Colored(", ", PlainHex));
-            return sb.Append(ColoredType(t.ElementType)).Append(Colored(">", PlainHex)).ToString();
-        }
-
-        static void AppendGap(StringBuilder sb, string code, int from, int to)
-        {
-            int i = from;
-            while (i < to)
-            {
-                int comment = i;
-                while (comment + 1 < to && !(code[comment] == '/' && (code[comment + 1] == '/' || code[comment + 1] == '*'))) comment++;
-                if (comment + 1 >= to)
-                {
-                    sb.Append(Colored(code.Substring(i, to - i), PlainHex));
-                    return;
-                }
-                if (comment > i) sb.Append(Colored(code.Substring(i, comment - i), PlainHex));
-                int end = code[comment + 1] == '/' ? code.IndexOf('\n', comment) : Lexer.BlockCommentEnd(code, comment);
-                if (end < 0 || end > to) end = to;
-                sb.Append(Colored(code.Substring(comment, end - comment), CommentHex));
-                i = end;
-            }
-        }
-
-        static string ColorOf(Token tok, Token previous, Token next, LanguageSchema schema)
-        {
-            switch (tok.kind)
-            {
-                case TokenKind.If:
-                case TokenKind.Else:
-                case TokenKind.While:
-                case TokenKind.For:
-                case TokenKind.Fork:
-                case TokenKind.Loop:
-                case TokenKind.Stop:
-                case TokenKind.Break:
-                case TokenKind.Continue:
-                case TokenKind.Return:
-                case TokenKind.Invoke:
-                case TokenKind.Wait:
-                    return KeywordHex;
-                case TokenKind.True:
-                case TokenKind.False:
-                    return SideHex;
-                case TokenKind.IntLiteral:
-                case TokenKind.FloatLiteral:
-                    return NumberHex;
-                case TokenKind.StringLiteral:
-                    return StringHex;
-                case TokenKind.Identifier:
-                    if ((previous == null || tok.PrecededByNewLine) && next != null && next.kind == TokenKind.Identifier && !next.PrecededByNewLine)
-                    {
-                        // The in / out / link row keywords, in the State view's role colors.
-                        if (tok.text == "link") return LinkHex;
-                        if (tok.text == "in") return NumberHex;
-                        if (tok.text == "out") return StringHex;
-                    }
-                    if (tok.text == TypeChecker.ProgressName || tok.text == "in") return KeywordHex; // the built-in 'prog', for (x in list)
-                    if (previous != null && previous.kind == TokenKind.Wait && Parser.IsWaitForm(tok.text)) return KeywordHex; // wait until / all / any
-                    if (LanguageSchema.IsGenericName(tok.text)) return tok.text == "pair" ? ValueTypeHex : TypeHex;
-                    if (schema != null && schema.FindType(tok.text) is TinyType type) return TypeHexOf(type);
-                    if (next != null && next.kind == TokenKind.OpenParen) return FunctionHex;
-                    return VariableHex;
-                default:
-                    return PlainHex;
-            }
-        }
+        public static string Colored(string text, string hex) => CodeHighlight.Colored(text, hex);
+        public static string Escape(string text) => CodeHighlight.Escape(text);
+        public static string Highlight(string code, LanguageSchema schema) => CodeHighlight.Highlight(code, schema, Palette);
+        public static string TypeHexOf(TinyType t) => Palette.TypeOf(t);
+        public static string ColoredType(TinyType t) => CodeHighlight.ColoredType(t, Palette);
     }
 }

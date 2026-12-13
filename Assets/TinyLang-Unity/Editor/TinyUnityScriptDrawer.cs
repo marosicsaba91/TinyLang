@@ -286,15 +286,10 @@ namespace Tiny.Editor
 
 			public Execution run; // the last run, if it belongs to the current compiled script
 			public readonly List<PanelItem> panel = new();
-			public readonly Dictionary<int, VariableDeclaration> declarationsByLine = new();
-			public readonly Dictionary<int, HeaderRow> rowsByLine = new();
+			public ScriptLines lines;
+			public Dictionary<int, VariableDeclaration> declarationsByLine => lines.declarations;
+			public Dictionary<int, HeaderRow> rowsByLine => lines.headers;
 			public int codeLineCount;
-
-			/// <summary>The declarations a for loop makes (its counter, or its item, key and value).</summary>
-			public readonly HashSet<VariableDeclaration> loopDeclarations = new();
-
-			/// <summary>The variables table's rows (see <see cref="VariableRows"/>), made on first use.</summary>
-			public List<VariableRow> variableRows;
 			public string varsText;
 
 			public bool HasErrors => signatureError != null || (result != null && !result.Success);
@@ -345,51 +340,10 @@ namespace Tiny.Editor
 			// While the code doesn't compile, the run waits (paused) on its old version.
 			if (run != null && m.script == null && run.Status == ExecutionStatus.Running) m.broken = run;
 
-			if (m.result != null)
-			{
-				CollectDeclarations(m.result.Script.Statements, m);
-				foreach (HeaderRow row in m.result.Script.Header)
-					if (row.Symbol != null && !m.rowsByLine.ContainsKey(row.Span.Line))
-						m.rowsByLine[row.Span.Line] = row;
-			}
+			m.lines = new ScriptLines(m.result);
 
 			BuildPanel(m);
 			return m;
-		}
-
-		static void CollectDeclarations(List<Statement> statements, Model m)
-		{
-			foreach (Statement s in statements) CollectDeclarations(s, m);
-		}
-
-		static void CollectDeclarations(Statement s, Model m)
-		{
-			switch (s)
-			{
-				case VariableDeclaration d:
-					int line = d.Span.Line;
-					if (!m.declarationsByLine.ContainsKey(line)) m.declarationsByLine[line] = d;
-					if (d.Initializer is ForkExpression f && f.Body != null) CollectDeclarations(f.Body.Statements, m);
-					break;
-				case IfStatement i:
-					foreach (IfBranch b in i.Branches) CollectDeclarations(b.Body.Statements, m);
-					if (i.Else != null) CollectDeclarations(i.Else.Statements, m);
-					break;
-				case WhileStatement w:
-					CollectDeclarations(w.Body.Statements, m);
-					break;
-				case ForStatement fo:
-					if (fo.Initializer is VariableDeclaration counter) m.loopDeclarations.Add(counter);
-					if (fo.Initializer != null) CollectDeclarations(fo.Initializer, m);
-					if (fo.Body != null) CollectDeclarations(fo.Body.Statements, m);
-					break;
-				case ExpressionStatement e when e.Expression is ForkExpression fe && fe.Body != null:
-					CollectDeclarations(fe.Body.Statements, m);
-					break;
-				case Assignment a when a.Value is ForkExpression fa && fa.Body != null:
-					CollectDeclarations(fa.Body.Statements, m);
-					break;
-			}
 		}
 
 		void BuildPanel(Model m)
@@ -1636,47 +1590,7 @@ namespace Tiny.Editor
 		// its line, its role (In, Out, Ref, Loop, or none for a plain local), its type and name, and its value in
 		// the same column (and width) as in the split view. Only the value can be edited, on the same terms.
 
-		/// <summary>A row of the variables table: a declaration, or an in / out row.</summary>
-		sealed class VariableRow
-		{
-			public int line;
-			public string role;
-			public VariableSymbol symbol;
-			public VariableDeclaration declaration;
-			public HeaderRow header;
-		}
-
-
-		static List<VariableRow> VariableRows(Model m)
-		{
-			if (m.variableRows != null) return m.variableRows;
-			List<VariableRow> list = new();
-			foreach (KeyValuePair<int, VariableDeclaration> kv in m.declarationsByLine)
-			{
-				VariableDeclaration d = kv.Value;
-				if (d.Symbol == null) continue;
-				string role = d.IsRef ? "link" : m.loopDeclarations.Contains(d) ? "loop" : "";
-				list.Add(new VariableRow { line = kv.Key, role = role, symbol = d.Symbol, declaration = d });
-			}
-
-			foreach (KeyValuePair<int, HeaderRow> kv in m.rowsByLine)
-				if (!m.declarationsByLine.ContainsKey(kv.Key))
-					list.Add(new VariableRow { line = kv.Key, role = kv.Value.IsOutput ? "out" : "in", symbol = kv.Value.Symbol, header = kv.Value });
-			list.Sort((a, b) => a.line.CompareTo(b.line));
-			return m.variableRows = list;
-		}
-
-		static string RoleHex(string role) => role switch
-		{
-			"in" => CodeStyles.NumberHex,
-			"out" => CodeStyles.StringHex,
-			"link" => CodeStyles.LinkHex,
-			"loop" => CodeStyles.KeywordHex,
-			_ => CodeStyles.PlainHex,
-		};
-
-		static string VarText(VariableRow row) =>
-			(row.role.Length > 0 ? row.role + " " : "") + row.symbol.type.name + " " + row.symbol.name;
+		static List<VariableRow> VariableRows(Model m) => m.lines.rows;
 
 		/// <summary>The rows' "[Role] type name" texts, one line each: what the table shows, selects and searches.</summary>
 		static string VarsText(Model m)
@@ -1684,24 +1598,15 @@ namespace Tiny.Editor
 			if (m.varsText != null) return m.varsText;
 			List<VariableRow> list = VariableRows(m);
 			var sb = new StringBuilder();
-			for (int i = 0; i < list.Count; i++) sb.Append(i > 0 ? "\n" : "").Append(VarText(list[i]));
+			for (int i = 0; i < list.Count; i++) sb.Append(i > 0 ? "\n" : "").Append(list[i].Text);
 			return m.varsText = sb.ToString();
 		}
 
 		static string VarsRichText(List<VariableRow> list)
 		{
-			var sb = new StringBuilder();
+			StringBuilder sb = new();
 			for (int i = 0; i < list.Count; i++)
-			{
-				VariableRow row = list[i];
-				if (i > 0) sb.Append('\n');
-				// The code's colors: the role keyword, the type's parts, the name.
-				if (row.role.Length > 0)
-					sb.Append(CodeStyles.Colored(row.role + " ", RoleHex(row.role)));
-				sb.Append(CodeStyles.ColoredType(row.symbol.type)).Append(' ')
-					.Append(CodeStyles.Colored(row.symbol.name, CodeStyles.VariableHex));
-			}
-
+				sb.Append(i > 0 ? "\n" : "").Append(CodeHighlight.ColoredRow(list[i], CodeStyles.Palette));
 			return sb.ToString();
 		}
 
