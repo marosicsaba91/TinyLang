@@ -20,5 +20,10 @@ public class SampleLang : UniLang
 		b.AddClass<Unit>();
 		b.AddProperty("HP", u => u.HP, (Unit u, float hp) => u.HP = hp);
 		b.AddProperty("Shield", (Unit u) => u.Shield);
+		b.AddClass<SortState>();
+		b.AddProperty("Items", (SortState s) => s.Items);
+		b.AddProperty("I", s => s.I, (SortState s, int i) => s.I = i);
+		b.AddProperty("J", s => s.J, (SortState s, int j) => s.J = j);
+		b.AddProperty("K", s => s.K, (SortState s, int k) => s.K = k);
 	}
 }
