@@ -3,21 +3,25 @@ using UnityEngine.UI;
 
 namespace Tiny.Samples;
 
-/// <summary>One ball, one TinyUnityObservable: it recomputes whenever a linked UI item changes, and its outputs set the ball's size, color and message.</summary>
+/// <summary>One ball, one TinyUnityObservable: it recomputes whenever a linked UI item changes, and its outputs set the ball's size, color (on a runtime copy of its material) and message.</summary>
 public class ObservableBall : MonoBehaviour
 {
 	[SerializeField] Transform ball;
 	[SerializeField] Text label;
 	[SerializeField] TinyUnityObservable<SampleLang, (float size, Color color, string message)> observable;
 
-	Renderer _renderer;
+	Material _material;
 	Vector3 _size;
 
 	void Awake()
 	{
-		_renderer = ball.GetComponent<Renderer>();
+		Renderer ballRenderer = ball.GetComponent<Renderer>();
+		_material = new Material(ballRenderer.sharedMaterial);
+		ballRenderer.sharedMaterial = _material;
 		_size = ball.localScale;
 	}
+
+	void OnDestroy() => Destroy(_material);
 
 	void OnEnable()
 	{
@@ -31,7 +35,7 @@ public class ObservableBall : MonoBehaviour
 	{
 		(float size, Color color, string message) = observable.Value;
 		ball.localScale = _size * size;
-		_renderer.material.color = color;
+		_material.color = color;
 		label.text = message;
 	}
 }

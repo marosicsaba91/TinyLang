@@ -17,5 +17,8 @@ public class SampleLang : UniLang
 		TinyLibrary_Unity.AddLogging(b);
 		b.AddClass<Renderer>();
 		b.AddProperty("Color", r => r.material.color, (Renderer r, Color c) => r.material.color = c);
+		b.AddClass<Unit>();
+		b.AddProperty("HP", u => u.HP, (Unit u, float hp) => u.HP = hp);
+		b.AddProperty("Shield", (Unit u) => u.Shield);
 	}
 }
