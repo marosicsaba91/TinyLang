@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text;
 using Tiny.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -87,12 +88,29 @@ public class SampleMenu : MonoBehaviour
 			if (typeof(TinyUnityScript).IsAssignableFrom(field.FieldType))
 				_scripts.Add((owner, field));
 
+		// Only what tells the scripts apart: the object's name when every field is the same, the field's when every object is.
+		bool oneField = _scripts.TrueForAll(s => s.field.Name == _scripts[0].field.Name);
+		bool oneOwner = _scripts.TrueForAll(s => s.owner == _scripts[0].owner);
 		List<string> names = new();
-		foreach ((MonoBehaviour owner, FieldInfo field) in _scripts) names.Add($"{owner.name}: {field.Name}");
+		foreach ((MonoBehaviour owner, FieldInfo field) in _scripts)
+			names.Add(oneField ? owner.name : oneOwner ? Nice(field.Name) : $"{owner.name}: {Nice(field.Name)}");
 		scriptDropdown.ClearOptions();
 		scriptDropdown.AddOptions(names);
 		scriptDropdown.SetValueWithoutNotify(0);
 		SelectScript(0);
+	}
+
+	/// <summary>A field name as words, like the Inspector's: bubbleSort → Bubble Sort.</summary>
+	static string Nice(string fieldName)
+	{
+		StringBuilder sb = new();
+		foreach (char c in fieldName.TrimStart('_'))
+		{
+			if (sb.Length == 0) sb.Append(char.ToUpper(c));
+			else if (char.IsUpper(c)) sb.Append(' ').Append(c);
+			else sb.Append(c);
+		}
+		return sb.ToString();
 	}
 
 	void SelectScript(int index)
