@@ -10,7 +10,7 @@ namespace Tiny.Samples;
 /// <summary>
 /// The TinyLang bridge to the shared states: link IFloat speed, then speed.Value to read and set (events fire only
 /// on a change), speed.ForceSet(x) to always fire them. A state converts to its value by itself (wait until inMarker,
-/// float s = speed, speed * 2) and assigning a value sets it (speed = 3, cube = false, turned += 90), and is IChanging: wait UntilChange(speed) or wait Changed(speed) waits for its next change, and
+/// float s = speed, speed * 2) and assigning a value sets it (speed = 3, cube = false, turned += 90), and is IChanging: wait until change speed or wait Changed(speed) waits for its next change, and
 /// 'wait until' re-checks only when it changes. wait Changed(states) waits for the next change of any state of a List or Set.
 /// The shared events: link IEvent start, then wait Raised(start) to wait for the next raise and start.Raise() to raise it.
 /// Every wait here resumes the script at once, inside the change or the raise.

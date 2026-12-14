@@ -211,7 +211,7 @@ namespace Tiny.Compiler.Tests
 
         static TinyEvent<ObservableLang, int> Hits(Counter c)
         {
-            TinyEvent<ObservableLang, int> e = new("link Counter c\nout int n\nwait UntilChange(c)\nn = c\ninvoke");
+            TinyEvent<ObservableLang, int> e = new("link Counter c\nout int n\nwait until change c\nn = c\ninvoke");
             e.Refs["c"] = c;
             return e;
         }
@@ -281,7 +281,7 @@ namespace Tiny.Compiler.Tests
         public void AForkCanInvoke()
         {
             Counter a = new(), b = new();
-            TinyEvent<ObservableLang, string> e = new("link Counter a\nlink Counter b\nout string who = \"\"\ntask ta = fork\n\twait UntilChange(a)\n\twho = \"a\"\n\tinvoke\nwait UntilChange(b)\nwho = \"b\"\ninvoke\nwait all ta");
+            TinyEvent<ObservableLang, string> e = new("link Counter a\nlink Counter b\nout string who = \"\"\ntask ta = fork\n\twait until change a\n\twho = \"a\"\n\tinvoke\nwait until change b\nwho = \"b\"\ninvoke\nwait all ta");
             e.Refs["a"] = a;
             e.Refs["b"] = b;
             List<string> seen = new();
@@ -293,10 +293,10 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void UntilChangeTakesSeveralObjects()
+        public void ChangeAnyTakesSeveralObjects()
         {
             Counter a = new(), b = new();
-            TinyEvent<ObservableLang> e = new("link Counter a\nlink Counter b\nwait UntilChange(a, b)\ninvoke");
+            TinyEvent<ObservableLang> e = new("link Counter a\nlink Counter b\nwait until change any a, b\ninvoke");
             e.Refs["a"] = a;
             e.Refs["b"] = b;
             int pings = 0;
@@ -353,14 +353,22 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void UntilChangeChecksEveryArgument()
+        public void ChangeAllWaitsForEachObject()
         {
-            TinyCoroutine<ObservableLang, ValueTuple, ValueTuple> c = new("link Counter a\nlink Door d\nwait UntilChange(a, d)");
-            c.GetCompiled();
-            AssertError(c.LastCompileResult, "UntilChange needs objects that tell when they change (IChanging), not Door");
+            Counter a = new(), b = new();
+            TinyEvent<ObservableLang> e = new("link Counter a\nlink Counter b\nwait until change all a, b\ninvoke");
+            e.Refs["a"] = a;
+            e.Refs["b"] = b;
+            int pings = 0;
+            e.Invoked += () => pings++;
+            a.Value = 1;
+            a.Value = 2;
+            Assert.That(pings, Is.EqualTo(0));
+            b.Value = 1;
+            Assert.That(pings, Is.EqualTo(1));
         }
     
-        const string LeversAndBell = "link IBool leverA\nlink IBool leverB\nlink IEvent event\n\nfork loop \n\twait UntilChange(leverA, leverB)\n\tif(leverA & leverB)\n\t\tinvoke\n\nfork loop \n\twait Raised(event) \n\tinvoke";
+        const string LeversAndBell = "link IBool leverA\nlink IBool leverB\nlink IEvent event\n\nfork loop \n\twait until change any leverA, leverB\n\tif(leverA & leverB)\n\t\tinvoke\n\nfork loop \n\twait Raised(event) \n\tinvoke";
 
         [Test]
         public void LinksAreVisibleInForksAfterTheMainCodeEnded()
@@ -386,7 +394,7 @@ namespace Tiny.Compiler.Tests
         public void ItDoesNotStartOverWhileAForkRuns()
         {
             Counter c = new();
-            TinyEvent<ObservableLang> e = new("link Counter c\nfork\n\twait UntilChange(c)\n\tinvoke");
+            TinyEvent<ObservableLang> e = new("link Counter c\nfork\n\twait until change c\n\tinvoke");
             e.Refs["c"] = c;
             int pings = 0;
             e.Invoked += () => pings++;
@@ -400,7 +408,7 @@ namespace Tiny.Compiler.Tests
         public void ACoroutineForkSeesTheMainCodesVariablesAfterItEnded()
         {
             Flag f = new();
-            TinyCoroutine<ObservableLang, ValueTuple, int> c = new("link Flag f\nout int result = 0\nint k = 5\nfork\n\twait UntilChange(f)\n\tresult = k");
+            TinyCoroutine<ObservableLang, ValueTuple, int> c = new("link Flag f\nout int result = 0\nint k = 5\nfork\n\twait until change f\n\tresult = k");
             c.Refs["f"] = f;
             c.Run(default);
             f.Value = true;

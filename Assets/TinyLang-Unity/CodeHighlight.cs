@@ -153,7 +153,8 @@ namespace Tiny
 						if (tok.text == "out") return p.@string;
 					}
 					if (tok.text == TypeChecker.ProgressName || tok.text == "in") return p.keyword; // the built-in 'prog', for (x in list)
-					if (previous != null && previous.kind == TokenKind.Wait && Parser.IsWaitForm(tok.text)) return p.keyword; // wait until / all / any
+					if (previous != null && (previous.kind == TokenKind.Wait || previous.text is "until" or "change") && Parser.IsWaitForm(tok.text) &&
+						(tok.text == "until" || (next != null && !next.PrecededByNewLine))) return p.keyword; // wait until / all / any, until change all …
 					if (LanguageSchema.IsGenericName(tok.text)) return tok.text == "pair" ? p.valueType : p.type;
 					if (schema != null && schema.FindType(tok.text) is TinyType type) return p.TypeOf(type);
 					if (next != null && next.kind == TokenKind.OpenParen) return p.function;

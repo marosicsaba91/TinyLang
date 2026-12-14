@@ -1355,6 +1355,15 @@ namespace Tiny.Compiler
             call.Type = call.ConvertedType = TinyType.error;
 
             string name = call.Name.Text;
+            if (call.IsWait && call.Name.Span.Length == 0) // wait t
+            {
+                TinyType t = call.Arguments[0].Type;
+                if (!t.IsError && t.kind != TypeKind.Task)
+                {
+                    Error(call.Arguments[0].Span, $"'wait' takes a task, until, all, any or a call that waits, not {Article(t)}");
+                    return;
+                }
+            }
             string what = $"'{name}'";
             IReadOnlyList<FunctionSymbol> candidates;
             if (isStatic)
@@ -1432,15 +1441,11 @@ namespace Tiny.Compiler
             if (call.IsWait != (fn.kind != FunctionKind.Normal))
             {
                 Error(call.Name.Span, call.IsWait
-                    ? $"'{name}' doesn't wait: 'wait' takes until, all, any or a call that waits, for example: wait Seconds(2)"
+                    ? $"'{name}' doesn't wait: 'wait' takes a task, until, all, any or a call that waits, for example: wait Seconds(2)"
                     : Parser.IsWaitForm(name) ? $"'{name}' waits: write wait {name} …" : $"'{name}' waits: write wait {name}(…)");
                 return;
             }
             if (fn.kind == FunctionKind.Normal) return;
-            if (fn.isIntrinsic && fn.name == "UntilChange")
-                foreach (Expression arg in call.Arguments)
-                    if (arg.Type != null && !arg.Type.IsError && !arg.Type.isChanging)
-                        Error(arg.Span, $"UntilChange needs objects that tell when they change (IChanging), not {arg.Type.name}");
             if (_waitHost == null)
             {
                 Error(waitSpan, $"Misplaced 'wait': {_noWaitReason}");

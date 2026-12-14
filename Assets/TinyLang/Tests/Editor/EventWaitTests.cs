@@ -85,7 +85,7 @@ namespace Tiny.Compiler.Tests
         public void UntilChangeResumesInsideOnChanged()
         {
             Flag flag = new();
-            TinyCoroutine<EventWaitLang, Flag, int> c = Run("wait UntilChange(flag)\nresult = 1", flag);
+            TinyCoroutine<EventWaitLang, Flag, int> c = Run("wait until change flag\nresult = 1", flag);
             Assert.That(c.Execution.Ticker.Count, Is.EqualTo(0));
             flag.Value = true;
             Assert.That(c.IsDone, Is.True);
@@ -191,10 +191,24 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void UntilChangeNeedsAnObjectThatTells()
+        public void AChangeOfAValueThatDoesntTellIsPolled()
         {
-            CompileResult r = TinyCompiler.Compile("in Door door\nwait UntilChange(door)", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
-            TestUtil.AssertSingleError(r, "UntilChange needs objects that tell when they change");
+            Door door = new();
+            TinyCoroutine<EventWaitLang, Door, int> c = new("in Door door\nout int result = 0\nwait until change door.IsOpen\nresult = 1");
+            c.Run(door);
+            c.Tick(0.1f);
+            Assert.That(c.IsRunning, Is.True);
+            door.open = true;
+            c.Tick(0.1f);
+            Assert.That(c.Result, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AChangeOfACollectionIsAChangeOfItsItems()
+        {
+            TinyCoroutine<EventWaitLang, Flag, int> c = Run("list<int> xs = [1]\ntask t = fork wait until change xs\nwait Seconds(1)\nxs[0] = 1\nwait Seconds(1)\nbool unchanged = IsRunning(t)\nxs.Add(2)\nwait t\nresult = unchanged ? 2 : 1", new());
+            for (int i = 0; i < 4 && c.IsRunning; i++) c.Tick(1);
+            Assert.That(c.Result, Is.EqualTo(2));
         }
 
         [Test]
@@ -227,7 +241,7 @@ namespace Tiny.Compiler.Tests
         public void OnEndGetsTheOutputsOnlyWhenItsOwnRunFinishes()
         {
             Flag flag = new();
-            TinyCoroutine<EventWaitLang, Flag, int> c = new("in Flag flag\nout int result = 0\nwait UntilChange(flag)\nresult = 7");
+            TinyCoroutine<EventWaitLang, Flag, int> c = new("in Flag flag\nout int result = 0\nwait until change flag\nresult = 7");
             List<int> ended = new();
             c.Run(flag, ended.Add);
             c.Stop();
@@ -246,7 +260,7 @@ namespace Tiny.Compiler.Tests
         public void AHeldRunResumesWhenReleased()
         {
             Flag flag = new();
-            TinyCoroutine<EventWaitLang, Flag, int> c = Run("wait UntilChange(flag)\nresult = 1", flag);
+            TinyCoroutine<EventWaitLang, Flag, int> c = Run("wait until change flag\nresult = 1", flag);
             ResumeGate gate = ResumeGate.Hold;
             c.Execution.Gate = () => gate;
             flag.Value = true;

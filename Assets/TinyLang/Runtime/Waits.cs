@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Tiny.Compiler;
 
 namespace Tiny.Runtime
@@ -420,29 +421,83 @@ namespace Tiny.Runtime
         public override string Describe() => "wait until " + Text;
     }
 
-    /// <summary>wait UntilChange(a, b, …): over at the next OnChanged of any of them.</summary>
-    sealed class UntilChangeWait(object[] targets) : TinyWait
+    /// <summary>
+    /// wait until change x / change all a, b / change any a, b. An <see cref="IChanging"/> object changes at its
+    /// OnChanged, without ticking; any other value is read again on every tick and has changed when it differs
+    /// from its value at the start (a collection by its items). all: each has changed at least once.
+    /// </summary>
+    sealed class ChangeWait(bool all, object[] values) : TinyWait
     {
-        readonly List<IChanging> _targets = new();
+        readonly List<(IChanging source, Action changed)> _sources = new();
+        object[] _start;
+        bool[] _changed;
 
         protected internal override void Begin()
         {
-            for (int i = 0; i < targets.Length; i++)
-                if (targets[i] is not IChanging)
-                    throw new TinyRuntimeException(Call.Arguments[i].Span, "UntilChange got none: it needs an object to wait for");
-            foreach (object t in targets)
+            _changed = new bool[values.Length];
+            _start = new object[values.Length];
+            for (int i = 0; i < values.Length; i++)
             {
-                IChanging target = (IChanging)t;
-                target.OnChanged += Complete;
-                _targets.Add(target);
+                if (values[i] is IChanging c)
+                {
+                    int index = i;
+                    Action changed = () => Changed(index);
+                    c.OnChanged += changed;
+                    _sources.Add((c, changed));
+                }
+                else
+                {
+                    _start[i] = Snapshot(values[i]);
+                    StartTicking();
+                }
             }
         }
 
+        protected internal override void Tick(float deltaTime)
+        {
+            try
+            {
+                for (int i = 0; i < values.Length; i++)
+                    if (values[i] is not IChanging && !Same(_start[i], Snapshot(Run.EvaluateIn(flow, Call.Arguments[i]))))
+                        _changed[i] = true;
+            }
+            catch (Exception e)
+            {
+                Fail(e);
+                return;
+            }
+            Check();
+        }
+
+        void Changed(int index)
+        {
+            _changed[index] = true;
+            Check();
+        }
+
+        void Check()
+        {
+            if (all ? Array.TrueForAll(_changed, c => c) : Array.Exists(_changed, c => c)) Complete();
+        }
+
+        static object Snapshot(object value)
+        {
+            if (value is not ITinyCollection) return value;
+            var items = new List<object>();
+            foreach (object item in (IEnumerable)value) items.Add(item);
+            return items;
+        }
+
+        static bool Same(object a, object b) =>
+            a is List<object> x && b is List<object> y ? x.SequenceEqual(y) : Equals(a, b);
+
         protected override void End()
         {
-            foreach (IChanging t in _targets) t.OnChanged -= Complete;
-            _targets.Clear();
+            foreach ((IChanging source, Action changed) in _sources) source.OnChanged -= changed;
+            _sources.Clear();
         }
+
+        public override string Describe() => "wait until " + Call.Function.name;
     }
 
     /// <summary>wait all / wait any: checked again whenever a task of the run ends.</summary>
@@ -687,8 +742,9 @@ namespace Tiny.Runtime
                 {
                     case "Seconds":
                         return new SecondsWait((float)args[0]);
-                    case "UntilChange":
-                        return new UntilChangeWait(args);
+                    case Parser.changeAll:
+                    case Parser.changeAny:
+                        return new ChangeWait(fn.name == Parser.changeAll, args);
                     case "all":
                     case "any":
                         // all / any of a List<task>: the tasks the list holds when the wait starts.
@@ -762,6 +818,20 @@ namespace Tiny.Runtime
             try
             {
                 return EvaluateBool(e);
+            }
+            finally
+            {
+                _currentFlow = saved;
+            }
+        }
+
+        internal object EvaluateIn(Flow flow, Expression e)
+        {
+            Flow saved = _currentFlow;
+            Current = flow;
+            try
+            {
+                return Evaluate(e);
             }
             finally
             {

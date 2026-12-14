@@ -256,14 +256,21 @@ Only as a whole statement, and only in a `TinyCoroutine`. In a `TinyMethod` a wa
 ```
 wait Seconds(2)
 wait Frame()
-wait until IsOpen(door)
+wait t                             // a task ends
 wait all a, b
 wait any tasks
-wait UntilChange(a, b)             // the next change of any of them (IChanging)
+wait until IsOpen(door)
+wait until all a, b                // a & b
+wait until any a, b                // a | b
+wait until change x                // x changes
+wait until change all a, b         // each has changed at least once
+wait until change any a, b         // the first change of any of them
 wait Spawn(left, grunt, 10, 0.5)   // a C# coroutine
 ```
 
-- Every pause starts with the `wait` keyword, and nothing else pauses. `wait` takes `until <condition>`, `all <tasks>`, `any <tasks>` (`until`, `all` and `any` are keywords only right after `wait`), or a call of a function that waits: `Seconds`, `Frame` and every C# coroutine the language registers (for example `Changed(state)` and `Raised(event)`). Calling such a function without `wait` is a compile error.
+- Every pause starts with the `wait` keyword, and nothing else pauses. `wait` takes a task, `all <tasks>`, `any <tasks>`, `until <condition>`, `until all / any <conditions>`, `until change <object>`, `until change all / any <objects>`, or a call of a function that waits: `Seconds`, `Frame` and every C# coroutine the language registers (for example `Changed(state)` and `Raised(event)`). Calling such a function without `wait` is a compile error.
+- Several tasks, conditions or objects need `all` or `any`: `wait a, b`, `wait until a, b` and `wait until change a, b` are compile errors. `until`, `all`, `any` and `change` are keywords only in a wait, so they stay usable as names elsewhere.
+- `wait until change x` takes any value. An `IChanging` object changes at its `OnChanged`, without ticking; any other value is read again every frame and has changed when it differs from its value at the start of the wait (a collection by its items).
 - Every expression runs atomically. Waits happen only **between** statements, so the value stack is always empty at a wait point.
 - There are no user-defined functions, so there is no call stack. The full execution state is just **pointer (a statement, possibly inside nested blocks) + variable values + current wait**. Loops add no hidden state: a `for` loop's counter is an ordinary variable, and a `while` loop re-checks its condition each time.
 - The pointer can stop on a loop or `if` header: evaluating its condition counts as one statement for `⏭` Step.
@@ -321,13 +328,14 @@ A new variable declared *above* the pointer gets its initializer evaluated durin
 
 A script can start work that runs next to the main flow. Parallelism is always explicit: a coroutine call **without** `fork` blocks as usual, so a reader can see at a glance what runs in parallel. The forked code is the indented block under `fork`. Two short forms fit on the `fork` line:
 
-- **A single wait:** `task timer = fork wait Seconds(5)`. The task's progress is that wait's progress. An indented block under it may follow, and runs after the wait (its own waits don't count toward the progress). Nothing else can follow `fork` on its line.
-- **`fork loop`:** the loop and its block under it run as the task, until it is stopped or ends itself.
+- **A single wait:** `task timer = fork wait Seconds(5)`. The task's progress is that wait's progress. It is one line: a block under it is a compile error, so for more write `fork` with the wait as the first line of its block. Nothing else can follow `fork` on its line.
+- **A loop:** `fork loop`, `fork while (…)` or `fork for (…)` (every `for` form). The loop and its block under it run as the task, until it is stopped or ends itself.
 
 `stop fork` ends the fork block it is in, also from inside its loops; outside a fork block it is a compile error. `stop a, b` ends those tasks from anywhere (`stop a` inside a's own block is `stop fork`). Stopping a task that already ended does nothing, and stopping a task also stops the forks it started. A stopped task has finished like any other: its progress is 1.
 
 ```
-task limit = fork wait Seconds(runLimit)
+task limit = fork
+	wait Seconds(runLimit)
 	Log("Time ran out")
 task clock = fork loop
 	message.Value = "Time: " + Round(time - start, 1)

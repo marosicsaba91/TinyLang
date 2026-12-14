@@ -440,10 +440,10 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void AOneLineForkTakesItsWaitsProgressThenRunsItsBlock()
+        public void AOneLineForkTakesItsWaitsProgress()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork wait Seconds(2)\n\tLog(\"after\")\n\twait Seconds(1)\nwait all t\nLog(\"done\")");
+            Execution run = lv.Start("task t = fork wait Seconds(2)\nwait all t\nLog(\"done\")");
             run.Tick(0);
             ForkTask task = run.Tasks.Single();
             Assert.That(task.UsesProgress, Is.True);
@@ -451,11 +451,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(task.Progress, Is.EqualTo(0.5f).Within(1e-4f));
             Assert.That(lv.log, Is.Empty);
             run.Tick(1);
-            Assert.That(lv.log, Is.EqualTo(new[] { "after" }));
-            Assert.That(task.Progress, Is.EqualTo(1f)); // the block's own waits don't count
-            Assert.That(task.IsRunning, Is.True);
-            run.Tick(1);
-            Assert.That(lv.log, Is.EqualTo(new[] { "after", "done" }));
+            Assert.That(lv.log, Is.EqualTo(new[] { "done" }));
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
         }
 
@@ -467,6 +463,29 @@ namespace Tiny.Compiler.Tests
             lv.RunAll(run);
             Assert.That(lv.log, Is.EqualTo(new[] { "n 3" }));
             Assert.That(run.Tasks.Single().IsFinished, Is.True);
+        }
+
+        [Test]
+        public void ForkWhileAndForkForRunTheWholeLoop()
+        {
+            Level lv = new();
+            Execution run = lv.Start("int n = 0\ntask t = fork while (n < 3)\n\tn++\n\twait Frame()\nwait t\nLog(\"n \" + n)");
+            lv.RunAll(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "n 3" }), run.Error?.ToString());
+
+            lv = new();
+            run = lv.Start("int sum = 0\ntask t = fork for (int i = 1; i <= 3; i++)\n\tsum += i\n\twait Frame()\nwait t\nLog(\"sum \" + sum)");
+            lv.RunAll(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "sum 6" }), run.Error?.ToString());
+        }
+
+        [Test]
+        public void WaitUntilAllAndAny()
+        {
+            Level lv = new();
+            Execution run = lv.Start("bool a = false\nbool b = false\ntask t = fork\n\twait until any a, b\n\tLog(\"any\")\n\twait until all a, b\n\tLog(\"all\")\nwait Frame()\na = true\nwait Frame()\nb = true\nwait t");
+            lv.RunAll(run);
+            Assert.That(lv.log, Is.EqualTo(new[] { "any", "all" }), run.Error?.ToString());
         }
 
         [Test]

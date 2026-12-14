@@ -239,7 +239,7 @@ namespace Tiny.Compiler
 
         FunctionSymbol AddFunction(string name, FunctionKind kind, bool variadic, TinyType returnType, TinyType[] parameters, bool intrinsic = false)
         {
-            CheckName(name);
+            if (!intrinsic) CheckName(name);
             if (returnType == null) throw new ArgumentNullException(nameof(returnType));
             CheckReturnType(returnType);
             parameters = parameters ?? [];
@@ -320,11 +320,12 @@ namespace Tiny.Compiler
         void AddIntrinsics()
         {
             TinyType task = TinyType.task;
-            // Seconds has a core implementation a language may replace (Unity's ticks with its main loop);
-            // UntilChange takes objects whose type isChanging (checked by the type checker), over at the first one's change.
+            // Seconds has a core implementation a language may replace (Unity's ticks with its main loop).
             AddFunction("Seconds", FunctionKind.Wait, false, TinyType.@float, [TinyType.@float], true).Named("seconds");
-            AddFunction("UntilChange", FunctionKind.Wait, true, TinyType.@float, [TinyType.any], true).Named("values");
-            // The keyword forms: wait until c, wait all a, b, wait any list.
+            // The keyword forms: wait until c, wait all a, b, wait any list, wait until change all / any a, b.
+            // The change forms have names with a space, so no script or host name can reach them.
+            AddFunction(Parser.changeAll, FunctionKind.Wait, true, TinyType.@float, [TinyType.any], true).Named("values");
+            AddFunction(Parser.changeAny, FunctionKind.Wait, true, TinyType.@float, [TinyType.any], true).Named("values");
             AddFunction("until", FunctionKind.Wait, false, TinyType.@float, [TinyType.@bool], true).Named("condition");
             AddFunction("all", FunctionKind.Wait, true, TinyType.@float, [task], true).Named("tasks");
             AddFunction("all", FunctionKind.Wait, false, TinyType.@float, [ListOf(task)], true).Named("tasks");

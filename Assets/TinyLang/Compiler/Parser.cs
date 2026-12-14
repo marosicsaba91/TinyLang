@@ -572,9 +572,9 @@ namespace Tiny.Compiler
         }
 
         /// <summary>
-        /// The forked code is the indented block under 'fork'. Only a 'loop' or a single wait may follow
-        /// 'fork' on its line: "fork loop" forks the loop and its block, "task t = fork wait Seconds(5)"
-        /// forks the wait (the task's progress is the wait's) and then the block under it, if any.
+        /// The forked code is the indented block under 'fork'. Only a loop or a single wait may follow
+        /// 'fork' on its line: "fork loop" / "fork while (…)" / "fork for (…)" forks the loop and its block,
+        /// "task t = fork wait Seconds(5)" forks only the wait (the task's progress is the wait's).
         /// </summary>
         Expression ParseFork()
         {
@@ -584,9 +584,14 @@ namespace Tiny.Compiler
                 Block body = ParseBlock();
                 return new ForkExpression { Body = body, Span = From(fork) };
             }
-            if (Current.kind == TokenKind.Loop)
+            if (Current.kind is TokenKind.Loop or TokenKind.While or TokenKind.For)
             {
-                Statement loop = ParseLoop();
+                Statement loop = Current.kind switch
+                {
+                    TokenKind.Loop => ParseLoop(),
+                    TokenKind.While => ParseWhile(),
+                    _ => ParseFor(),
+                };
                 var body = new Block { Span = loop.Span };
                 body.Statements.Add(loop);
                 return new ForkExpression { Body = body, Span = From(fork) };
@@ -599,10 +604,15 @@ namespace Tiny.Compiler
                 if (result.Wait != null)
                     body.Statements.Add(new ExpressionStatement { Expression = first, Span = first.Span });
                 else if (!(first is ErrorExpression))
-                    Error(first.Span, "Only a single wait can follow 'fork' on its line, for example: task t = fork wait Seconds(2). Put other code in an indented block under it");
-                if (!AtStatementEnd && result.Wait != null) Error(Current.span, "Nothing more can follow the wait of 'fork' on its line: put the rest in an indented block under it");
+                    Error(first.Span, "Only a loop or a single wait can follow 'fork' on its line, for example: task t = fork wait Seconds(2). Put other code in an indented block under it");
+                if (!AtStatementEnd && result.Wait != null) Error(Current.span, "Nothing more can follow the wait of 'fork' on its line");
                 SkipRestOfStatement();
-                if (AtBlockStart) body.Statements.AddRange(ParseBlock().Statements);
+                if (AtBlockStart)
+                {
+                    if (result.Wait != null)
+                        Error(From(fork), "'fork wait …' is a single line: for more, write 'fork' alone and make the wait the first line of its block");
+                    body.Statements.AddRange(ParseBlock().Statements);
+                }
                 body.Span = From(fork);
                 result.Span = From(fork);
                 return result;
@@ -1102,29 +1112,70 @@ namespace Tiny.Compiler
             }
         }
 
-        /// <summary>Words that are keywords only right after 'wait'.</summary>
-        public static bool IsWaitForm(string word) => word == "until" || word == "all" || word == "any";
+        /// <summary>Words that are keywords only in a wait: until, all, any, change.</summary>
+        public static bool IsWaitForm(string word) => word is "until" or "all" or "any" or "change";
+
+        /// <summary>The intrinsic of "wait until change all …" / "wait until change any …" (and "wait until change x").</summary>
+        public const string changeAll = "change all", changeAny = "change any";
+
+        /// <summary>The current word is the keyword <paramref name="word"/>: what follows it starts a value, so it isn't a name.</summary>
+        bool AtFormWord(string word) =>
+            Current.kind == TokenKind.Identifier && Current.text == word && Peek(1).kind is TokenKind.Identifier or TokenKind.IntLiteral or
+                TokenKind.FloatLiteral or TokenKind.StringLiteral or TokenKind.True or TokenKind.False or TokenKind.OpenParen or
+                TokenKind.OpenBracket or TokenKind.Bang;
 
         /// <summary>
-        /// "wait until c", "wait all a, b" / "wait any list" (a call named by the keyword), or "wait F(…)"
-        /// for a function that waits. The condition and the task list reach to the end of the expression.
+        /// The forms of 'wait', each a call named by its keyword. Tasks: "wait t", "wait all a, b", "wait any a, b"
+        /// (a bare "wait t" is "all" of one task). Conditions: "wait until c", "wait until all a, b" (a &amp; b),
+        /// "wait until any a, b" (a | b). Changes: "wait until change x", "wait until change all a, b",
+        /// "wait until change any a, b". Several values need all or any. Or "wait F(…)" for a function that waits.
         /// </summary>
         Expression ParseWait()
         {
             Token wait = Next();
             CallExpression call;
-            if (Current.kind == TokenKind.Identifier && IsWaitForm(Current.text))
+            if (Current.kind == TokenKind.Identifier && Current.text == "until")
+            {
+                Token until = Next();
+                if (AtFormWord("change"))
+                {
+                    Token change = Next();
+                    bool any = AtFormWord("any");
+                    if (any || AtFormWord("all"))
+                        call = WaitList(any ? changeAny : changeAll, Next(), "an object", true);
+                    else
+                        call = WaitList(changeAny, change, "an object", false);
+                }
+                else if (AtFormWord("all") || AtFormWord("any"))
+                {
+                    Token form = Next();
+                    CallExpression list = WaitList("until", form, "a condition", true);
+                    call = new CallExpression { Name = new(until.text, until.span), Span = list.Span };
+                    if (list.Arguments.Count > 0)
+                    {
+                        Expression condition = list.Arguments[0];
+                        for (int i = 1; i < list.Arguments.Count; i++)
+                        {
+                            Expression right = list.Arguments[i];
+                            condition = WithHeight(new BinaryExpression
+                            {
+                                Operator = form.text == "all" ? BinaryOperator.And : BinaryOperator.Or,
+                                OperatorSpan = form.span,
+                                Left = condition,
+                                Right = right,
+                                Span = TextSpan.Cover(condition.Span, right.Span),
+                            }, condition, right);
+                        }
+                        call.Arguments.Add(condition);
+                    }
+                }
+                else
+                    call = WaitList("until", until, "a condition", false);
+            }
+            else if (AtFormWord("all") || AtFormWord("any"))
             {
                 Token form = Next();
-                call = new CallExpression { Name = new(form.text, form.span) };
-                if (AtStatementEnd || Current.kind == TokenKind.CloseParen)
-                    ReportExpected(form.text == "until" ? "a condition" : "a task");
-                else if (form.text == "until")
-                    call.Arguments.Add(ParseExpression());
-                else
-                    do call.Arguments.Add(ParseExpression()); while (Match(TokenKind.Comma));
-                call.Span = From(form);
-                WithHeight(call, call.Arguments.ToArray());
+                call = WaitList(form.text, form, "a task", true);
             }
             else
             {
@@ -1132,14 +1183,43 @@ namespace Tiny.Compiler
                 call = e as CallExpression;
                 if (call == null)
                 {
-                    if (!(e is ErrorExpression))
-                        Error(e.Span, "'wait' needs until, all, any or a call that waits, for example: wait Seconds(2)");
-                    return new ErrorExpression { Span = From(wait) };
+                    if (e is ErrorExpression) return new ErrorExpression { Span = From(wait) };
+                    // wait t: the call has no keyword of its own, so its name is empty where the task starts.
+                    call = new CallExpression { Name = new("all", new(e.Span.Start, 0, e.Span.Line, e.Span.Column)) };
+                    call.Arguments.Add(e);
+                    if (Current.kind == TokenKind.Comma) SeveralNeedAllOrAny("wait", "tasks");
+                    call.Span = e.Span;
+                    WithHeight(call, e);
                 }
             }
             call.IsWait = true;
             call.Span = TextSpan.Cover(wait.span, call.Span);
             return CheckHeight(call);
+        }
+
+        /// <summary>The values after a wait keyword, as a call named <paramref name="name"/>: a list after all / any, otherwise one.</summary>
+        CallExpression WaitList(string name, Token keyword, string what, bool several)
+        {
+            var call = new CallExpression { Name = new(name, keyword.span) };
+            if (AtStatementEnd || Current.kind == TokenKind.CloseParen)
+                ReportExpected(what);
+            else if (several)
+                do call.Arguments.Add(ParseExpression()); while (Match(TokenKind.Comma));
+            else
+            {
+                call.Arguments.Add(ParseExpression());
+                if (Current.kind == TokenKind.Comma)
+                    SeveralNeedAllOrAny(keyword.text == "change" ? "wait until change" : "wait until", keyword.text == "change" ? "objects" : "conditions");
+            }
+            call.Span = From(keyword);
+            WithHeight(call, call.Arguments.ToArray());
+            return call;
+        }
+
+        void SeveralNeedAllOrAny(string form, string what)
+        {
+            Error(Current.span, $"Several {what}: write {form} all … or {form} any …");
+            SkipRestOfStatement();
         }
 
         Expression ParsePrimary()

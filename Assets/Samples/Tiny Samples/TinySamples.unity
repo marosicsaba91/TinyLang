@@ -20188,7 +20188,7 @@ MonoBehaviour:
   scaledObject: {fileID: 1809}
   label: {fileID: 2031}
   onEvent:
-    code: "link IBool leverA\nlink IBool leverB\nlink IEvent event\nout string message\n\nfork loop\n\twait UntilChange(leverA, leverB)\n\tif (leverA & leverB)\n\t\tmessage = \"Both boxes checked\"\n\t\tinvoke\n\nfork loop\n\twait Raised(event)\n\tmessage = \"Button pressed\"\n\tinvoke"
+    code: "link IBool leverA\nlink IBool leverB\nlink IEvent event\nout string message\n\nfork loop\n\twait until change any leverA, leverB\n\tif (leverA & leverB)\n\t\tmessage = \"Both boxes checked\"\n\t\tinvoke\n\nfork loop\n\twait Raised(event)\n\tmessage = \"Button pressed\"\n\tinvoke"
     refs:
     - name: leverA
       value: {fileID: 1837}
