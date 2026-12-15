@@ -41,6 +41,7 @@ The signature is `UniMethod<PlotLang, float, Vector3>`; the code names its rows 
 | `CurvePresets.cs` | The five starting scripts |
 | `CurvePlotter.cs` | Calls the method once per sample (default 1000) every frame and feeds the LineRenderer |
 | `CurveFollower.cs` | Moves along a plotter's curve at an adjustable speed, optionally facing the tangent |
+| `CSharpCurvePlotter.cs` | The same curves written in plain C#, timed the same way, for comparison |
 | `PlotterHud.cs` | Samples, milliseconds and success per plotter, per frame |
 
 ## Live edits to try
@@ -50,5 +51,8 @@ The signature is `UniMethod<PlotLang, float, Vector3>`; the code names its rows 
    the gaps between the petals.
 3. On the Helix preset, make the radius grow along the helix with `float radius = Lerp(0.2, 2, t)`, or
    make it breathe with `float radius = 1.5 + 0.5 * Sin(time * 2)`.
+
+Each plotter has a **(C#)** clone behind it that computes the same curve in plain C#; the panel lists
+its milliseconds below the TinyLang ones.
 
 Raise **Sample Count** to 5000 and watch the milliseconds per frame grow with it.
