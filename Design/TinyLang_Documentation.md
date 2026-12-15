@@ -28,7 +28,7 @@ public class CombatLang : TinyLang
         TinyLibrary.AddMathBasics(b);                 // Abs Min Max Clamp Sin Lerp Remap PI ...
         TinyLibrary_Unity.AddVectors(b);              // Vector2 / Vector3 value types, v.x v.y v.z, vector math
         TinyLibrary_Unity.AddUnityTime(b);            // time, deltaTime, fixedDeltaTime, unscaledDeltaTime
-        TinyLibrary_Unity.AddLogging(b);              // Log, Warning, Error
+        TinyLibrary_Unity.AddLogging(b);              // Warning, Error (plain output is the log statement)
         b.AddInterface<IStats>();                     // an opaque handle
         b.AddFunction("Attack", (IStats s) => s.Attack);
         b.AddFunction("Armor",  (IStats s) => s.Armor);
@@ -38,15 +38,16 @@ public class CombatLang : TinyLang
 ```
 
 - Registration uses typed lambdas, so there is no runtime reflection or codegen and it is IL2CPP safe.
-- A bare `TinyLang` has no functions, only operators. Function sets are opt-in: `TinyLibrary.AddMathBasics` (`Abs Sign Min Max Clamp Clamp01 Round Floor Ceil Sin Cos Tan Pow Sqrt Lerp Remap`, `PI`, `Deg2Rad` and `Rad2Deg`), `TinyLibrary_Unity.AddVectors` (with the explicit casts `(Vector2) v3` and `(Vector3) v2`), `TinyLibrary_Unity.AddIntVectors` (`Vector2Int` / `Vector3Int`, implicit to the float vectors, back with `(Vector2Int) v`, `Round`, `Floor` or `Ceil`), `TinyLibrary_Unity.AddUnityTime` (`time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime`) and `TinyLibrary_Unity.AddLogging` (`Log`, `Warning`, `Error`). `UniLang` is the ready-made Unity language with all four. `TinyLibrary_Unity.AddColor` and `AddQuaternion` register `Color` and `Quaternion` like the vectors (`(1, 0.5, 0)`; `Euler((0, 90, 0))`). `AddTransform` and `AddCamera` register `Transform` / `Camera` (usable in `link` rows) and their common members (`t.Position = p`, `t.LookAt(target)`, `c.ScreenToWorldPoint(p)`...). Raw fields are lowercase (`v.x`, `c.r`), other members PascalCase (`v.Normalized`, `v.Magnitude`, `t.Scale`); functions of two or more values stay global, like Unity's statics (`Distance(a, b)`, `Lerp`, `MoveTowards`, `Slerp`, `Euler`).
+- A bare `TinyLang` has no functions, only operators. Function sets are opt-in: `TinyLibrary.AddMathBasics` (`Abs Sign Min Max Clamp Clamp01 Round Floor Ceil Sin Cos Tan Pow Sqrt Lerp Remap`, `PI`, `Deg2Rad` and `Rad2Deg`), `TinyLibrary_Unity.AddVectors` (with the explicit casts `(Vector2) v3` and `(Vector3) v2`), `TinyLibrary_Unity.AddIntVectors` (`Vector2Int` / `Vector3Int`, implicit to the float vectors, back with `(Vector2Int) v`, `Round`, `Floor` or `Ceil`), `TinyLibrary_Unity.AddUnityTime` (`time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime`) and `TinyLibrary_Unity.AddLogging` (`Warning`, `Error`; plain output is the `log` statement). `UniLang` is the ready-made Unity language with all four. `TinyLibrary_Unity.AddColor` and `AddQuaternion` register `Color` and `Quaternion` like the vectors (`(1, 0.5, 0)`; `Euler((0, 90, 0))`). `AddTransform` and `AddCamera` register `Transform` / `Camera` (usable in `link` rows) and their common members (`t.Position = p`, `t.LookAt(target)`, `c.ScreenToWorldPoint(p)`...). Raw fields are lowercase (`v.x`, `c.r`), other members PascalCase (`v.Normalized`, `v.Magnitude`, `t.Scale`); functions of two or more values stay global, like Unity's statics (`Distance(a, b)`, `Lerp`, `MoveTowards`, `Slerp`, `Euler`).
 - **Functions, properties and methods, all registered.** A script calls only what the language registered: functions (`Flash(alarm, 3)`), properties (`v.x`, `v.x = 10`) and methods (`t.LookAt(p)`). A member is a function whose first argument is the object: `b.AddProperty("x", (Vector2 v) => v.x, (Vector2 v, float x) => { v.x = x; return v; })` (a struct's setter returns the changed copy; a class's is an `Action`), `b.AddMethod("LookAt", (Transform t, Vector3 p) => t.LookAt(p))`. Nothing is reflected, so a C# refactor only changes the registration.
   - Setting a property of a value type (`v.x = 10`, also `+=` and `++`) changes a copy and stores it back, so the object must be a variable or row: `GetDir().x = 1` is a compile error. A reference type's property can be set on any expression (`mainCamera.FieldOfView = 60`).
   - There are no methods that change a value type in place: `v.Normalized` gives a new vector.
-- **Collections** are built in: `list<T>`, `set<T>` and `map<K, V>` (lowercase, like `int`; any storable type can be an item, collections too). One literal form for all three, typed from its target: `[1, 2, 3]` for a list or set, `["a": 1, "b": 2]` for a map, `[]` for an empty one. They are references like in C# (assignment shares, `==` compares identity) and are C#'s own `List<T>`, `HashSet<T>` and `Dictionary<K, V>` at run time, so `in` / `out` rows and registered functions pass them across directly. Reads: `list[i]`, `map[key]`, `.Count`; methods: list `Add Insert RemoveAt Remove Clear Contains IndexOf`, set `Add Remove Contains Clear`, map `Add Merge ContainsKey Remove Clear`. A map changes, adds and merges in three separate ways: `m[k] = v` only changes a key that is there; `m.Add("c": 3)` or `m.Add(["c": 3, "d": 4])` only adds (all or nothing); `m.Merge("c": 3)`, `m.Merge([…])` or `m.Merge(other)` adds or overwrites. An index out of range, a missing key or a key added twice is a runtime error.
+- **Collections** are built in: `list<T>`, `set<T>` and `map<K, V>` (lowercase, like `int`; any storable type can be an item, collections too). One literal form for all three, typed from its target and marked as a heap allocation (see below): `alloc [1, 2, 3]` for a list or set, `alloc ["a": 1, "b": 2]` for a map, `alloc []` for an empty one, or `reuse [1, 2, 3]` to refill the collection the variable already holds. They are references like in C# (assignment shares, `==` compares identity) and are C#'s own `List<T>`, `HashSet<T>` and `Dictionary<K, V>` at run time, so `in` / `out` rows and registered functions pass them across directly. Reads: `list[i]`, `map[key]`, `.Count`; methods: list `Add Reset AddAll Insert RemoveAt Remove Clear Contains IndexOf`, set `Add Reset AddAll Remove Contains Clear`, map `Add Merge Reset AddAll MergeAll ContainsKey Remove Clear`. `Add`, `Merge` and `Reset` take their items one by one, as many as given and at least one (`a.Add(1, 2, 3)`, `a.Reset(4, 5)`, `m.Add("c": 3, "d": 4)`), so no collection is made for them; `Reset` clears first, and with nothing to add write `Clear()`. A whole collection goes in with `a.AddAll(b)` or `m.MergeAll(other)`. A map changes, adds and merges in three separate ways: `m[k] = v` only changes a key that is there; `m.Add("c": 3, "d": 4)` or `m.AddAll(other)` only adds (all or nothing); `m.Merge("c": 3)` or `m.MergeAll(other)` adds or overwrites. An index out of range, a missing key or a key added twice is a runtime error.
 - **Pairs:** `pair<K, V>` is a built-in read-only value type with `.key` and `.value`, written only `key: value` (`pair<string, int> p = "a": 1`; there is no `(a, b)` or `pair(a, b)` form). The colon binds loosest, so `c ? ("a": 1) : ("b": 2)` needs the parentheses. A `["a": 1]` literal is a list or set of pairs when its target is one.
 - **Strings:** `"..."` with the escapes `\" \\ \n \t \r \0`; a string can span lines (see the statements below).
+- **Heap allocations are marked** (2026-12-15). Everything a script itself makes on the heap is written with `alloc`, or it is a compile error: collection literals (`[]` too), class objects built from `(a, b)` and string building (`+` with a string, `s += …`, `log` of a value that is not a string). One `alloc` covers the whole expression after it: `log alloc "hp: " + hp`. Plain string literals, passing strings around and value types (`Vector2 v = (1, 2)`) need nothing, and neither does what a C# function does inside. `reuse` is for the value of `=` or of a declaration of a variable: `list<int> a = reuse [1, 2, 3]` clears and refills the collection `a` holds (a new one while it holds none), and `Box b = reuse (1, 2)` calls the reset the class registered with its constructor (`.Constructor((float w, float h) => new Box(w, h), (Box b, float w, float h) => b.Set(w, h))`; without one it is a compile error). A string can\x27t be reused. C# functions that take any number of values are registered with a `ReadOnlySpan<T>` parameter (`b.AddFunction("Largest", (ReadOnlySpan<float> v) => …)`, also after one fixed parameter): the call fills a buffer it keeps, so it allocates nothing.
 - Vector literals need no `new`: a bracketed, comma-separated list is typed from its target. `Vector2 v = (5, 5.25)` and `Vector3 p = (1, 2, 3)`. `(5)` stays an ordinary bracketed number. Vectors are not built in: any value type registered with a constructor (`b.AddValueType<Color>().Constructor((float r, float g, float b) => new Color(r, g, b))`) gets literals the same way; `TinyLibrary_Unity.AddVectors` registers Vector2 / Vector3 like that.
-- **Statements:** declarations (`int count = 10`, or `int total += gain`: a compound operator in a declaration works on the value the variable keeps from its last time in scope, or the last run, `default(T)` at first; `int n = n + 1` reads it the same way), assignments (`=`, `+=`, `-=`, `*=`, `/=`, `^=`), increment and decrement (`count++`, `count--`, on `int` and `float` variables only), function calls, waits (5.1), `fork` (5.4), and control flow:
+- **Statements:** declarations (`int count = 10`, or `int total += gain`: a compound operator in a declaration works on the value the variable keeps from its last time in scope, or the last run, `default(T)` at first; `int n = n + 1` reads it the same way), assignments (`=`, `+=`, `-=`, `*=`, `/=`, `^=`), `log value` (the value as text, to the language's `Log(string)`: the Unity console in `UniLang`), increment and decrement (`count++`, `count--`, on `int` and `float` variables only), function calls, waits (5.1), `fork` (5.4), and control flow:
   - `if (…)` / `else if (…)` / `else`
   - `while (…)`, and `loop`, which is `while (true)`
   - `for (int i = 1; i <= n; i++)`, C-style, with the loop variable scoped to the loop.
@@ -55,7 +56,7 @@ public class CombatLang : TinyLang
   - **A statement can go on over several lines.** Its next lines are indented exactly one tab deeper than its first line, all at that level; no other depth is allowed, inside brackets either, so code keeps one look. Under a line that opens a block, a deeper line is the block, except inside that line's still open `(` (`if (a &` / `\tb)` / `\tbody`). A string literal can go on over lines the same way: the line break is part of the text, the indenting tabs are not. In the editor a statement's breakpoint, pointer and value are on its first line.
 
     ```
-    instruction.Value = "Run to the blue marker in " +
+    instruction.Value = alloc "Run to the blue marker in " +
     	runLimit + " seconds"
     ```
   - **Several results:** a C# function returning a tuple (`b.AddFunction("SmoothDamp", (Vector3 c, Vector3 t, Vector3 v, float time) => (next, v))`, 2 to 7 values) gives them all at once, and a script takes them apart at once into existing variables, settable properties or items: `(self.Position, velocity) = SmoothDamp(current, goal, velocity, 0.3)`. Each place gets its value like a plain `=` (int converts to float), left to right. A tuple is never stored: there are no tuple variables or types to write, using such a call anywhere else, or with another count of places, is a compile error. This is TinyLang's way for C# `ref` / `out` parameters: register a lambda that returns them.
@@ -71,7 +72,7 @@ public class CombatLang : TinyLang
   	else
   		odds++
   ```
-- **Expressions:** arithmetic `+ - * / %` and power `^` (binds tighter than `* / %`, right-associative, unary minus binds tighter still: `-2^2` is 4; int `^` int is an int, so `2^-1` is 0 like `1/2`, while `2^-1.0` is 0.5), casts `(int) x` (truncates), `(float) x` and `(T) x` for casts a language registers with `b.AddCast` (bind like unary minus; `float → int` is never implicit), comparison `== != < <= > >=`, logic `&` `|` `!` on `bool` (`&` and `|` short-circuit like C#'s `&&` / `||`, which TinyLang doesn't accept: one form only; there are no bitwise operations), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`"Wave " + wave`). Library functions (opt-in, see section 2) include `Min`, `Max`, `Clamp`, `Abs`, `Round(x)` / `Floor(x)` / `Ceil(x)` (to `int`), `Round(x, digits)`, `Sin`, `Lerp` and `Remap`.
+- **Expressions:** arithmetic `+ - * / %` and power `^` (binds tighter than `* / %`, right-associative, unary minus binds tighter still: `-2^2` is 4; int `^` int is an int, so `2^-1` is 0 like `1/2`, while `2^-1.0` is 0.5), casts `(int) x` (truncates), `(float) x` and `(T) x` for casts a language registers with `b.AddCast` (bind like unary minus; `float → int` is never implicit), comparison `== != < <= > >=`, logic `&` `|` `!` on `bool` (`&` and `|` short-circuit like C#'s `&&` / `||`, which TinyLang doesn't accept: one form only; there are no bitwise operations), and the conditional `c ? a : b`. `+` with a `string` on either side concatenates and converts the other side to text (`alloc "Wave " + wave`: it builds a new string). Library functions (opt-in, see section 2) include `Min`, `Max`, `Clamp`, `Abs`, `Round(x)` / `Floor(x)` / `Ceil(x)` (to `int`), `Round(x, digits)`, `Sin`, `Lerp` and `Remap`.
 - **Scoping:** using a variable before its declaration is a compile error, and so is declaring a variable with the same name as a global (e.g. `link ITimeSetting time` when the language defines `time`). Variables declared inside an `if`, loop or `fork` body are **block-scoped**: they are not visible after the block, and they keep their value when the block is entered again (each loop iteration, and the next run): only an explicit `= value` (or Reset) resets a variable. Shadowing an outer variable inside a block is also a compile error, so a name always means one variable.
 - **Globals are read-only.** Writable globals (shared game state) may come later.
 - **One shared instance per language type** (`TinyLang.Get<T>()`), built on first use.
@@ -336,9 +337,9 @@ A script can start work that runs next to the main flow. Parallelism is always e
 ```
 task limit = fork
 	wait Seconds(runLimit)
-	Log("Time ran out")
+	log "Time ran out"
 task clock = fork loop
-	message.Value = "Time: " + Round(time - start, 1)
+	message.Value = alloc "Time: " + Round(time - start, 1)
 	wait Frame()
 ```
 
@@ -378,7 +379,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 		task r = fork
 			Spawn(right, brute, 2, 1)
 		wait any l, r
-		Log("Brute side first: " + (IsRunning(l) ? "right" : "left"))
+		log alloc "Brute side first: " + (IsRunning(l) ? "right" : "left")
 		stop l, r
 		spawned += 2
 	else if (hardMode & wave % 2 == 0)
@@ -386,7 +387,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 		spawned += 1
 
 	wait all a, b
-	Log("Wave " + wave + " done at " + Round(time - startTime, 1) + " s")
+	log alloc "Wave " + wave + " done at " + Round(time - startTime, 1) + " s"
 	wait Seconds(wave < waveCount ? 3 : 0)
 
 stop fx    // ends the endless alarm loop

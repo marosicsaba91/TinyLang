@@ -4402,7 +4402,7 @@ MonoBehaviour:
   ball: {fileID: 2165}
   label: {fileID: 2171}
   observable:
-    code: "link IFloat health\nfloat ratio = health / 100\nout float size = 0.5 + ratio\nout Color color = Lerp((1, 0.2, 0.2), (0.3, 1, 0.4), ratio)\nout string message = \"HP \" + Round(health)\nif (health <= 0)\n\tmessage = \"Dead\"\nelse if (health < 30)\n\tmessage = \"Critical: \" + Round(health)"
+    code: "link IFloat health\nfloat ratio = health / 100\nout float size = 0.5 + ratio\nout Color color = Lerp((1, 0.2, 0.2), (0.3, 1, 0.4), ratio)\nout string message = alloc \"HP \" + Round(health)\nif (health <= 0)\n\tmessage = \"Dead\"\nelse if (health < 30)\n\tmessage = alloc \"Critical: \" + Round(health)"
     refs:
     - name: health
       value: {fileID: 2179}
@@ -13951,7 +13951,7 @@ MonoBehaviour:
   number: {fileID: 2944}
   label: {fileID: 2912}
   factorize:
-    code: "in int number = 360\nout list<int> factors = []\nint rest = number\nint divisor = 2\nwhile (divisor * divisor <= rest)\n\tif (rest % divisor == 0)\n\t\tfactors.Add(divisor)\n\t\trest = rest / divisor\n\telse\n\t\tdivisor++\nif (rest > 1)\n\tfactors.Add(rest)"
+    code: "in int number = 360\nout list<int> factors = alloc []\nint rest = number\nint divisor = 2\nwhile (divisor * divisor <= rest)\n\tif (rest % divisor == 0)\n\t\tfactors.Add(divisor)\n\t\trest = rest / divisor\n\telse\n\t\tdivisor++\nif (rest > 1)\n\tfactors.Add(rest)"
     refs: []
     visibleLines: 12
     breakpoints: 
@@ -26195,7 +26195,7 @@ MonoBehaviour:
   scaledObject: {fileID: 2023}
   label: {fileID: 2041}
   onEvent:
-    code: "link IEvent hit\nout string message\nint count = 0\n\nwait Raised(hit)\ncount++\nfloat start = time\ntask timer = fork wait Seconds(1)\ntask counter = fork loop\n\twait Raised(hit)\n\tcount++\n\tif (count >= 5)\n\t\tfloat t = time - start\n\t\tmessage = \"Time: \" +  t + \" seconds\"\n\t\tinvoke\n\t\tstop fork\n\nwait any timer, counter\nstop timer, counter "
+    code: "link IEvent hit\nout string message\nint count = 0\n\nwait Raised(hit)\ncount++\nfloat start = time\ntask timer = fork wait Seconds(1)\ntask counter = fork loop\n\twait Raised(hit)\n\tcount++\n\tif (count >= 5)\n\t\tfloat t = time - start\n\t\tmessage = alloc \"Time: \" +  t + \" seconds\"\n\t\tinvoke\n\t\tstop fork\n\nwait any timer, counter\nstop timer, counter "
     refs:
     - name: hit
       value: {fileID: 2014}
