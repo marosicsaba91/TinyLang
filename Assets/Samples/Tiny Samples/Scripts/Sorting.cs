@@ -10,7 +10,7 @@ public class Sorting : MonoBehaviour
 {
 	[SerializeField] RectTransform area;
 	[SerializeField] Slider itemCount;
-	[SerializeField] Slider stepTime;
+	[SerializeField] SliderValueText stepTime;
 	[SerializeField] Dropdown algorithm;
 	[SerializeField] Button solve;
 	[SerializeField] Button shuffle;
@@ -53,9 +53,9 @@ public class Sorting : MonoBehaviour
 	{
 		if (!_solving) return;
 		_time += Time.deltaTime;
-		for (int n = 0; n < maxStepsPerFrame && _time >= stepTime.value && !_done; n++)
+		for (int n = 0; n < maxStepsPerFrame && _time >= stepTime.Value && !_done; n++)
 		{
-			_time -= stepTime.value;
+			_time -= stepTime.Value;
 			_done = Step.Run(_state, this);
 			_steps++;
 		}

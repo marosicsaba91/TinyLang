@@ -19376,7 +19376,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.SliderValueText
   label: {fileID: 3385}
   title: Step time
-  format: 0.00 s
+  format: 0.### s
+  exponent: 2.321928
 --- !u!1 &3408
 GameObject:
   m_ObjectHideFlags: 0
@@ -20029,7 +20030,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.Sorting
   area: {fileID: 3429}
   itemCount: {fileID: 3362}
-  stepTime: {fileID: 3388}
+  stepTime: {fileID: 3407}
   algorithm: {fileID: 3224}
   solve: {fileID: 3412}
   shuffle: {fileID: 3422}
