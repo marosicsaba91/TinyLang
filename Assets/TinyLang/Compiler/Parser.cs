@@ -314,7 +314,7 @@ namespace Tiny.Compiler
         static bool IsKeywordToken(TokenKind k) =>
             k == TokenKind.If || k == TokenKind.Else || k == TokenKind.While || k == TokenKind.For ||
             k == TokenKind.Fork || k == TokenKind.Loop || k == TokenKind.Stop || k == TokenKind.Return || k == TokenKind.Invoke ||
-            k == TokenKind.Break || k == TokenKind.Continue || k == TokenKind.Wait ||
+            k == TokenKind.Break || k == TokenKind.Continue || k == TokenKind.Wait || k == TokenKind.Alloc || k == TokenKind.Reuse || k == TokenKind.Log ||
             k == TokenKind.True || k == TokenKind.False;
 
         // ---- Statements ---------------------------------------------------------------------
@@ -343,6 +343,12 @@ namespace Tiny.Compiler
                     case TokenKind.For: return ParseFor();
                     case TokenKind.Return: return new ReturnStatement { Span = Next().span };
                     case TokenKind.Invoke: return new InvokeStatement { Span = Next().span };
+                    case TokenKind.Log:
+                    {
+                        Next();
+                        Expression value = ParseValue();
+                        return new LogStatement { Value = value, Span = From(first) };
+                    }
                     case TokenKind.Break: return new BreakStatement { Span = Next().span };
                     case TokenKind.Continue: return new ContinueStatement { Span = Next().span };
                     case TokenKind.Else:
@@ -970,6 +976,7 @@ namespace Tiny.Compiler
 
         Expression ParseExpression()
         {
+            if (Current.kind is TokenKind.Alloc or TokenKind.Reuse) return ParseAlloc();
             if (!EnterDepth()) return new ErrorExpression { Span = Current.span };
             try
             {
@@ -979,6 +986,17 @@ namespace Tiny.Compiler
             {
                 _depth--;
             }
+        }
+
+        /// <summary>"alloc e" / "reuse e": the mark covers all of e.</summary>
+        Expression ParseAlloc()
+        {
+            Token mark = Next();
+            Expression e = ParseExpression();
+            if (e.Alloc != AllocKind.None) Error(mark.span, "'alloc' or 'reuse' is written once, before the whole value");
+            e.Alloc = mark.kind == TokenKind.Alloc ? AllocKind.Alloc : AllocKind.Reuse;
+            e.AllocSpan = mark.span;
+            return e;
         }
 
         Expression ParseConditional()
@@ -1046,6 +1064,7 @@ namespace Tiny.Compiler
         Expression ParseUnary()
         {
             Token t = Current;
+            if (t.kind is TokenKind.Alloc or TokenKind.Reuse) return ParseAlloc();
             if (t.kind == TokenKind.Wait) return ParseWait();
             bool cast = IsCast();
             if (!cast && t.kind != TokenKind.Bang && t.kind != TokenKind.Minus) return ParseMembers(ParsePrimary());

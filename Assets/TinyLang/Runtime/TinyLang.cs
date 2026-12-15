@@ -21,6 +21,9 @@ namespace Tiny
 
         public virtual string DisplayName => GetType().Name;
 
+        /// <summary>The text of a script's 'log' statement. UniLang writes it to the Unity console.</summary>
+        public virtual void Log(string text) => Console.WriteLine(text);
+
         public LanguageSchema Schema
         {
             get
@@ -44,6 +47,7 @@ namespace Tiny
                         _types.Clear();
                         throw new InvalidOperationException($"{GetType().Name}.Define failed: {e.Message}", e);
                     }
+                    schema.log = Log;
                     field = schema;
                     return field;
                 }

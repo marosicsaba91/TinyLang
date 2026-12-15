@@ -26,29 +26,29 @@ namespace Tiny
         {
             TinyType i = TinyType.@int, f = TinyType.@float;
 
-            s.AddFunction("Abs", i, i).Named("value").Implement(a => AbsInt((int)a[0]));
-            s.AddFunction("Abs", f, f).Named("value").Implement(a => Math.Abs((float)a[0]));
-            s.AddFunction("Sign", i, i).Named("value").Implement(a => Math.Sign((int)a[0]));
-            s.AddFunction("Sign", f, f).Named("value").Implement(a => float.IsNaN((float)a[0]) ? 0f : (float)Math.Sign((float)a[0]));
-            s.AddFunction("Min", i, i, i).Named("a", "b").Implement(a => Math.Min((int)a[0], (int)a[1]));
-            s.AddFunction("Min", f, f, f).Named("a", "b").Implement(a => Math.Min((float)a[0], (float)a[1]));
-            s.AddFunction("Max", i, i, i).Named("a", "b").Implement(a => Math.Max((int)a[0], (int)a[1]));
-            s.AddFunction("Max", f, f, f).Named("a", "b").Implement(a => Math.Max((float)a[0], (float)a[1]));
-            s.AddFunction("Clamp", i, i, i, i).Named("value", "min", "max").Implement(a => ClampInt((int)a[0], (int)a[1], (int)a[2]));
-            s.AddFunction("Clamp", f, f, f, f).Named("value", "min", "max").Implement(a => ClampFloat((float)a[0], (float)a[1], (float)a[2]));
-            s.AddFunction("Clamp01", f, f).Named("value").Implement(a => ClampFloat((float)a[0], 0, 1));
-            s.AddFunction("Round", f, f, i).Named("value", "digits").Implement(a => Round((float)a[0], (int)a[1]));
-            s.AddFunction("Round", i, f).Named("value").Implement(a => unchecked((int)Math.Round((float)a[0], MidpointRounding.AwayFromZero)));
-            s.AddFunction("Floor", i, f).Named("value").Implement(a => unchecked((int)Math.Floor((float)a[0])));
-            s.AddFunction("Ceil", i, f).Named("value").Implement(a => unchecked((int)Math.Ceiling((float)a[0])));
+            s.AddFunction("Abs", i, i).Named("value").Implement<int, int>(AbsInt);
+            s.AddFunction("Abs", f, f).Named("value").Implement((float v) => Math.Abs(v));
+            s.AddFunction("Sign", i, i).Named("value").Implement((int v) => Math.Sign(v));
+            s.AddFunction("Sign", f, f).Named("value").Implement((float v) => float.IsNaN(v) ? 0f : Math.Sign(v));
+            s.AddFunction("Min", i, i, i).Named("a", "b").Implement((int x, int y) => Math.Min(x, y));
+            s.AddFunction("Min", f, f, f).Named("a", "b").Implement((float x, float y) => Math.Min(x, y));
+            s.AddFunction("Max", i, i, i).Named("a", "b").Implement((int x, int y) => Math.Max(x, y));
+            s.AddFunction("Max", f, f, f).Named("a", "b").Implement((float x, float y) => Math.Max(x, y));
+            s.AddFunction("Clamp", i, i, i, i).Named("value", "min", "max").Implement<int, int, int, int>(ClampInt);
+            s.AddFunction("Clamp", f, f, f, f).Named("value", "min", "max").Implement<float, float, float, float>(ClampFloat);
+            s.AddFunction("Clamp01", f, f).Named("value").Implement((float v) => ClampFloat(v, 0, 1));
+            s.AddFunction("Round", f, f, i).Named("value", "digits").Implement<float, int, float>(Round);
+            s.AddFunction("Round", i, f).Named("value").Implement((float v) => unchecked((int)Math.Round(v, MidpointRounding.AwayFromZero)));
+            s.AddFunction("Floor", i, f).Named("value").Implement((float v) => unchecked((int)Math.Floor(v)));
+            s.AddFunction("Ceil", i, f).Named("value").Implement((float v) => unchecked((int)Math.Ceiling(v)));
 
-            s.AddFunction("Sin", f, f).Named("radians").Implement(a => (float)Math.Sin((float)a[0]));
-            s.AddFunction("Cos", f, f).Named("radians").Implement(a => (float)Math.Cos((float)a[0]));
-            s.AddFunction("Tan", f, f).Named("radians").Implement(a => (float)Math.Tan((float)a[0]));
-            s.AddFunction("Pow", f, f, f).Named("value", "power").Implement(a => (float)Math.Pow((float)a[0], (float)a[1]));
-            s.AddFunction("Sqrt", f, f).Named("value").Implement(a => (float)Math.Sqrt((float)a[0]));
-            s.AddFunction("Lerp", f, f, f, f).Named("start", "end", "t").Implement(a => Lerp((float)a[0], (float)a[1], (float)a[2]));
-            s.AddFunction("Remap", f, f, f, f, f, f).Named("value", "fromMin", "fromMax", "toMin", "toMax").Implement(a => Remap((float)a[0], (float)a[1], (float)a[2], (float)a[3], (float)a[4]));
+            s.AddFunction("Sin", f, f).Named("radians").Implement((float v) => (float)Math.Sin(v));
+            s.AddFunction("Cos", f, f).Named("radians").Implement((float v) => (float)Math.Cos(v));
+            s.AddFunction("Tan", f, f).Named("radians").Implement((float v) => (float)Math.Tan(v));
+            s.AddFunction("Pow", f, f, f).Named("value", "power").Implement((float v, float p) => (float)Math.Pow(v, p));
+            s.AddFunction("Sqrt", f, f).Named("value").Implement((float v) => (float)Math.Sqrt(v));
+            s.AddFunction("Lerp", f, f, f, f).Named("start", "end", "t").Implement<float, float, float, float>(Lerp);
+            s.AddFunction("Remap", f, f, f, f, f, f).Named("value", "fromMin", "fromMax", "toMin", "toMax").Implement<float, float, float, float, float, float>(Remap);
 
             s.AddGlobal("PI", f).Implement(() => (float)Math.PI);
             // Like Unity's Mathf: degrees * Deg2Rad gives radians, radians * Rad2Deg degrees.

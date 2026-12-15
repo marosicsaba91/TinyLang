@@ -5,8 +5,8 @@ using Tiny.Compiler;
 namespace Tiny.Runtime
 {
     /// <summary>
-    /// A successfully checked script, ready to run. Immutable and shared: every run keeps its own
-    /// state in an <see cref="Execution"/>, so one compiled script can back many field instances.
+    /// A successfully checked script, compiled to closures and ready to run. Immutable and shared: every run keeps
+    /// its own state in an <see cref="Execution"/>, so one compiled script can back many field instances.
     /// </summary>
     public sealed class CompiledScript
     {
@@ -22,13 +22,23 @@ namespace Tiny.Runtime
         /// <summary>Every variable, header rows included, in declaration order.</summary>
         public readonly IReadOnlyList<VariableSymbol> variables;
 
-        static VariableSymbol[] NoLocals => [];
+        // Every variable has a fixed slot in the runs' value stores.
+        readonly Dictionary<VariableSymbol, int> _slots = new();
+        readonly List<VariableSymbol> _slotSymbols = new();
+        internal VariableSymbol[] slotSymbols;
+        /// <summary>The slots of the code's own variables (not the rows).</summary>
+        internal int[] localSlots;
+        /// <summary>The slots of the block variables (scope depth above 0): what a fork copies.</summary>
+        internal int[] blockSlots;
+        internal int[] rowSlots;
+        internal HeaderRow[] rows;
 
-        // Variables declared directly in each scope. They are reset to default(T) each time the
-        // scope is entered (so loop bodies get fresh variables) and dropped when it is left.
-        readonly Dictionary<Block, VariableSymbol[]> _blockLocals = new();
-        readonly Dictionary<ForStatement, VariableSymbol[]> _forLocals = new();
-        internal readonly VariableSymbol[] rootLocals;
+        internal BlockCode root;
+        internal readonly Dictionary<Block, BlockCode> blocks = new();
+        internal readonly Dictionary<Statement, StatementCode> statements = new();
+        internal readonly Dictionary<ForkExpression, ForkCode> forks = new();
+        internal readonly Dictionary<HeaderRow, Func<Execution, object>> rowDefaults = new();
+        internal int frameCount, waitCount, forkCount;
 
         CompiledScript(CompileResult result, LanguageSchema language, ScriptKind kind, string source)
         {
@@ -39,13 +49,43 @@ namespace Tiny.Runtime
             this.kind = kind;
             inputs = result.Inputs;
             outputs = result.Outputs;
-            var inRows = new List<HeaderRow>();
-            var outRows = new List<HeaderRow>();
+            List<HeaderRow> inRows = new(), outRows = new(), all = new();
             foreach (HeaderRow row in script.Header)
-                if (row.Symbol != null) (row.IsOutput ? outRows : inRows).Add(row);
+            {
+                if (row.Symbol == null) continue;
+                (row.IsOutput ? outRows : inRows).Add(row);
+                all.Add(row);
+            }
             inputRows = inRows;
             outputRows = outRows;
-            rootLocals = CollectLocals(script.Statements);
+            rows = [.. all];
+
+            foreach (VariableSymbol v in variables) SlotOf(v);
+            new ScriptCompiler(this).Compile();
+            slotSymbols = [.. _slotSymbols];
+            rowSlots = new int[rows.Length];
+            for (int i = 0; i < rows.Length; i++) rowSlots[i] = _slots[rows[i].Symbol];
+            List<int> locals = new(), deep = new();
+            for (int s = 0; s < slotSymbols.Length; s++)
+            {
+                if (slotSymbols[s].kind == VariableKind.Local) locals.Add(s);
+                if (slotSymbols[s].scopeDepth > 0) deep.Add(s);
+            }
+            localSlots = [.. locals];
+            blockSlots = [.. deep];
+        }
+
+        internal int SlotCount => slotSymbols.Length;
+
+        /// <summary>A variable's slot (given one while compiling), or -1 for a variable of other code.</summary>
+        internal int SlotOf(VariableSymbol v)
+        {
+            if (_slots.TryGetValue(v, out int s)) return s;
+            if (slotSymbols != null) return -1;
+            s = _slotSymbols.Count;
+            _slots.Add(v, s);
+            _slotSymbols.Add(v);
+            return s;
         }
 
         /// <summary>
@@ -70,57 +110,6 @@ namespace Tiny.Runtime
             return new(result, language, kind, null);
         }
 
-        internal VariableSymbol[] LocalsOf(Block block) =>
-            block != null && _blockLocals.TryGetValue(block, out VariableSymbol[] v) ? v : NoLocals;
-
-        internal VariableSymbol[] LocalsOf(ForStatement loop) =>
-            _forLocals.TryGetValue(loop, out VariableSymbol[] v) ? v : NoLocals;
-
-        VariableSymbol[] CollectLocals(List<Statement> statements)
-        {
-            var locals = new List<VariableSymbol>();
-            foreach (Statement s in statements)
-            {
-                if (s is VariableDeclaration d && d.Symbol != null) locals.Add(d.Symbol);
-                Visit(s);
-            }
-            return locals.Count == 0 ? NoLocals : [.. locals];
-        }
-
-        void VisitBlock(Block b)
-        {
-            if (b != null && !_blockLocals.ContainsKey(b)) _blockLocals.Add(b, CollectLocals(b.Statements));
-        }
-
-        void Visit(Statement s)
-        {
-            switch (s)
-            {
-                case IfStatement i:
-                    foreach (IfBranch br in i.Branches) VisitBlock(br.Body);
-                    VisitBlock(i.Else);
-                    break;
-                case WhileStatement w:
-                    VisitBlock(w.Body);
-                    break;
-                case ForStatement f:
-                    var forLocals = new List<VariableSymbol>();
-                    if (f.Initializer is VariableDeclaration d && d.Symbol != null) forLocals.Add(d.Symbol);
-                    if (f.KeySymbol != null) forLocals.Add(f.KeySymbol);
-                    if (f.ValueSymbol != null) forLocals.Add(f.ValueSymbol);
-                    _forLocals[f] = [.. forLocals];
-                    VisitBlock(f.Body);
-                    break;
-                case VariableDeclaration vd when vd.Initializer is ForkExpression fd:
-                    VisitBlock(fd.Body);
-                    break;
-                case Assignment a when a.Value is ForkExpression fa:
-                    VisitBlock(fa.Body);
-                    break;
-                case ExpressionStatement e when e.Expression is ForkExpression fe:
-                    VisitBlock(fe.Body);
-                    break;
-            }
-        }
+        internal StatementCode CodeOf(Statement s) => statements.TryGetValue(s, out StatementCode c) ? c : null;
     }
 }

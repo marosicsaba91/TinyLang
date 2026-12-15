@@ -38,6 +38,9 @@ namespace Tiny.Compiler
     /// </summary>
     public sealed class LanguageSchema
     {
+        /// <summary>Where 'log' writes its text: a TinyLang's Log; on a bare schema, whatever the host sets (nothing by default).</summary>
+        public Action<string> log;
+
         readonly Dictionary<string, TinyType> _types = new();
         readonly Dictionary<string, List<FunctionSymbol>> _functions = new();
         readonly Dictionary<string, GlobalSymbol> _globals = new();
@@ -113,7 +116,10 @@ namespace Tiny.Compiler
             switch (kind)
             {
                 case TypeKind.List:
-                    made.AddMethod("Add", TinyType.@void, [element], true);
+                    // Add(1, 2, 3) and Reset(1, 2, 3) take their items one by one (no list is made for them); AddAll(other) takes a whole one.
+                    made.AddMethod("Add", TinyType.@void, [element], true, variadic: true);
+                    made.AddMethod("Reset", TinyType.@void, [element], true, variadic: true);
+                    made.AddMethod("AddAll", TinyType.@void, [made], true);
                     made.AddMethod("Insert", TinyType.@void, [TinyType.@int, element], true);
                     made.AddMethod("RemoveAt", TinyType.@void, [TinyType.@int], true);
                     made.AddMethod("Remove", TinyType.@void, [element], true);
@@ -121,19 +127,22 @@ namespace Tiny.Compiler
                     made.AddMethod("IndexOf", TinyType.@int, [element], true);
                     break;
                 case TypeKind.Set:
-                    made.AddMethod("Add", TinyType.@void, [element], true);
+                    made.AddMethod("Add", TinyType.@void, [element], true, variadic: true);
+                    made.AddMethod("Reset", TinyType.@void, [element], true, variadic: true);
+                    made.AddMethod("AddAll", TinyType.@void, [made], true);
                     made.AddMethod("Remove", TinyType.@void, [element], true);
                     made.AddMethod("Contains", TinyType.@bool, [element], true);
                     break;
                 default:
                     made.AddMethod("ContainsKey", TinyType.@bool, [key], true);
-                    // map[key] = v only changes a key that is there; Add only adds (a pair, or all the items of a map
-                    // or none); Merge adds or overwrites. Add("F": 23) takes a pair literal.
+                    // map[key] = v only changes a key that is there; Add only adds (all the pairs or none); Merge adds or
+                    // overwrites; Reset clears, then adds. Add("a": 1, "b": 2) takes pair literals; AddAll / MergeAll a whole map.
                     TinyType pair = PairOf(key, element);
-                    made.AddMethod("Add", TinyType.@void, [pair], true);
-                    made.AddMethod("Add", TinyType.@void, [made], true);
-                    made.AddMethod("Merge", TinyType.@void, [pair], true);
-                    made.AddMethod("Merge", TinyType.@void, [made], true);
+                    made.AddMethod("Add", TinyType.@void, [pair], true, variadic: true);
+                    made.AddMethod("Merge", TinyType.@void, [pair], true, variadic: true);
+                    made.AddMethod("Reset", TinyType.@void, [pair], true, variadic: true);
+                    made.AddMethod("AddAll", TinyType.@void, [made], true);
+                    made.AddMethod("MergeAll", TinyType.@void, [made], true);
                     made.AddMethod("Remove", TinyType.@void, [key], true);
                     break;
             }

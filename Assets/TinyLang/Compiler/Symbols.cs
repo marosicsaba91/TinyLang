@@ -143,7 +143,7 @@ namespace Tiny.Compiler
         }
 
         /// <summary>A method is a function whose first parameter is the object.</summary>
-        internal FunctionSymbol AddMethod(string name, TinyType returnType, TinyType[] parameters, bool intrinsic = false, bool isStatic = false)
+        internal FunctionSymbol AddMethod(string name, TinyType returnType, TinyType[] parameters, bool intrinsic = false, bool isStatic = false, bool variadic = false)
         {
             Dictionary<string, List<FunctionSymbol>> methods = isStatic ? _staticMethods : _methods;
             if (!isStatic && _properties.ContainsKey(name)) throw new ArgumentException($"Type '{this.name}' already has a property '{name}'");
@@ -155,7 +155,7 @@ namespace Tiny.Compiler
             foreach (FunctionSymbol f in list)
                 if (SameTypes(f.parameters, all))
                     throw new ArgumentException($"Method {this.name}.{f} is already registered");
-            var fn = new FunctionSymbol(name, returnType, all, FunctionKind.Normal, false, intrinsic);
+            var fn = new FunctionSymbol(name, returnType, all, FunctionKind.Normal, variadic, intrinsic);
             list.Add(fn);
             return fn;
         }
@@ -225,6 +225,8 @@ namespace Tiny.Compiler
         public readonly TinyType[] parameters;
         /// <summary>Optional host data for the interpreter (for example the registered lambda).</summary>
         public object hostData;
+        /// <summary>The registered reset (obj, args…) that "reuse" calls on the object a variable holds, or null.</summary>
+        public object reset;
 
         internal ConstructorSymbol(TinyType type, TinyType[] parameters)
         {

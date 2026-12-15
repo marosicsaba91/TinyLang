@@ -218,6 +218,12 @@ namespace Tiny.Compiler
     /// <summary>`invoke`: a TinyEvent publishes its current outputs to C# (its Invoked event) and goes on.</summary>
     public sealed class InvokeStatement : Statement { }
 
+    /// <summary>`log value`: the value as text, to the language's Log (the Unity console). Text it has to make is marked alloc.</summary>
+    public sealed class LogStatement : Statement
+    {
+        public Expression Value;
+    }
+
     /// <summary>`break`: leaves the innermost loop (while, loop, for, for … in) at once.</summary>
     public sealed class BreakStatement : Statement { }
 
@@ -249,6 +255,20 @@ namespace Tiny.Compiler
         /// vector literal → Vector2 ...). Equals <see cref="Type"/> when there is no conversion.
         /// </summary>
         public TinyType ConvertedType;
+        /// <summary>"alloc" or "reuse" written before this expression (it covers all of it).</summary>
+        public AllocKind Alloc;
+        public TextSpan AllocSpan;
+    }
+
+    /// <summary>
+    /// Every heap allocation a script makes itself is marked: "alloc" makes a new collection, object or string,
+    /// "reuse" refills the collection (or object) the assigned variable holds.
+    /// </summary>
+    public enum AllocKind
+    {
+        None,
+        Alloc,
+        Reuse,
     }
 
     public enum LiteralKind

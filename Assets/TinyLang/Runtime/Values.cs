@@ -4,14 +4,11 @@ using Tiny.Compiler;
 
 namespace Tiny.Runtime
 {
-    // Runtime value representation (boxed, speed is not a goal):
+    // Runtime value representation (compiled code keeps int, float and bool unboxed; these are the boxed forms):
     //   int → int, float → float, bool → bool, string → string (never null),
     //   task → TaskHandle (null = a finished task), Reference → the host object (null = none),
     //   List / Set / Map → C#'s List<T> / HashSet<T> / Dictionary<K, V> (see Collections; never null),
     //   Value (Vector2, Color...) → whatever the host constructor returns, Enum → the boxed C# enum.
-
-    /// <summary>A registered function, operator or constructor. Arguments arrive already converted to the parameter types. Returns null for void.</summary>
-    public delegate object HostFunction(object[] args);
 
     /// <summary>A pair&lt;K, V&gt;: a key and a value that can't change. Equal when both parts are.</summary>
     public readonly struct TinyPair : IEquatable<TinyPair>
@@ -28,9 +25,6 @@ namespace Tiny.Runtime
         public override bool Equals(object obj) => obj is TinyPair p && Equals(p);
         public override int GetHashCode() => (key?.GetHashCode() ?? 0) * 31 + (value?.GetHashCode() ?? 0);
     }
-
-    /// <summary>Reads a global's current value.</summary>
-    public delegate object HostGetter();
 
     /// <summary>
     /// A forked task. Placeholder for the fork step: in a TinyMethod no task can be started, so every
@@ -51,9 +45,9 @@ namespace Tiny.Runtime
         {
             switch (t.kind)
             {
-                case TypeKind.Bool: return false;
-                case TypeKind.Int: return 0;
-                case TypeKind.Float: return 0f;
+                case TypeKind.Bool: return Boxes.False;
+                case TypeKind.Int: return Boxes.ZeroInt;
+                case TypeKind.Float: return Boxes.ZeroFloat;
                 case TypeKind.String: return "";
                 case TypeKind.Value:
                 case TypeKind.Enum: return t.defaultValue;
@@ -105,23 +99,8 @@ namespace Tiny.Runtime
             }
         }
 
-        public static FunctionSymbol Implement(this FunctionSymbol function, HostFunction implementation)
-        {
-            function.hostData = implementation;
-            return function;
-        }
-
-        public static ConstructorSymbol Implement(this ConstructorSymbol constructor, HostFunction implementation)
-        {
-            constructor.hostData = implementation;
-            return constructor;
-        }
-
-        public static GlobalSymbol Implement(this GlobalSymbol global, HostGetter getter)
-        {
-            global.hostData = getter;
-            return global;
-        }
+        /// <summary>An int or float value as a float.</summary>
+        public static float ToFloat(object v) => v is int i ? i : (float)v;
     }
 
     /// <summary>How values turn into text for string '+' (and, later, the Inspector's value column).</summary>

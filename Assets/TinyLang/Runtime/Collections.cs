@@ -41,6 +41,13 @@ namespace Tiny.Runtime
             return made;
         }
 
+        static void Clear(object c)
+        {
+            if (c is IList list) list.Clear();
+            else if (c is IDictionary map) map.Clear();
+            else Ops(c).Clear(c);
+        }
+
         public static int Count(object c)
         {
             switch (c)
@@ -56,7 +63,7 @@ namespace Tiny.Runtime
             if (c is IList list)
             {
                 int i = (int)index;
-                CheckIndex(list, i, span);
+                CheckIndex(list.Count, i, span);
                 return list[i];
             }
             var map = (IDictionary)c;
@@ -65,21 +72,13 @@ namespace Tiny.Runtime
         }
 
         /// <summary>list[i] = value (i must exist) or map[key] = value (adds or replaces).</summary>
-        /// <summary>A map's items taken first, so m.Merge(m) doesn't change what it goes over.</summary>
-        static List<DictionaryEntry> Copy(IDictionary map)
-        {
-            var list = new List<DictionaryEntry>();
-            foreach (DictionaryEntry e in map) list.Add(e);
-            return list;
-        }
-
         /// <summary>list[i] = v or map[key] = v: only an index or a key that is there (a map adds with Add or Merge).</summary>
         public static void Set(object c, object index, object value, TinyType type, TextSpan span)
         {
             if (c is IList list)
             {
                 int i = (int)index;
-                CheckIndex(list, i, span);
+                CheckIndex(list.Count, i, span);
                 list[i] = value;
                 return;
             }
@@ -89,10 +88,10 @@ namespace Tiny.Runtime
             map[index] = value;
         }
 
-        static void CheckIndex(IList list, int i, TextSpan span)
+        internal static void CheckIndex(int count, int i, TextSpan span)
         {
-            if (i < 0 || i >= list.Count)
-                throw new TinyRuntimeException(span, $"Index {i} is out of range: the list has {list.Count} item{(list.Count == 1 ? "" : "s")}");
+            if (i < 0 || i >= count)
+                throw new TinyRuntimeException(span, $"Index {i} is out of range: the list has {count} item{(count == 1 ? "" : "s")}");
         }
 
         public static void AddToSet(object set, object item) => Ops(set).Add(set, item);
@@ -112,29 +111,28 @@ namespace Tiny.Runtime
         public static string KeyToText(TinyType type, object key) =>
             type.kind == TypeKind.Enum ? type.EnumNames[Array.IndexOf(type.enumValues, key)] : Convert.ToString(key, System.Globalization.CultureInfo.InvariantCulture);
 
-        /// <summary>A collection method (Add, Remove, Contains...): args[0] is the collection.</summary>
-        public static object Call(FunctionSymbol fn, object[] args, TextSpan span)
+        /// <summary>A collection method (Add, Remove, Contains...) on <paramref name="c"/>, with its arguments a and b.</summary>
+        internal static object Call(FunctionSymbol fn, object c, object a, object b, TextSpan span)
         {
-            object c = args[0];
-            object a = args.Length > 1 ? args[1] : null;
             switch (c)
             {
                 case IList list:
                     switch (fn.name)
                     {
-                        case "Add": list.Add(a); return null;
+                        case "Add":
+                        case "Reset": list.Add(a); return null;
                         case "Insert":
                             int at = (int)a;
                             if (at < 0 || at > list.Count)
                                 throw new TinyRuntimeException(span, $"Index {at} is out of range: Insert takes 0 to {list.Count}");
-                            list.Insert(at, args[2]);
+                            list.Insert(at, b);
                             return null;
                         case "RemoveAt":
-                            CheckIndex(list, (int)a, span);
+                            CheckIndex(list.Count, (int)a, span);
                             list.RemoveAt((int)a);
                             return null;
                         case "Remove": list.Remove(a); return null;
-                        case "Contains": return list.Contains(a);
+                        case "Contains": return Boxes.Of(list.Contains(a));
                         case "IndexOf": return list.IndexOf(a);
                         case "Clear": list.Clear(); return null;
                     }
@@ -142,27 +140,14 @@ namespace Tiny.Runtime
                 case IDictionary map:
                     switch (fn.name)
                     {
-                        case "ContainsKey": return map.Contains(a);
+                        case "ContainsKey": return Boxes.Of(map.Contains(a));
                         case "Add" when a is TinyPair pair:
                             if (map.Contains(pair.key))
                                 throw new TinyRuntimeException(span, $"The map already has the key {Item(pair.key, fn.parameters[0].KeyType)}: change it with [ ] or Merge");
                             map[pair.key] = pair.value;
                             return null;
-                        case "Add":
-                        {
-                            // All or nothing: no key may be there yet.
-                            var items = (IDictionary)a;
-                            foreach (object k in items.Keys)
-                                if (map.Contains(k))
-                                    throw new TinyRuntimeException(span, $"The map already has the key {Item(k, fn.parameters[0].KeyType)}: nothing was added. Change it with [ ] or Merge");
-                            foreach (DictionaryEntry item in Copy(items)) map[item.Key] = item.Value;
-                            return null;
-                        }
-                        case "Merge" when a is TinyPair pair:
+                        case "Reset" or "Merge" when a is TinyPair pair:
                             map[pair.key] = pair.value;
-                            return null;
-                        case "Merge":
-                            foreach (DictionaryEntry item in Copy((IDictionary)a)) map[item.Key] = item.Value;
                             return null;
                         case "Remove": map.Remove(a); return null;
                         case "Clear": map.Clear(); return null;
@@ -172,9 +157,10 @@ namespace Tiny.Runtime
                     SetOps set = Ops(c);
                     switch (fn.name)
                     {
-                        case "Add": set.Add(c, a); return null;
+                        case "Add":
+                        case "Reset": set.Add(c, a); return null;
                         case "Remove": set.Remove(c, a); return null;
-                        case "Contains": return set.Contains(c, a);
+                        case "Contains": return Boxes.Of(set.Contains(c, a));
                         case "Clear": set.Clear(c); return null;
                     }
                     break;
@@ -182,21 +168,42 @@ namespace Tiny.Runtime
             throw new TinyRuntimeException(span, $"'{fn.name}' has no implementation");
         }
 
-        /// <summary>A copy of the items (a map's keys and values), for a 'for … in' loop: changing the collection doesn't change the loop.</summary>
+        /// <summary>list.Contains(x) or set.Contains(x).</summary>
+        internal static bool Contains(object c, object item) =>
+            c is IList list ? list.Contains(item) : c is IDictionary map ? map.Contains(item) : Ops(c).Contains(c, item);
+
+        /// <summary>A collection method (Add, Remove, Contains...): args[0] is the collection (for tools: it boxes).</summary>
+        public static object Call(FunctionSymbol fn, object[] args, TextSpan span)
+        {
+            if (!fn.isVariadic) return Call(fn, args[0], args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null, span);
+            if (fn.name == "Reset") Clear(args[0]);
+            for (int i = 1; i < args.Length; i++) Call(fn, args[0], args[i], null, span);
+            return null;
+        }
+
+        /// <summary>A copy of the items (a map's keys and values) (for tools).</summary>
         public static object[] Snapshot(object c, bool pairs)
         {
-            var all = new List<object>();
-            if (c is IDictionary map)
-                foreach (DictionaryEntry e in map) all.Add(pairs ? new TinyPair(e.Key, e.Value) : e.Key);
-            else
-                foreach (object item in (IEnumerable)c) all.Add(item);
+            List<object> all = new();
+            Snapshot(c, pairs, all);
             return all.ToArray();
+        }
+
+        /// <summary>A copy of the items (a map's keys or pairs) into <paramref name="into"/>, for a 'for … in' loop: changing the collection doesn't change the loop.</summary>
+        internal static void Snapshot(object c, bool pairs, List<object> into)
+        {
+            into.Clear();
+            if (c is IDictionary map)
+                foreach (DictionaryEntry e in map) into.Add(pairs ? new TinyPair(e.Key, e.Value) : e.Key);
+            else
+                foreach (object item in (IEnumerable)c) into.Add(item);
         }
 
         /// <summary>[1, 2, 3] or ["a": 1, "b": 2]: strings in quotes, like the literals.</summary>
         public static string Text(object c, TinyType type)
         {
-            var sb = new StringBuilder("[");
+            StringBuilder sb = TextBuilder.Rent();
+            sb.Append('[');
             if (c is IDictionary map)
             {
                 foreach (DictionaryEntry e in map)
@@ -213,7 +220,7 @@ namespace Tiny.Runtime
                     sb.Append(Item(item, type.ElementType));
                 }
             }
-            return sb.Append(']').ToString();
+            return TextBuilder.Release(sb.Append(']'));
         }
 
         internal static string Item(object value, TinyType type) =>

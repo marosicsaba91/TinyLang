@@ -7,9 +7,6 @@ using Tiny.Compiler;
 
 namespace Tiny.Runtime
 {
-    /// <summary>Makes the wait of a registered wait function from its (already converted) arguments.</summary>
-    public delegate TinyWait WaitStart(object[] args);
-
     /// <summary>What <see cref="Execution.Gate"/> allows when a wait wants to resume its script.</summary>
     public enum ResumeGate
     {
@@ -26,12 +23,14 @@ namespace Tiny.Runtime
     /// the script is woken: it subscribes to an event (<see cref="IChanging"/>, a host callback...) or asks for
     /// ticks (<see cref="StartTicking"/>). <see cref="Complete"/> resumes the script at once, inside the
     /// call that completed it. Waits happen only between statements, so the pointer stays on the wait statement.
+    /// The core's waits are made once per wait site of a run and started again each time.
     /// </summary>
     public abstract class TinyWait
     {
         TinyTicker _ticker;
         bool _released, _beginning;
         internal Flow flow;
+        internal WaitSite site;
 
         /// <summary>The run whose flow waits.</summary>
         public Execution Run { get; private set; }
@@ -41,12 +40,16 @@ namespace Tiny.Runtime
         /// <summary>Completed: the flow moves on as soon as its run may resume.</summary>
         public bool IsOver { get; private set; }
 
-        internal void Attach(Execution run, Flow waiting, Statement statement, CallExpression call)
+        internal void Attach(Execution run, Flow waiting, WaitSite at)
         {
             Run = run;
             flow = waiting;
-            Statement = statement;
-            Call = call;
+            site = at;
+            Statement = at?.statement;
+            Call = at?.call;
+            IsOver = false;
+            _released = false;
+            _ticker = null;
         }
 
         internal void Start()
@@ -160,7 +163,9 @@ namespace Tiny.Runtime
     public sealed class TinyTicker
     {
         readonly List<TinyWait> _waits = new();
+        readonly List<TinyWait> _round = new();
         readonly List<Execution> _deferred = new();
+        readonly List<Execution> _resuming = new();
         bool _ticking;
 
         public int Count => _waits.Count;
@@ -179,32 +184,43 @@ namespace Tiny.Runtime
         public void Tick(float deltaTime)
         {
             if (_ticking) return;
-            TinyWait[] round = _waits.ToArray();
+            _round.Clear();
+            _round.AddRange(_waits);
             _ticking = true;
             try
             {
-                foreach (TinyWait w in round)
+                foreach (TinyWait w in _round)
                     if (w.RegisteredTicker == this && w.Run.MayTick()) w.TickSafe(deltaTime);
             }
             finally
             {
                 _ticking = false;
+                _round.Clear();
             }
-            Execution[] runs = _deferred.ToArray();
+            _resuming.Clear();
+            _resuming.AddRange(_deferred);
             _deferred.Clear();
-            foreach (Execution run in runs) run.Advance();
+            foreach (Execution run in _resuming) run.Advance();
+            _resuming.Clear();
         }
     }
 
     /// <summary>wait Seconds(t): scaled time from the ticker, frozen while the run is paused or held.</summary>
     public class SecondsWait : TinyWait
     {
-        public float Duration { get; }
+        public float Duration { get; private set; }
         public float Elapsed { get; internal set; }
 
         public SecondsWait(float seconds)
         {
             Duration = seconds;
+        }
+
+        /// <summary>Starts it over for another wait of <paramref name="seconds"/> (a wait made once and reused).</summary>
+        public void Restart(float seconds)
+        {
+            Duration = seconds;
+            Elapsed = 0;
         }
 
         protected internal override void Begin()
@@ -239,7 +255,7 @@ namespace Tiny.Runtime
         public override string Describe() => "wait Seconds " + Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + "/" + ValueText.Float(Duration) + " s";
     }
 
-    /// <summary>Over at the next tick: Unity's wait Frame(), and the yield of a run that used up its steps.</summary>
+    /// <summary>Over at the next tick: wait Frame(), and the yield of a run that used up its steps.</summary>
     public class NextTickWait : TinyWait
     {
         protected internal override void Begin() => StartTicking();
@@ -258,27 +274,29 @@ namespace Tiny.Runtime
         readonly List<VariableSymbol> _vars = new();
         readonly List<VariableSymbol> _sourceVars = new();
         readonly List<IChanging> _sources = new();
+        readonly Action _changed;
         CallExpression _analyzed;
         bool _tasks, _poll, _dirty;
+
+        public UntilWait() => _changed = Changed;
 
         /// <summary>The condition's value at the last check.</summary>
         public bool LastCondition { get; private set; }
 
-        Expression Condition => Call.Arguments[0];
-
         protected internal override void Begin()
         {
-            LastCondition = Run.EvaluateBoolIn(flow, Condition);
+            _dirty = false;
+            LastCondition = Run.EvaluateIn(flow, site.condition);
             if (LastCondition)
             {
                 Complete();
                 return;
             }
             Run.watchers.Add(this);
-            Listen();
+            Listen(true);
         }
 
-        void Listen()
+        void Listen(bool begin)
         {
             if (_analyzed != Call)
             {
@@ -286,21 +304,21 @@ namespace Tiny.Runtime
                 _vars.Clear();
                 _sourceVars.Clear();
                 _tasks = _poll = false;
-                Walk(Condition);
-                if (_poll) StartTicking();
+                Walk(Call.Arguments[0]);
             }
+            if (begin && _poll) StartTicking();
             Unsubscribe();
             foreach (VariableSymbol v in _sourceVars)
                 if (Run.ReadIn(flow, v) is IChanging c)
                 {
-                    c.OnChanged += Changed;
+                    c.OnChanged += _changed;
                     _sources.Add(c);
                 }
         }
 
         void Unsubscribe()
         {
-            foreach (IChanging c in _sources) c.OnChanged -= Changed;
+            foreach (IChanging c in _sources) c.OnChanged -= _changed;
             _sources.Clear();
         }
 
@@ -330,7 +348,7 @@ namespace Tiny.Runtime
             bool value;
             try
             {
-                value = Run.EvaluateBoolIn(flow, Condition);
+                value = Run.EvaluateIn(flow, site.condition);
             }
             catch (Exception e)
             {
@@ -339,7 +357,7 @@ namespace Tiny.Runtime
             }
             LastCondition = value;
             if (value) Complete();
-            else Listen();
+            else Listen(false);
         }
 
         protected override void End()
@@ -424,30 +442,48 @@ namespace Tiny.Runtime
     /// <summary>
     /// wait until change x / change all a, b / change any a, b. An <see cref="IChanging"/> object changes at its
     /// OnChanged, without ticking; any other value is read again on every tick and has changed when it differs
-    /// from its value at the start (a collection by its items). all: each has changed at least once.
+    /// from its value at the start (a collection by its items).
+    /// all: each has changed at least once.
     /// </summary>
-    sealed class ChangeWait(bool all, object[] values) : TinyWait
+    sealed class ChangeWait : TinyWait
     {
-        readonly List<(IChanging source, Action changed)> _sources = new();
-        object[] _start;
+        readonly List<IChanging> _sources = new();
+        object[] _values, _start;
         bool[] _changed;
+        Action[] _handlers;
+        bool _all;
+
+        internal void Restart(bool all, int count)
+        {
+            _all = all;
+            if (_values != null && _values.Length == count) return;
+            _values = new object[count];
+            _start = new object[count];
+            _changed = new bool[count];
+            _handlers = new Action[count];
+            for (int i = 0; i < count; i++)
+            {
+                int index = i;
+                _handlers[i] = () => Changed(index);
+            }
+        }
+
+        internal object[] Values => _values;
 
         protected internal override void Begin()
         {
-            _changed = new bool[values.Length];
-            _start = new object[values.Length];
-            for (int i = 0; i < values.Length; i++)
+            Array.Clear(_changed, 0, _changed.Length);
+            for (int i = 0; i < _values.Length; i++)
             {
-                if (values[i] is IChanging c)
+                if (_values[i] is IChanging c)
                 {
-                    int index = i;
-                    Action changed = () => Changed(index);
-                    c.OnChanged += changed;
-                    _sources.Add((c, changed));
+                    c.OnChanged += _handlers[i];
+                    _sources.Add(c);
+                    _start[i] = null;
                 }
                 else
                 {
-                    _start[i] = Snapshot(values[i]);
+                    _start[i] = Snapshot(_values[i]);
                     StartTicking();
                 }
             }
@@ -457,8 +493,8 @@ namespace Tiny.Runtime
         {
             try
             {
-                for (int i = 0; i < values.Length; i++)
-                    if (values[i] is not IChanging && !Same(_start[i], Snapshot(Run.EvaluateIn(flow, Call.Arguments[i]))))
+                for (int i = 0; i < _values.Length; i++)
+                    if (_values[i] is not IChanging && !Same(_start[i], Snapshot(Run.EvaluateIn(flow, site.args[i]))))
                         _changed[i] = true;
             }
             catch (Exception e)
@@ -477,13 +513,13 @@ namespace Tiny.Runtime
 
         void Check()
         {
-            if (all ? Array.TrueForAll(_changed, c => c) : Array.Exists(_changed, c => c)) Complete();
+            if (_all ? Array.TrueForAll(_changed, c => c) : Array.Exists(_changed, c => c)) Complete();
         }
 
         static object Snapshot(object value)
         {
             if (value is not ITinyCollection) return value;
-            var items = new List<object>();
+            List<object> items = new();
             foreach (object item in (IEnumerable)value) items.Add(item);
             return items;
         }
@@ -493,7 +529,8 @@ namespace Tiny.Runtime
 
         protected override void End()
         {
-            foreach ((IChanging source, Action changed) in _sources) source.OnChanged -= changed;
+            for (int i = 0; i < _values.Length; i++)
+                if (_values[i] is IChanging c) c.OnChanged -= _handlers[i];
             _sources.Clear();
         }
 
@@ -501,8 +538,11 @@ namespace Tiny.Runtime
     }
 
     /// <summary>wait all / wait any: checked again whenever a task of the run ends.</summary>
-    sealed class JoinWait(bool all, object[] tasks) : TinyWait
+    sealed class JoinWait : TinyWait
     {
+        internal readonly List<object> tasks = new();
+        internal bool all;
+
         protected internal override void Begin()
         {
             if (Done) Complete();
@@ -532,7 +572,7 @@ namespace Tiny.Runtime
                     allDone &= done;
                     anyDone |= done;
                 }
-                return all ? allDone : anyDone || tasks.Length == 0;
+                return all ? allDone : anyDone || tasks.Count == 0;
             }
         }
 
@@ -541,7 +581,7 @@ namespace Tiny.Runtime
         {
             get
             {
-                if (tasks.Length == 0) return 1;
+                if (tasks.Count == 0) return 1;
                 float sum = 0, max = 0;
                 foreach (object t in tasks)
                 {
@@ -549,7 +589,7 @@ namespace Tiny.Runtime
                     sum += p;
                     if (p > max) max = p;
                 }
-                return all ? sum / tasks.Length : max;
+                return all ? sum / tasks.Count : max;
             }
         }
 
@@ -560,7 +600,7 @@ namespace Tiny.Runtime
                 int done = 0;
                 foreach (object t in tasks)
                     if (!(t is TaskHandle h) || !h.IsRunning) done++;
-                return done + "/" + tasks.Length + " done";
+                return done + "/" + tasks.Count + " done";
             }
         }
 
@@ -580,8 +620,11 @@ namespace Tiny.Runtime
         /// <summary>The coroutine's own progress report (yield return a <see cref="ProgressReport"/>), 0 until it reports.</summary>
         public float ReportedProgress { get; private set; }
 
-        internal CoroutineWait(IEnumerator routine)
+        internal void Restart(IEnumerator routine)
         {
+            _stack.Clear();
+            _delay = 0;
+            ReportedProgress = 0;
             if (routine != null) _stack.Push(routine);
         }
 
@@ -692,7 +735,10 @@ namespace Tiny.Runtime
 
         /// <summary>The change-driven waits (until, all, any) checked inside the run.</summary>
         internal readonly List<TinyWait> watchers = new();
+        readonly List<TinyWait> _rechecking = new();
         bool _tasksChanged;
+        /// <summary>The wait object of each wait site, reused each time the site waits.</summary>
+        TinyWait[] _waitObjects;
 
         internal void TasksChanged() => _tasksChanged = true;
 
@@ -700,58 +746,65 @@ namespace Tiny.Runtime
         /// Starts the wait of a wait statement. A wait that is over at once (wait Seconds(0), a true
         /// 'wait until', a coroutine that ends before its first yield, finished tasks) doesn't wait at all.
         /// </summary>
-        void BeginWait(Flow flow, Statement statement, CallExpression call)
+        internal void BeginWait(WaitSite site)
         {
-            FunctionSymbol fn = call.Function;
-            TinyWait wait;
-            if (fn.isIntrinsic && fn.name == "until") wait = new UntilWait();
-            else
-            {
-                object[] args = new object[call.Arguments.Count];
-                for (int i = 0; i < args.Length; i++) args[i] = Evaluate(call.Arguments[i]);
-                wait = MakeWait(fn, args, call);
-            }
-            wait.Attach(this, flow, statement, call);
+            Flow flow = Current;
+            TinyWait wait = MakeWait(site);
+            wait.Attach(this, flow, site);
             flow.Wait = wait;
             wait.Start();
             if (wait.IsOver) flow.Wait = null;
         }
 
-        static TinyWait MakeWait(FunctionSymbol fn, object[] args, CallExpression call)
+        TinyWait MakeWait(WaitSite site)
         {
-            try
+            ref TinyWait reused = ref _waitObjects[site.id];
+            switch (site.kind)
             {
-                switch (fn.hostData)
+                case WaitKind.Until:
+                    return reused ??= new UntilWait();
+                case WaitKind.Seconds:
                 {
-                    case WaitStart start:
-                        return start(args) ?? throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' gave no wait");
-                    case HostFunction routine when fn.kind == FunctionKind.Coroutine:
-                        return new CoroutineWait(routine(args) as IEnumerator);
+                    SecondsWait w = (SecondsWait)(reused ??= new SecondsWait(0));
+                    w.Restart(site.seconds(this));
+                    return w;
                 }
-            }
-            catch (TinyRuntimeException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' failed: {ex.GetType().Name}: {ex.Message}");
-            }
-            if (fn.isIntrinsic)
-                switch (fn.name)
+                case WaitKind.Change:
                 {
-                    case "Seconds":
-                        return new SecondsWait((float)args[0]);
-                    case Parser.changeAll:
-                    case Parser.changeAny:
-                        return new ChangeWait(fn.name == Parser.changeAll, args);
-                    case "all":
-                    case "any":
-                        // all / any of a List<task>: the tasks the list holds when the wait starts.
-                        object[] tasks = args.Length == 1 && args[0] is List<TaskHandle> list ? list.ToArray() : args;
-                        return new JoinWait(fn.name == "all", tasks);
+                    ChangeWait w = (ChangeWait)(reused ??= new ChangeWait());
+                    w.Restart(site.call.Function.name == Parser.changeAll, site.args.Length);
+                    for (int i = 0; i < site.args.Length; i++) w.Values[i] = site.args[i](this);
+                    return w;
                 }
-            throw new TinyRuntimeException(call.Name.Span, $"'{fn.name}' has no implementation in this language");
+                case WaitKind.Join:
+                {
+                    JoinWait w = (JoinWait)(reused ??= new JoinWait());
+                    w.all = site.call.Function.name == "all";
+                    w.tasks.Clear();
+                    // all / any of a List<task>: the tasks the list holds when the wait starts.
+                    if (site.args.Length == 1 && site.args[0](this) is List<TaskHandle> list)
+                        foreach (TaskHandle t in list) w.tasks.Add(t);
+                    else
+                        foreach (Func<Execution, object> arg in site.args) w.tasks.Add(arg(this));
+                    return w;
+                }
+                case WaitKind.Routine:
+                {
+                    CoroutineWait w = (CoroutineWait)(reused ??= new CoroutineWait());
+                    w.Restart(site.routine(this));
+                    return w;
+                }
+                case WaitKind.Reused:
+                {
+                    TinyWait w = reused ??= site.host(this);
+                    site.restart?.Invoke(this, w);
+                    return w;
+                }
+                case WaitKind.Host:
+                    return site.host(this) ?? throw new TinyRuntimeException(site.call.Name.Span, $"'{site.call.Function.name}' gave no wait");
+                default:
+                    throw new TinyRuntimeException(site.call.Name.Span, $"'{site.call.Function.name}' has no implementation in this language");
+            }
         }
 
         /// <summary>A wait is over: the run resumes now, or after the tick that completed it.</summary>
@@ -764,12 +817,12 @@ namespace Tiny.Runtime
         /// <summary>A wait's progress changed: its statement runs again with it.</summary>
         internal void WaitProgressed(TinyWait w)
         {
-            if (_advancing || Status != ExecutionStatus.Running || w.Statement?.WaitCall == null || w.flow.Wait != w) return;
+            if (_advancing || Status != ExecutionStatus.Running || w.site == null || w.flow.Wait != w) return;
             Flow saved = _currentFlow;
             Current = w.flow;
             try
             {
-                RunWaitStatement(w.Statement);
+                w.site.rerun(this);
             }
             catch (Exception e)
             {
@@ -811,41 +864,14 @@ namespace Tiny.Runtime
             }
         }
 
-        internal bool EvaluateBoolIn(Flow flow, Expression e)
+        /// <summary>A compiled expression evaluated as seen from <paramref name="flow"/>.</summary>
+        internal T EvaluateIn<T>(Flow flow, Func<Execution, T> code)
         {
             Flow saved = _currentFlow;
             Current = flow;
             try
             {
-                return EvaluateBool(e);
-            }
-            finally
-            {
-                _currentFlow = saved;
-            }
-        }
-
-        internal object EvaluateIn(Flow flow, Expression e)
-        {
-            Flow saved = _currentFlow;
-            Current = flow;
-            try
-            {
-                return Evaluate(e);
-            }
-            finally
-            {
-                _currentFlow = saved;
-            }
-        }
-
-        internal object ReadIn(Flow flow, VariableSymbol v)
-        {
-            Flow saved = _currentFlow;
-            Current = flow;
-            try
-            {
-                return TryRead(v, out object value) ? value : null;
+                return code(this);
             }
             finally
             {
@@ -857,27 +883,35 @@ namespace Tiny.Runtime
         bool FinishOverWaits()
         {
             bool any = false;
-            foreach (Flow flow in Flows())
+            List<Flow> flows = RentFlows();
+            try
             {
-                if (Status != ExecutionStatus.Running) break;
-                TinyWait w = flow.Wait;
-                if (w == null || !w.IsOver) continue;
-                any = true;
-                flow.Wait = null;
-                Current = flow;
-                try
+                foreach (Flow flow in flows)
                 {
-                    if (w.Statement?.WaitCall != null) RunWaitStatement(w.Statement);
-                    Settle(flow);
+                    if (Status != ExecutionStatus.Running) break;
+                    TinyWait w = flow.Wait;
+                    if (w == null || !w.IsOver) continue;
+                    any = true;
+                    flow.Wait = null;
+                    Current = flow;
+                    try
+                    {
+                        w.site?.rerun(this);
+                        Settle(flow);
+                    }
+                    catch (Exception e)
+                    {
+                        Fail(e, w.Span);
+                    }
+                    finally
+                    {
+                        Current = main;
+                    }
                 }
-                catch (Exception e)
-                {
-                    Fail(e, w.Span);
-                }
-                finally
-                {
-                    Current = main;
-                }
+            }
+            finally
+            {
+                ReturnFlows();
             }
             return any;
         }
@@ -887,26 +921,38 @@ namespace Tiny.Runtime
         {
             bool tasks = _tasksChanged;
             _tasksChanged = false;
+            if (watchers.Count == 0) return false;
             bool over = false;
-            foreach (TinyWait w in watchers.ToArray())
+            _rechecking.Clear();
+            _rechecking.AddRange(watchers);
+            foreach (TinyWait w in _rechecking)
             {
                 if (w.IsOver || Status != ExecutionStatus.Running) continue;
                 w.Recheck(tasks);
                 over |= w.IsOver;
             }
+            _rechecking.Clear();
             return over;
         }
 
         /// <summary>A run that used up its steps without waiting yields to the next tick instead of freezing.</summary>
         void YieldFlows()
         {
-            foreach (Flow flow in Flows())
+            List<Flow> flows = RentFlows();
+            try
             {
-                if (!CanRun(flow)) continue;
-                NextTickWait w = new();
-                w.Attach(this, flow, null, null);
-                flow.Wait = w;
-                w.Start();
+                foreach (Flow flow in flows)
+                {
+                    if (!CanRun(flow)) continue;
+                    NextTickWait w = new();
+                    w.Attach(this, flow, null);
+                    flow.Wait = w;
+                    w.Start();
+                }
+            }
+            finally
+            {
+                ReturnFlows();
             }
         }
 

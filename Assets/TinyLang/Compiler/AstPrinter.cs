@@ -15,6 +15,7 @@ namespace Tiny.Compiler
 
         static void Print(Expression e, StringBuilder sb)
         {
+            if (e != null && e.Alloc != AllocKind.None) sb.Append(e.Alloc == AllocKind.Alloc ? "alloc " : "reuse ");
             switch (e)
             {
                 case null:

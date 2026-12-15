@@ -5,7 +5,8 @@ using Tiny.Compiler;
 namespace Tiny.Runtime
 {
     /// <summary>
-    /// A task started with <c>fork</c>: a green thread of the run that started it. It takes turns with
+    /// A task started with <c>fork</c>: a green thread of the run that started it. One handle per fork site, reused
+    /// each time the fork starts again (a fork starts again only after its last task ended). It takes turns with
     /// the main flow one statement at a time, so two tasks never interleave inside an expression.
     /// </summary>
     public sealed class ForkTask : TaskHandle
@@ -14,22 +15,31 @@ namespace Tiny.Runtime
         /// <summary>The task's flow: its pointer (fork blocks) and its wait.</summary>
         public readonly Flow flow;
         /// <summary>The variable it was assigned to, or the forked function's name.</summary>
-        public readonly string name;
+        public string name { get; private set; }
         /// <summary>The statement with the fork (the Inspector marks its line with ▷ while the task runs).</summary>
         public Statement ForkStatement { get; internal set; }
         public ForkExpression Fork { get; internal set; }
         /// <summary>The task whose fork block started this one, or null for the main code: stopping it stops this too.</summary>
         public ForkTask Parent { get; internal set; }
-        readonly int _runId;
+        int _runId;
+        /// <summary>Counts the starts of this fork site: a task value stored before the latest start reads as finished.</summary>
+        internal int generation;
 
-        internal ForkTask(Execution run, Flow flow, string name, Statement statement, ForkExpression fork)
+        internal ForkTask(Execution run, Flow flow)
         {
             _run = run;
             this.flow = flow;
-            this.name = name;
-            ForkStatement = statement;
-            Fork = fork;
-            _runId = run.RunId;
+        }
+
+        /// <summary>The fork site starts again: this handle now stands for the new task.</summary>
+        internal void Restart(ForkCode code, ForkTask parent)
+        {
+            name = code.name;
+            ForkStatement = code.statement;
+            Fork = code.fork;
+            Parent = parent;
+            _runId = _run.RunId;
+            generation++;
         }
 
         bool Alive => _run.RunId == _runId && _run.Status == ExecutionStatus.Running;
@@ -84,10 +94,14 @@ namespace Tiny.Runtime
     public sealed partial class Execution
     {
         readonly List<ForkTask> _tasks = [];
+        /// <summary>The flows of the tasks this run started, in start order (a fork that starts again moves to the end).</summary>
+        readonly List<Flow> _taskFlows = [];
+        /// <summary>One flow per fork block, made at its first start and reused.</summary>
+        Flow[] _forkFlows;
         Flow _currentFlow;
 
         /// <summary>The flow whose statement is running (variables resolve through it).</summary>
-        Flow Current
+        internal Flow Current
         {
             get => _currentFlow ?? main;
             set => _currentFlow = value;
@@ -96,13 +110,21 @@ namespace Tiny.Runtime
         /// <summary>Every task this run started, in start order (finished and stopped ones included).</summary>
         public IReadOnlyList<ForkTask> Tasks => _tasks;
 
-        /// <summary>The main flow, then every task flow in start order (a snapshot).</summary>
-        List<Flow> Flows()
+        readonly List<List<Flow>> _flowLists = [];
+        int _flowDepth;
+
+        /// <summary>The main flow, then every task flow in start order: a snapshot (reused lists, give it back with <see cref="ReturnFlows"/>).</summary>
+        List<Flow> RentFlows()
         {
-            var flows = new List<Flow>(_tasks.Count + 1) { main };
-            foreach (ForkTask t in _tasks) flows.Add(t.flow);
+            if (_flowDepth == _flowLists.Count) _flowLists.Add([]);
+            List<Flow> flows = _flowLists[_flowDepth++];
+            flows.Clear();
+            flows.Add(main);
+            flows.AddRange(_taskFlows);
             return flows;
         }
+
+        void ReturnFlows() => _flowDepth--;
 
         void StopTasks()
         {
@@ -114,44 +136,56 @@ namespace Tiny.Runtime
         /// block variable visible where it was forked (taken now: each loop iteration's task keeps its
         /// own values).
         /// </summary>
-        /// <param name="variable">The task variable, or null: the fork block's own copy of it already holds the new task.</param>
-        ForkTask StartFork(ForkExpression fork, Statement statement, VariableSymbol variable)
+        internal ForkTask StartFork(ForkCode fork)
         {
-            string name = variable?.name ?? "fork";
+            Flow flow = _forkFlows[fork.id];
             // One pointer per fork block: a fork can't start again while its previous instance runs.
-            foreach (ForkTask t in _tasks)
-                if (t.Fork == fork && t.IsRunning)
-                    throw new TinyRuntimeException(statement.Span,
-                        $"This fork is still running ('{t.name}'): wait for it or Stop it before it starts again, a fork runs only once at a time");
+            if (flow?.Task != null && flow.Task.IsRunning)
+                throw new TinyRuntimeException(fork.statement.Span,
+                    $"This fork is still running ('{flow.Task.name}'): wait for it or Stop it before it starts again, a fork runs only once at a time");
 
             Flow parent = Current;
-            var flow = new Flow
+            if (flow == null)
             {
-                vars = new(),
-                captured = new(),
-            };
-            if (parent.vars != null)
-            {
-                foreach (KeyValuePair<VariableSymbol, object> kv in parent.captured) flow.captured[kv.Key] = kv.Value;
-                foreach (KeyValuePair<VariableSymbol, object> kv in parent.vars) flow.captured[kv.Key] = kv.Value;
+                _forkFlows[fork.id] = flow = new Flow { vars = new Slots(Program.SlotCount), captured = new Slots(Program.SlotCount) };
+                flow.Prepare(Program);
+                flow.Task = new ForkTask(this, flow);
             }
             else
             {
-                foreach (KeyValuePair<VariableSymbol, object> kv in _values)
-                    if (kv.Key.scopeDepth > 0) flow.captured[kv.Key] = kv.Value;
+                flow.Clear();
+                flow.vars.Clear();
+                flow.captured.Clear();
+            }
+            Slots captured = flow.captured;
+            if (parent.vars != null)
+            {
+                for (int s = 0; s < captured.Count; s++)
+                {
+                    if (parent.captured.has[s]) captured.Copy(s, parent.captured);
+                    if (parent.vars.has[s]) captured.Copy(s, parent.vars);
+                }
+            }
+            else
+            {
+                foreach (int s in Program.blockSlots)
+                    if (shared.has[s]) captured.Copy(s, shared);
             }
 
-            var task = new ForkTask(this, flow, name, statement, fork) { Parent = parent.Task };
-            if (variable != null && flow.captured.ContainsKey(variable)) flow.captured[variable] = task;
-            flow.Task = task;
+            ForkTask task = flow.Task;
+            task.Restart(fork, parent.Task);
+            if (fork.variableSlot >= 0 && captured.has[fork.variableSlot]) captured.SetTask(fork.variableSlot, task);
+            _tasks.Remove(task);
             _tasks.Add(task);
+            _taskFlows.Remove(flow);
+            _taskFlows.Add(flow);
 
             Current = flow;
             try
             {
-                if (fork.Body != null)
+                if (fork.body != null)
                 {
-                    PushBlock(flow, fork.Body);
+                    PushBlock(flow, fork.body);
                     Settle(flow);
                 }
             }

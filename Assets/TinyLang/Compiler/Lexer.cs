@@ -28,6 +28,9 @@ namespace Tiny.Compiler
         Return,
         Invoke,
         Wait,
+        Alloc,
+        Reuse,
+        Log,
         True,
         False,
 
@@ -123,6 +126,9 @@ namespace Tiny.Compiler
             { "return", TokenKind.Return },
             { "invoke", TokenKind.Invoke },
             { "wait", TokenKind.Wait },
+            { "alloc", TokenKind.Alloc },
+            { "reuse", TokenKind.Reuse },
+            { "log", TokenKind.Log },
             { "true", TokenKind.True },
             { "false", TokenKind.False },
         };

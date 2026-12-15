@@ -129,6 +129,7 @@ namespace Tiny.Compiler
             CheckSignature(script);
             PopScope();
             CheckForkJoins(script.Statements);
+            Allocations.Check(script, _diagnostics);
             if (_options.Kind == ScriptKind.Event && !Waits(script.Statements, null))
                 Error(script.Statements.Count > 0 ? script.Statements[^1].Span : new(0, 0, 1, 1),
                     "A TinyEvent starts over when its code ends, so every way through it must wait: here it can reach its end without a wait");
@@ -656,6 +657,10 @@ namespace Tiny.Compiler
                     case StopStatement st: CheckStop(st); break;
                     case BreakStatement _: CheckLoopJump(statement, "break"); break;
                     case ContinueStatement _: CheckLoopJump(statement, "continue"); break;
+                    case LogStatement l:
+                        CheckExpression(l.Value);
+                        if (!l.Value.Type.IsError && RequireValue(l.Value)) RequireTyped(l.Value);
+                        break;
                     case InvokeStatement _:
                         if (_options.Kind != ScriptKind.Event) Error(statement.Span, "'invoke' is only allowed in a TinyEvent");
                         break;
