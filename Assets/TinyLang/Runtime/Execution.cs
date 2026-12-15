@@ -406,9 +406,24 @@ namespace Tiny.Runtime
 
         /// <summary>
         /// Asked when the run would finish: true starts it over from the top instead, as one run (a TinyEvent's
-        /// implicit loop while it has subscribers). The variables keep their values; tasks of the round before have ended.
+        /// main loop while broadcasting). The variables keep their values; tasks of the round before have ended.
         /// </summary>
         public Func<bool> Repeats { get; set; }
+
+        /// <summary>A TinyEvent's 'subscribers': how many C# listeners it has.</summary>
+        public int Subscribers { get; private set; }
+
+        /// <summary>Sets <see cref="Subscribers"/>: a 'wait until' that reads it checks again.</summary>
+        internal void SetSubscribers(int count)
+        {
+            if (count == Subscribers) return;
+            Subscribers = count;
+            if (watchers.Count > 0 && Status == ExecutionStatus.Running && Program.script.Subscribers != null)
+            {
+                NotifyWritten(Program.script.Subscribers);
+                Advance();
+            }
+        }
 
         /// <summary>Counts the rounds a <see cref="Repeats"/> run started over.</summary>
         public int Round { get; private set; }
@@ -778,6 +793,7 @@ namespace Tiny.Runtime
         internal object ReadIn(Flow flow, VariableSymbol v)
         {
             if (v.kind == VariableKind.Progress) return flow.Progress;
+            if (v.kind == VariableKind.Subscribers) return Subscribers;
             int s = Slot(v);
             if (s < 0) return null;
             if (flow.vars != null && flow.vars.has[s]) return flow.vars.Get(s, v.type);

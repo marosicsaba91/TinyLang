@@ -80,6 +80,7 @@ namespace Tiny.Compiler
         /// <summary>The forks being checked, innermost last: a use of 'prog' belongs to the innermost.</summary>
         readonly List<ForkExpression> _forks = new();
         VariableSymbol _progress;
+        VariableSymbol _subscribers;
         Script _script;
         /// <summary>The collections of the 'for … in' loops being checked: their bodies can't change them.</summary>
         readonly List<Expression> _iterated = new();
@@ -90,6 +91,9 @@ namespace Tiny.Compiler
 
         /// <summary>The built-in float each flow (the main code and every fork) reports its progress in.</summary>
         public const string ProgressName = "prog";
+
+        /// <summary>A TinyEvent's built-in read-only int: how many C# listeners it has.</summary>
+        public const string SubscribersName = "subscribers";
 
         public readonly List<VariableSymbol> Inputs = new();
         public readonly List<VariableSymbol> Outputs = new();
@@ -122,17 +126,36 @@ namespace Tiny.Compiler
             _script = script;
             _progress = new(ProgressName, TinyType.@float, VariableKind.Progress, new(0, 0, 1, 1), false, 0);
             script.Progress = _progress;
+            if (_options.Kind == ScriptKind.Event)
+            {
+                _subscribers = new(SubscribersName, TinyType.@int, VariableKind.Subscribers, new(0, 0, 1, 1), false, 0) { IsReadOnly = true };
+                script.Subscribers = _subscribers;
+            }
 
             // A row is declared at its own line, like a local: a line above it can't use it yet.
             _scope = new(null);
             foreach (Statement s in script.Statements) CheckStatement(s);
             CheckSignature(script);
             PopScope();
-            CheckForkJoins(script.Statements);
+            List<(ForkExpression fork, VariableSymbol task)> unjoined = CheckForkJoins(script.Statements);
+            if (_options.Kind == ScriptKind.Event) ReportUnjoined(unjoined, "main code");
             Allocations.Check(script, _diagnostics);
             if (_options.Kind == ScriptKind.Event && !Waits(script.Statements, null))
                 Error(script.Statements.Count > 0 ? script.Statements[^1].Span : new(0, 0, 1, 1),
-                    "A TinyEvent starts over when its code ends, so every way through it must wait: here it can reach its end without a wait");
+                    "A TinyEvent starts its main code over after each pass, so every way through it must wait (a wait outside forks): here it can reach its end without one");
+        }
+
+        /// <summary>A TinyEvent waits for its forks explicitly: each needs a task variable that its block waits for (wait all) or stops before it ends.</summary>
+        void ReportUnjoined(List<(ForkExpression fork, VariableSymbol task)> forks, string block)
+        {
+            foreach ((ForkExpression fork, VariableSymbol task) in forks)
+            {
+                TextSpan at = new(fork.Span.Start, 4, fork.Span.Line, fork.Span.Column);
+                if (task == null)
+                    Error(at, "A fork in a TinyEvent needs a task variable, so the " + block + " can wait for it (wait all) before it ends");
+                else
+                    Error(at, $"A TinyEvent's pass ends only when its forks have: wait for '{task.name}' (wait all) or stop it before the {block} ends");
+            }
         }
 
         // ---- A TinyEvent waits on every way through it ---------------------------------------
@@ -144,9 +167,9 @@ namespace Tiny.Compiler
         }
 
         /// <summary>
-        /// True when every way through <paramref name="statements"/> that goes on after them has waited: a wait
-        /// statement, or a fork whose block always waits (the run ends only once its forks have). A loop may run
-        /// no round, except an endless one, which goes on only through a 'break'. A 'return' reached without a wait is an error here.
+        /// True when every way through <paramref name="statements"/> that goes on after them has waited, in the
+        /// main code itself (a wait in a fork doesn't count). A loop may run no round, except an endless one,
+        /// which goes on only through a 'break'. A 'return' reached without a wait is an error here.
         /// </summary>
         bool Waits(List<Statement> statements, LoopExit loop)
         {
@@ -155,9 +178,6 @@ namespace Tiny.Compiler
                 switch (s)
                 {
                     case Statement w when w.WaitCall != null:
-                    case VariableDeclaration { Initializer: ForkExpression { Body: not null } df } when Waits(df.Body.Statements, null):
-                    case Assignment { Value: ForkExpression { Body: not null } af } when Waits(af.Body.Statements, null):
-                    case ExpressionStatement { Expression: ForkExpression { Body: not null } ef } when Waits(ef.Body.Statements, null):
                         return true;
                     case IfStatement i:
                     {
@@ -252,6 +272,11 @@ namespace Tiny.Compiler
                             if (task != null)
                                 Error(s.Span, $"'{(s is BreakStatement ? "break" : "continue")}' would leave the loop's round while the fork of '{task.name}' may still run: wait for it (wait all) or stop it before this line");
                         break;
+                    case ReturnStatement _ when _options.Kind == ScriptKind.Event:
+                        foreach ((ForkExpression _, VariableSymbol task) in pending.Concat(outer))
+                            if (task != null)
+                                Error(s.Span, $"'return' would end the TinyEvent's pass while the fork of '{task.name}' may still run: wait for it (wait all) or stop it before this line");
+                        break;
                     case WhileStatement w:
                         if (w.Body != null) LoopBody(w.Body);
                         break;
@@ -284,7 +309,11 @@ namespace Tiny.Compiler
         void AddFork(List<(ForkExpression fork, VariableSymbol task)> pending, ForkExpression fork, VariableSymbol task)
         {
             // The fork block is its own flow: its loops are checked on their own, and nothing leaks out.
-            if (fork.Body != null) CheckForkJoins(fork.Body.Statements);
+            if (fork.Body != null)
+            {
+                List<(ForkExpression fork, VariableSymbol task)> unjoined = CheckForkJoins(fork.Body.Statements);
+                if (_options.Kind == ScriptKind.Event) ReportUnjoined(unjoined, "fork block");
+            }
             pending.Add((fork, task));
         }
 
@@ -481,7 +510,7 @@ namespace Tiny.Compiler
         {
             for (Scope s = _scope; s != null; s = s.Parent)
                 if (s.Variables.TryGetValue(name, out VariableSymbol v)) return v;
-            return name == ProgressName ? _progress : null;
+            return name == ProgressName ? _progress : name == SubscribersName ? _subscribers : null;
         }
 
         /// <summary>A use of 'prog': it belongs to the innermost fork, or to the main code.</summary>
@@ -564,6 +593,11 @@ namespace Tiny.Compiler
             else if (name.Text == ProgressName)
             {
                 Error(name.Span, "'prog' is built in: the main code and every fork have their own, to report how far they are (0..1)");
+                ok = false;
+            }
+            else if (_subscribers != null && name.Text == SubscribersName)
+            {
+                Error(name.Span, "'subscribers' is built in: how many C# listeners the TinyEvent has");
                 ok = false;
             }
             else if (_schema.FindType(name.Text) != null || LanguageSchema.IsGenericName(name.Text))
@@ -927,7 +961,9 @@ namespace Tiny.Compiler
             if (target == _progress) UseProgress(a.Target.Span);
             if (target.isRef)
                 Error(a.Target.Span, $"'{a.Target.Text}' is a link row: its object is set in the Inspector, and the code can't change it");
-            if (target.IsReadOnly)
+            if (target == _subscribers)
+                Error(a.Target.Span, "'subscribers' counts the TinyEvent's C# listeners, and the code can't change it");
+            else if (target.IsReadOnly)
                 Error(a.Target.Span, $"'{a.Target.Text}' names a part of the loop's pair, and the code can't change it");
             return target.type;
         }

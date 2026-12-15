@@ -46,6 +46,9 @@ namespace Tiny
         /// <summary>How many C# listeners an Observable or Event has (0 for the other kinds).</summary>
         public virtual int ListenerCount => 0;
 
+        /// <summary>A TinyEvent that starts its main code over after each pass (false for the other kinds).</summary>
+        public virtual bool IsBroadcasting => false;
+
         public TinyLang Language => TinyLang.Get(LanguageType);
         public TupleShape InputShape => TupleShape.Of(InputType);
         public TupleShape OutputShape => TupleShape.Of(OutputType);

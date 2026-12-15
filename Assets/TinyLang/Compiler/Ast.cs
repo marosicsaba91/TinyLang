@@ -38,6 +38,8 @@ namespace Tiny.Compiler
         /// <summary>The built-in 'prog' variable (one value per flow at run time).</summary>
         public VariableSymbol Progress;
         /// <summary>The main code (outside the fork blocks) uses 'prog'.</summary>
+        /// <summary>A TinyEvent's built-in 'subscribers' (null in the other kinds).</summary>
+        public VariableSymbol Subscribers;
         public bool UsesProgress;
     }
 

@@ -18,6 +18,7 @@ public class EventBall : MonoBehaviour
 	void Awake()
 	{
 		_size = scaledObject.transform.localScale;
+		onEvent.StartBroadcast(this);
 	}
 	
 	void Update()

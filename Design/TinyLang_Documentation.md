@@ -86,7 +86,7 @@ Two concrete `[Serializable]` generic classes (not abstract), so Unity can seria
 | `TinyMethod<TLang, TIn, TOut>` | to completion in one call | compile error |
 | `TinyCoroutine<TLang, TIn, TOut>` | over frames, can be paused, stepped and edited (section 5) | allowed |
 | `TinyObservable<TLang, TOut>` | to completion, again whenever an IChanging link changes while observed | compile error |
-| `TinyEvent<TLang, TOut>`, `TinyEvent<TLang>` | over frames while observed, starting over when its code ends | allowed |
+| `TinyEvent<TLang, TOut>`, `TinyEvent<TLang>` | over frames while broadcasting (StartBroadcast), starting its main code over after each pass | allowed |
 
 The Unity fields are `TinyUnityMethod`, `TinyUnityCoroutine`, `TinyUnityObservable` and `TinyUnityEvent`, each wrapping the core type.
 
@@ -101,10 +101,11 @@ isOpen.OnChanged += () => door.SetActive(isOpen.Value);
 bool open = isOpen.Value;  isOpen.Recompute();
 trigger.Invoked += o => Debug.Log(o.out1);
 ping.Invoked += OnPing;                                           // void OnPing()
+trigger.StartBroadcast(this);                                     // e.g. in Awake; nothing runs before
 ```
 
 - **Observable.** Pure: a wait, a `fork`, or changing a link (setting its value or a property, calling a method that returns nothing on it) is a compile error. While something listens to `OnChanged` it listens to its IChanging links and runs again at once when one changes; `OnChanged` fires only when the value changed (any tuple element). The first listener makes it run once, so the cached value is fresh; after the last one leaves it stops listening. `Value` is the cached value while observed, otherwise it runs. `Recompute()` always runs. Links that can't tell when they change are read on every run but don't trigger one. Two links that change in one action run it twice.
-- **Event.** Its code is an implicit loop: it starts over each time it ends, so a way through it that can reach the end without a wait is a compile error. `invoke` (a keyword, only in a TinyEvent) raises `Invoked` with the current `out` values, from the main code or a fork. The first listener starts it; after the last one leaves, the current round and its forks finish and it doesn't start over, and a listener that comes back during that round keeps it going (never a second instance). `StartRun()` starts a run unless one goes (handy in Awake); without listeners it halts at the end of that pass. A timer that never halts is a `fork loop` in the code; removing listeners never stops forks. `IsRunning` tells whether it goes. In the Inspector, an Observable's or Event's header ends with an eye and its listener count (`ListenerCount`). A wait that is over at once can't freeze the game: after 10 000 statements without a wait it yields to the next frame.
+- **Event.** Nothing runs until C# calls `StartBroadcast()`. While broadcasting, the main code starts over after each full pass, so every way through the main code must wait (a wait outside forks; `wait Frame()` makes a per-frame loop), and a pass ends only when its forks have: each fork needs a task variable that its block waits for (`wait all t`) or stops before it ends. These are compile errors, nothing is waited for implicitly. `StopBroadcast()` lets the current pass (and its forks) finish; `Stop()` ends it at once. A pass that never ends (`task t = fork loop …` then `wait t`) is a timer that keeps going until stopped. `invoke` (a keyword, only in a TinyEvent) raises `Invoked` with the current `out` values, from the main code or a fork. Listeners neither start nor stop it: the code reads their count as the read-only int `subscribers` (only in events), so `wait until subscribers > 0` pauses it without polling. `IsRunning` tells whether a run goes, `IsBroadcasting` whether it will start over. In the Inspector, an Observable's or Event's header ends with an eye and its listener count (`ListenerCount`), an Event that isn't broadcasting dimmed with "Not broadcasting". A wait that is over at once can't freeze the game: after 10 000 statements without a wait it yields to the next frame.
 
 The compiler enforces the split: a `wait Seconds` / `wait Frame` / `wait until`, a `fork`, or a call to a blocking C# coroutine inside a `TinyMethod` is a compile error (`✕`). So the C# type alone tells the caller whether a call returns at once.
 

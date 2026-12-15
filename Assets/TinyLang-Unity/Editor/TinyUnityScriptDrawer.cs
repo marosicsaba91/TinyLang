@@ -587,7 +587,7 @@ namespace Tiny.Editor
 			float right = headerRect.xMax;
 			ScriptKind kind = m.field.Script.Kind;
 			if (kind == ScriptKind.Observable || kind == ScriptKind.Event)
-				right = DrawListeners(headerRect, right, kind, m.field.Script.ListenerCount);
+				right = DrawListeners(headerRect, right, m.field.Script);
 			if (active)
 			{
 				// The Control row's Play button in small: the state colour with the play icon, and the main
@@ -624,20 +624,38 @@ namespace Tiny.Editor
 				new GUIContent(text, HeaderTip(m, lang)), CodeStyles.Summary);
 		}
 
-		/// <summary>An Observable's or Event's eye and listener count at the header's right end; returns the x left of it.</summary>
-		static float DrawListeners(Rect headerRect, float right, ScriptKind kind, int count)
+		/// <summary>
+		/// An Observable's or Event's eye and listener count at the header's right end, an Event that isn't
+		/// broadcasting dimmed with "Not broadcasting" before it; returns the x left of it.
+		/// </summary>
+		static float DrawListeners(Rect headerRect, float right, TinyScript script)
 		{
+			int count = script.ListenerCount;
+			bool off = script.Kind == ScriptKind.Event && !script.IsBroadcasting;
 			string listeners = count + (count == 1 ? " listener" : " listeners");
-			string tip = kind == ScriptKind.Event
-				? "Event · " + listeners + ".\nRestarts after each full pass while it has a listener; with none it halts at the end of the pass.\nA timer that never halts is a 'fork loop' in the code."
-				: "Observable · " + listeners + ".\nRuns again when a link changes while it has a listener.";
-			GUIContent text = new(count.ToString());
+			string tip = script.Kind == ScriptKind.Observable
+				? "Observable · " + listeners + ".\nRuns again when a link changes while it has a listener."
+				: "Event · " + (off ? "Not broadcasting" : "Broadcasting") + " · " + listeners +
+				  ".\nStartBroadcast() in C# starts it, and its main code starts over after each full pass; StopBroadcast() lets the pass finish, Stop() ends it at once.\nListeners start nothing: the code reads their count as 'subscribers' (wait until subscribers > 0).";
+			GUIContent text = new(off ? "Not broadcasting  " + count : count.ToString());
 			float s = 14, textWidth = CodeStyles.Summary.CalcSize(text).x;
 			Rect r = new(Mathf.Round(right - s - 2 - textWidth - 2), headerRect.y, s + 2 + textWidth, headerRect.height);
+			Color color = GUI.color;
+			if (off) GUI.color = new Color(color.r, color.g, color.b, color.a * 0.5f);
+			float textX = r.x;
+			if (off)
+			{
+				GUIContent label = new("Not broadcasting  ");
+				float w = CodeStyles.Summary.CalcSize(label).x;
+				GUI.Label(new Rect(r.x, r.y, w, r.height), label, CodeStyles.Summary);
+				textX = r.x + w;
+			}
 			Texture eye = Icon("scenevis_visible_hover", null).image;
 			if (eye != null)
-				GUI.DrawTexture(new Rect(r.x, Mathf.Round(r.y + (r.height - s) / 2), s, s), eye, ScaleMode.ScaleToFit);
-			GUI.Label(new Rect(r.x + s + 2, r.y, textWidth, r.height), text, CodeStyles.Summary);
+				GUI.DrawTexture(new Rect(textX, Mathf.Round(r.y + (r.height - s) / 2), s, s), eye, ScaleMode.ScaleToFit);
+			GUIContent number = new(count.ToString());
+			GUI.Label(new Rect(textX + s + 2, r.y, CodeStyles.Summary.CalcSize(number).x, r.height), number, CodeStyles.Summary);
+			GUI.color = color;
 			GUI.Label(r, new GUIContent("", tip));
 			return r.x - 4;
 		}

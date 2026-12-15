@@ -161,9 +161,9 @@ namespace Tiny
     }
 
     /// <summary>
-    /// A serialized, Inspector-editable script that runs over time while something listens, and invokes its
-    /// outputs: the Unity field of a core <see cref="TinyEvent{TLang,TOut}"/>, run by the shared runner.
-    /// <code>[SerializeField] TinyUnityEvent&lt;UniLang, (float out1, bool out2)&gt; trigger;  trigger.Invoked += o => ...;</code>
+    /// A serialized, Inspector-editable script that runs over time and invokes its outputs: the Unity field of a
+    /// core <see cref="TinyEvent{TLang,TOut}"/>, run by the shared runner. Nothing happens until StartBroadcast.
+    /// <code>[SerializeField] TinyUnityEvent&lt;UniLang, (float out1, bool out2)&gt; trigger;  trigger.Invoked += o => ...;  trigger.StartBroadcast(this);</code>
     /// </summary>
     [Serializable]
     public class TinyUnityEvent<TLang, TOut> : TinyUnityScript where TLang : TinyLang, new()
@@ -172,22 +172,26 @@ namespace Tiny
 
         public TinyEvent<TLang, TOut> Event => (TinyEvent<TLang, TOut>)Script;
 
-        /// <summary>See <see cref="TinyEvent{TLang,TOut}.Invoked"/>. A compile error is logged.</summary>
+        /// <summary>See <see cref="TinyEvent{TLang,TOut}.Invoked"/>.</summary>
         public event Action<TOut> Invoked
         {
-            add => Listen(() => Event.Invoked += value);
+            add => Event.Invoked += value;
             remove => Event.Invoked -= value;
         }
 
-        /// <summary>See <see cref="TinyEvent{TLang,TOut}.StartRun"/>, typically in Awake. A compile error is logged.</summary>
-        public void StartRun() => Listen(Event.StartRun);
-
-        /// <summary>Adds a listener; a run it starts is handed to the shared runner, which logs its runtime errors.</summary>
-        protected void Listen(Action add)
+        /// <summary>
+        /// See <see cref="TinyEvent{TLang,TOut}.StartBroadcast"/>. A run it starts is handed to the shared runner
+        /// (stopped when <paramref name="owner"/> is destroyed, held while it is disabled), which logs its runtime
+        /// errors; a compile error is logged.
+        /// </summary>
+        public void StartBroadcast(Object owner = null)
         {
             bool running = Script.Status == ExecutionStatus.Running;
-            if (TryStart(add, null) && !running) Track(null);
+            if (TryStart(Event.StartBroadcast, owner) && !running) Track(owner);
         }
+
+        /// <summary>See <see cref="TinyEvent{TLang,TOut}.StopBroadcast"/>.</summary>
+        public void StopBroadcast() => Event.StopBroadcast();
     }
 
     /// <summary>A <see cref="TinyUnityEvent{TLang,TOut}"/> without outputs: <c>[SerializeField] TinyUnityEvent&lt;UniLang&gt; ping;  ping.Invoked += OnPing;</c></summary>
@@ -198,10 +202,10 @@ namespace Tiny
 
         public new TinyEvent<TLang> Event => (TinyEvent<TLang>)Script;
 
-        /// <summary>See <see cref="TinyEvent{TLang}.Invoked"/>. A compile error is logged.</summary>
+        /// <summary>See <see cref="TinyEvent{TLang}.Invoked"/>.</summary>
         public new event Action Invoked
         {
-            add => Listen(() => Event.Invoked += value);
+            add => Event.Invoked += value;
             remove => Event.Invoked -= value;
         }
     }

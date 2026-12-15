@@ -344,6 +344,8 @@ namespace Tiny.Compiler
         Output,
         Local,
         Progress,
+        /// <summary>A TinyEvent's built-in 'subscribers': how many C# listeners it has, read-only.</summary>
+        Subscribers,
     }
 
     public sealed class VariableSymbol

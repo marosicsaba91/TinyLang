@@ -103,6 +103,7 @@ namespace Tiny.Runtime
         Vars,
         Captured,
         Progress,
+        Subscribers,
     }
 
     /// <summary>
@@ -177,6 +178,7 @@ namespace Tiny.Runtime
         Storage StorageOf(VariableSymbol v)
         {
             if (v.kind == VariableKind.Progress) return Storage.Progress;
+            if (v.kind == VariableKind.Subscribers) return Storage.Subscribers;
             if (_root == null) return Storage.Shared;
             if (_rootOf.TryGetValue(v, out Block r) && r == _root) return Storage.Vars;
             return v.scopeDepth > 0 ? Storage.Captured : Storage.Shared;
@@ -1855,6 +1857,7 @@ namespace Tiny.Runtime
             public Func<X, int> Int()
             {
                 int s = slot;
+                if (storage == Storage.Subscribers) return x => x.Subscribers;
                 if (storage == Storage.Shared) return x => x.shared.cells[s].i;
                 Func<X, Slots> st = Store();
                 return x => st(x).cells[s].i;
@@ -1914,7 +1917,7 @@ namespace Tiny.Runtime
             public Func<X, bool> Has()
             {
                 int s = slot;
-                if (storage == Storage.Progress) return _ => true;
+                if (storage is Storage.Progress or Storage.Subscribers) return _ => true;
                 Func<X, Slots> st = Store();
                 return x => st(x).has[s];
             }

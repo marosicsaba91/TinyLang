@@ -5,15 +5,17 @@ using Tiny.Runtime;
 namespace Tiny
 {
     /// <summary>
-    /// A script that runs over time while something listens, and tells C# when something happened, usable from any
-    /// C# host. It has no inputs. Its code starts over each time it ends (an implicit loop), so every way through it
-    /// must wait (a compile error otherwise). 'invoke' raises <see cref="Invoked"/> with the current out values,
-    /// from the main code or a fork. The first listener (or <see cref="StartRun"/>) starts it; after the last one
-    /// leaves, the current round (its forks too) finishes and it doesn't start over. A listener that comes before
-    /// that keeps it going. A timer that never halts is a 'fork loop' inside the code.
+    /// A script that runs over time and tells C# when something happened, usable from any C# host. It has no inputs.
+    /// <see cref="StartBroadcast"/> starts it; while broadcasting, its main code starts over after each pass, so every
+    /// way through the main code must wait (outside forks), and each fork needs a task variable that is waited for
+    /// before the pass ends (compile errors otherwise). <see cref="StopBroadcast"/> lets the current pass finish;
+    /// <see cref="TinyScript.Stop"/> ends it at once. 'invoke' raises <see cref="Invoked"/> with the current out
+    /// values, from the main code or a fork. Listeners don't start or stop anything: the code reads their count as
+    /// 'subscribers' (wait until subscribers > 0).
     /// <code>
-    /// TinyEvent&lt;TinyLang, int&gt; hits = new("link Counter c\nout int n\nwait UntilChange(c)\nn = c\ninvoke");
+    /// TinyEvent&lt;TinyLang, int&gt; hits = new("link Counter c\nout int n\nwait until change c\nn = c\ninvoke");
     /// hits.Invoked += n => Log(n);
+    /// hits.StartBroadcast();
     /// </code>
     /// Its ticking waits are ticked like a TinyCoroutine's (<see cref="Tick"/>, or a shared ticker). In Unity,
     /// use the serialized TinyUnityEvent field.
@@ -21,6 +23,7 @@ namespace Tiny
     public class TinyEvent<TLang, TOut> : TinyScript<TLang, ValueTuple, TOut> where TLang : TinyLang, new()
     {
         Action<TOut> _invoked;
+        bool _broadcasting;
 
         public TinyEvent() { }
 
@@ -31,38 +34,53 @@ namespace Tiny
 
         public override ScriptKind Kind => ScriptKind.Event;
 
-        /// <summary>Raised by 'invoke' with the out values. Adding a listener starts the code when it doesn't run; a compile error throws an <see cref="InvalidOperationException"/>.</summary>
+        /// <summary>Raised by 'invoke' with the out values.</summary>
         public event Action<TOut> Invoked
         {
             add
             {
                 _invoked += value;
-                StartRun();
+                ListenersChanged();
             }
-            remove => _invoked -= value;
+            remove
+            {
+                _invoked -= value;
+                ListenersChanged();
+            }
         }
 
-        /// <summary>Something listens to <see cref="Invoked"/>: the code starts over when it ends.</summary>
-        public virtual bool IsObserved => _invoked != null;
-
-        /// <summary>How many listeners <see cref="Invoked"/> has.</summary>
+        /// <summary>How many listeners <see cref="Invoked"/> has: the code's 'subscribers'.</summary>
         public override int ListenerCount => _invoked?.GetInvocationList().Length ?? 0;
 
+        /// <summary>The main code starts over after each pass: between <see cref="StartBroadcast"/> and <see cref="StopBroadcast"/> (or the run's end).</summary>
+        public override bool IsBroadcasting => _broadcasting;
+
         /// <summary>
-        /// Starts a run unless one goes (paused included). Without listeners it halts at the end of that pass. A
-        /// compile error throws an <see cref="InvalidOperationException"/>.
+        /// Starts broadcasting: starts a run unless one goes (paused included), and lets the main code start over
+        /// after each pass. A compile error throws an <see cref="InvalidOperationException"/>.
         /// </summary>
-        public void StartRun()
+        public void StartBroadcast()
         {
-            if (Status == ExecutionStatus.Running) return;
-            Execution run = Prepare();
-            run.Start();
-            run.Advance();
+            if (Status != ExecutionStatus.Running)
+            {
+                Execution run = Prepare();
+                run.Start();
+                run.SetSubscribers(ListenerCount);
+                _broadcasting = true;
+                run.Advance();
+            }
+            else _broadcasting = true;
         }
+
+        /// <summary>Stops broadcasting: the current pass (its forks too) finishes, then the run ends.</summary>
+        public void StopBroadcast() => _broadcasting = false;
+
+        protected void ListenersChanged() => Execution?.SetSubscribers(ListenerCount);
 
         protected override void Created(Execution run)
         {
-            run.Repeats = () => IsObserved;
+            run.Repeats = () => _broadcasting;
+            run.Ended += _ => _broadcasting = false;
             run.Invoked += r => Raise((TOut)PackOutputs(r.GetOutputs()));
         }
 
@@ -81,18 +99,20 @@ namespace Tiny
 
         public TinyEvent(string source) : base(source) { }
 
-        /// <summary>Raised by 'invoke'. Adding a listener starts the code when it doesn't run; a compile error throws an <see cref="InvalidOperationException"/>.</summary>
+        /// <summary>Raised by 'invoke'.</summary>
         public new event Action Invoked
         {
             add
             {
                 _invoked += value;
-                StartRun();
+                ListenersChanged();
             }
-            remove => _invoked -= value;
+            remove
+            {
+                _invoked -= value;
+                ListenersChanged();
+            }
         }
-
-        public override bool IsObserved => base.IsObserved || _invoked != null;
 
         public override int ListenerCount => base.ListenerCount + (_invoked?.GetInvocationList().Length ?? 0);
 
