@@ -43,7 +43,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 		task r = fork
 			wait Spawn(right, brute, 2, 1)
 		wait any l, r
-		Log(""Brute side first: "" + (IsRunning(l) ? ""right"" : ""left""))
+		log alloc ""Brute side first: "" + (IsRunning(l) ? ""right"" : ""left"")
 		stop l, r
 		spawned += 2
 	else if (hardMode & wave % 2 == 0)
@@ -51,7 +51,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 		spawned += 1
 
 	wait all a, b
-	Log(""Wave "" + wave + "" done at "" + Round(time - startTime, 1) + "" s"")
+	log alloc ""Wave "" + wave + "" done at "" + Round(time - startTime, 1) + "" s""
 	wait Seconds(wave < waveCount ? 3 : 0)
 
 stop fx    // ends the endless alarm loop
@@ -119,7 +119,7 @@ out float   damage = 0
 float bonus = hitDir.x > 0 ? 1.5 : 1
 damage = Max(0, Attack(target) * bonus - Armor(target))
 if (damage > 40)
-	Log(""big hit"", damage)
+	log alloc ""big hit"" + "" "" + damage
 ";
             LanguageSchema lang = TestTinyLang_Combat();
             CompileOptions options = new()
@@ -143,7 +143,7 @@ if (damage > 40)
         [Test]
         public void InlineValueColumnExamples()
         {
-            CompileResult r = Coroutine("int i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nlink ILight lamp\nfloat t = time * 10\nLog(s + i + v + f + t)\nFlash(lamp, 1)");
+            CompileResult r = Coroutine("int i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nlink ILight lamp\nfloat t = time * 10\nlog alloc s + i + v + f + t\nFlash(lamp, 1)");
             AssertClean(r);
         }
 

@@ -174,7 +174,7 @@ for (int i = 1; i <= count; i += 1)
         {
             CombatRuntime rt = new();
             Run("out string label = \"\"\nlabel = \"sum\"", new(), rt.lang);
-            Run("Log(\"wave\", 3)", new(), rt.lang);
+            Run("log alloc \"wave\" + \" \" + 3", new(), rt.lang);
             Assert.That(rt.log, Is.EqualTo(new[] { "wave 3" }));
         }
 

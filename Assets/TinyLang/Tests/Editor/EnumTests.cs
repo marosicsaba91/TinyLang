@@ -30,7 +30,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ValuesCompareAndShowTheirName()
         {
-            Assert.That(Out("out string o\nElement e = Element.Water\no = \"\" + e + \" \" + (e == Element.Water) + \" \" + (e != Element.Water)"),
+            Assert.That(Out("out string o\nElement e = Element.Water\no = alloc \"\" + e + \" \" + (e == Element.Water) + \" \" + (e != Element.Water)"),
                 Is.EqualTo("Water true false"));
         }
 
@@ -58,20 +58,20 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AllListsTheValuesAndAValueMayBeCalledAll()
         {
-            Assert.That(Out("out string o\nfor (Element e in Element.All())\n\to += e + \" \"\no += Element.All"), Is.EqualTo("Fire Water Earth All All"));
+            Assert.That(Out("out string o\nfor (Element e in Element.All())\n\to += alloc e + \" \"\no += alloc Element.All"), Is.EqualTo("Fire Water Earth All All"));
         }
 
         [Test]
         public void InputsOutputsFunctionsAndCollections()
         {
-            Assert.That(Out("in Element e\nout Element o\nmap<Element, int> m = [Element.Fire: 1]\nlist<Element> l = [e]\no = m.ContainsKey(l[0]) ? Weakness(e) : e", Element.Fire),
+            Assert.That(Out("in Element e\nout Element o\nmap<Element, int> m = alloc [Element.Fire: 1]\nlist<Element> l = alloc [e]\no = m.ContainsKey(l[0]) ? Weakness(e) : e", Element.Fire),
                 Is.EqualTo(Element.Water));
         }
 
         [Test]
         public void EnumValuesAreInputDefaults()
         {
-            Assert.That(Out("in Element e = Element.Earth\nin list<Element> l = [Element.Fire, Element.All]\nout string o\no = e + \" \" + l"), Is.EqualTo("Earth [Fire, All]"));
+            Assert.That(Out("in Element e = Element.Earth\nin list<Element> l = alloc [Element.Fire, Element.All]\nout string o\no = alloc e + \" \" + l"), Is.EqualTo("Earth [Fire, All]"));
             TestUtil.AssertError(Compile("in int e = Element.Fire.Value"), "default must be a literal");
         }
 

@@ -28,14 +28,14 @@ namespace Tiny.Compiler.Tests
         {
             lang = TestUtil.TestTinyLang_Combat();
             TinyType v2 = lang.FindType("Vector2");
-            v2.FindProperty("x").getter.Implement(a => ((TinyVector2)a[0]).x);
-            v2.FindProperty("y").getter.Implement(a => ((TinyVector2)a[0]).y);
+            v2.FindProperty("x").getter.Implement((TinyVector2 v) => v.x);
+            v2.FindProperty("y").getter.Implement((TinyVector2 v) => v.y);
             TinyType stats = lang.FindType("IStats");
             stats.hostType = typeof(FakeStats);
-            Fn("Attack", stats).Implement(a => ((FakeStats)a[0]).attack);
-            Fn("Armor", stats).Implement(a => ((FakeStats)a[0]).armor);
-            Fn("Push", stats, v2).Implement(a => { ((FakeStats)a[0]).pushes.Add((TinyVector2)a[1]); return null; });
-            Fn("Log", TinyType.@string, TinyType.@float).Implement(a => { log.Add((string)a[0] + " " + ValueText.Float((float)a[1])); return null; });
+            Fn("Attack", stats).Implement((FakeStats s) => s.attack);
+            Fn("Armor", stats).Implement((FakeStats s) => s.armor);
+            Fn("Push", stats, v2).Implement((FakeStats s, TinyVector2 v) => s.pushes.Add(v));
+            lang.log = log.Add;
             lang.FindGlobal("time").Implement(() => time);
         }
 

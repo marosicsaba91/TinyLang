@@ -49,10 +49,10 @@ namespace Tiny.Compiler.Tests
             TinyType f = TinyType.@float;
             TinyType v2 = s.AddValueType("Vector2", typeof(TinyVector2));
             v2.defaultValue = default(TinyVector2);
-            s.AddConstructor(v2, f, f).Implement(a => new TinyVector2((float)a[0], (float)a[1]));
+            s.AddConstructor(v2, f, f).Implement((float x, float y) => new TinyVector2(x, y));
             TinyType v3 = s.AddValueType("Vector3", typeof(TinyVector3));
             v3.defaultValue = default(TinyVector3);
-            s.AddConstructor(v3, f, f, f).Implement(a => new TinyVector3((float)a[0], (float)a[1], (float)a[2]));
+            s.AddConstructor(v3, f, f, f).Implement((float x, float y, float z) => new TinyVector3(x, y, z));
             return s;
         }
     }

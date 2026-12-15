@@ -18,7 +18,7 @@ out float   damage = 0
 float bonus = hitDir.x > 0 ? 1.5 : 1
 damage = Max(0, Attack(target) * bonus - Armor(target))
 if (damage > 40)
-	Log(""big hit"", damage)
+	log alloc ""big hit"" + "" "" + damage
 ";
 
         [Test]
@@ -74,7 +74,7 @@ for (int i = 1; i <= count; i += 1)
         public void LogAction()
         {
             CombatRuntime rt = new();
-            MethodResult r = RunOk("in string name = \"\"\nin int count = 0\nLog(name, count)", rt.lang, "wave", 3);
+            MethodResult r = RunOk("in string name = \"\"\nin int count = 0\nlog alloc name + \" \" + count", rt.lang, "wave", 3);
             Assert.That(r.outputs, Is.Empty);
             Assert.That(rt.log, Is.EqualTo(new[] { "wave 3" }));
         }
@@ -83,7 +83,7 @@ for (int i = 1; i <= count; i += 1)
         [Test]
         public void Getter()
         {
-            const string src = "out string name = \"\"\nout int count = 0\nname = \"wave \" + Round(time / 3, 1)\ncount = 3";
+            const string src = "out string name = \"\"\nout int count = 0\nname = alloc \"wave \" + Round(time / 3, 1)\ncount = 3";
             CombatRuntime rt = new()
 	            { time = 10 };
             Assert.That(RunOk(src, rt.lang).outputs, Is.EqualTo(new object[] { "wave 3.3", 3 }));
@@ -93,7 +93,7 @@ for (int i = 1; i <= count; i += 1)
         [Test]
         public void InlineValueExamples()
         {
-            const string src = "out string o = \"\"\nint i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nfloat t = time * 10\no = i + \" \" + v + \" \" + s + \" \" + f + \" \" + t";
+            const string src = "out string o = \"\"\nint i = 10\nVector3 v = (1, 2, 3)\nstring s = \"Test\"\nfloat f\nfloat t = time * 10\no = alloc i + \" \" + v + \" \" + s + \" \" + f + \" \" + t";
             Assert.That(RunOk(src, new CombatRuntime().lang).outputs[0], Is.EqualTo("10 (1, 2, 3) Test 0 100"));
         }
 

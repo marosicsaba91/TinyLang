@@ -30,7 +30,7 @@ namespace Tiny.Compiler.Tests
             Dictionary<string, object> vars = new()
 	            { ["n"] = 4 };
             TinyLang.Run<TinyLang>("in int n = 0\nout string s = \"\"\nout float f = 0\n" +
-                                   "s = \"n=\" + n\nf = n > 3 ? n * 1.5 : 0", vars);
+                                   "s = alloc \"n=\" + n\nf = n > 3 ? n * 1.5 : 0", vars);
             Assert.That(vars["s"], Is.EqualTo("n=4"));
             Assert.That(vars["f"], Is.EqualTo(6f));
         }
@@ -93,7 +93,7 @@ namespace Tiny.Compiler.Tests
         {
             LanguageSchema s = Lang.Schema;
             Assert.That(s.FindFunctions("Max"), Is.Not.Empty);
-            Assert.That(s.FindFunctions("Log").Count, Is.EqualTo(2));
+            Assert.That(s.FindFunctions("Log"), Is.Empty);
             Assert.That(s.FindType("Inventory").kind, Is.EqualTo(TypeKind.Reference));
             Assert.That(s.FindType("Span").kind, Is.EqualTo(TypeKind.Value));
             Assert.That(Lang.FindType(typeof(Inventory)), Is.SameAs(s.FindType("Inventory")));
@@ -161,14 +161,14 @@ namespace Tiny.Compiler.Tests
         public void ValueTypeTextShowsInStrings()
         {
             Dictionary<string, object> vars = new();
-            TinyLang.Run<TestLang_Extended>("out string o = \"\"\nSpan s = (1, 2.5)\no = \"span \" + s", vars);
+            TinyLang.Run<TestLang_Extended>("out string o = \"\"\nSpan s = (1, 2.5)\no = alloc \"span \" + s", vars);
             Assert.That(vars["o"], Is.EqualTo("span 1..2.5"));
         }
 
         [Test]
         public void OwnLogIsWhereLogGoes()
         {
-            TinyLang.Run<TestLang_Extended>("Log(\"hello\")\nLog(\"hp\", 2.5)", new());
+            TinyLang.Run<TestLang_Extended>("log \"hello\"\nlog alloc \"hp\" + \" \" + 2.5", new());
             Assert.That(Lang.logged, Is.EqualTo(new[] { "hello", "hp 2.5" }));
         }
 
@@ -180,8 +180,8 @@ namespace Tiny.Compiler.Tests
             Dictionary<string, object> vars = new()
 	            { ["inv"] = null };
             TinyLang.Run<TestLang_Extended>(
-                "in Inventory inv\nLog(3)\nLog(0.5)\nLog(true)\nSpan sp = (1, 2)\nLog(sp)\nlist<int> l = [1, 2, 3]\nLog(l)\n" +
-                "set<string> s = [\"a\"]\nLog(\"set\", s)\nmap<string, float> m = [\"a\": 1.5]\nLog(m)\nLog(inv)\nLog(\"n\", 1 + 2)", vars);
+                "in Inventory inv\nlog alloc 3\nlog alloc 0.5\nlog alloc true\nSpan sp = (1, 2)\nlog alloc sp\nlist<int> l = alloc [1, 2, 3]\nlog alloc l\n" +
+                "set<string> s = alloc [\"a\"]\nlog alloc \"set\" + \" \" + s\nmap<string, float> m = alloc [\"a\": 1.5]\nlog alloc m\nlog alloc inv\nlog alloc \"n\" + \" \" + (1 + 2)", vars);
             Assert.That(Lang.logged, Is.EqualTo(new[] { "3", "0.5", "true", "1..2", "[1, 2, 3]", "set [\"a\"]", "[\"a\": 1.5]", "none", "n 3" }));
         }
 
@@ -189,15 +189,14 @@ namespace Tiny.Compiler.Tests
         public void ObjectParameterGetsTheValueAsItIs()
         {
             Dictionary<string, object> vars = new();
-            TinyLang.Run<TestLang_Extended>("out string a = \"\"\nout string b = \"\"\nlist<int> l = [1, 2]\nmap<string, int> m = [\"x\": 1]\n" +
+            TinyLang.Run<TestLang_Extended>("out string a = \"\"\nout string b = \"\"\nlist<int> l = alloc [1, 2]\nmap<string, int> m = alloc [\"x\": 1]\n" +
                                             "a = Describe(l)\nb = Describe(m)", vars);
             Assert.That(vars["a"], Is.EqualTo("[1, 2]"));
             Assert.That(vars["b"], Is.EqualTo("[\"x\": 1]"));
         }
 
-        [TestCase("Log((1, 2))", "takes (vector literal)")]
-        [TestCase("Log([1, 2])", "takes (collection literal)")]
-        [TestCase("Log(Log(1))", "doesn't return a value")]
+        [TestCase("string d = Describe((1, 2))", "takes (vector literal)")]
+        [TestCase("string d = Describe([1, 2])", "takes (collection literal)")]
         [TestCase("any x = 1", "any")]
         public void ObjectParameterErrors(string code, string error)
         {
@@ -209,7 +208,7 @@ namespace Tiny.Compiler.Tests
         {
             Dictionary<string, object> vars = new()
 	            { ["inv"] = null };
-            TinyLang.Run<TestLang_Extended>("in Inventory inv\nout string o = \"\"\nlist<float> l = [0.5, 2]\no = \"l=\" + l + \" inv=\" + inv + \" t=\" + true", vars);
+            TinyLang.Run<TestLang_Extended>("in Inventory inv\nout string o = \"\"\nlist<float> l = alloc [0.5, 2]\no = alloc \"l=\" + l + \" inv=\" + inv + \" t=\" + true", vars);
             Assert.That(vars["o"], Is.EqualTo("l=[0.5, 2] inv=none t=true"));
         }
 
@@ -326,7 +325,7 @@ namespace Tiny.Compiler.Tests
         public void TinyMethodRunsWithTuples()
         {
             TinyMethod<TestLang_Extended, (int a, int b), (int sum, string text)> m = new(
-                "in int a = 0\nin int b = 0\nout int sum = 0\nout string text = \"\"\nsum = a + b\ntext = a + \"+\" + b");
+                "in int a = 0\nin int b = 0\nout int sum = 0\nout string text = \"\"\nsum = a + b\ntext = alloc a + \"+\" + b");
             Assert.That(m.Run((2, 3)), Is.EqualTo((5, "2+3")));
             Assert.That(m.Run((10, -4)), Is.EqualTo((6, "10+-4")));
             Assert.That(m.Status, Is.EqualTo(ExecutionStatus.Finished));
@@ -418,6 +417,21 @@ namespace Tiny.Compiler.Tests
             c.Tick(0.1f);
             Assert.That(reported, Is.EqualTo(new[] { 0.5f, 0.75f, 1f }));
             Assert.That(c.Progress, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void AWaitSiteReusesItsWait()
+        {
+            TinyCoroutine<TestLang_Extended, None, None> c = new("for (int i = 0; i < 3; i++)\n\twait Frame()\n\twait Seconds(1)");
+            c.Run(default);
+            TinyWait frame = c.Execution.CurrentWait;
+            c.Tick(0.1f);
+            TinyWait seconds = c.Execution.CurrentWait;
+            c.Tick(1);
+            Assert.That(c.Execution.CurrentWait, Is.SameAs(frame));
+            c.Tick(0.1f);
+            Assert.That(c.Execution.CurrentWait, Is.SameAs(seconds));
+            Assert.That(((SecondsWait)seconds).Elapsed, Is.EqualTo(0));
         }
 
         [Test]

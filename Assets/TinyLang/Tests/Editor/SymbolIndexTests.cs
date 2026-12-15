@@ -31,7 +31,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TypesFunctionsAndMembers()
         {
-            string code = "link IStats s\nVector2 v = (1, 2)\nfloat x = v.x + Attack(s) + time\nlist<int> l = []";
+            string code = "link IStats s\nVector2 v = (1, 2)\nfloat x = v.x + Attack(s) + time\nlist<int> l = alloc []";
             SymbolIndex index = Index(code, out LanguageSchema lang);
             Assert.That(index.At(code.IndexOf("Vector2", System.StringComparison.Ordinal)).Symbol, Is.SameAs(lang.FindType("Vector2")));
             Assert.That(index.At(code.IndexOf("x +", System.StringComparison.Ordinal)).Symbol, Is.SameAs(lang.FindType("Vector2").FindProperty("x")));

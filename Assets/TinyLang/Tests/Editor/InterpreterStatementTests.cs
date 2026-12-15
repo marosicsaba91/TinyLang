@@ -29,8 +29,8 @@ namespace Tiny.Compiler.Tests
         {
             const string src = "out string o\nint runLimit = 5\nint other = 7\n" +
                                "if (runLimit > 0 &\n\tother > 0)\n" +
-                               "\to = \"Run to the blue marker in \" +\n\t\trunLimit + \" seconds. \" +\n\t\tother\n" +
-                               "o += \"!\"";
+                               "\to = alloc \"Run to the blue marker in \" +\n\t\trunLimit + \" seconds. \" +\n\t\tother\n" +
+                               "o += alloc \"!\"";
             Assert.That(Outputs(src)[0], Is.EqualTo("Run to the blue marker in 5 seconds. 7!"));
         }
 
@@ -47,7 +47,7 @@ namespace Tiny.Compiler.Tests
         {
             Assert.That(Outputs("out int o = 0\nwhile (true)\n\to++\n\tif (o == 4)\n\t\tbreak")[0], Is.EqualTo(4));
             Assert.That(Outputs("out int o = 0\nfor (int i = 0; i < 10; i++)\n\tif (i == 3) break\n\to += 10")[0], Is.EqualTo(30));
-            Assert.That(Outputs("out int o = 0\nlist<int> l = [5, 6, 7]\nfor (int x in l)\n\tif (x == 7) break\n\to += x")[0], Is.EqualTo(11));
+            Assert.That(Outputs("out int o = 0\nlist<int> l = alloc [5, 6, 7]\nfor (int x in l)\n\tif (x == 7) break\n\to += x")[0], Is.EqualTo(11));
             // Only the inner loop ends: the outer one goes on.
             Assert.That(Outputs("out int o = 0\nfor (int i = 0; i < 3; i++)\n\tfor (int j = 0; j < 10; j++)\n\t\tif (j == 2) break\n\t\to++")[0], Is.EqualTo(6));
         }
@@ -58,7 +58,7 @@ namespace Tiny.Compiler.Tests
             // A for runs its step after continue.
             Assert.That(Outputs("out int o = 0\nfor (int i = 0; i < 6; i++)\n\tif (i % 2 == 0) continue\n\to += i")[0], Is.EqualTo(9));
             Assert.That(Outputs("out int o = 0\nint i = 0\nwhile (i < 6)\n\ti++\n\tif (i == 2)\n\t\tcontinue\n\to += i")[0], Is.EqualTo(19));
-            Assert.That(Outputs("out int o = 0\nlist<int> l = [1, 2, 3]\nfor (int x in l)\n\tif (x == 2)\n\t\tcontinue\n\to += x")[0], Is.EqualTo(4));
+            Assert.That(Outputs("out int o = 0\nlist<int> l = alloc [1, 2, 3]\nfor (int x in l)\n\tif (x == 2)\n\t\tcontinue\n\to += x")[0], Is.EqualTo(4));
         }
 
         [Test]
@@ -107,7 +107,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void NestedLoops()
         {
-            const string src = "out int pairs = 0\nout string s = \"\"\nfor (int a = 0; a < 3; a += 1)\n\tfor (int b = 0; b < 3; b += 1)\n\t\tif (a < b)\n\t\t\tpairs += 1\n\t\t\ts += \"\" + a + b + \" \"";
+            const string src = "out int pairs = 0\nout string s = \"\"\nfor (int a = 0; a < 3; a += 1)\n\tfor (int b = 0; b < 3; b += 1)\n\t\tif (a < b)\n\t\t\tpairs += 1\n\t\t\ts += alloc \"\" + a + b + \" \"";
             object[] o = Outputs(src);
             Assert.That(o[0], Is.EqualTo(3));
             Assert.That(o[1], Is.EqualTo("01 02 12 "));
@@ -143,14 +143,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void EveryTypeHasADefault()
         {
-            const string src = "out string o = \"x\"\nint i\nfloat f\nbool b\nstring s\nVector2 v\nVector3 w\ntask t\no = \"\" + i + \"|\" + f + \"|\" + b + \"|\" + s + \"|\" + v + \"|\" + w + \"|\" + t";
+            const string src = "out string o = \"x\"\nint i\nfloat f\nbool b\nstring s\nVector2 v\nVector3 w\ntask t\no = alloc \"\" + i + \"|\" + f + \"|\" + b + \"|\" + s + \"|\" + v + \"|\" + w + \"|\" + t";
             Assert.That(Outputs(src)[0], Is.EqualTo("0|0|false||(0, 0)|(0, 0, 0)|finished"));
         }
 
         [Test]
         public void HeaderRowWithoutDefaultStartsAtDefault()
         {
-            object[] o = Outputs("in int a\nin string s\nout float f\nout Vector2 v\nout string echo = \"\"\nf = a\nv = (a, a)\necho = s + a");
+            object[] o = Outputs("in int a\nin string s\nout float f\nout Vector2 v\nout string echo = \"\"\nf = a\nv = (a, a)\necho = alloc s + a");
             Assert.That(o, Is.EqualTo(new object[] { 0f, default(TinyVector2), "0" }));
         }
 
@@ -235,7 +235,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void MissingInputsUseTheRowDefaults()
         {
-            const string src = "in Vector2 dir = (1, -0.5)\nin int n = -3\nin string s = \"hi\"\nout string o = \"\"\no = \"\" + dir + n + s";
+            const string src = "in Vector2 dir = (1, -0.5)\nin int n = -3\nin string s = \"hi\"\nout string o = \"\"\no = alloc \"\" + dir + n + s";
             Assert.That(Outputs(src)[0], Is.EqualTo("(1, -0.5)-3hi"));
             Assert.That(Outputs(src, new TinyVector2(2, 2))[0], Is.EqualTo("(2, 2)-3hi"));
         }
@@ -286,7 +286,7 @@ namespace Tiny.Compiler.Tests
         public void RegisteredCallsRunWithConvertedArguments()
         {
             CombatRuntime rt = new();
-            RunOk("Log(\"a\", 1)\nLog(\"b\", 2.5)\nfor (int i = 0; i < 2; i += 1)\n\tLog(\"i\", i)", rt.lang);
+            RunOk("log alloc \"a\" + \" \" + 1\nlog alloc \"b\" + \" \" + 2.5\nfor (int i = 0; i < 2; i += 1)\n\tlog alloc \"i\" + \" \" + i", rt.lang);
             Assert.That(rt.log, Is.EqualTo(new[] { "a 1", "b 2.5", "i 0", "i 1" }));
         }
 
@@ -373,10 +373,10 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void PointerHasOneFramePerLevel()
         {
-            CompiledScript script = CompileOk("for (int i = 0; i < 2; i += 1)\n\tif (true)\n\t\tLog(\"x\", i)", Lang());
+            CompiledScript script = CompileOk("for (int i = 0; i < 2; i += 1)\n\tif (true)\n\t\tlog alloc \"x\" + \" \" + i", Lang());
             Execution run = new(script);
             run.Start();
-            while (!(run.CurrentStatement is ExpressionStatement)) run.Step();
+            while (!(run.CurrentStatement is LogStatement)) run.Step();
             Assert.That(run.main.Frames.Select(f => f.GetType().Name), Is.EqualTo(new[] { "BlockFrame", "ForFrame", "BlockFrame", "BlockFrame" }));
         }
 

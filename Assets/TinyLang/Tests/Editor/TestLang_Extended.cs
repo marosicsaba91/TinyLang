@@ -43,8 +43,6 @@ namespace Tiny.Compiler.Tests
         protected override void Define(TinyLangBuilder b)
         {
             TinyLibrary.AddMathBasics(b);
-            b.AddFunction("Log", (object value) => Log(b.Text(value)));
-            b.AddFunction("Log", (object text, object value) => Log(b.Text(text) + " " + b.Text(value)));
             b.AddFunction("Describe", (object value) => value == null ? "none" : value.ToString());
             b.AddFunction("DivMod", (int value, int by) => (value / by, value % by));
 
@@ -70,10 +68,10 @@ namespace Tiny.Compiler.Tests
             b.AddGlobal("clock", () => clock);
 
             b.AddCoroutine("Countdown", (int from) => Countdown(from));
-            b.AddWait("Frame", () => new NextTickWait());
+            b.AddReusableWait<NextTickWait>("Frame");
         }
 
-        void Log(string text) => logged.Add(text);
+        public override void Log(string text) => logged.Add(text);
 
         /// <summary>Logs every step and waits one second after each.</summary>
         IEnumerator Countdown(int from)

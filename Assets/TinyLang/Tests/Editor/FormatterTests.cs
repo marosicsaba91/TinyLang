@@ -18,7 +18,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("f = (int)x", "f = (int) x")]
         [TestCase("r = c?a:b", "r = c ? a : b")]
         [TestCase("pair<string,int> p = \"a\" :1", "pair<string, int> p = \"a\": 1")]
-        [TestCase("map<string, list<int> > m = [\"a\":[1,2]]", "map<string, list<int>> m = [\"a\": [1, 2]]")]
+        [TestCase("map<string, list<int> > m = alloc [\"a\":[1,2]]", "map<string, list<int>> m = alloc [\"a\": [1, 2]]")]
         [TestCase("r = c ? (\"a\": 1) : (\"b\": 2)", "r = c ? (\"a\": 1) : (\"b\": 2)")]
         [TestCase("x = list [ i ]", "x = list[i]")]
         [TestCase("in  int   x", "in int x")]
@@ -52,7 +52,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void FormattedCodeStaysTheSame()
         {
-            string code = "in float speed\nout Vector2 dir = (1, 0)\nfor (pair<string k, int v> p in m)\n\tLog(k + \": \" + v)";
+            string code = "in float speed\nout Vector2 dir = (1, 0)\nfor (pair<string k, int v> p in m)\n\tlog k + \": \" + v";
             Assert.That(Formatter.Format(code), Is.EqualTo(code));
         }
     }

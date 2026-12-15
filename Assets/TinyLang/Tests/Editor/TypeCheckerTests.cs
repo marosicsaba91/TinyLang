@@ -35,7 +35,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void UnknownName()
         {
-            AssertSingleError(Method("float f = nope\nLog(\"\", f)"), "Unknown name 'nope'", 1, 11);
+            AssertSingleError(Method("float f = nope\nlog alloc \"\" + \" \" + f"), "Unknown name 'nope'", 1, 11);
         }
 
         [Test]
@@ -234,7 +234,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void StringConcatenation()
         {
-            CompileResult r = Method("in int wave = 1\nout string o = \"\"\no = \"Wave \" + wave + \" at \" + 1.5 + \" \" + true\no += 3\no += \"!\"");
+            CompileResult r = Method("in int wave = 1\nout string o = \"\"\no = alloc \"Wave \" + wave + \" at \" + 1.5 + \" \" + true\no += alloc 3\no += alloc \"!\"");
             AssertClean(r);
             Assignment a = (Assignment)FirstCode(r);
             BinaryExpression b = (BinaryExpression)a.Value;
@@ -246,7 +246,7 @@ namespace Tiny.Compiler.Tests
         public void NumberPlusNumberThenStringIsArithmeticFirst()
         {
             // Same as C#: 1 + 2 + "x" is "3x".
-            CompileResult r = Method("out string o = \"\"\no = 1 + 2 + \"x\"");
+            CompileResult r = Method("out string o = \"\"\no = alloc 1 + 2 + \"x\"");
             AssertClean(r);
             BinaryExpression b = (BinaryExpression)((Assignment)FirstCode(r)).Value;
             BinaryExpression left = (BinaryExpression)b.Left;
@@ -334,8 +334,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VectorLiteralArityMustMatch()
         {
-            AssertSingleError(Method("Vector2 v = (1, 2, 3)\nLog(\"\", v.x)"), "Can't make a Vector2 from this vector literal of 3 values");
-            AssertSingleError(Method("int v = (1, 2)\nLog(\"\", v)"), "A vector literal can't be an int");
+            AssertSingleError(Method("Vector2 v = (1, 2, 3)\nlog alloc \"\" + \" \" + v.x"), "Can't make a Vector2 from this vector literal of 3 values");
+            AssertSingleError(Method("int v = (1, 2)\nlog alloc \"\" + \" \" + v"), "A vector literal can't be an int");
         }
 
         [Test]
@@ -357,7 +357,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VectorLiteralElementsMustBeNumbers()
         {
-            AssertSingleError(Method("Vector2 v = (1, \"a\")\nLog(\"\", v.x)"), "Can't make a Vector2");
+            AssertSingleError(Method("Vector2 v = (1, \"a\")\nlog alloc \"\" + \" \" + v.x"), "Can't make a Vector2");
         }
 
         [Test]
@@ -441,8 +441,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void VoidCallHasNoValue()
         {
-            AssertSingleError(Method("out float o = 0\no = Log(\"a\", 1)"), "'Log' doesn't return a value");
-            AssertSingleError(Method("out float o = 0\no = 1 + Log(\"a\", 1)"), "'Log' doesn't return a value");
+            AssertSingleError(Method("in IStats s\nout float o = 0\no = Push(s, (1, 2))"), "'Push' doesn't return a value");
+            AssertSingleError(Method("in IStats s\nout float o = 0\no = 1 + Push(s, (1, 2))"), "'Push' doesn't return a value");
         }
 
         [Test]
@@ -471,9 +471,9 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void RefNeedsAReferenceType()
         {
-            AssertSingleError(Coroutine("link int x\nLog(\"\" + x)"), "A link row needs a reference type, or a list, set or map of one (a map's keys string, int or an enum), but 'int' is not one");
-            AssertSingleError(Coroutine("link list<int> x\nLog(\"\" + x)"), "but 'list<int>' is not one");
-            AssertSingleError(Coroutine("link map<ILight, IDoor> x\nLog(\"\" + x)"), "but 'map<ILight, IDoor>' is not one");
+            AssertSingleError(Coroutine("link int x\nlog alloc \"\" + x"), "A link row needs a reference type, or a list, set or map of one (a map's keys string, int or an enum), but 'int' is not one");
+            AssertSingleError(Coroutine("link list<int> x\nlog alloc \"\" + x"), "but 'list<int>' is not one");
+            AssertSingleError(Coroutine("link map<ILight, IDoor> x\nlog alloc \"\" + x"), "but 'map<ILight, IDoor>' is not one");
         }
 
         [Test]
@@ -574,7 +574,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(row.Computed, Is.Not.Null);
             Assert.That(r.Script.Statements.Last(), Is.SameAs(row.Statement));
             AssertSingleError(Method("out float o = m * 2\nfloat m = 2"), "used before it is declared");
-            AssertSingleError(Method("out int o = \"x\" + 1"), "Cannot convert string to int");
+            AssertSingleError(Method("out int o = alloc \"x\" + 1"), "Cannot convert string to int");
             AssertSingleError(Method("in float a = 1 + 2"), "default must be a literal");
         }
 
@@ -609,14 +609,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void WaitsAreValuesOnlyInTheirOwnStatement()
         {
-            AssertError(Coroutine("Log(\"\" + wait Frame())"), "'Log' can't take a wait: the statement runs again on every frame of the wait");
-            AssertError(Coroutine("in IDoor door\nLog(\"x\" + wait OpenSlowly(door))"), "'Log' can't take a wait");
-            AssertError(Coroutine("if (wait Seconds(1) > 0)\n\tLog(\"x\")"), "Misplaced 'wait': a wait can only be a statement of its own, or the value of '=' or of a declaration");
+            AssertError(Coroutine("log alloc \"\" + wait Frame()"), "Misplaced 'wait'");
+            AssertError(Coroutine("in IDoor door\nlog alloc \"x\" + wait OpenSlowly(door)"), "Misplaced 'wait'");
+            AssertError(Coroutine("if (wait Seconds(1) > 0)\n\tlog \"x\""), "Misplaced 'wait': a wait can only be a statement of its own, or the value of '=' or of a declaration");
             AssertError(Coroutine("prog += wait Seconds(1) / 7"), "a wait can't be in '+=', '-=' ...");
             AssertError(Coroutine("float p = wait Seconds(1) + wait Seconds(2)"), "Only one wait per statement");
-            AssertError(Coroutine("for (float f = wait Seconds(1); f < 1; f += 1)\n\tLog(\"x\")"), "a wait can't be in a for header");
+            AssertError(Coroutine("for (float f = wait Seconds(1); f < 1; f += 1)\n\tlog \"x\""), "a wait can't be in a for header");
             AssertClean(Coroutine("in bool b = true\nif (b)\n\twait Seconds(1)"));
-            AssertClean(Coroutine("for (int i = 0; i < 7; i++)\n\tprog = (wait Seconds(1) + i) / 7\nfloat p = wait Seconds(2)\nLog(\"\" + p)"));
+            AssertClean(Coroutine("for (int i = 0; i < 7; i++)\n\tprog = (wait Seconds(1) + i) / 7\nfloat p = wait Seconds(2)\nlog alloc \"\" + p"));
         }
 
         [Test]
@@ -635,12 +635,12 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void WaitIsAKeyword()
         {
-            AssertClean(Coroutine("int all = 1\nint any = 2\nbool until = true\nwait until until\nLog(\"\" + (all + any))"));
-            AssertClean(Coroutine("task a = fork\n\twait Frame()\nlist<task> l = [a]\nprog = (wait all l) / 2\nwait any a, a"));
+            AssertClean(Coroutine("int all = 1\nint any = 2\nbool until = true\nwait until until\nlog alloc \"\" + (all + any)"));
+            AssertClean(Coroutine("task a = fork\n\twait Frame()\nlist<task> l = alloc [a]\nprog = (wait all l) / 2\nwait any a, a"));
             AssertError(Coroutine("int wait = 1"), "'wait' is a keyword");
             AssertSingleError(Coroutine("Seconds(1)"), "'Seconds' waits: write wait Seconds(…)");
             AssertSingleError(Coroutine("bool b = true\nuntil(b)"), "'until' waits: write wait until …");
-            AssertSingleError(Coroutine("wait Log(\"a\")"), "'Log' doesn't wait");
+            AssertSingleError(Coroutine("in ILight l\nwait Flash(l, 1)"), "'Flash' doesn't wait");
             AssertError(Coroutine("int x = 1\nwait x"), "'wait' takes a task, until, all, any or a call that waits, not an int");
             AssertError(Coroutine("wait until"), "a condition");
         }
@@ -652,10 +652,10 @@ namespace Tiny.Compiler.Tests
             AssertClean(r);
             Assert.That(((ForkExpression)((VariableDeclaration)r.Script.Statements[0]).Initializer).UsesProgress, Is.True);
             AssertClean(Coroutine("link IDoor door\ntask t = fork wait until IsOpen(door)\nwait all t"));
-            AssertSingleError(Coroutine("link IDoor door\ntask t = fork wait until IsOpen(door)\n\tLog(\"open\")\nwait all t"), "'fork wait …' is a single line");
+            AssertSingleError(Coroutine("link IDoor door\ntask t = fork wait until IsOpen(door)\n\tlog \"open\"\nwait all t"), "'fork wait …' is a single line");
             AssertClean(Coroutine("in ISpawnPoint p\nin IEnemy e\nfork wait Spawn(p, e, 3, 1)"));
-            AssertSingleError(Coroutine("fork Log(\"a\")"), "Only a loop or a single wait can follow 'fork' on its line");
-            AssertSingleError(Coroutine("fork wait Log(\"a\")"), "'Log' doesn't wait");
+            AssertSingleError(Coroutine("in ILight l\nfork Flash(l, 1)"), "Only a loop or a single wait can follow 'fork' on its line");
+            AssertSingleError(Coroutine("in ILight l\nfork wait Flash(l, 1)"), "'Flash' doesn't wait");
             AssertSingleError(Coroutine("task t = fork wait Seconds(5) + 1\nstop t"), "Only a loop or a single wait can follow 'fork' on its line");
             AssertSingleError(Coroutine("task t = fork wait Seconds(5) wait Frame()\nstop t"), "Nothing more can follow the wait of 'fork' on its line");
             AssertClean(Coroutine("task t = fork\n\twait Seconds(3)\nwait all t"));
@@ -670,7 +670,7 @@ namespace Tiny.Compiler.Tests
             AssertSingleError(Coroutine("task a = fork wait Seconds(1)\ntask b = fork wait Seconds(2)\nwait a, b"), "Several tasks: write wait all … or wait any …");
             AssertSingleError(Coroutine("bool a = false\nbool b = false\nwait until a, b"), "Several conditions: write wait until all … or wait until any …");
             AssertSingleError(Coroutine("int a = 0\nint b = 0\nwait until change a, b"), "Several objects: write wait until change all … or wait until change any …");
-            AssertSingleError(Coroutine("list<task> ts = []\nwait ts"), "'wait' takes a task, until, all, any or a call that waits, not a list<task>");
+            AssertSingleError(Coroutine("list<task> ts = alloc []\nwait ts"), "'wait' takes a task, until, all, any or a call that waits, not a list<task>");
             AssertSingleError(Coroutine("int a = 0\nwait until all a, a"), "'&'");
         }
 
@@ -686,7 +686,7 @@ namespace Tiny.Compiler.Tests
         {
             AssertClean(Coroutine("int n = 0\ntask t = fork while (n < 3)\n\tn++\n\twait Frame()\nwait t"));
             AssertClean(Coroutine("task t = fork for (int i = 0; i < 3; i++)\n\twait Frame()\nwait t"));
-            AssertClean(Coroutine("list<int> xs = [1, 2]\nfork for (int x in xs)\n\twait Seconds(x)"));
+            AssertClean(Coroutine("list<int> xs = alloc [1, 2]\nfork for (int x in xs)\n\twait Seconds(x)"));
         }
 
         [Test]
@@ -741,8 +741,8 @@ namespace Tiny.Compiler.Tests
             AssertClean(Coroutine("task a = fork\n\twait Frame()\ntask b = fork\n\twait Frame()\nstop a, b\nstop a"));
             AssertError(Coroutine("task t = fork\n\twait Frame()\nstop\nwait all t"), "'stop' needs the tasks to stop");
             AssertSingleError(Coroutine("stop 1"), "");
-            AssertClean(Coroutine("task a = fork\n\twait Frame()\nlist<task> all = [a]\nstop all, a\nwait any all"));
-            AssertSingleError(Coroutine("list<int> n = [1]\nstop n"), "");
+            AssertClean(Coroutine("task a = fork\n\twait Frame()\nlist<task> all = alloc [a]\nstop all, a\nwait any all"));
+            AssertSingleError(Coroutine("list<int> n = alloc [1]\nstop n"), "");
             AssertError(Coroutine("Stop(1)"), "Unknown function 'Stop'");
             AssertError(Coroutine("int stop = 1"), "'stop' is a keyword");
         }
@@ -750,7 +750,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForkGivesATask()
         {
-            AssertSingleError(Coroutine("float t = fork\n\twait Seconds(1)\nLog(\"\" + t)"), "'fork' gives a task, so 't' must be declared as 'task'");
+            AssertSingleError(Coroutine("float t = fork\n\twait Seconds(1)\nlog alloc \"\" + t"), "'fork' gives a task, so 't' must be declared as 'task'");
             AssertSingleError(Coroutine("out int n = 0\nn = fork\n\twait Seconds(1)"), "'fork' gives a task, but 'n' is an int");
             AssertSingleError(Coroutine("task t\nt += fork\n\twait Seconds(1)\nstop t"), "A fork can only be assigned with '='");
         }
@@ -758,14 +758,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TaskConvertsToBoolAndString()
         {
-            CompileResult r = Coroutine("task a = fork\n\twait Seconds(1)\ntask b = fork\n\twait Seconds(2)\nwait until a & b\nwait until a\nLog(\"a: \" + a)\nif (!b)\n\tstop a, b\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1)\n\twait any a, b");
+            CompileResult r = Coroutine("task a = fork\n\twait Seconds(1)\ntask b = fork\n\twait Seconds(2)\nwait until a & b\nwait until a\nlog alloc \"a: \" + a\nif (!b)\n\tstop a, b\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1)\n\twait any a, b");
             AssertClean(r);
         }
 
         [Test]
         public void ForkBlockReadsOuterVariablesAndKeepsItsOwnLocal()
         {
-            CompileResult r = Coroutine("in ILight alarm\nfloat d = 1\ntask fx = fork\n\tfloat local = d * 2\n\tFlash(alarm, local)\n\twait Seconds(d)\nwait all fx\nLog(\"\" + local)");
+            CompileResult r = Coroutine("in ILight alarm\nfloat d = 1\ntask fx = fork\n\tfloat local = d * 2\n\tFlash(alarm, local)\n\twait Seconds(d)\nwait all fx\nlog \"\" + local");
             AssertSingleError(r, "'local' is not visible here", 8, 10);
         }
 
@@ -841,7 +841,7 @@ namespace Tiny.Compiler.Tests
         public void ADeclarationCanUseACompoundAssignment()
         {
             AssertClean(Method("in int g = 1\nout int r = 0\nint o += g\nr = o"));
-            AssertClean(Method("out string r = \"\"\nstring s += \"a\"\nfloat f *= 2\nr = s + f"));
+            AssertClean(Method("out string r = \"\"\nstring s += alloc \"a\"\nfloat f *= 2\nr = alloc s + f"));
             AssertSingleError(Method("out int r = 0\nint o += \"a\"\nr = o"), "");
             AssertSingleError(Coroutine("task t += fork\n\twait Frame()\nwait all t"), "A fork can only be assigned with '='");
         }

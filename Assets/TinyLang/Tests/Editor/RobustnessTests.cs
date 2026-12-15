@@ -86,7 +86,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("x = -(1, 2)")]
         [TestCase("x = !(1, 2)")]
         [TestCase("bool b = (1, 2) == (1, 2)")]
-        [TestCase("Log(\"\" + (true ? (1, 2) : (3, 4)))")]
+        [TestCase("log \"\" + (true ? (1, 2) : (3, 4))")]
         [TestCase("wait all ")]
         [TestCase("stop 1, 2")]
         [TestCase("task t = fork\n\twait all t")]
@@ -120,7 +120,7 @@ namespace Tiny.Compiler.Tests
             // Long left-associative chains: rejected as too complex past the limit, never a crash.
             Survives("x = 1" + Repeat(" + 1", 100000));
             Survives("x = a" + Repeat(" & a", 100000));
-            Survives(Repeat("Log(\"x\")\n", 20000));
+            Survives(Repeat("log \"x\"\n", 20000));
             Survives("if (a)\n\tx = 1\n" + Repeat("else if (a)\n\tx = 1\n", 10000));
         }
 
@@ -175,7 +175,7 @@ namespace Tiny.Compiler.Tests
         {
             const string baseText = "in int n = 5\nin float f = 2.5\nin bool b = true\nout int o = 0\nout string s = \"\"\n" +
                                     "for (int i = 0; i < n; i++)\n\tif (i % 2 == 0 & b)\n\t\to += i * 2\n\telse if (f > i)\n\t\to -= 1\n" +
-                                    "int k = 3\nwhile (k > 0)\n\tk--\n\ts += \"\" + k + f / k\no = Max(o, 0) + (b ? 1 : 2)\n";
+                                    "int k = 3\nwhile (k > 0)\n\tk--\n\ts += alloc \"\" + k + f / k\no = Max(o, 0) + (b ? 1 : 2)\n";
             Random rng = new(4242);
             LanguageSchema lang = new CombatRuntime().lang;
             int ran = 0;
