@@ -8,8 +8,9 @@ namespace Tiny
     /// A script that runs over time while something listens, and tells C# when something happened, usable from any
     /// C# host. It has no inputs. Its code starts over each time it ends (an implicit loop), so every way through it
     /// must wait (a compile error otherwise). 'invoke' raises <see cref="Invoked"/> with the current out values,
-    /// from the main code or a fork. The first listener starts it; after the last one leaves, the current round
-    /// (its forks too) finishes and it doesn't start over. A listener that comes before that keeps it going.
+    /// from the main code or a fork. The first listener (or <see cref="StartRun"/>) starts it; after the last one
+    /// leaves, the current round (its forks too) finishes and it doesn't start over. A listener that comes before
+    /// that keeps it going. A timer that never halts is a 'fork loop' inside the code.
     /// <code>
     /// TinyEvent&lt;TinyLang, int&gt; hits = new("link Counter c\nout int n\nwait UntilChange(c)\nn = c\ninvoke");
     /// hits.Invoked += n => Log(n);
@@ -36,7 +37,7 @@ namespace Tiny
             add
             {
                 _invoked += value;
-                Listened();
+                StartRun();
             }
             remove => _invoked -= value;
         }
@@ -44,10 +45,16 @@ namespace Tiny
         /// <summary>Something listens to <see cref="Invoked"/>: the code starts over when it ends.</summary>
         public virtual bool IsObserved => _invoked != null;
 
-        /// <summary>A listener came: starts the code unless it runs (paused included).</summary>
-        protected void Listened()
+        /// <summary>How many listeners <see cref="Invoked"/> has.</summary>
+        public override int ListenerCount => _invoked?.GetInvocationList().Length ?? 0;
+
+        /// <summary>
+        /// Starts a run unless one goes (paused included). Without listeners it halts at the end of that pass. A
+        /// compile error throws an <see cref="InvalidOperationException"/>.
+        /// </summary>
+        public void StartRun()
         {
-            if (Status == ExecutionStatus.Running || !IsObserved) return;
+            if (Status == ExecutionStatus.Running) return;
             Execution run = Prepare();
             run.Start();
             run.Advance();
@@ -80,12 +87,14 @@ namespace Tiny
             add
             {
                 _invoked += value;
-                Listened();
+                StartRun();
             }
             remove => _invoked -= value;
         }
 
         public override bool IsObserved => base.IsObserved || _invoked != null;
+
+        public override int ListenerCount => base.ListenerCount + (_invoked?.GetInvocationList().Length ?? 0);
 
         protected override void Raise(ValueTuple outputs)
         {

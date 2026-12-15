@@ -131,6 +131,18 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void ListenerCountFollowsOnChanged()
+        {
+            TinyObservable<ObservableLang, bool> o = Either(new Flag(), new Flag());
+            Action listener = () => { };
+            o.OnChanged += listener;
+            o.OnChanged += () => { };
+            Assert.That(o.ListenerCount, Is.EqualTo(2));
+            o.OnChanged -= listener;
+            Assert.That(o.ListenerCount, Is.EqualTo(1));
+        }
+
+        [Test]
         public void WithoutListenersItDoesNotListen()
         {
             Flag a = new(), b = new();
@@ -261,6 +273,69 @@ namespace Tiny.Compiler.Tests
             c.Value = 2;
             Assert.That(seen, Is.EqualTo(new[] { 1, 2 }));
             Assert.That(e.Execution.Round, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void StartRunWithoutListenersHaltsAtTheEndOfThePass()
+        {
+            Counter c = new();
+            TinyEvent<ObservableLang, int> e = Hits(c);
+            e.StartRun();
+            Assert.That(e.IsRunning, Is.True);
+            c.Value = 1;
+            Assert.That(e.Status, Is.EqualTo(ExecutionStatus.Finished));
+            e.StartRun();
+            Assert.That(e.IsRunning, Is.True);
+        }
+
+        [Test]
+        public void StartRunWhileItRunsDoesNothing()
+        {
+            Counter c = new();
+            TinyEvent<ObservableLang, int> e = Hits(c);
+            List<int> seen = new();
+            e.Invoked += seen.Add;
+            int runId = e.Execution.RunId;
+            e.StartRun();
+            Assert.That(e.Execution.RunId, Is.EqualTo(runId));
+            c.Value = 1;
+            Assert.That(seen, Is.EqualTo(new[] { 1 }));
+        }
+
+        [Test]
+        public void AFirstListenerAfterStartRunKeepsItGoing()
+        {
+            Counter c = new();
+            TinyEvent<ObservableLang, int> e = Hits(c);
+            e.StartRun();
+            List<int> seen = new();
+            e.Invoked += seen.Add;
+            c.Value = 1;
+            c.Value = 2;
+            Assert.That(seen, Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(e.IsRunning, Is.True);
+        }
+
+        [Test]
+        public void AForkLoopNeverHalts()
+        {
+            TinyEvent<ObservableLang> e = new("task t = fork loop\n\twait Seconds(1)\n\tinvoke\nwait t");
+            e.StartRun();
+            for (int i = 0; i < 5; i++) e.Tick(1);
+            Assert.That(e.IsRunning, Is.True);
+        }
+
+        [Test]
+        public void ListenerCountCountsBothKindsOfListeners()
+        {
+            TinyEvent<ObservableLang> e = new("wait Seconds(1)\ninvoke");
+            Assert.That(e.ListenerCount, Is.EqualTo(0));
+            Action ping = () => { };
+            e.Invoked += ping;
+            ((TinyEvent<ObservableLang, ValueTuple>)e).Invoked += _ => { };
+            Assert.That(e.ListenerCount, Is.EqualTo(2));
+            e.Invoked -= ping;
+            Assert.That(e.ListenerCount, Is.EqualTo(1));
         }
 
         [Test]

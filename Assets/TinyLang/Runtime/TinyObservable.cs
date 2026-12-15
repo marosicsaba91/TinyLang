@@ -55,6 +55,9 @@ namespace Tiny
         /// <summary>Something listens to <see cref="OnChanged"/>: the value is kept up to date.</summary>
         public bool IsObserved => _onChanged != null;
 
+        /// <summary>How many listeners <see cref="OnChanged"/> has.</summary>
+        public override int ListenerCount => _onChanged?.GetInvocationList().Length ?? 0;
+
         /// <summary>
         /// A run that a link's change or the first listener started failed (a compile or runtime error, as one
         /// message); the value stays the last one. Without a handler, the error throws.

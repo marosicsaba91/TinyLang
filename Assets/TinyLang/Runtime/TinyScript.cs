@@ -43,6 +43,9 @@ namespace Tiny
         public abstract Type OutputType { get; }
         public abstract ScriptKind Kind { get; }
 
+        /// <summary>How many C# listeners an Observable or Event has (0 for the other kinds).</summary>
+        public virtual int ListenerCount => 0;
+
         public TinyLang Language => TinyLang.Get(LanguageType);
         public TupleShape InputShape => TupleShape.Of(InputType);
         public TupleShape OutputShape => TupleShape.Of(OutputType);

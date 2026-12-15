@@ -277,6 +277,11 @@ The point: a change has effect at once, without waiting for a frame.
 - **Variadic C# functions** register with a `ReadOnlySpan<T>` parameter, alone or after one fixed parameter (`SpanFunc<T, TR>`, `SpanFunc<TA, T, TR>`, `SpanAction<…>`; plain delegates because Unity's C# can't put a span in a `Func`). The call site keeps one `T[]` buffer and passes a span over it: no allocation.
 - **Typed paths.** A fork site keeps one `ForkTask`, restarted with a generation counter; a task variable stores the handle with the generation, so a value from an earlier start reads as finished (null). `for … in` copies the items into a typed list per loop frame (`ForItems<T>`, `ForMapItems<K, V>`) and writes the loop variables unboxed. A host call, property, operator or constructor whose C# type is the one wanted is bound typed (`HostTyped<T>`), and `t.position += v` on a class's property compiles to the typed setter over `t.position + v`, so a struct property never boxes.
 
+## Event StartRun and listener marker (2026-12-15, Csaba)
+
+- **`TinyEvent.StartRun()`** (and `TinyUnityEvent.StartRun()`, which logs a compile error and hands the run to `TinyRunner`) starts a run unless one goes, paused included; otherwise it does nothing. Optional: the first listener still starts it. Typical use: in Awake, for safety. No keep-looping flag: whether it starts over stays decided by listeners and by the script (a `fork loop` never halts), so the C# and Tiny sides stay decoupled. Without listeners a run StartRun began halts at the end of its pass. Removing a listener never stops forks (unchanged).
+- **Listener count**: `TinyScript.ListenerCount` (virtual, 0 for Method / Coroutine; Observable counts `OnChanged`, Event counts both `Invoked` forms). The Inspector header of an Observable or Event ends with an eye icon and that count; its tooltip says an Event restarts after each full pass only while it has a listener (with none it halts at the end of the pass, a never-halting timer is a `fork loop`), and an Observable runs again on link changes while it has a listener.
+
 ## Still open (left as the spec's [OPEN] items)
 
 - A warning when the main flow ends while an endless task is still running, and a limit on the number of tasks.

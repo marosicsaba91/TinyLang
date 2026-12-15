@@ -179,6 +179,9 @@ namespace Tiny
             remove => Event.Invoked -= value;
         }
 
+        /// <summary>See <see cref="TinyEvent{TLang,TOut}.StartRun"/>, typically in Awake. A compile error is logged.</summary>
+        public void StartRun() => Listen(Event.StartRun);
+
         /// <summary>Adds a listener; a run it starts is handed to the shared runner, which logs its runtime errors.</summary>
         protected void Listen(Action add)
         {

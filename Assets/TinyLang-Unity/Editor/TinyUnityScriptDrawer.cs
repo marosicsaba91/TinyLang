@@ -585,6 +585,9 @@ namespace Tiny.Editor
 
 			float x = headerRect.x + EditorGUIUtility.labelWidth;
 			float right = headerRect.xMax;
+			ScriptKind kind = m.field.Script.Kind;
+			if (kind == ScriptKind.Observable || kind == ScriptKind.Event)
+				right = DrawListeners(headerRect, right, kind, m.field.Script.ListenerCount);
 			if (active)
 			{
 				// The Control row's Play button in small: the state colour with the play icon, and the main
@@ -619,6 +622,24 @@ namespace Tiny.Editor
 
 			GUI.Label(new Rect(x, headerRect.y, Mathf.Max(0, right - x), headerRect.height),
 				new GUIContent(text, HeaderTip(m, lang)), CodeStyles.Summary);
+		}
+
+		/// <summary>An Observable's or Event's eye and listener count at the header's right end; returns the x left of it.</summary>
+		static float DrawListeners(Rect headerRect, float right, ScriptKind kind, int count)
+		{
+			string listeners = count + (count == 1 ? " listener" : " listeners");
+			string tip = kind == ScriptKind.Event
+				? "Event · " + listeners + ".\nRestarts after each full pass while it has a listener; with none it halts at the end of the pass.\nA timer that never halts is a 'fork loop' in the code."
+				: "Observable · " + listeners + ".\nRuns again when a link changes while it has a listener.";
+			GUIContent text = new(count.ToString());
+			float s = 14, textWidth = CodeStyles.Summary.CalcSize(text).x;
+			Rect r = new(Mathf.Round(right - s - 2 - textWidth - 2), headerRect.y, s + 2 + textWidth, headerRect.height);
+			Texture eye = Icon("scenevis_visible_hover", null).image;
+			if (eye != null)
+				GUI.DrawTexture(new Rect(r.x, Mathf.Round(r.y + (r.height - s) / 2), s, s), eye, ScaleMode.ScaleToFit);
+			GUI.Label(new Rect(r.x + s + 2, r.y, textWidth, r.height), text, CodeStyles.Summary);
+			GUI.Label(r, new GUIContent("", tip));
+			return r.x - 4;
 		}
 
 		static GUIStyle _headerPercent;
