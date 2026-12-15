@@ -187,7 +187,7 @@ namespace Tiny
         public void StartBroadcast(Object owner = null)
         {
             bool running = Script.Status == ExecutionStatus.Running;
-            if (TryStart(Event.StartBroadcast, owner) && !running) Track(owner);
+            if (TryStart(() => Event.StartBroadcast(), owner) && !running) Track(owner);
         }
 
         /// <summary>See <see cref="TinyEvent{TLang,TOut}.StopBroadcast"/>.</summary>

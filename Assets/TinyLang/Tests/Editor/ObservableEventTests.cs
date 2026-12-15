@@ -294,6 +294,23 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void ADebugBroadcastPausesAtBreakpointsAndKeepsBroadcasting()
+        {
+            Counter c = new();
+            TinyEvent<ObservableLang, int> e = Hits(c);
+            e.Breakpoints.Add(4);
+            List<int> seen = new();
+            e.Invoked += seen.Add;
+            e.StartBroadcast(true);
+            c.Value = 1;
+            Assert.That(e.Execution.IsPaused && e.IsBroadcasting, Is.True);
+            e.Execution.Resume();
+            e.Execution.Advance();
+            Assert.That(seen, Is.EqualTo(new[] { 1 }));
+            Assert.That(e.Execution.Round, Is.EqualTo(1));
+        }
+
+        [Test]
         public void StopEndsItAtOnce()
         {
             Counter c = new();

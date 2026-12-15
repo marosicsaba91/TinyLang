@@ -4,6 +4,14 @@ using Tiny.Runtime;
 
 namespace Tiny
 {
+    /// <summary>A TinyEvent, without its type arguments: what the Inspector needs to start it like C# does.</summary>
+    public interface IBroadcaster
+    {
+        bool IsBroadcasting { get; }
+        void StartBroadcast(bool debug = false);
+        void StopBroadcast();
+    }
+
     /// <summary>
     /// A script that runs over time and tells C# when something happened, usable from any C# host. It has no inputs.
     /// <see cref="StartBroadcast"/> starts it; while broadcasting, its main code starts over after each pass, so every
@@ -20,7 +28,7 @@ namespace Tiny
     /// Its ticking waits are ticked like a TinyCoroutine's (<see cref="Tick"/>, or a shared ticker). In Unity,
     /// use the serialized TinyUnityEvent field.
     /// </summary>
-    public class TinyEvent<TLang, TOut> : TinyScript<TLang, ValueTuple, TOut> where TLang : TinyLang, new()
+    public class TinyEvent<TLang, TOut> : TinyScript<TLang, ValueTuple, TOut>, IBroadcaster where TLang : TinyLang, new()
     {
         Action<TOut> _invoked;
         bool _broadcasting;
@@ -53,18 +61,20 @@ namespace Tiny
         public override int ListenerCount => _invoked?.GetInvocationList().Length ?? 0;
 
         /// <summary>The main code starts over after each pass: between <see cref="StartBroadcast"/> and <see cref="StopBroadcast"/> (or the run's end).</summary>
-        public override bool IsBroadcasting => _broadcasting;
+        public bool IsBroadcasting => _broadcasting;
 
         /// <summary>
         /// Starts broadcasting: starts a run unless one goes (paused included), and lets the main code start over
-        /// after each pass. A compile error throws an <see cref="InvalidOperationException"/>.
+        /// after each pass. <paramref name="debug"/> pauses it at breakpoints (the Inspector's play button). A compile
+        /// error throws an <see cref="InvalidOperationException"/>.
         /// </summary>
-        public void StartBroadcast()
+        public void StartBroadcast(bool debug = false)
         {
             if (Status != ExecutionStatus.Running)
             {
                 Execution run = Prepare();
-                run.Start();
+                if (debug) run.StartDebug();
+                else run.Start();
                 run.SetSubscribers(ListenerCount);
                 _broadcasting = true;
                 run.Advance();

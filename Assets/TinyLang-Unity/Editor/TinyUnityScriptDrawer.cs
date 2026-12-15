@@ -631,7 +631,7 @@ namespace Tiny.Editor
 		static float DrawListeners(Rect headerRect, float right, TinyScript script)
 		{
 			int count = script.ListenerCount;
-			bool off = script.Kind == ScriptKind.Event && !script.IsBroadcasting;
+			bool off = script is IBroadcaster { IsBroadcasting: false };
 			string listeners = count + (count == 1 ? " listener" : " listeners");
 			string tip = script.Kind == ScriptKind.Observable
 				? "Observable · " + listeners + ".\nRuns again when a link changes while it has a listener."
@@ -722,16 +722,24 @@ namespace Tiny.Editor
 					m.run.Pause();
 			}
 			// Paused (or a pointer set by hand): the play arrow on yellow; clicking plays on from the pointer.
-			else if (Command(new Rect(x, y, _commandWidth, h), CommandStyle.Left, "PlayButton",
-				         m.Paused ? "Continue run" : "Run the script", compiled, m.Paused, true))
+			// An Event's play is StartBroadcast, as from C#; runs over time are tied to the field's object like Run(…, this).
+			IBroadcaster broadcaster = m.field.Script as IBroadcaster;
+			Object owner = property.serializedObject.targetObject;
+			if (!running && Command(new Rect(x, y, _commandWidth, h), CommandStyle.Left, "PlayButton",
+				    m.Paused ? "Continue run" : broadcaster != null ? "Start broadcasting" : "Run the script", compiled, m.Paused, true))
 				Act(property, m, run =>
 				{
 					// A run with a pointer (paused, or set by hand) plays on from it; otherwise it starts from the top.
-					run.Resume();
+					if (broadcaster != null && run.Status != ExecutionStatus.Running) broadcaster.StartBroadcast(true);
+					else
+					{
+						run.Resume();
+						broadcaster?.StartBroadcast(true);
+					}
 					if (!coroutine) run.RunToEnd();
 					else
 					{
-						m.field.Track(null);
+						m.field.Track(owner);
 						run.Advance();
 					}
 				});
@@ -746,7 +754,7 @@ namespace Tiny.Editor
 					{
 						run.StartDebug();
 						run.Pause();
-						if (coroutine) m.field.Track(null);
+						if (coroutine) m.field.Track(owner);
 						return;
 					}
 
