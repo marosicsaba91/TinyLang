@@ -135,6 +135,9 @@ namespace Tiny
 				case TokenKind.Return:
 				case TokenKind.Invoke:
 				case TokenKind.Wait:
+				case TokenKind.Alloc:
+				case TokenKind.Reuse:
+				case TokenKind.Log:
 					return p.keyword;
 				case TokenKind.True:
 				case TokenKind.False:

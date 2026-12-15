@@ -3478,7 +3478,7 @@ namespace Tiny.Editor
 				else args[i] = f;
 			}
 
-			try { value = make(args); }
+			try { value = make.Invoke(args); }
 			catch (Exception) { return false; }
 
 			return value != null;

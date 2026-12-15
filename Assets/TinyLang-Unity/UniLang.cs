@@ -14,6 +14,8 @@ namespace Tiny
             TinyLibrary_Unity.AddLogging(b);
         }
 
+        public override void Log(string text) => UnityEngine.Debug.Log(text);
+
         public override object ToRuntime(object host) =>
 	        host is UnityEngine.Object o && o == null ? null : base.ToRuntime(host);
 

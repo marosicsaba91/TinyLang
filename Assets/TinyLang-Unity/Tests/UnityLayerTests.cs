@@ -70,7 +70,7 @@ namespace Tiny.Unity.Tests
             LanguageSchema s = lang.Schema;
             Assert.That(s.FindType("IStats").kind, Is.EqualTo(TypeKind.Reference));
             Assert.That(s.FindFunctions("Attack").Single().ToString(), Is.EqualTo("Attack(IStats) → float"));
-            Assert.That(s.FindFunctions("Log").Count, Is.EqualTo(2));
+            Assert.That(s.FindFunctions("Log"), Is.Empty);
             Assert.That(s.FindGlobal("time").type, Is.EqualTo(TinyType.@float));
             Assert.That(lang.FindType(typeof(Vector2)).name, Is.EqualTo("Vector2"));
             Assert.That(lang.FindType(typeof(IStats)).name, Is.EqualTo("IStats"));

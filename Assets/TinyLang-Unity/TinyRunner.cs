@@ -22,6 +22,7 @@ namespace Tiny
 		[NoAutoStaticsCleanup] static readonly TinyTicker _ticker = new();
 		[AutoStaticsCleanup] static readonly HashSet<Execution> _runs = new();
 		[AutoStaticsCleanup] static readonly Dictionary<Execution, UnityEngine.Object> _held = new();
+		[AutoStaticsCleanup] static readonly List<KeyValuePair<Execution, UnityEngine.Object>> _resuming = new();
 		[AutoStaticsCleanup] static TinyRunner _driver;
 
 		/// <summary>The ticker of every run started from Unity, ticked with Unity's main loop.</summary>
@@ -88,12 +89,15 @@ namespace Tiny
 		{
 			_ticker.Tick(deltaTime);
 			if (_held.Count == 0) return;
-			foreach (KeyValuePair<Execution, UnityEngine.Object> h in new List<KeyValuePair<Execution, UnityEngine.Object>>(_held))
+			_resuming.Clear();
+			_resuming.AddRange(_held);
+			foreach (KeyValuePair<Execution, UnityEngine.Object> h in _resuming)
 			{
 				if (h.Value != null && h.Value is Behaviour b && !b.isActiveAndEnabled) continue;
 				_held.Remove(h.Key);
 				h.Key.Advance();
 			}
+			_resuming.Clear();
 		}
 
 		void Update()
@@ -154,7 +158,7 @@ namespace Tiny
 namespace Tiny
 {
 	/// <summary>Unity's wait Seconds(t): ticked by <see cref="TinyRunner"/> with the main loop's scaled time.</summary>
-	public sealed class UnitySecondsWait(float seconds) : SecondsWait(seconds)
+	public sealed class UnitySecondsWait() : SecondsWait(0)
 	{
 		protected override TinyTicker Ticker => TinyRunner.Ticker;
 	}

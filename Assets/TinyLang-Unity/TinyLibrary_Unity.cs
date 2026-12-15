@@ -226,8 +226,8 @@ namespace Tiny
         /// </summary>
         public static TinyLangBuilder AddUnityTime(TinyLangBuilder b)
         {
-            b.AddWait("Seconds", (float seconds) => new UnitySecondsWait(seconds));
-            b.AddWait("Frame", () => new FrameWait());
+            b.AddReusableWait<UnitySecondsWait, float>("Seconds", (w, seconds) => w.Restart(seconds));
+            b.AddReusableWait<FrameWait>("Frame");
             b.AddGlobal("time", () => Time.time);
             b.AddGlobal("deltaTime", () => Time.deltaTime);
             b.AddGlobal("fixedDeltaTime", () => Time.fixedDeltaTime);
@@ -236,13 +236,11 @@ namespace Tiny
         }
 
         /// <summary>
-        /// Log, Warning and Error, each as (value) and (value, value), to the Unity console
-        /// (Debug.Log, Debug.LogWarning, Debug.LogError). They take any value: Log(enemies), Log("hp", hp).
+        /// Warning and Error, each as (value) and (value, value), to the Unity console (Debug.LogWarning,
+        /// Debug.LogError). They take any value: Warning(enemies), Error("hp", hp). Plain output is the 'log' statement.
         /// </summary>
         public static TinyLangBuilder AddLogging(TinyLangBuilder b)
         {
-            b.AddFunction("Log", (object value) => Debug.Log(b.Text(value)));
-            b.AddFunction("Log", (object text, object value) => Debug.Log(b.Text(text) + " " + b.Text(value)));
             b.AddFunction("Warning", (object value) => Debug.LogWarning(b.Text(value)));
             b.AddFunction("Warning", (object text, object value) => Debug.LogWarning(b.Text(text) + " " + b.Text(value)));
             b.AddFunction("Error", (object value) => Debug.LogError(b.Text(value)));
