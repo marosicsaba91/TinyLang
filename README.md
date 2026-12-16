@@ -4,7 +4,7 @@ A small, statically typed scripting language next to C#: small pieces of game lo
 written, run, debugged and changed in the Unity Inspector while the game runs.
 
 **Documentation:** [docs/index.md](docs/index.md), published with GitHub Pages at
-<https://marosicsaba91.github.io/TinyLang-TestProject/>.
+<https://marosicsaba91.github.io/TinyLang/>.
 
 - [TinyLang](docs/tinylang/index.md): the language, its four entry points, custom languages and libraries
 - [Unity TinyLang](docs/unity/index.md): the Inspector fields, the debugger and the Unity libraries
