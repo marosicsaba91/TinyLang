@@ -19377,7 +19377,7 @@ MonoBehaviour:
   label: {fileID: 3385}
   title: Step time
   format: 0.### s
-  exponent: 2.321928
+  exponent: 4
 --- !u!1 &3408
 GameObject:
   m_ObjectHideFlags: 0
