@@ -6,6 +6,9 @@
         "Tiny.Runtime",
         "Tiny.Unity",
         "Tiny.Unity.Editor",
+        "Tiny.SharedState",
+        "Tiny.Unity.SharedState",
+        "Tiny.Compiler.Tests",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

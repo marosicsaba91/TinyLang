@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The engine-free core (Tiny.Compiler + Tiny.Runtime) as one assembly, for the tests outside Unity. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>Tiny.Runtime</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/TinyLang/Compiler/**/*.cs" />
+    <Compile Include="../../Assets/TinyLang/Runtime/**/*.cs" />
+  </ItemGroup>
+</Project>

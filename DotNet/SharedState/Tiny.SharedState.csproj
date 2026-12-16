@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Assets/TinyLang-SharedState as its own assembly, as in Unity (its overrides of the core's protected internal members need that). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/TinyLang-SharedState/**/*.cs" />
+    <ProjectReference Include="../Core/Tiny.Core.csproj" />
+  </ItemGroup>
+</Project>
