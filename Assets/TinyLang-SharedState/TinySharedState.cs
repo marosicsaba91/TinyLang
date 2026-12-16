@@ -1,33 +1,33 @@
 using System;
-using Tiny.Runtime;
 using System.Collections.Generic;
 using System.Linq;
-using SharedState;
-using UnityEngine;
+using Tiny;
+using Tiny.Runtime;
 
-namespace Tiny.Samples;
+namespace SharedState;
 
 /// <summary>
-/// The TinyLang bridge to the shared states: link IFloat speed, then speed.Value to read and set (events fire only
-/// on a change), speed.ForceSet(x) to always fire them. A state converts to its value by itself (wait until inMarker,
-/// float s = speed, speed * 2) and assigning a value sets it (speed = 3, cube = false, turned += 90), and is IChanging: wait until change speed or wait Changed(speed) waits for its next change, and
-/// 'wait until' re-checks only when it changes. wait Changed(states) waits for the next change of any state of a List or Set.
+/// The TinyLang bridge to the shared states, opt-in: a language calls TinySharedState.Add(b) in its Define.
+/// Link IFloat speed, then speed.Value to read and set (events fire only on a change), speed.ForceSet(x) to always
+/// fire them. A state converts to its value by itself (wait until inMarker, float s = speed, speed * 2) and assigning
+/// a value sets it (speed = 3, cube = false, turned += 90), and is IChanging: wait until change speed or
+/// wait Changed(speed) waits for its next change, and 'wait until' re-checks only when it changes.
+/// wait Changed(states) waits for the next change of any state of a List or Set.
 /// The shared events: link IEvent start, then wait Raised(start) to wait for the next raise and start.Raise() to raise it.
 /// Every wait here resumes the script at once, inside the change or the raise.
 /// </summary>
-public static class SharedStateLibrary
+public static class TinySharedState
 {
-	/// <summary>Events, and bool, int, float, string, Vector2, Vector3 and Color states. Call AddVectors and AddColor first.</summary>
-	public static void AddBasicStateTypes(TinyLangBuilder b)
+	/// <summary>Events, and the bool, int, float and string states. TinySharedState_Unity.Add adds the Vector2, Vector3 and Color states.</summary>
+	public static void Add(TinyLangBuilder b)
 	{
-		AddEvent(b);
+		b.AddInterface<IEvent>();
+		b.AddMethod("Raise", (IEvent e) => e.Raise());
+		b.AddWait("Raised", (IEvent e) => new RaiseWait(e ?? throw new ArgumentNullException(nameof(e), "no event")));
 		AddState<IBool, bool>(b);
 		AddState<IInt, int>(b);
 		AddState<IFloat, float>(b);
 		AddState<IString, string>(b);
-		AddState<IVector2, Vector2>(b);
-		AddState<IVector3, Vector3>(b);
-		AddState<IColor, Color>(b);
 	}
 
 	/// <summary>One more state type, for example an enum's: b.AddEnum&lt;MyEnum&gt;(), then AddState&lt;IMyEnumState, MyEnum&gt;(b).</summary>
@@ -39,14 +39,6 @@ public static class SharedStateLibrary
 		b.AddWait("Changed", (TState s) => new ChangeWait([s ?? throw new ArgumentNullException(nameof(s), "no state")]));
 		b.AddWait("Changed", (List<TState> states) => new ChangeWait([.. states.Where(x => x != null)]));
 		b.AddWait("Changed", (HashSet<TState> states) => new ChangeWait([.. states.Where(x => x != null)]));
-	}
-
-	/// <summary>The IEvent type with Raise() and Raised(e).</summary>
-	public static void AddEvent(TinyLangBuilder b)
-	{
-		b.AddInterface<IEvent>();
-		b.AddMethod("Raise", (IEvent e) => e.Raise());
-		b.AddWait("Raised", (IEvent e) => new RaiseWait(e ?? throw new ArgumentNullException(nameof(e), "no event")));
 	}
 
 	/// <summary>Over at the next change of any of its states.</summary>

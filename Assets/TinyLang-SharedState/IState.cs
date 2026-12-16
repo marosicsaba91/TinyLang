@@ -1,5 +1,4 @@
 using Tiny;
-using UnityEngine;
 
 namespace SharedState;
 
@@ -19,11 +18,8 @@ public interface IStateSettable<T> : IState<T>
 	void SetValueWithForcedInvoke(T value);
 }
 
-// One non-generic interface per type, for code and tools that can't name generic types.
+// One non-generic interface per type, for code and tools that can't name generic types. The Unity types' are in Tiny.Unity.SharedState.
 public interface IBool : IStateSettable<bool> { }
 public interface IInt : IStateSettable<int> { }
 public interface IFloat : IStateSettable<float> { }
 public interface IString : IStateSettable<string> { }
-public interface IVector2 : IStateSettable<Vector2> { }
-public interface IVector3 : IStateSettable<Vector3> { }
-public interface IColor : IStateSettable<Color> { }
