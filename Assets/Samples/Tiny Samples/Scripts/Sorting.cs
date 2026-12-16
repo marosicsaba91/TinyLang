@@ -10,7 +10,7 @@ public class Sorting : MonoBehaviour
 {
 	[SerializeField] RectTransform area;
 	[SerializeField] Slider itemCount;
-	[SerializeField] SliderValueText stepTime;
+	[SerializeField] SliderValueText speed;
 	[SerializeField] Dropdown algorithm;
 	[SerializeField] Button solve;
 	[SerializeField] Button shuffle;
@@ -18,7 +18,7 @@ public class Sorting : MonoBehaviour
 	[SerializeField] Color lineColor = new(0.85f, 0.85f, 0.85f);
 	[SerializeField] Color markColor = new(1, 0.35f, 0.25f);
 	[SerializeField] Color doneColor = new(0.4f, 1, 0.5f);
-	[SerializeField] int maxStepsPerFrame = 100;
+	[SerializeField] int maxStepsPerFrame = 1000;
 	[SerializeField] TinyUnityMethod<SampleLang, SortState, bool> bubbleSort;
 	[SerializeField] TinyUnityMethod<SampleLang, SortState, bool> insertionSort;
 	[SerializeField] TinyUnityMethod<SampleLang, SortState, bool> selectionSort;
@@ -53,9 +53,10 @@ public class Sorting : MonoBehaviour
 	{
 		if (!_solving) return;
 		_time += Time.deltaTime;
-		for (int n = 0; n < maxStepsPerFrame && _time >= stepTime.Value && !_done; n++)
+		float stepTime = 1 / speed.Value;
+		for (int n = 0; n < maxStepsPerFrame && _time >= stepTime && !_done; n++)
 		{
-			_time -= stepTime.Value;
+			_time -= stepTime;
 			_done = Step.Run(_state, this);
 			_steps++;
 		}

@@ -3,18 +3,18 @@ using UnityEngine.UI;
 
 namespace Tiny.Samples;
 
-/// <summary>Shows a slider's title and current value in its label, like "Damage: 20". An exponent other than 1 makes the value non-linear: value^exponent.</summary>
+/// <summary>Shows a slider's title and current value in its label, like "Damage: 20". A logarithmic one's value is 10^slider.</summary>
 [RequireComponent(typeof(Slider))]
 public class SliderValueText : MonoBehaviour
 {
 	[SerializeField] Text label;
 	[SerializeField] string title;
 	[SerializeField] string format = "0.#";
-	[SerializeField] float exponent = 1;
+	[SerializeField] bool logarithmic;
 
 	Slider _slider;
 
-	public float Value => Mathf.Pow(_slider.value, exponent);
+	public float Value => Map(_slider.value);
 
 	void Awake()
 	{
@@ -25,5 +25,7 @@ public class SliderValueText : MonoBehaviour
 
 	void OnDestroy() => _slider.onValueChanged.RemoveListener(Show);
 
-	void Show(float value) => label.text = $"{title}: {Mathf.Pow(value, exponent).ToString(format)}";
+	void Show(float value) => label.text = $"{title}: {Map(value).ToString(format)}";
+
+	float Map(float value) => logarithmic ? Mathf.Pow(10, value) : value;
 }

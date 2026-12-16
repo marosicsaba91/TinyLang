@@ -18884,7 +18884,7 @@ GameObject:
   - component: {fileID: 3384}
   - component: {fileID: 3385}
   m_Layer: 5
-  m_Name: Step time Label
+  m_Name: Speed Label
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -18951,7 +18951,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: Step time
+  m_Text: Speed
 --- !u!1 &3386
 GameObject:
   m_ObjectHideFlags: 0
@@ -18965,7 +18965,7 @@ GameObject:
   - component: {fileID: 3390}
   - component: {fileID: 3407}
   m_Layer: 5
-  m_Name: Step time
+  m_Name: Speed
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -19039,9 +19039,9 @@ MonoBehaviour:
   m_HandleRect: {fileID: 3404}
   m_Direction: 0
   m_MinValue: 0
-  m_MaxValue: 1
+  m_MaxValue: 4
   m_WholeNumbers: 0
-  m_Value: 0.05
+  m_Value: 2
   m_OnValueChanged:
     m_PersistentCalls:
       m_Calls: []
@@ -19375,9 +19375,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.SliderValueText
   label: {fileID: 3385}
-  title: Step time
-  format: 0.### s
-  exponent: 4
+  title: Speed
+  format: 0 steps/s
+  logarithmic: 1
 --- !u!1 &3408
 GameObject:
   m_ObjectHideFlags: 0
@@ -20030,7 +20030,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.Sorting
   area: {fileID: 3429}
   itemCount: {fileID: 3362}
-  stepTime: {fileID: 3407}
+  speed: {fileID: 3407}
   algorithm: {fileID: 3224}
   solve: {fileID: 3412}
   shuffle: {fileID: 3422}
@@ -20038,7 +20038,7 @@ MonoBehaviour:
   lineColor: {r: 0.85, g: 0.85, b: 0.85, a: 1}
   markColor: {r: 1, g: 0.35, b: 0.25, a: 1}
   doneColor: {r: 0.4, g: 1, b: 0.5, a: 1}
-  maxStepsPerFrame: 100
+  maxStepsPerFrame: 1000
   bubbleSort:
     code: "in SortState sort\nout bool done\nlist<int> a = sort.Items\nif (sort.J >= a.Count - 1 - sort.I)\n\tsort.J = 0\n\tsort.I++\ndone = sort.I >= a.Count - 1\nif (done) return\nif (a[sort.J] > a[sort.J + 1])\n\tint t = a[sort.J]\n\ta[sort.J] = a[sort.J + 1]\n\ta[sort.J + 1] = t\nsort.J++"
     refs: []
