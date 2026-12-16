@@ -29,3 +29,15 @@ pre, code { tab-size: 4; -moz-tab-size: 4; }
   header { padding-right: 0; }
   header .site-nav ul { position: static; }
 }
+
+/* TinyLang code colors (assets/js/tiny-highlight.js): the Unity editor's light palette */
+code.language-tiny { color: #1E1E1E; }
+.tl-keyword, .tl-link { color: #AF00DB; }
+.tl-type { color: #267F99; }
+.tl-value-type { color: #2E7D32; }
+.tl-function { color: #795E26; }
+.tl-variable { color: #001080; }
+.tl-number { color: #098658; }
+.tl-string { color: #A31515; }
+.tl-comment { color: #008000; }
+.tl-side { color: #0000FF; }
