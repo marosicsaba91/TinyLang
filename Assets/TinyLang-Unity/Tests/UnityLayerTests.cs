@@ -357,7 +357,7 @@ namespace Tiny.Unity.Tests
             {
                 run.Pause();
                 Execution before = f.Script.Execution;
-                f.Code = "int a = input\nwait Seconds(1)\nresult = a * 100";
+                f.Code = "in int input = 0\nout int result = 0\nint a = input\nwait Seconds(1)\nresult = a * 100";
                 Execution after = f.Script.GetExecution(f.Script.GetCompiled());
                 Assert.That(after, Is.SameAs(before));
                 Assert.That(after.CurrentWait, Is.Not.Null);

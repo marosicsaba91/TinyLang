@@ -6223,7 +6223,7 @@ MonoBehaviour:
 
       out Color color = Lerp((0.15, 0.15, 0.15), (1, 0.9, 0.3), level)
 
-      out string message = power ? "Lamp " + Round(brightness) + "%" : "Off"'
+      out string message = power ? alloc "Lamp " + Round(brightness) + "%" : "Off"'
     refs:
     - name: power
       value: {fileID: 2295}
@@ -11714,7 +11714,7 @@ GameObject:
   - component: {fileID: 2759}
   - component: {fileID: 2841}
   m_Layer: 5
-  m_Name: Celsius anfd Fahrenheit
+  m_Name: Celsius and Fahrenheit
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -20697,7 +20697,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 300}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &127940380
 MonoBehaviour:
@@ -20851,10 +20851,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 127940379}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &263821521
 GameObject:
@@ -21584,10 +21584,10 @@ RectTransform:
   - {fileID: 1759206318}
   m_Father: {fileID: 274131840}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 200, y: 200}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &419376568
 MonoBehaviour:
@@ -21715,7 +21715,7 @@ RectTransform:
   m_Father: {fileID: 419376567}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 1, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 20}
   m_Pivot: {x: 0, y: 0}
@@ -21763,7 +21763,7 @@ MonoBehaviour:
   m_HandleRect: {fileID: 1054146640}
   m_Direction: 0
   m_Value: 0
-  m_Size: 0.2
+  m_Size: 1
   m_NumberOfSteps: 0
   m_OnValueChanged:
     m_PersistentCalls:
@@ -22554,7 +22554,7 @@ RectTransform:
   m_Father: {fileID: 419376567}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 1, y: 1}
+  m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 1}
@@ -22887,7 +22887,7 @@ MonoBehaviour:
 
       wait until pressure > limit != over
 
-      message = "Crossed " + (over ? "down" : "up")
+      message = alloc "Crossed " + (over ? "down" : "up")
 
       invoke'
     refs:
@@ -23346,10 +23346,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 127940379}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &1025855216
 CanvasRenderer:
@@ -25749,7 +25749,7 @@ RectTransform:
   m_Father: {fileID: 419376567}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 0}
-  m_AnchorMax: {x: 1, y: 1}
+  m_AnchorMax: {x: 1, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 20, y: 0}
   m_Pivot: {x: 1, y: 1}
@@ -25797,7 +25797,7 @@ MonoBehaviour:
   m_HandleRect: {fileID: 1823135299}
   m_Direction: 2
   m_Value: 0
-  m_Size: 0.2
+  m_Size: 1
   m_NumberOfSteps: 0
   m_OnValueChanged:
     m_PersistentCalls:
