@@ -5,3 +5,16 @@
 
 pre, code { tab-size: 4; -moz-tab-size: 4; }
 .placeholder { border: 2px dashed #bbb; padding: 3em 1em; text-align: center; color: #888; margin: 1em 0; }
+
+/* Sidebar navigation (_layouts/default.html, _data/navigation.yml) */
+.site-nav ul { list-style: none; padding: 0; margin: 0 0 20px; }
+.site-nav li { margin: 0; padding: 3px 0; }
+.site-nav li.level-2 { padding-left: 1em; font-size: 0.95em; }
+.site-nav li a { color: #555; }
+.site-nav li.current > a { color: #222; font-weight: bold; }
+.site-nav li.current { border-left: 3px solid #267CB9; margin-left: -10px; padding-left: 7px; }
+.site-nav li.level-2.current { padding-left: calc(1em + 7px); }
+
+/* Previous / next links under each page */
+.page-nav { display: flex; justify-content: space-between; gap: 1em; border-top: 1px solid #e5e5e5; margin-top: 2em; padding-top: 1em; }
+.page-nav .next { margin-left: auto; text-align: right; }

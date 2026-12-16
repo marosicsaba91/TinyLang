@@ -1,0 +1,22 @@
+# The site's navigation, in reading order. Used by _layouts/default.html for
+# the sidebar and the previous / next links. level 2 = sub-page.
+- title: Home
+  url: /
+- title: TinyLang
+  url: /tinylang/
+- title: Language cheatsheet
+  url: /tinylang/language.html
+  level: 2
+- title: Custom languages
+  url: /tinylang/custom-languages.html
+  level: 2
+- title: Libraries
+  url: /tinylang/libraries.html
+  level: 2
+- title: Unity TinyLang
+  url: /unity/
+- title: Unity cheatsheets
+  url: /unity/cheatsheets.html
+  level: 2
+- title: Examples
+  url: /examples/
