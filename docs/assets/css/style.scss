@@ -18,3 +18,14 @@ pre, code { tab-size: 4; -moz-tab-size: 4; }
 /* Previous / next links under each page */
 .page-nav { display: flex; justify-content: space-between; gap: 1em; border-top: 1px solid #e5e5e5; margin-top: 2em; padding-top: 1em; }
 .page-nav .next { margin-left: auto; text-align: right; }
+
+/* Wider page, thinner sidebar (the theme uses 860px with a 270px sidebar) */
+@media screen and (min-width: 961px) {
+  .wrapper { width: auto; max-width: 1400px; }
+  header { width: 190px; max-height: calc(100vh - 100px); overflow-y: auto; }
+  section { width: auto; float: none; margin-left: 230px; }
+}
+@media print, screen and (max-width: 960px) {
+  header { padding-right: 0; }
+  header .site-nav ul { position: static; }
+}
