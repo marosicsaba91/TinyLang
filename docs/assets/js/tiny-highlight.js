@@ -1,5 +1,5 @@
 // Syntax highlighting for ```tiny code blocks, in the colors of the Unity editor's
-// light palette (Assets/TinyLang-Unity/CodeHighlight.cs). The editor knows each
+// dark palette (Assets/TinyLang-Unity/CodeHighlight.cs). The editor knows each
 // language's types; here they are the types the documentation's languages register.
 (function () {
 	var KEYWORDS = ["if", "else", "while", "for", "fork", "loop", "stop", "break", "continue",

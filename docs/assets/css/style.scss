@@ -4,19 +4,34 @@
 @import "{{ site.theme }}";
 
 pre, code { tab-size: 4; -moz-tab-size: 4; }
-.placeholder { border: 2px dashed #bbb; padding: 3em 1em; text-align: center; color: #888; margin: 1em 0; }
+.placeholder { border: 2px dashed #555; padding: 3em 1em; text-align: center; color: #8a8f98; margin: 1em 0; }
+
+/* Dark theme: overrides the minimal theme's light colors */
+html { color-scheme: dark; }
+body { background-color: #17191d; color: #b8bdc5; }
+h1, h2, h3, h4, h5, h6, strong, dt, th, header h1 a { color: #eceef1; }
+h2 { color: #e2e5e9; }
+h3, h4, h5, h6 { color: #d6dae0; }
+a { color: #4EA1D9; }
+a:hover, a:focus { color: #7cc0ee; }
+blockquote { border-left-color: #3a3f47; }
+hr { background: #33373e; }
+th, td { border-bottom-color: #33373e; }
+code, pre { color: #d4d4d4; }
+:not(pre) > code { background: #262a31; border-radius: 3px; padding: 1px 4px; color: #e3e6ea; }
+kbd { background-color: #262a31; border-color: #444a53; box-shadow: inset 0 -1px 0 #444a53; color: #e3e6ea; }
 
 /* Sidebar navigation (_layouts/default.html, _data/navigation.yml) */
 .site-nav ul { list-style: none; padding: 0; margin: 0 0 20px; }
 .site-nav li { margin: 0; padding: 3px 0; }
 .site-nav li.level-2 { padding-left: 1em; font-size: 0.95em; }
-.site-nav li a { color: #555; }
-.site-nav li.current > a { color: #222; font-weight: bold; }
-.site-nav li.current { border-left: 3px solid #267CB9; margin-left: -10px; padding-left: 7px; }
+.site-nav li a { color: #a7adb6; }
+.site-nav li.current > a { color: #fff; font-weight: bold; }
+.site-nav li.current { border-left: 3px solid #4EA1D9; margin-left: -10px; padding-left: 7px; }
 .site-nav li.level-2.current { padding-left: calc(1em + 7px); }
 
 /* Previous / next links under each page */
-.page-nav { display: flex; justify-content: space-between; gap: 1em; border-top: 1px solid #e5e5e5; margin-top: 2em; padding-top: 1em; }
+.page-nav { display: flex; justify-content: space-between; gap: 1em; border-top: 1px solid #33373e; margin-top: 2em; padding-top: 1em; }
 .page-nav .next { margin-left: auto; text-align: right; }
 
 /* Wider page, thinner sidebar (the theme uses 860px with a 270px sidebar) */
@@ -28,16 +43,37 @@ pre, code { tab-size: 4; -moz-tab-size: 4; }
 @media print, screen and (max-width: 960px) {
   header { padding-right: 0; }
   header .site-nav ul { position: static; }
+  section { border-color: #33373e; }
 }
 
-/* TinyLang code colors (assets/js/tiny-highlight.js): the Unity editor's light palette */
-code.language-tiny { color: #1E1E1E; }
-.tl-keyword, .tl-link { color: #AF00DB; }
-.tl-type { color: #267F99; }
-.tl-value-type { color: #2E7D32; }
-.tl-function { color: #795E26; }
-.tl-variable { color: #001080; }
-.tl-number { color: #098658; }
-.tl-string { color: #A31515; }
-.tl-comment { color: #008000; }
-.tl-side { color: #0000FF; }
+/* Code blocks: a header names the language (assets/js/code-blocks.js), each language has its own colors */
+.code-block { margin: 0 0 20px; border-radius: 6px; overflow: hidden; border: 1px solid; }
+.code-block pre, .code-block .highlight, .code-block div.highlighter-rouge { margin: 0; border: 0; border-radius: 0; background: transparent; }
+.code-block .code-lang { font: bold 11px/1 "Noto Sans", Helvetica, Arial, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; padding: 6px 15px; }
+.code-block.tiny { background: #14231f; border-color: #24463d; }
+.code-block.tiny .code-lang { background: #24463d; color: #8fe0c8; }
+.code-block.csharp { background: #1d1a2a; border-color: #3d3463; }
+.code-block.csharp .code-lang { background: #3d3463; color: #c9b8ff; }
+
+/* TinyLang code colors (assets/js/tiny-highlight.js): the Unity editor's dark palette (CodeHighlight.cs) */
+code.language-tiny { color: #D4D4D4; }
+.tl-keyword, .tl-link { color: #C586C0; }
+.tl-type { color: #4EC9B0; }
+.tl-value-type { color: #86C691; }
+.tl-function { color: #DCDCAA; }
+.tl-variable { color: #9CDCFE; }
+.tl-number { color: #B5CEA8; }
+.tl-string { color: #CE9178; }
+.tl-comment { color: #6A9955; }
+.tl-side { color: #569CD6; }
+
+/* C# code colors (Rouge classes), in the same dark palette */
+.highlight, .highlight .p, .highlight .o, .highlight .ow, .highlight .w { color: #D4D4D4; }
+.highlight .n, .highlight .na, .highlight .nv, .highlight .py { color: #9CDCFE; }
+.highlight .k, .highlight .kd, .highlight .kn, .highlight .kp, .highlight .kr, .highlight .kc, .highlight .kv { color: #569CD6; font-weight: normal; }
+.highlight .kt, .highlight .nc, .highlight .nn, .highlight .nb, .highlight .no { color: #4EC9B0; font-weight: normal; }
+.highlight .nf, .highlight .fm { color: #DCDCAA; font-weight: normal; }
+.highlight .s, .highlight .s1, .highlight .s2, .highlight .sb, .highlight .sc, .highlight .sd, .highlight .se, .highlight .sh, .highlight .si, .highlight .sx, .highlight .sa { color: #CE9178; }
+.highlight .m, .highlight .mi, .highlight .mf, .highlight .mh, .highlight .il { color: #B5CEA8; }
+.highlight .c, .highlight .c1, .highlight .cm, .highlight .cs, .highlight .cp, .highlight .cpf { color: #6A9955; font-style: normal; }
+.highlight .err { color: #f48771; background: none; }
