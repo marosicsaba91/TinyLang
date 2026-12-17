@@ -46,6 +46,7 @@ taken = critical ? damage * 2 : damage
 if (taken > 50)
 	taken = 50 + (taken - 50) / 2   // soft cap
 ```
+{: .inspector data-title="Damage Taken" data-signature="UniLang · Method" data-values="1=10;2=false;3=10"}
 
 ## The modules
 
