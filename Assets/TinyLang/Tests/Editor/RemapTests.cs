@@ -122,11 +122,11 @@ namespace Tiny.Compiler.Tests
         public void EditingTheWaitLineRunsItAgain()
         {
             Level lv = new();
-            Execution run = lv.Start("wait Seconds(100)\nlog \"after\"");
+            Execution run = lv.Start("wait seconds 100\nlog \"after\"");
             run.Tick(0);
             run.Tick(1);
             run.Pause();
-            lv.Edit(run, "wait Seconds(1)\nlog \"after\"");
+            lv.Edit(run, "wait seconds 1\nlog \"after\"");
             Assert.That(run.CurrentWait, Is.Null);
             Assert.That(Line(run), Is.EqualTo(1));
             run.Continue();
@@ -216,10 +216,10 @@ namespace Tiny.Compiler.Tests
         public void TasksFollowTheEdit()
         {
             Level lv = new();
-            Execution run = lv.Start("link ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 1)\n\t\twait Frame()\nwait Seconds(0.25)\nstop fx");
+            Execution run = lv.Start("link ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 1)\n\t\twait Frame()\nwait seconds 0.25\nstop fx");
             run.Tick(0.1f);
             run.Pause();
-            lv.Edit(run, "link ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 2)\n\t\twait Frame()\nwait Seconds(0.25)\nstop fx");
+            lv.Edit(run, "link ILight lamp\ntask fx = fork\n\twhile (true)\n\t\tFlash(lamp, 2)\n\t\twait Frame()\nwait seconds 0.25\nstop fx");
             Assert.That(run.Tasks[0].IsRunning, Is.True);
             lv.Finish(run);
             Assert.That(lv.log.First(), Is.EqualTo("flash 1"));
@@ -231,7 +231,7 @@ namespace Tiny.Compiler.Tests
         public void RemovingAForkStopsItsTask()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork\n\twait Seconds(100)\nwait Frame()\nlog \"end\"");
+            Execution run = lv.Start("task t = fork\n\twait seconds 100\nwait Frame()\nlog \"end\"");
             run.Tick(0);
             run.Pause();
             lv.Edit(run, "wait Frame()\nlog \"end\"");
@@ -312,7 +312,7 @@ namespace Tiny.Compiler.Tests
         public void MovingThePointerForwardSkipsStatementsAndAbandonsTheWait()
         {
             Level lv = new();
-            Execution run = lv.Start("wait Seconds(100)\nlog \"skipped\"\nlog \"c\"");
+            Execution run = lv.Start("wait seconds 100\nlog \"skipped\"\nlog \"c\"");
             run.Tick(0);
             run.Pause();
             Assert.That(run.MovePointer(run.StatementAtLine(3)), Is.True);
@@ -352,7 +352,7 @@ namespace Tiny.Compiler.Tests
         public void ARunningForksPointerMovesInsideItsBlock()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork\n\tlog \"a\"\n\twait Seconds(100)\n\tlog \"b\"\nwait all t\nlog \"end\"");
+            Execution run = lv.Start("task t = fork\n\tlog \"a\"\n\twait seconds 100\n\tlog \"b\"\nwait all t\nlog \"end\"");
             run.Tick(0); // t logs "a" and starts its wait
             run.Pause();
             Statement b = run.StatementAtLine(4);
@@ -368,7 +368,7 @@ namespace Tiny.Compiler.Tests
         public void AForkCantStartAgainWhileItRuns()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork\n\twait Seconds(100)\nlog \"x\"\nwait all t");
+            Execution run = lv.Start("task t = fork\n\twait seconds 100\nlog \"x\"\nwait all t");
             run.Tick(0);
             run.Pause();
             Assert.That(run.MovePointer(run.StatementAtLine(1)), Is.True);
@@ -413,7 +413,7 @@ namespace Tiny.Compiler.Tests
         public void ADeclarationWithoutAValueKeepsWhatTheVariableHolds()
         {
             Level lv = new();
-            Execution run = lv.Start("out int o = 0\nwait Seconds(100)\nint x\no = x");
+            Execution run = lv.Start("out int o = 0\nwait seconds 100\nint x\no = x");
             run.Tick(0); // waiting on line 2: x exists (default 0), its line hasn't run
             VariableSymbol x = run.Program.variables.First(v => v.name == "x");
             run.SetValue(x, 42);
@@ -435,7 +435,7 @@ namespace Tiny.Compiler.Tests
         public void SettingARefDuringARunChangesItsValueAndWhatTheLineGives()
         {
             Level lv = new();
-            Execution run = lv.Start("link ILight a\nwait Seconds(100)\nFlash(a, 1)");
+            Execution run = lv.Start("link ILight a\nwait seconds 100\nFlash(a, 1)");
             run.Tick(0);
             VariableSymbol a = run.Program.variables.First(x => x.name == "a");
             Assert.That(run.TryGetShownValue(a, out object before) ? before : "none", Is.Null);

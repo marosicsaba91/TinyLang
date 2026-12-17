@@ -222,11 +222,11 @@ namespace Tiny
         /// <summary>
         /// The read-only globals time, deltaTime, fixedDeltaTime and unscaledDeltaTime (Unity's Time.time,
         /// Time.deltaTime...), read again on every use, and the waits in step with Unity's main loop:
-        /// wait Seconds(t) (replacing the core's) and wait Frame(), both ticked by <see cref="TinyRunner"/>.
+        /// wait seconds t (replacing the core's) and wait Frame(), both ticked by <see cref="TinyRunner"/>.
         /// </summary>
         public static TinyLangBuilder AddUnityTime(TinyLangBuilder b)
         {
-            b.AddReusableWait<UnitySecondsWait, float>("Seconds", (w, seconds) => w.Restart(seconds));
+            b.AddReusableWait<UnitySecondsWait, float>("seconds", (w, seconds) => w.Restart(seconds));
             b.AddReusableWait<FrameWait>("Frame");
             b.AddGlobal("time", () => Time.time);
             b.AddGlobal("deltaTime", () => Time.deltaTime);

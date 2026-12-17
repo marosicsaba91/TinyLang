@@ -91,7 +91,7 @@ namespace Tiny.Runtime
         /// <summary>Text for the Inspector's value column.</summary>
         public virtual string Text => "";
 
-        /// <summary>The wait in a task's status: "wait Seconds 0.4/1.5 s".</summary>
+        /// <summary>The wait in a task's status: "wait seconds 0.4/1.5 s".</summary>
         public virtual string Describe() => Call == null ? "yield" : "wait " + Call.Function.name + "…";
 
         /// <summary>Asks for a <see cref="Tick"/> on every tick of <see cref="Ticker"/>, until the wait is over.</summary>
@@ -115,7 +115,7 @@ namespace Tiny.Runtime
             Run.WaitOver(ticker);
         }
 
-        /// <summary>The progress changed: the wait statement runs again with it (float p = wait Seconds(2)).</summary>
+        /// <summary>The progress changed: the wait statement runs again with it (float p = wait seconds 2).</summary>
         protected void Report()
         {
             if (!IsOver && !_released) Run.WaitProgressed(this);
@@ -205,7 +205,7 @@ namespace Tiny.Runtime
         }
     }
 
-    /// <summary>wait Seconds(t): scaled time from the ticker, frozen while the run is paused or held.</summary>
+    /// <summary>wait seconds t: scaled time from the ticker, frozen while the run is paused or held.</summary>
     public class SecondsWait : TinyWait
     {
         public float Duration { get; private set; }
@@ -252,7 +252,7 @@ namespace Tiny.Runtime
 
         public override float Progress => Duration > 0 ? Math.Min(1, Elapsed / Duration) : 1;
         public override string Text => Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + " / " + ValueText.Float(Duration) + " s";
-        public override string Describe() => "wait Seconds " + Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + "/" + ValueText.Float(Duration) + " s";
+        public override string Describe() => "wait seconds " + Elapsed.ToString("0.0", CultureInfo.InvariantCulture) + "/" + ValueText.Float(Duration) + " s";
     }
 
     /// <summary>Over at the next tick: wait Frame(), and the yield of a run that used up its steps.</summary>
@@ -743,7 +743,7 @@ namespace Tiny.Runtime
         internal void TasksChanged() => _tasksChanged = true;
 
         /// <summary>
-        /// Starts the wait of a wait statement. A wait that is over at once (wait Seconds(0), a true
+        /// Starts the wait of a wait statement. A wait that is over at once (wait seconds 0, a true
         /// 'wait until', a coroutine that ends before its first yield, finished tasks) doesn't wait at all.
         /// </summary>
         internal void BeginWait(WaitSite site)

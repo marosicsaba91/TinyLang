@@ -81,7 +81,7 @@ namespace Tiny.Compiler.Tests
         public void ForkBlockRunsUntilStopped()
         {
             Level lv = new();
-            Execution run = lv.Start("link ILight alarm\ntask fx = fork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\twait Seconds(1.5)\nwait Seconds(4)\nstop fx\nlog \"stopped\"");
+            Execution run = lv.Start("link ILight alarm\ntask fx = fork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\twait seconds 1.5\nwait seconds 4\nstop fx\nlog \"stopped\"");
             lv.RunAll(run, 0.5f);
             Assert.That(lv.log.Count(l => l.StartsWith("flash")), Is.EqualTo(3));
             Assert.That(lv.log.Last(), Is.EqualTo("stopped"));
@@ -95,7 +95,7 @@ namespace Tiny.Compiler.Tests
         public void ReturnStopsTheTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("link ILight alarm\nfork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\twait Seconds(1)\nwait Seconds(1.5)\nreturn\nlog \"after\"");
+            Execution run = lv.Start("link ILight alarm\nfork\n\twhile (true)\n\t\tFlash(alarm, 1)\n\t\twait seconds 1\nwait seconds 1.5\nreturn\nlog \"after\"");
             lv.RunAll(run, 0.5f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(run.Tasks[0].IsFinished, Is.True);
@@ -107,7 +107,7 @@ namespace Tiny.Compiler.Tests
         public void ReturnInAForkEndsTheWholeRun()
         {
             Level lv = new();
-            Execution run = lv.Start("fork\n\twait Seconds(1)\n\treturn\nwait Seconds(5)\nlog \"main end\"");
+            Execution run = lv.Start("fork\n\twait seconds 1\n\treturn\nwait seconds 5\nlog \"main end\"");
             int ticks = lv.RunAll(run, 0.5f);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(ticks, Is.LessThan(5));
@@ -118,7 +118,7 @@ namespace Tiny.Compiler.Tests
         public void TheRunWaitsForItsTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("fork\n\twait Seconds(2)\nlog \"main end\"");
+            Execution run = lv.Start("fork\n\twait seconds 2\nlog \"main end\"");
             run.Tick(0.1f);
             Assert.That(lv.log, Is.EqualTo(new[] { "main end" }));
             Assert.That(run.main.IsFinished, Is.True);
@@ -161,7 +161,7 @@ namespace Tiny.Compiler.Tests
         public void WaitAllTakesAListOfTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("out int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(0.45)\nlist<task> all = alloc [a, b]\nfloat p = wait all all\nn = 1");
+            Execution run = lv.Start("out int n = 0\ntask a = fork wait seconds 0.25\ntask b = fork wait seconds 0.45\nlist<task> all = alloc [a, b]\nfloat p = wait all all\nn = 1");
             run.Tick(0);
             run.Tick(0.1f);
             Assert.That(run.CurrentWait.Progress, Is.EqualTo((0.4f + 0.1f / 0.45f) / 2).Within(1e-4f));
@@ -174,7 +174,7 @@ namespace Tiny.Compiler.Tests
         public void WaitAnyTakesAListOfTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("out int n = 0\ntask a = fork wait Seconds(0.25)\ntask b = fork wait Seconds(5)\nlist<task> all = alloc [a, b]\nwait any all\nn = IsRunning(b) ? 1 : 2\nstop b");
+            Execution run = lv.Start("out int n = 0\ntask a = fork wait seconds 0.25\ntask b = fork wait seconds 5\nlist<task> all = alloc [a, b]\nwait any all\nn = IsRunning(b) ? 1 : 2\nstop b");
             lv.RunAll(run);
             Assert.That(run.GetOutputs()[0], Is.EqualTo(1));
             Assert.That(lv.time, Is.LessThan(1));
@@ -184,7 +184,7 @@ namespace Tiny.Compiler.Tests
         public void StopTakesListsAndTasksTogether()
         {
             Level lv = new();
-            Execution run = lv.Start("task a = fork wait Seconds(5)\ntask b = fork wait Seconds(5)\ntask c = fork wait Seconds(5)\nlist<task> some = alloc [a, b]\nwait Frame()\nstop some, c\nwait all a, b, c");
+            Execution run = lv.Start("task a = fork wait seconds 5\ntask b = fork wait seconds 5\ntask c = fork wait seconds 5\nlist<task> some = alloc [a, b]\nwait Frame()\nstop some, c\nwait all a, b, c");
             lv.RunAll(run);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(lv.time, Is.LessThan(1));
@@ -212,12 +212,12 @@ namespace Tiny.Compiler.Tests
         public void StatusTextAndProgress()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork\n\tlog \"a\"\n\tprog = wait Seconds(2)\n\tlog \"b\"\nwait all t");
+            Execution run = lv.Start("task t = fork\n\tlog \"a\"\n\tprog = wait seconds 2\n\tlog \"b\"\nwait all t");
             run.Tick(0); // forks, then t logs "a" and starts its wait
             ForkTask t = run.Tasks[0];
             Assert.That(t.UsesProgress, Is.True);
             run.Tick(1f);
-            Assert.That(t.StatusText, Is.EqualTo("t: 2/3 · wait Seconds 1.0/2 s"));
+            Assert.That(t.StatusText, Is.EqualTo("t: 2/3 · wait seconds 1.0/2 s"));
             Assert.That(t.Progress, Is.EqualTo(0.5f).Within(1e-4f)); // what the block set its progress to
             Assert.That(run.CurrentWait, Is.InstanceOf<JoinWait>());
             Assert.That(run.CurrentWait.Progress, Is.EqualTo(t.Progress).Within(1e-4f));
@@ -231,10 +231,10 @@ namespace Tiny.Compiler.Tests
         public void ForkedCallStatusText()
         {
             Level lv = new();
-            Execution run = lv.Start("task timer = fork\n\tprog = wait Seconds(4)\nwait all timer");
+            Execution run = lv.Start("task timer = fork\n\tprog = wait seconds 4\nwait all timer");
             run.Tick(0);
             run.Tick(1f);
-            Assert.That(run.Tasks[0].StatusText, Is.EqualTo("timer: wait Seconds 1.0/4 s"));
+            Assert.That(run.Tasks[0].StatusText, Is.EqualTo("timer: wait seconds 1.0/4 s"));
             Assert.That(run.Tasks[0].Progress, Is.EqualTo(0.25f));
         }
 
@@ -282,7 +282,7 @@ namespace Tiny.Compiler.Tests
         public void WaitsGiveTheirProgressAndTheStatementRunsAgainEachFrame()
         {
             Level lv = new();
-            Execution run = lv.Start("task pulse = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprog = (wait Seconds(1) + i) / 4\nwait all pulse\nlog \"done\"");
+            Execution run = lv.Start("task pulse = fork\n\tfor (int i = 0; i < 4; i++)\n\t\tprog = ((wait seconds 1) + i) / 4\nwait all pulse\nlog \"done\"");
             run.Tick(0);
             ForkTask pulse = run.Tasks[0];
             Assert.That(pulse.Progress, Is.EqualTo(0f));
@@ -302,7 +302,7 @@ namespace Tiny.Compiler.Tests
         public void MainProgressAndAWaitWithNothingToWaitFor()
         {
             Level lv = new();
-            Execution run = lv.Start("float a = wait Seconds(0)\nlog alloc \"a \" + a\nprog = wait Seconds(2) / 2\nlog alloc \"p \" + prog");
+            Execution run = lv.Start("float a = wait seconds 0\nlog alloc \"a \" + a\nprog = (wait seconds 2) / 2\nlog alloc \"p \" + prog");
             Assert.That(run.Program.script.UsesProgress, Is.True);
             run.Tick(0);
             Assert.That(lv.log, Is.EqualTo(new[] { "a 1" }));
@@ -316,7 +316,7 @@ namespace Tiny.Compiler.Tests
         public void ATaskWithoutProgressIsZeroUntilItEnds()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork\n\twait Seconds(2)\nwait all t");
+            Execution run = lv.Start("task t = fork\n\twait seconds 2\nwait all t");
             run.Tick(0);
             run.Tick(1f);
             Assert.That(run.Tasks[0].UsesProgress, Is.False);
@@ -338,7 +338,7 @@ namespace Tiny.Compiler.Tests
         public void IsRunningTaskAsBoolAndStringConcat()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork\n\twait Seconds(1)\nlog alloc \"running \" + IsRunning(t) + \" done \" + (t & true)\nwait until t\nlog alloc \"running \" + IsRunning(t) + \" \" + t");
+            Execution run = lv.Start("task t = fork\n\twait seconds 1\nlog alloc \"running \" + IsRunning(t) + \" done \" + (t & true)\nwait until t\nlog alloc \"running \" + IsRunning(t) + \" \" + t");
             lv.RunAll(run);
             Assert.That(lv.log, Is.EqualTo(new[] { "running true done false", "running false t: done" }));
         }
@@ -347,7 +347,7 @@ namespace Tiny.Compiler.Tests
         public void WaitAnyAndARace()
         {
             Level lv = new();
-            Execution run = lv.Start("task slow = fork\n\twait Seconds(3)\ntask quick = fork\n\twait Seconds(1)\nwait any slow, quick\nlog IsRunning(slow) ? \"quick won\" : \"slow won\"\nstop slow, quick");
+            Execution run = lv.Start("task slow = fork\n\twait seconds 3\ntask quick = fork\n\twait seconds 1\nwait any slow, quick\nlog IsRunning(slow) ? \"quick won\" : \"slow won\"\nstop slow, quick");
             int ticks = lv.RunAll(run, 0.5f);
             Assert.That(lv.log, Is.EqualTo(new[] { "quick won" }));
             Assert.That(ticks, Is.LessThan(5));
@@ -358,7 +358,7 @@ namespace Tiny.Compiler.Tests
         public void StoppingTheRunStopsItsTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork\n\twait Seconds(10)\nwait Seconds(10)");
+            Execution run = lv.Start("task t = fork\n\twait seconds 10\nwait seconds 10");
             run.Tick(0);
             run.Stop();
             Assert.That(run.Tasks[0].IsRunning, Is.False);
@@ -369,7 +369,7 @@ namespace Tiny.Compiler.Tests
         public void RestartForgetsTheOldTasks()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork\n\twait Seconds(10)");
+            Execution run = lv.Start("task t = fork\n\twait seconds 10");
             run.Tick(0);
             ForkTask old = run.Tasks[0];
             run.Start();
@@ -393,7 +393,7 @@ namespace Tiny.Compiler.Tests
         public void ErrorInATaskFailsTheRunAtTheTasksLine()
         {
             Level lv = new();
-            Execution run = lv.Start("int zero = 0\nfork\n\twait Frame()\n\tint x = 1 / zero\nwait Seconds(5)");
+            Execution run = lv.Start("int zero = 0\nfork\n\twait Frame()\n\tint x = 1 / zero\nwait seconds 5");
             lv.RunAll(run);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(run.Error.Line, Is.EqualTo(4));
@@ -419,7 +419,7 @@ namespace Tiny.Compiler.Tests
         public void ForkedTasksArePausedWithTheRun()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork\n\twait Seconds(1)\nwait all t");
+            Execution run = lv.Start("task t = fork\n\twait seconds 1\nwait all t");
             run.Tick(0);
             run.Pause();
             run.Tick(5);
@@ -453,7 +453,7 @@ namespace Tiny.Compiler.Tests
         public void AOneLineForkTakesItsWaitsProgress()
         {
             Level lv = new();
-            Execution run = lv.Start("task t = fork wait Seconds(2)\nwait all t\nlog \"done\"");
+            Execution run = lv.Start("task t = fork wait seconds 2\nwait all t\nlog \"done\"");
             run.Tick(0);
             ForkTask task = run.Tasks.Single();
             Assert.That(task.UsesProgress, Is.True);
@@ -528,7 +528,7 @@ namespace Tiny.Compiler.Tests
         public void StoppingATaskStopsTheForksItStarted()
         {
             Level lv = new();
-            Execution run = lv.Start("int n = 0\ntask outer = fork\n\tfork loop\n\t\tn++\n\t\twait Frame()\n\twait Seconds(100)\nwait Frame()\nstop outer\nwait Frame()\nwait Frame()\nlog alloc \"n \" + n");
+            Execution run = lv.Start("int n = 0\ntask outer = fork\n\tfork loop\n\t\tn++\n\t\twait Frame()\n\twait seconds 100\nwait Frame()\nstop outer\nwait Frame()\nwait Frame()\nlog alloc \"n \" + n");
             lv.RunAll(run);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished), run.Error?.ToString());
             Assert.That(run.Tasks.All(t => t.IsFinished), Is.True);

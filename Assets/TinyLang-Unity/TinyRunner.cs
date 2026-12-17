@@ -157,7 +157,7 @@ namespace Tiny
 }
 namespace Tiny
 {
-	/// <summary>Unity's wait Seconds(t): ticked by <see cref="TinyRunner"/> with the main loop's scaled time.</summary>
+	/// <summary>Unity's wait seconds t: ticked by <see cref="TinyRunner"/> with the main loop's scaled time.</summary>
 	public sealed class UnitySecondsWait() : SecondsWait(0)
 	{
 		protected override TinyTicker Ticker => TinyRunner.Ticker;

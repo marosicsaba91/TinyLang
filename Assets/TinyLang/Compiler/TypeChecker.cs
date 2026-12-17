@@ -68,7 +68,7 @@ namespace Tiny.Compiler
 
         // ---- Waits as values, and 'prog' ----
         // A wait (or blocking coroutine call) gives its overall progress, 0..1, and may be part of the
-        // statement it is in: "prog = (wait Seconds(1) + i) / 7". That statement runs again on every
+        // statement it is in: "prog = ((wait seconds 1) + i) / 7". That statement runs again on every
         // frame of the wait, so it may hold one wait only, and nothing else with a side effect.
 
         /// <summary>The statement whose value may hold a wait, or null where no wait may be.</summary>
@@ -658,7 +658,7 @@ namespace Tiny.Compiler
             Statement host = _waitHost;
             string reason = _noWaitReason;
             _waitHost = null;
-            _noWaitReason = "a wait can only be a statement of its own, or the value of '=' or of a declaration, for example: prog = wait Seconds(2)";
+            _noWaitReason = "a wait can only be a statement of its own, or the value of '=' or of a declaration, for example: prog = wait seconds 2";
             if (forHeader)
                 _noWaitReason = "a wait can't be in a for header";
             else
@@ -672,7 +672,7 @@ namespace Tiny.Compiler
                         break;
                     case Assignment _:
                     case VariableDeclaration vd when vd.Compound != null:
-                        _noWaitReason = "a wait can't be in '+=', '-=' ...: the statement runs again on every frame of the wait, so write it with '=', for example: prog = (wait Seconds(1) + i) / 7";
+                        _noWaitReason = "a wait can't be in '+=', '-=' ...: the statement runs again on every frame of the wait, so write it with '=', for example: prog = ((wait seconds 1) + i) / 7";
                         break;
                 }
             }
@@ -1401,7 +1401,7 @@ namespace Tiny.Compiler
                 TinyType t = call.Arguments[0].Type;
                 if (!t.IsError && t.kind != TypeKind.Task)
                 {
-                    Error(call.Arguments[0].Span, $"'wait' takes a task, until, all, any or a call that waits, not {Article(t)}");
+                    Error(call.Arguments[0].Span, $"'wait' takes a task, seconds, until, all, any or a call that waits, not {Article(t)}");
                     return;
                 }
             }
@@ -1447,7 +1447,7 @@ namespace Tiny.Compiler
                 else if (_schema.FindType(name) != null)
                     Error(call.Name.Span, $"'{name}' is a type, not a function");
                 else
-                    Error(call.Name.Span, $"Unknown function '{name}'");
+                    Error(call.Name.Span, name == "Seconds" ? "Unknown function 'Seconds': wait a time with wait seconds 2" : $"Unknown function '{name}'");
                 return;
             }
 
@@ -1482,7 +1482,7 @@ namespace Tiny.Compiler
             if (call.IsWait != (fn.kind != FunctionKind.Normal))
             {
                 Error(call.Name.Span, call.IsWait
-                    ? $"'{name}' doesn't wait: 'wait' takes a task, until, all, any or a call that waits, for example: wait Seconds(2)"
+                    ? $"'{name}' doesn't wait: 'wait' takes a task, seconds, until, all, any or a call that waits, for example: wait seconds 2"
                     : Parser.IsWaitForm(name) ? $"'{name}' waits: write wait {name} …" : $"'{name}' waits: write wait {name}(…)");
                 return;
             }

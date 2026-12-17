@@ -329,8 +329,8 @@ namespace Tiny.Compiler
         void AddIntrinsics()
         {
             TinyType task = TinyType.task;
-            // Seconds has a core implementation a language may replace (Unity's ticks with its main loop).
-            AddFunction("Seconds", FunctionKind.Wait, false, TinyType.@float, [TinyType.@float], true).Named("seconds");
+            // wait seconds t: a core implementation a language may replace (Unity's ticks with its main loop).
+            AddFunction("seconds", FunctionKind.Wait, false, TinyType.@float, [TinyType.@float], true).Named("seconds");
             // The keyword forms: wait until c, wait all a, b, wait any list, wait until change all / any a, b.
             // The change forms have names with a space, so no script or host name can reach them.
             AddFunction(Parser.changeAll, FunctionKind.Wait, true, TinyType.@float, [TinyType.any], true).Named("values");

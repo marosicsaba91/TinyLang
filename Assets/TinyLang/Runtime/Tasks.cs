@@ -67,7 +67,7 @@ namespace Tiny.Runtime
                 if (t.Parent == this) t.Stop();
         }
 
-        /// <summary>"fx: 2/3 · wait Seconds 0.4/1.5 s" — the same text in logs and in the Inspector.</summary>
+        /// <summary>"fx: 2/3 · wait seconds 0.4/1.5 s" — the same text in logs and in the Inspector.</summary>
         public override string StatusText
         {
             get

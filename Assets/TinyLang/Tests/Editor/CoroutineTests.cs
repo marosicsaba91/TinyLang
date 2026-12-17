@@ -68,7 +68,7 @@ namespace Tiny.Compiler.Tests
         public void WaitSecondsCountsScaledTime()
         {
             Level lv = new();
-            Execution run = lv.Start("log \"a\"\nwait Seconds(2)\nlog \"b\"");
+            Execution run = lv.Start("log \"a\"\nwait seconds 2\nlog \"b\"");
             run.Tick(0.016f);
             Assert.That(lv.log, Is.EqualTo(new[] { "a" }));
             Assert.That(run.CurrentWait, Is.InstanceOf<SecondsWait>());
@@ -86,7 +86,7 @@ namespace Tiny.Compiler.Tests
         public void ZeroOrNegativeSecondsDoNotWait()
         {
             Level lv = new();
-            Execution run = lv.Start("wait Seconds(0)\nwait Seconds(-1)\nlog \"done\"");
+            Execution run = lv.Start("wait seconds 0\nwait seconds -1\nlog \"done\"");
             run.Tick(0);
             Assert.That(run.Status, Is.EqualTo(ExecutionStatus.Finished));
             Assert.That(lv.log, Is.EqualTo(new[] { "done" }));
@@ -181,7 +181,7 @@ namespace Tiny.Compiler.Tests
         public void PauseFreezesTimeAndContinueResumes()
         {
             Level lv = new();
-            Execution run = lv.Start("wait Seconds(1)\nlog \"b\"");
+            Execution run = lv.Start("wait seconds 1\nlog \"b\"");
             run.Tick(0.016f); // starts the wait: time counts from the next tick
             run.Tick(0.5f);
             run.Pause();
@@ -197,7 +197,7 @@ namespace Tiny.Compiler.Tests
         public void RemainingTimeCanBeEditedWhilePaused()
         {
             Level lv = new();
-            Execution run = lv.Start("wait Seconds(10)\nlog \"b\"");
+            Execution run = lv.Start("wait seconds 10\nlog \"b\"");
             run.Tick(1f);
             run.Pause();
             ((SecondsWait)run.CurrentWait).Remaining = 0.25f;
@@ -211,7 +211,7 @@ namespace Tiny.Compiler.Tests
         public void StepWhilePausedRunsOneStatementAndStepsThroughWaits()
         {
             Level lv = new();
-            Execution run = lv.Start("log \"a\"\nwait Seconds(0.25)\nlog \"b\"\nwait Frame()\nlog \"c\"");
+            Execution run = lv.Start("log \"a\"\nwait seconds 0.25\nlog \"b\"\nwait Frame()\nlog \"c\"");
             run.Pause();
             Assert.That(Line(run), Is.EqualTo(1));
             run.Step();
@@ -274,7 +274,7 @@ namespace Tiny.Compiler.Tests
         public void TimeAndWaitsInALoop()
         {
             Level lv = new();
-            Execution run = lv.Start("out float took = 0\nlink ILight lamp\nfloat start = time\nfor (int i = 1; i <= 3; i += 1)\n\tFlash(lamp, i)\n\twait Seconds(0.5)\ntook = time - start");
+            Execution run = lv.Start("out float took = 0\nlink ILight lamp\nfloat start = time\nfor (int i = 1; i <= 3; i += 1)\n\tFlash(lamp, i)\n\twait seconds 0.5\ntook = time - start");
             int ticks = 0;
             while (run.Status == ExecutionStatus.Running && ticks < 1000)
             {
@@ -290,7 +290,7 @@ namespace Tiny.Compiler.Tests
         public void StoppingClearsTheWait()
         {
             Level lv = new();
-            Execution run = lv.Start("wait Seconds(5)");
+            Execution run = lv.Start("wait seconds 5");
             run.Tick(1);
             run.Stop();
             Assert.That(run.CurrentWait, Is.Null);
@@ -329,7 +329,7 @@ namespace Tiny.Compiler.Tests
         public void WaitsThroughTheTickApiOnlyInACoroutineRun()
         {
             Level lv = new();
-            CompiledScript script = CompileOk("log \"a\"\nwait Seconds(1)", lv.lang, ScriptKind.Coroutine);
+            CompiledScript script = CompileOk("log \"a\"\nwait seconds 1", lv.lang, ScriptKind.Coroutine);
             MethodResult r = MethodRunner.Run(script);
             Assert.That(r.status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(r.error.message, Does.Contain("only a TinyCoroutine can run it"));

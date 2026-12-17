@@ -306,7 +306,7 @@ damage = Max(0, Attack(target) * bonus - Armor(target))";
         [Test]
         public void WaitsAreNotAllowedInRun()
         {
-            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("wait Seconds(1)", new()));
+            InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => Run("wait seconds 1", new()));
             Assert.That(e.Message, Does.Contain("compile error"));
         }
 

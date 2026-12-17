@@ -242,7 +242,7 @@ namespace Tiny.Compiler
         /// <summary>Runs at once and returns. Usable anywhere.</summary>
         Normal,
         /// <summary>
-        /// wait Seconds / until / all / any / UntilChange, or a wait the language registered (Frame in Unity). Coroutine only. Gives its overall
+        /// wait seconds / until / all / any / UntilChange, or a wait the language registered (Frame in Unity). Coroutine only. Gives its overall
         /// progress (0..1, 1 when over), and may be the value of '=' or of a declaration; that statement
         /// runs again on every frame of the wait.
         /// </summary>

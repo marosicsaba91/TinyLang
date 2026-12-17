@@ -24,7 +24,7 @@ float startTime = time
 task fx = fork
 	while (true)
 		Flash(alarm, hardMode ? 5 : 2)
-		wait Seconds(1.5)
+		wait seconds 1.5
 
 for (int wave = 1; wave <= waveCount; wave++)
 	int count = 10 + wave * (hardMode ? 8 : 4)
@@ -52,7 +52,7 @@ for (int wave = 1; wave <= waveCount; wave++)
 
 	wait all a, b
 	log alloc ""Wave "" + wave + "" done at "" + Round(time - startTime, 1) + "" s""
-	wait Seconds(wave < waveCount ? 3 : 0)
+	wait seconds wave < waveCount ? 3 : 0
 
 stop fx    // ends the endless alarm loop
 waveTime = time - startTime
@@ -84,7 +84,7 @@ waveTime = time - startTime
             ExpressionStatement blocking = (ExpressionStatement)ifStmt.Branches[1].Body.Statements[0];
             Assert.That(((CallExpression)blocking.Expression).Function.kind, Is.EqualTo(FunctionKind.Coroutine));
 
-            // wait Seconds(wave < waveCount ? 3 : 0): an int argument converted to float
+            // wait seconds (wave < waveCount ? 3 : 0): an int argument converted to float
             CallExpression wait = (CallExpression)((ExpressionStatement)forLoop.Body.Statements.Last()).Expression;
             Assert.That(wait.Arguments[0].Type, Is.EqualTo(TinyType.@int));
             Assert.That(wait.Arguments[0].ConvertedType, Is.EqualTo(TinyType.@float));
@@ -105,7 +105,7 @@ waveTime = time - startTime
         [Test]
         public void Waits()
         {
-            AssertClean(Coroutine("in IDoor door\nwait Seconds(2)\nwait Frame()\nwait until IsOpen(door)"));
+            AssertClean(Coroutine("in IDoor door\nwait seconds 2\nwait Frame()\nwait until IsOpen(door)"));
         }
 
         // Sections 4.2 and 2: the damage formula of a TinyMethod<TestTinyLang_Combat, (Vector2 hitDir, IStats target), float>
@@ -183,7 +183,7 @@ if (damage > 40)
         [Test]
         public void TaskAsCondition()
         {
-            AssertClean(Coroutine("task fx = fork\n\twait Seconds(1)\ntask a = fork\n\twait Frame()\ntask b = fork\n\twait Frame()\nwait until fx\nwait until a & b"));
+            AssertClean(Coroutine("task fx = fork\n\twait seconds 1\ntask a = fork\n\twait Frame()\ntask b = fork\n\twait Frame()\nwait until fx\nwait until a & b"));
         }
     }
 }

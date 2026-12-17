@@ -87,7 +87,7 @@ namespace Tiny.Compiler
                     foreach (Expression t in st.Tasks) Expr(t, false);
                     break;
                 case LogStatement l:
-                    if (l.Value.Type.IsError || l.Value.Type == TinyType.@string)
+                    if (l.Value.Type == null || l.Value.Type.IsError || l.Value.Type == TinyType.@string)
                         Expr(l.Value, false);
                     else
                     {

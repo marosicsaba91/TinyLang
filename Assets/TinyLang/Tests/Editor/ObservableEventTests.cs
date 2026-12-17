@@ -199,7 +199,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(o.Value, Is.EqualTo(-3));
         }
 
-        [TestCase("link Counter c\nout bool open = false\nwait Seconds(1)", "'wait' is not allowed in a TinyObservable")]
+        [TestCase("link Counter c\nout bool open = false\nwait seconds 1", "'wait' is not allowed in a TinyObservable")]
         [TestCase("link Counter c\nout bool open = false\nfork\n\topen = true", "'fork' is not allowed in a TinyObservable")]
         [TestCase("link Counter c\nout bool open = false\nc = 3", "only reads its links: it can't change 'c'")]
         [TestCase("link Counter c\nout bool open = false\nc.Clear()", "only reads its links: it can't change 'c'")]
@@ -328,7 +328,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void WaitUntilSubscribersIsTickFree()
         {
-            TinyEvent<ObservableLang, int> e = new("out int n\nwait until subscribers > 0\nn = subscribers\ninvoke\nwait Seconds(1)");
+            TinyEvent<ObservableLang, int> e = new("out int n\nwait until subscribers > 0\nn = subscribers\ninvoke\nwait seconds 1");
             e.StartBroadcast();
             List<int> seen = new();
             e.Invoked += seen.Add;
@@ -338,7 +338,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void SubscribersCountsTheListenersAtTheStart()
         {
-            TinyEvent<ObservableLang, int> e = new("out int n = subscribers\ninvoke\nwait Seconds(1)");
+            TinyEvent<ObservableLang, int> e = new("out int n = subscribers\ninvoke\nwait seconds 1");
             List<int> seen = new();
             e.Invoked += seen.Add;
             e.Invoked += _ => { };
@@ -348,7 +348,7 @@ namespace Tiny.Compiler.Tests
 
         [Test]
         public void SubscribersIsReadOnly() =>
-            AssertError(Compile("subscribers = 1\nwait Seconds(1)"), "can't change it");
+            AssertError(Compile("subscribers = 1\nwait seconds 1"), "can't change it");
 
         [Test]
         public void SubscribersIsOnlyInAnEvent()
@@ -361,7 +361,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ListenerCountCountsBothKindsOfListeners()
         {
-            TinyEvent<ObservableLang> e = new("wait Seconds(1)\ninvoke");
+            TinyEvent<ObservableLang> e = new("wait seconds 1\ninvoke");
             Assert.That(e.ListenerCount, Is.EqualTo(0));
             Action ping = () => { };
             e.Invoked += ping;
@@ -437,7 +437,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void TickingWaitsAreTicked()
         {
-            TinyEvent<ObservableLang> e = new("wait Seconds(1)\ninvoke");
+            TinyEvent<ObservableLang> e = new("wait seconds 1\ninvoke");
             int pings = 0;
             e.Invoked += () => pings++;
             e.StartBroadcast();
@@ -448,7 +448,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AWaitThatIsOverAtOnceYieldsInsteadOfFreezing()
         {
-            TinyEvent<ObservableLang> e = new("wait Seconds(0)\ninvoke");
+            TinyEvent<ObservableLang> e = new("wait seconds 0\ninvoke");
             int pings = 0;
             e.Invoked += () => pings++;
             e.StartBroadcast();
@@ -459,7 +459,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AForkLoopMakesAPassThatNeverEnds()
         {
-            TinyEvent<ObservableLang> e = new("task t = fork loop\n\twait Seconds(1)\n\tinvoke\nwait t");
+            TinyEvent<ObservableLang> e = new("task t = fork loop\n\twait seconds 1\n\tinvoke\nwait t");
             int pings = 0;
             e.Invoked += () => pings++;
             e.StartBroadcast();

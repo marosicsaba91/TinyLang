@@ -580,7 +580,7 @@ namespace Tiny.Compiler.Tests
 
         // ---- Method vs coroutine ------------------------------------------------------------
 
-        [TestCase("wait Seconds(2)", "'wait' is only allowed in a TinyCoroutine")]
+        [TestCase("wait seconds 2", "'wait' is only allowed in a TinyCoroutine")]
         [TestCase("wait Frame()", "'wait' is only allowed in a TinyCoroutine")]
         [TestCase("wait until true", "'wait' is only allowed in a TinyCoroutine")]
         [TestCase("in ISpawnPoint p\nin IEnemy e\nwait Spawn(p, e, 1, 0)", "'wait' is only allowed in a TinyCoroutine")]
@@ -603,7 +603,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void WaitsAreAllowedInACoroutine()
         {
-            AssertClean(Coroutine("in IDoor door\nwait Seconds(2)\nwait Frame()\nwait until IsOpen(door)\nwait OpenSlowly(door)"));
+            AssertClean(Coroutine("in IDoor door\nwait seconds 2\nwait Frame()\nwait until IsOpen(door)\nwait OpenSlowly(door)"));
         }
 
         [Test]
@@ -611,12 +611,12 @@ namespace Tiny.Compiler.Tests
         {
             AssertError(Coroutine("log alloc \"\" + wait Frame()"), "Misplaced 'wait'");
             AssertError(Coroutine("in IDoor door\nlog alloc \"x\" + wait OpenSlowly(door)"), "Misplaced 'wait'");
-            AssertError(Coroutine("if (wait Seconds(1) > 0)\n\tlog \"x\""), "Misplaced 'wait': a wait can only be a statement of its own, or the value of '=' or of a declaration");
-            AssertError(Coroutine("prog += wait Seconds(1) / 7"), "a wait can't be in '+=', '-=' ...");
-            AssertError(Coroutine("float p = wait Seconds(1) + wait Seconds(2)"), "Only one wait per statement");
-            AssertError(Coroutine("for (float f = wait Seconds(1); f < 1; f += 1)\n\tlog \"x\""), "a wait can't be in a for header");
-            AssertClean(Coroutine("in bool b = true\nif (b)\n\twait Seconds(1)"));
-            AssertClean(Coroutine("for (int i = 0; i < 7; i++)\n\tprog = (wait Seconds(1) + i) / 7\nfloat p = wait Seconds(2)\nlog alloc \"\" + p"));
+            AssertError(Coroutine("if ((wait seconds 1) > 0)\n\tlog \"x\""), "Misplaced 'wait': a wait can only be a statement of its own, or the value of '=' or of a declaration");
+            AssertError(Coroutine("prog += (wait seconds 1) / 7"), "a wait can't be in '+=', '-=' ...");
+            AssertError(Coroutine("float p = (wait seconds 1) + wait seconds 2"), "Only one wait per statement");
+            AssertError(Coroutine("for (float f = wait seconds 1; f < 1; f += 1)\n\tlog \"x\""), "a wait can't be in a for header");
+            AssertClean(Coroutine("in bool b = true\nif (b)\n\twait seconds 1"));
+            AssertClean(Coroutine("for (int i = 0; i < 7; i++)\n\tprog = ((wait seconds 1) + i) / 7\nfloat p = wait seconds 2\nlog alloc \"\" + p"));
         }
 
         [Test]
@@ -624,7 +624,7 @@ namespace Tiny.Compiler.Tests
         {
             AssertError(Coroutine("float prog = 0"), "'prog' is built in");
             AssertError(Method("prog = 1"), "'prog' is only for a TinyCoroutine");
-            CompileResult r = Coroutine("task t = fork\n\tprog = wait Seconds(1)\ntask u = fork\n\twait Seconds(1)\nwait all t, u");
+            CompileResult r = Coroutine("task t = fork\n\tprog = wait seconds 1\ntask u = fork\n\twait seconds 1\nwait all t, u");
             AssertClean(r);
             Assert.That(r.Script.UsesProgress, Is.False);
             var forks = r.Script.Statements.OfType<Tiny.Compiler.VariableDeclaration>().Select(d => (Tiny.Compiler.ForkExpression)d.Initializer).ToList();
@@ -638,17 +638,20 @@ namespace Tiny.Compiler.Tests
             AssertClean(Coroutine("int all = 1\nint any = 2\nbool until = true\nwait until until\nlog alloc \"\" + (all + any)"));
             AssertClean(Coroutine("task a = fork\n\twait Frame()\nlist<task> l = alloc [a]\nprog = (wait all l) / 2\nwait any a, a"));
             AssertError(Coroutine("int wait = 1"), "'wait' is a keyword");
-            AssertSingleError(Coroutine("Seconds(1)"), "'Seconds' waits: write wait Seconds(…)");
+            AssertSingleError(Coroutine("seconds(1)"), "'seconds' waits: write wait seconds …");
+            AssertSingleError(Coroutine("wait Seconds(1)"), "Unknown function 'Seconds': wait a time with wait seconds 2");
+            AssertSingleError(Coroutine("wait seconds 1, 2"), "wait seconds takes one number");
+            AssertClean(Coroutine("float seconds = 2\nwait seconds seconds * 2\nwait seconds (1)"));
             AssertSingleError(Coroutine("bool b = true\nuntil(b)"), "'until' waits: write wait until …");
             AssertSingleError(Coroutine("in ILight l\nwait Flash(l, 1)"), "'Flash' doesn't wait");
-            AssertError(Coroutine("int x = 1\nwait x"), "'wait' takes a task, until, all, any or a call that waits, not an int");
+            AssertError(Coroutine("int x = 1\nwait x"), "'wait' takes a task, seconds, until, all, any or a call that waits, not an int");
             AssertError(Coroutine("wait until"), "a condition");
         }
 
         [Test]
         public void OnlyASingleWaitFollowsForkOnItsLine()
         {
-            CompileResult r = Coroutine("task t = fork wait Seconds(5)\nstop t");
+            CompileResult r = Coroutine("task t = fork wait seconds 5\nstop t");
             AssertClean(r);
             Assert.That(((ForkExpression)((VariableDeclaration)r.Script.Statements[0]).Initializer).UsesProgress, Is.True);
             AssertClean(Coroutine("link IDoor door\ntask t = fork wait until IsOpen(door)\nwait all t"));
@@ -656,21 +659,21 @@ namespace Tiny.Compiler.Tests
             AssertClean(Coroutine("in ISpawnPoint p\nin IEnemy e\nfork wait Spawn(p, e, 3, 1)"));
             AssertSingleError(Coroutine("in ILight l\nfork Flash(l, 1)"), "Only a loop or a single wait can follow 'fork' on its line");
             AssertSingleError(Coroutine("in ILight l\nfork wait Flash(l, 1)"), "'Flash' doesn't wait");
-            AssertSingleError(Coroutine("task t = fork wait Seconds(5) + 1\nstop t"), "Only a loop or a single wait can follow 'fork' on its line");
-            AssertSingleError(Coroutine("task t = fork wait Seconds(5) wait Frame()\nstop t"), "Nothing more can follow the wait of 'fork' on its line");
-            AssertClean(Coroutine("task t = fork\n\twait Seconds(3)\nwait all t"));
+            AssertSingleError(Coroutine("task t = fork (wait seconds 5) + 1\nstop t"), "Only a loop or a single wait can follow 'fork' on its line");
+            AssertSingleError(Coroutine("task t = fork wait seconds 5 wait Frame()\nstop t"), "Nothing more can follow the wait of 'fork' on its line");
+            AssertClean(Coroutine("task t = fork\n\twait seconds 3\nwait all t"));
         }
 
         [Test]
         public void WaitForms()
         {
-            AssertClean(Coroutine("task a = fork wait Seconds(1)\ntask b = fork wait Seconds(2)\nwait a\nwait all a, b\nwait any a, b"));
+            AssertClean(Coroutine("task a = fork wait seconds 1\ntask b = fork wait seconds 2\nwait a\nwait all a, b\nwait any a, b"));
             AssertClean(Coroutine("bool a = false\nbool b = false\nwait until all a, b\nwait until any a, !b\nwait until a & (b | a)"));
             AssertClean(Coroutine("int a = 0\nint b = 0\nwait until change a\nwait until change all a, b\nfork wait until change any a, b"));
-            AssertSingleError(Coroutine("task a = fork wait Seconds(1)\ntask b = fork wait Seconds(2)\nwait a, b"), "Several tasks: write wait all … or wait any …");
+            AssertSingleError(Coroutine("task a = fork wait seconds 1\ntask b = fork wait seconds 2\nwait a, b"), "Several tasks: write wait all … or wait any …");
             AssertSingleError(Coroutine("bool a = false\nbool b = false\nwait until a, b"), "Several conditions: write wait until all … or wait until any …");
             AssertSingleError(Coroutine("int a = 0\nint b = 0\nwait until change a, b"), "Several objects: write wait until change all … or wait until change any …");
-            AssertSingleError(Coroutine("list<task> ts = alloc []\nwait ts"), "'wait' takes a task, until, all, any or a call that waits, not a list<task>");
+            AssertSingleError(Coroutine("list<task> ts = alloc []\nwait ts"), "'wait' takes a task, seconds, until, all, any or a call that waits, not a list<task>");
             AssertSingleError(Coroutine("int a = 0\nwait until all a, a"), "'&'");
         }
 
@@ -678,7 +681,7 @@ namespace Tiny.Compiler.Tests
         public void WaitFormWordsAreNamesElsewhere()
         {
             AssertClean(Coroutine("bool change = false\nbool all = true\nbool any = false\nwait until change\nwait until all & !any"));
-            AssertClean(Coroutine("task all = fork wait Seconds(1)\nwait all"));
+            AssertClean(Coroutine("task all = fork wait seconds 1\nwait all"));
         }
 
         [Test]
@@ -686,7 +689,7 @@ namespace Tiny.Compiler.Tests
         {
             AssertClean(Coroutine("int n = 0\ntask t = fork while (n < 3)\n\tn++\n\twait Frame()\nwait t"));
             AssertClean(Coroutine("task t = fork for (int i = 0; i < 3; i++)\n\twait Frame()\nwait t"));
-            AssertClean(Coroutine("list<int> xs = alloc [1, 2]\nfork for (int x in xs)\n\twait Seconds(x)"));
+            AssertClean(Coroutine("list<int> xs = alloc [1, 2]\nfork for (int x in xs)\n\twait seconds x"));
         }
 
         [Test]
@@ -705,7 +708,7 @@ namespace Tiny.Compiler.Tests
         public void StopForkOnlyInsideAFork()
         {
             AssertClean(Coroutine("int n = 0\ntask t = fork loop\n\tn++\n\tif (n > 3)\n\t\tstop fork\n\twait Frame()\nwait all t"));
-            AssertClean(Coroutine("task t = fork\n\twait Seconds(1)\n\tstop fork\nwait all t"));
+            AssertClean(Coroutine("task t = fork\n\twait seconds 1\n\tstop fork\nwait all t"));
             AssertSingleError(Coroutine("loop\n\tstop fork"), "'stop fork' stops the fork block it is in, so it can only be inside a fork block");
         }
 
@@ -729,10 +732,10 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void BreakOrContinueCantSkipTheJoinOfAForkInTheLoop()
         {
-            AssertError(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork wait Seconds(1)\n\tif (n > 3) break\n\twait all t"), "'break' would leave the loop's round while the fork of 't' may still run");
-            AssertError(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork wait Seconds(1)\n\tif (n > 3)\n\t\tif (n > 4)\n\t\t\tcontinue\n\twait all t"), "'continue' would leave");
-            AssertClean(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork wait Seconds(1)\n\tif (n > 3)\n\t\tstop t\n\t\tbreak\n\twait all t"));
-            AssertClean(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork wait Seconds(1)\n\twait all t\n\tif (n > 3) break"));
+            AssertError(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork wait seconds 1\n\tif (n > 3) break\n\twait all t"), "'break' would leave the loop's round while the fork of 't' may still run");
+            AssertError(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork wait seconds 1\n\tif (n > 3)\n\t\tif (n > 4)\n\t\t\tcontinue\n\twait all t"), "'continue' would leave");
+            AssertClean(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork wait seconds 1\n\tif (n > 3)\n\t\tstop t\n\t\tbreak\n\twait all t"));
+            AssertClean(Coroutine("int n = 0\nloop\n\tn++\n\ttask t = fork wait seconds 1\n\twait all t\n\tif (n > 3) break"));
         }
 
         [Test]
@@ -750,29 +753,29 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForkGivesATask()
         {
-            AssertSingleError(Coroutine("float t = fork\n\twait Seconds(1)\nlog alloc \"\" + t"), "'fork' gives a task, so 't' must be declared as 'task'");
-            AssertSingleError(Coroutine("out int n = 0\nn = fork\n\twait Seconds(1)"), "'fork' gives a task, but 'n' is an int");
-            AssertSingleError(Coroutine("task t\nt += fork\n\twait Seconds(1)\nstop t"), "A fork can only be assigned with '='");
+            AssertSingleError(Coroutine("float t = fork\n\twait seconds 1\nlog alloc \"\" + t"), "'fork' gives a task, so 't' must be declared as 'task'");
+            AssertSingleError(Coroutine("out int n = 0\nn = fork\n\twait seconds 1"), "'fork' gives a task, but 'n' is an int");
+            AssertSingleError(Coroutine("task t\nt += fork\n\twait seconds 1\nstop t"), "A fork can only be assigned with '='");
         }
 
         [Test]
         public void TaskConvertsToBoolAndString()
         {
-            CompileResult r = Coroutine("task a = fork\n\twait Seconds(1)\ntask b = fork\n\twait Seconds(2)\nwait until a & b\nwait until a\nlog alloc \"a: \" + a\nif (!b)\n\tstop a, b\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1)\n\twait any a, b");
+            CompileResult r = Coroutine("task a = fork\n\twait seconds 1\ntask b = fork\n\twait seconds 2\nwait until a & b\nwait until a\nlog alloc \"a: \" + a\nif (!b)\n\tstop a, b\nfloat p = Progress(a)\nif (IsRunning(b) | p < 1)\n\twait any a, b");
             AssertClean(r);
         }
 
         [Test]
         public void ForkBlockReadsOuterVariablesAndKeepsItsOwnLocal()
         {
-            CompileResult r = Coroutine("in ILight alarm\nfloat d = 1\ntask fx = fork\n\tfloat local = d * 2\n\tFlash(alarm, local)\n\twait Seconds(d)\nwait all fx\nlog \"\" + local");
+            CompileResult r = Coroutine("in ILight alarm\nfloat d = 1\ntask fx = fork\n\tfloat local = d * 2\n\tFlash(alarm, local)\n\twait seconds d\nwait all fx\nlog \"\" + local");
             AssertSingleError(r, "'local' is not visible here", 8, 10);
         }
 
         [Test]
         public void ForkBlockCannotShadowOuterVariables()
         {
-            AssertError(Coroutine("float d = 1\nfork\n\tfloat d = 2\n\twait Seconds(d)\nwait Seconds(d)"), "'d' is already declared in an outer block");
+            AssertError(Coroutine("float d = 1\nfork\n\tfloat d = 2\n\twait seconds d\nwait seconds d"), "'d' is already declared in an outer block");
         }
 
         // ---- Bound tree ---------------------------------------------------------------------

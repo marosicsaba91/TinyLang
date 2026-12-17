@@ -277,7 +277,7 @@ namespace Tiny.Unity.Tests
         public void CoroutineWaitsAndIsTickedByTheRunner()
         {
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "in int input = 0\nout int result = 0\nresult = 1\nwait Seconds(1)\nresult = input" };
+                { Code = "in int input = 0\nout int result = 0\nresult = 1\nwait seconds 1\nresult = input" };
             f.Run(7);
             TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             try
@@ -306,7 +306,7 @@ namespace Tiny.Unity.Tests
         public void RunAgainRestartsTheSameRun()
         {
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "in int input = 0\nout int result = 0\nwait Seconds(1)\nresult = input" };
+                { Code = "in int input = 0\nout int result = 0\nwait seconds 1\nresult = input" };
             f.Run(1);
             f.Run(2);
             TinyCoroutine<TinyLangTestCombat, int, int> second = f.Coroutine;
@@ -327,7 +327,7 @@ namespace Tiny.Unity.Tests
         public void ForkedTasksRunOnTheRunner()
         {
             TinyUnityCoroutine<TinyLangTestCombat, None, int> f = new()
-                { Code = "out int result = 0\ntask a = fork\n\twait Seconds(1)\ntask b = fork\n\twait Seconds(0.5)\n\tresult += 1\nwait all a, b\nresult += 10" };
+                { Code = "out int result = 0\ntask a = fork\n\twait seconds 1\ntask b = fork\n\twait seconds 0.5\n\tresult += 1\nwait all a, b\nresult += 10" };
             f.Run(default);
             TinyCoroutine<TinyLangTestCombat, None, int> run = f.Coroutine;
             try
@@ -350,14 +350,14 @@ namespace Tiny.Unity.Tests
         public void EditingThePausedCodeKeepsTheRunGoing()
         {
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "in int input = 0\nout int result = 0\nint a = input\nwait Seconds(1)\nresult = a" };
+                { Code = "in int input = 0\nout int result = 0\nint a = input\nwait seconds 1\nresult = a" };
             f.Run(5);
             TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             try
             {
                 run.Pause();
                 Execution before = f.Script.Execution;
-                f.Code = "in int input = 0\nout int result = 0\nint a = input\nwait Seconds(1)\nresult = a * 100";
+                f.Code = "in int input = 0\nout int result = 0\nint a = input\nwait seconds 1\nresult = a * 100";
                 Execution after = f.Script.GetExecution(f.Script.GetCompiled());
                 Assert.That(after, Is.SameAs(before));
                 Assert.That(after.CurrentWait, Is.Not.Null);
@@ -377,7 +377,7 @@ namespace Tiny.Unity.Tests
         {
             GameObject go = new("owner");
             TinyUnityCoroutine<TinyLangTestCombat, int, int> f = new()
-                { Code = "in int input = 0\nout int result = 0\nwait Seconds(1)\nresult = 1" };
+                { Code = "in int input = 0\nout int result = 0\nwait seconds 1\nresult = 1" };
             f.Run(0, go);
             TinyCoroutine<TinyLangTestCombat, int, int> run = f.Coroutine;
             UnityEngine.Object.DestroyImmediate(go);

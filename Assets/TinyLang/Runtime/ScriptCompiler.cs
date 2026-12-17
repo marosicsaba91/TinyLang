@@ -1821,7 +1821,7 @@ namespace Tiny.Runtime
                     site.host = Guard((Func<X, TinyWait>)bound, host);
                 }
             }
-            else if (fn.isIntrinsic && fn.name == "Seconds")
+            else if (fn.isIntrinsic && fn.name == "seconds")
             {
                 site.kind = WaitKind.Seconds;
                 site.seconds = Float(call.Arguments[0]);

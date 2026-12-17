@@ -66,7 +66,7 @@ namespace Tiny
     }
 
     /// <summary>
-    /// A typed script that runs over time, usable from any C# host: it may wait ('wait Seconds(1)',
+    /// A typed script that runs over time, usable from any C# host: it may wait ('wait seconds 1',
     /// 'wait until c', 'wait UntilChange(x)', C# coroutines and host callbacks) and can be paused, stepped and
     /// stopped. It runs synchronously until it waits; each wait resumes it itself, at once (an event)
     /// or on a tick of its ticker: the host calls <see cref="Tick"/> for the ticking waits. The source holds the in / out rows and the code. In Unity,

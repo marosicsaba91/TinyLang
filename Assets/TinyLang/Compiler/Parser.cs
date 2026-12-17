@@ -580,7 +580,7 @@ namespace Tiny.Compiler
         /// <summary>
         /// The forked code is the indented block under 'fork'. Only a loop or a single wait may follow
         /// 'fork' on its line: "fork loop" / "fork while (…)" / "fork for (…)" forks the loop and its block,
-        /// "task t = fork wait Seconds(5)" forks only the wait (the task's progress is the wait's).
+        /// "task t = fork wait seconds 5" forks only the wait (the task's progress is the wait's).
         /// </summary>
         Expression ParseFork()
         {
@@ -610,7 +610,7 @@ namespace Tiny.Compiler
                 if (result.Wait != null)
                     body.Statements.Add(new ExpressionStatement { Expression = first, Span = first.Span });
                 else if (!(first is ErrorExpression))
-                    Error(first.Span, "Only a loop or a single wait can follow 'fork' on its line, for example: task t = fork wait Seconds(2). Put other code in an indented block under it");
+                    Error(first.Span, "Only a loop or a single wait can follow 'fork' on its line, for example: task t = fork wait seconds 2. Put other code in an indented block under it");
                 if (!AtStatementEnd && result.Wait != null) Error(Current.span, "Nothing more can follow the wait of 'fork' on its line");
                 SkipRestOfStatement();
                 if (AtBlockStart)
@@ -1131,8 +1131,8 @@ namespace Tiny.Compiler
             }
         }
 
-        /// <summary>Words that are keywords only in a wait: until, all, any, change.</summary>
-        public static bool IsWaitForm(string word) => word is "until" or "all" or "any" or "change";
+        /// <summary>Words that are keywords only in a wait: seconds, until, all, any, change.</summary>
+        public static bool IsWaitForm(string word) => word is "seconds" or "until" or "all" or "any" or "change";
 
         /// <summary>The intrinsic of "wait until change all …" / "wait until change any …" (and "wait until change x").</summary>
         public const string changeAll = "change all", changeAny = "change any";
@@ -1141,10 +1141,10 @@ namespace Tiny.Compiler
         bool AtFormWord(string word) =>
             Current.kind == TokenKind.Identifier && Current.text == word && Peek(1).kind is TokenKind.Identifier or TokenKind.IntLiteral or
                 TokenKind.FloatLiteral or TokenKind.StringLiteral or TokenKind.True or TokenKind.False or TokenKind.OpenParen or
-                TokenKind.OpenBracket or TokenKind.Bang;
+                TokenKind.OpenBracket or TokenKind.Bang or TokenKind.Minus;
 
         /// <summary>
-        /// The forms of 'wait', each a call named by its keyword. Tasks: "wait t", "wait all a, b", "wait any a, b"
+        /// The forms of 'wait', each a call named by its keyword. Time: "wait seconds t" (t any float expression). Tasks: "wait t", "wait all a, b", "wait any a, b"
         /// (a bare "wait t" is "all" of one task). Conditions: "wait until c", "wait until all a, b" (a &amp; b),
         /// "wait until any a, b" (a | b). Changes: "wait until change x", "wait until change all a, b",
         /// "wait until change any a, b". Several values need all or any. Or "wait F(…)" for a function that waits.
@@ -1153,7 +1153,9 @@ namespace Tiny.Compiler
         {
             Token wait = Next();
             CallExpression call;
-            if (Current.kind == TokenKind.Identifier && Current.text == "until")
+            if (AtFormWord("seconds"))
+                call = WaitList("seconds", Next(), "a number of seconds", false);
+            else if (Current.kind == TokenKind.Identifier && Current.text == "until")
             {
                 Token until = Next();
                 if (AtFormWord("change"))
@@ -1227,7 +1229,12 @@ namespace Tiny.Compiler
             else
             {
                 call.Arguments.Add(ParseExpression());
-                if (Current.kind == TokenKind.Comma)
+                if (Current.kind == TokenKind.Comma && keyword.text == "seconds")
+                {
+                    Error(Current.span, "wait seconds takes one number, for example: wait seconds 2");
+                    SkipRestOfStatement();
+                }
+                else if (Current.kind == TokenKind.Comma)
                     SeveralNeedAllOrAny(keyword.text == "change" ? "wait until change" : "wait until", keyword.text == "change" ? "objects" : "conditions");
             }
             call.Span = From(keyword);

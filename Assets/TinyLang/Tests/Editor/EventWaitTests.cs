@@ -206,7 +206,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AChangeOfACollectionIsAChangeOfItsItems()
         {
-            TinyCoroutine<EventWaitLang, Flag, int> c = Run("list<int> xs = alloc [1]\ntask t = fork wait until change xs\nwait Seconds(1)\nxs[0] = 1\nwait Seconds(1)\nbool unchanged = IsRunning(t)\nxs.Add(2)\nwait t\nresult = unchanged ? 2 : 1", new());
+            TinyCoroutine<EventWaitLang, Flag, int> c = Run("list<int> xs = alloc [1]\ntask t = fork wait until change xs\nwait seconds 1\nxs[0] = 1\nwait seconds 1\nbool unchanged = IsRunning(t)\nxs.Add(2)\nwait t\nresult = unchanged ? 2 : 1", new());
             for (int i = 0; i < 4 && c.IsRunning; i++) c.Tick(1);
             Assert.That(c.Result, Is.EqualTo(2));
         }

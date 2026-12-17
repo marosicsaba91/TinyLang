@@ -22,7 +22,7 @@ namespace Tiny.Compiler.Tests
         [TestCase("r = c ? (\"a\": 1) : (\"b\": 2)", "r = c ? (\"a\": 1) : (\"b\": 2)")]
         [TestCase("x = list [ i ]", "x = list[i]")]
         [TestCase("in  int   x", "in int x")]
-        [TestCase("wait  Seconds(2)", "wait Seconds(2)")]
+        [TestCase("wait  seconds   2", "wait seconds 2")]
         [TestCase("stop a,b", "stop a, b")]
         [TestCase("Vector2 v=(1,2)", "Vector2 v = (1, 2)")]
         public void Spacing(string code, string formatted) =>

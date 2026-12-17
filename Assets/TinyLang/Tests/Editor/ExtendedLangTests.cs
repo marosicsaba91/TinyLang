@@ -362,7 +362,7 @@ namespace Tiny.Compiler.Tests
         public void TinyCoroutineIsTickedByTheHost()
         {
             TinyCoroutine<TestLang_Extended, int, int> c = new(
-                "in int from = 0\nout int result = 0\nwait Countdown(from)\nwait Seconds(0.5)\nresult = from * 10");
+                "in int from = 0\nout int result = 0\nwait Countdown(from)\nwait seconds 0.5\nresult = from * 10");
             c.Run(3);
             Assert.That(c.IsRunning, Is.True);
             Assert.That(Lang.logged, Is.EqualTo(new[] { "tick 3" }));
@@ -384,7 +384,7 @@ namespace Tiny.Compiler.Tests
         public void TinyCoroutineCanBeStoppedAndRestarted()
         {
             TinyCoroutine<TestLang_Extended, int, int> c = new(
-                "in int n = 0\nout int result = 0\nwait Seconds(1)\nresult = n");
+                "in int n = 0\nout int result = 0\nwait seconds 1\nresult = n");
             c.Run(1);
             c.Stop();
             Assert.That(c.Status, Is.EqualTo(ExecutionStatus.Stopped));
@@ -398,7 +398,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ARestartKeepsTheValues()
         {
-            TinyCoroutine<TestLang_Extended, None, int> c = new("out int result = 0\nint runs\nruns += 1\nresult = runs\nwait Seconds(1)");
+            TinyCoroutine<TestLang_Extended, None, int> c = new("out int result = 0\nint runs\nruns += 1\nresult = runs\nwait seconds 1");
             c.Run(default);
             c.Run(default);
             c.Tick(2);
@@ -422,7 +422,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void AWaitSiteReusesItsWait()
         {
-            TinyCoroutine<TestLang_Extended, None, None> c = new("for (int i = 0; i < 3; i++)\n\twait Frame()\n\twait Seconds(1)");
+            TinyCoroutine<TestLang_Extended, None, None> c = new("for (int i = 0; i < 3; i++)\n\twait Frame()\n\twait seconds 1");
             c.Run(default);
             TinyWait frame = c.Execution.CurrentWait;
             c.Tick(0.1f);
@@ -437,7 +437,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void OnEndIsCalledWhenTheRunFinishes()
         {
-            TinyCoroutine<TestLang_Extended, None, None> c = new("wait Seconds(1)");
+            TinyCoroutine<TestLang_Extended, None, None> c = new("wait seconds 1");
             bool ended = false;
             c.Run(default, () => ended = true);
             Assert.That(ended, Is.False);

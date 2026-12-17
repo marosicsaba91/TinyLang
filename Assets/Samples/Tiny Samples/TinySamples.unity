@@ -1036,7 +1036,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tiny.Samples.SampleTinyBehaviour
   behaviour:
-    code: "link Transform self\nfloat smoothTime = 0.3\nfloat boundX = 5\nfloat boundY = 3\n\nVector3 velocity\nVector3 goal\n\nfork loop\n\tfloat waitTime = Random(0.1, 1)\n\tfloat x = Random(-boundX, boundX)\n\tfloat y = Random(-boundY, boundY)\n\tgoal = (x, y, 0)\n\twait Seconds(waitTime);\n\nloop\n\t(self.Position, velocity) = \n\t\tSmoothDamp( self.Position, goal, velocity, smoothTime)\n\twait Frame()"
+    code: "link Transform self\nfloat smoothTime = 0.3\nfloat boundX = 5\nfloat boundY = 3\n\nVector3 velocity\nVector3 goal\n\nfork loop\n\tfloat waitTime = Random(0.1, 1)\n\tfloat x = Random(-boundX, boundX)\n\tfloat y = Random(-boundY, boundY)\n\tgoal = (x, y, 0)\n\twait seconds waitTime;\n\nloop\n\t(self.Position, velocity) = \n\t\tSmoothDamp( self.Position, goal, velocity, smoothTime)\n\twait Frame()"
     refs:
     - name: self
       value: {fileID: 1704}
@@ -26196,7 +26196,7 @@ MonoBehaviour:
   scaledObject: {fileID: 2023}
   label: {fileID: 2041}
   onEvent:
-    code: "link IEvent hit\nout string message\nint count = 0\n\nwait Raised(hit)\ncount++\nfloat start = time\ntask timer = fork wait Seconds(1)\ntask counter = fork loop\n\twait Raised(hit)\n\tcount++\n\tif (count >= 5)\n\t\tfloat t = time - start\n\t\tmessage = alloc \"Time: \" +  t + \" seconds\"\n\t\tinvoke\n\t\tstop fork\n\nwait any timer, counter\nstop timer, counter "
+    code: "link IEvent hit\nout string message\nint count = 0\n\nwait Raised(hit)\ncount++\nfloat start = time\ntask timer = fork wait seconds 1\ntask counter = fork loop\n\twait Raised(hit)\n\tcount++\n\tif (count >= 5)\n\t\tfloat t = time - start\n\t\tmessage = alloc \"Time: \" +  t + \" seconds\"\n\t\tinvoke\n\t\tstop fork\n\nwait any timer, counter\nstop timer, counter "
     refs:
     - name: hit
       value: {fileID: 2014}

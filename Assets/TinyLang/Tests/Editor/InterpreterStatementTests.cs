@@ -440,7 +440,7 @@ namespace Tiny.Compiler.Tests
         public void RunToEndRefusesToWait()
         {
             LanguageSchema lang = TestUtil.LevelLang();
-            CompiledScript script = CompileOk("out int o = 0\no = 1\nwait Seconds(1)\no = 2", lang, ScriptKind.Coroutine);
+            CompiledScript script = CompileOk("out int o = 0\no = 1\nwait seconds 1\no = 2", lang, ScriptKind.Coroutine);
             MethodResult r = MethodRunner.Run(script);
             Assert.That(r.status, Is.EqualTo(ExecutionStatus.Failed));
             Assert.That(r.error.message, Does.Contain("only a TinyCoroutine can run it"));

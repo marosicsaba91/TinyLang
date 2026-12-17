@@ -322,7 +322,7 @@ namespace Tiny
 
         /// <summary>
         /// wait name(…), implemented by the wait <paramref name="start"/> makes (a <see cref="TinyWait"/>
-        /// subclass: event-driven, or ticking). A wait of an intrinsic's name and parameters (Seconds)
+        /// subclass: event-driven, or ticking). A wait of an intrinsic's name and parameters (seconds, the wait seconds form)
         /// replaces the intrinsic's implementation for this language.
         /// </summary>
         TinyLangBuilder Wait(string name, Delegate signature, Type[] parameters, HostFunction<TinyWait> start)
@@ -356,7 +356,7 @@ namespace Tiny
         public TinyLangBuilder AddReusableWait<TWait>(string name) where TWait : TinyWait, new() =>
             Wait(name, null, [], new ReusedWait<TWait>());
 
-        /// <summary>A reused wait with an argument, given to it before each start: b.AddReusableWait&lt;MySecondsWait, float&gt;("Seconds", (w, s) => w.Restart(s)).</summary>
+        /// <summary>A reused wait with an argument, given to it before each start: b.AddReusableWait&lt;MySecondsWait, float&gt;("seconds", (w, s) => w.Restart(s)).</summary>
         public TinyLangBuilder AddReusableWait<TWait, TA>(string name, Action<TWait, TA> restart) where TWait : TinyWait, new() =>
             Wait(name, null, [typeof(TA)], new ReusedWait<TWait, TA>(restart, _lang));
 
