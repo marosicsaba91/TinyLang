@@ -52,7 +52,7 @@ and Unity yield instructions work the Unity way.
 
 | Field | Core type | C# uses it with |
 |---|---|---|
-| `TinyUnityMethod<TLang, TIn, TOut>` | `TinyMethod` | `TOut Run(input, context)` |
+| `TinyUnityMethod<TLang, TIn, TOut>` | `TinyMethod` | `TOut Run(input, context)`, `bool TryRun(input, out output, context)` |
 | `TinyUnityCoroutine<TLang, TIn, TOut>` | `TinyCoroutine` | `Run(input, owner, onEnd)`, `Stop()`, `IsRunning`, `Progress` |
 | `TinyUnityObservable<TLang, TOut>` | `TinyObservable` | `OnChanged`, `Value`, `Recompute()` |
 | `TinyUnityEvent<TLang, TOut>`, `TinyUnityEvent<TLang>` | `TinyEvent` | `Invoked`, `StartBroadcast(owner)`, `StopBroadcast()` |

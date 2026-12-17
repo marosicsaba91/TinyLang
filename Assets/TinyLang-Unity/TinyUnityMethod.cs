@@ -27,14 +27,26 @@ namespace Tiny
         /// </summary>
         public TOut Run(TIn input, Object context = null)
         {
+            TryRun(input, out TOut output, context);
+            return output;
+        }
+
+        /// <summary>
+        /// Like <see cref="Run"/>, but tells whether it worked: false when the code doesn't compile or fails at
+        /// runtime (the error is logged and <paramref name="output"/> is default(TOut)).
+        /// </summary>
+        public bool TryRun(TIn input, out TOut output, Object context = null)
+        {
             try
             {
-                return Method.Run(input);
+                output = Method.Run(input);
+                return true;
             }
             catch (InvalidOperationException e)
             {
                 Debug.LogError(e.Message, context);
-                return default;
+                output = default;
+                return false;
             }
         }
 

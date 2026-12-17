@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Tiny.Runtime;
 using UnityEngine;
 
 namespace Tiny.Samples.FunctionPlotter;
@@ -29,9 +28,6 @@ public class CurvePlotter : MonoBehaviour
 	{
 		LastMilliseconds = 0;
 
-		CompiledScript script = curve.Method.GetCompiled();
-		if (script == null) return false;
-
 		if (_points == null || _points.Length != sampleCount)
 			_points = new Vector3[sampleCount];
 
@@ -39,7 +35,7 @@ public class CurvePlotter : MonoBehaviour
 		for (int i = 0; i < sampleCount; i++)
 		{
 			float t = i / (sampleCount - 1f);
-			Vector3 point = curve.Run(t, this);
+			if (!curve.TryRun(t, out Vector3 point, this)) return false;
 			_points[i] = point;
 		}
 
@@ -55,15 +51,11 @@ public class CurvePlotter : MonoBehaviour
 
 	public Vector3 Evaluate(float t, out Vector3 tangent)
 	{
-		CompiledScript script = curve.Method.GetCompiled();
-		if (script == null)
-		{
-			tangent = Vector3.zero;
-			return Vector3.zero;
-		}
+		tangent = Vector3.zero;
+		if (!curve.TryRun(t % 1, out Vector3 point, this)) return Vector3.zero;
 
 		const float epsilon = 0.0001f;
 		tangent = curve.Run((t + epsilon) % 1, this) - curve.Run((t - epsilon) % 1, this);
-		return curve.Run(t % 1, this);
+		return point;
 	}
 }
