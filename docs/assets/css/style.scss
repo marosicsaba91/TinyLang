@@ -34,11 +34,11 @@ kbd { background-color: #262a31; border-color: #444a53; box-shadow: inset 0 -1px
 .page-nav { display: flex; justify-content: space-between; gap: 1em; border-top: 1px solid #33373e; margin-top: 2em; padding-top: 1em; }
 .page-nav .next { margin-left: auto; text-align: right; }
 
-/* Wider page, thinner sidebar (the theme uses 860px with a 270px sidebar) */
+/* Wider page (the theme uses 860px with a 270px sidebar) */
 @media screen and (min-width: 961px) {
   .wrapper { width: auto; max-width: 1400px; }
-  header { width: 190px; max-height: calc(100vh - 100px); overflow-y: auto; }
-  section { width: auto; float: none; margin-left: 230px; }
+  header { width: 260px; max-height: calc(100vh - 100px); overflow-y: auto; }
+  section { width: auto; float: none; margin-left: 300px; }
 }
 @media print, screen and (max-width: 960px) {
   header { padding-right: 0; }
@@ -122,3 +122,10 @@ header h1 + p { font-size: 13px; margin-bottom: 18px; }
 .site-nav li.level-4 { padding-left: 3em; font-size: 0.9em; }
 .site-nav li.level-3.current { padding-left: calc(2em + 7px); }
 .site-nav li.level-4.current { padding-left: calc(3em + 7px); }
+
+/* Foldable sidebar items (assets/js/nav-fold.js): the arrow sits in the space left of the item */
+.site-nav ul { padding-left: 14px; }
+.site-nav .fold { display: inline-block; width: 14px; margin-left: -14px; padding: 0; border: 0; background: none;
+  color: #8a8f98; cursor: pointer; font-size: 0.8em; text-align: left; }
+.site-nav .fold:hover { color: #eceef1; }
+.site-nav li.folded-away { display: none; }
