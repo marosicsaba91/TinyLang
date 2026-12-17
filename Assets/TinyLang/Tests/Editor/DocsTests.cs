@@ -85,8 +85,9 @@ namespace Tiny.Docs
 		[Test]
 		public void MethodExample()
 		{
-			TinyMethod<GameLang, int, int> xpForLevel = new(File.ReadAllText("xpForLevel.tiny"));
-			int xp = xpForLevel.Run(3);   // 900
+			string code = File.ReadAllText("xpForLevel.tiny");
+			TinyMethod<GameLang, int, float> xpForLevel = new(code);
+			float xp = xpForLevel.Run(3);   // 900
 			Assert.That(xp, Is.EqualTo(900));
 		}
 
@@ -96,7 +97,8 @@ namespace Tiny.Docs
 			string printed = Printed(() =>
 			{
 				Amount heat = new();
-				TinyCoroutine<GameLang, float, int> heatUp = new(File.ReadAllText("heatUp.tiny"));
+				string code = File.ReadAllText("heatUp.tiny");
+				TinyCoroutine<GameLang, float, int> heatUp = new(code);
 				heatUp.Refs["heat"] = heat;
 				heatUp.Run(50, steps => Console.WriteLine($"Heated up in {steps} steps"));
 				while (heatUp.IsRunning) heatUp.Tick(0.1f);   // in Unity the shared runner ticks it
@@ -110,7 +112,8 @@ namespace Tiny.Docs
 			string printed = Printed(() =>
 			{
 				Lever leverA = new(), leverB = new();
-				TinyObservable<GameLang, bool> doorOpen = new(File.ReadAllText("doorOpen.tiny"));
+				string code = File.ReadAllText("doorOpen.tiny");
+				TinyObservable<GameLang, bool> doorOpen = new(code);
 				doorOpen.Refs["leverA"] = leverA;
 				doorOpen.Refs["leverB"] = leverB;
 				doorOpen.OnChanged += () => Console.WriteLine("Door open: " + doorOpen.Value);
@@ -126,7 +129,8 @@ namespace Tiny.Docs
 			string printed = Printed(() =>
 			{
 				Signal hit = new();
-				TinyEvent<GameLang, int> combo = new(File.ReadAllText("combo.tiny"));
+				string code = File.ReadAllText("combo.tiny");
+				TinyEvent<GameLang, int> combo = new(code);
 				combo.Refs["hit"] = hit;
 				combo.Invoked += count => Console.WriteLine($"Combo x{count}");
 				combo.StartBroadcast();
@@ -142,7 +146,8 @@ namespace Tiny.Docs
 		{
 			Item sword = new() { Price = 120 };
 			Wallet wallet = new() { Gold = 100 };
-			TinyMethod<ShopLang, (Item item, Wallet wallet), bool> buy = new(File.ReadAllText("buy.tiny"));
+			string code = File.ReadAllText("buy.tiny");
+			TinyMethod<ShopLang, (Item item, Wallet wallet), bool> buy = new(code);
 			Calendar.Day = 6;
 			bool bought = buy.Run((sword, wallet));   // true: 90 gold on a weekend
 			Assert.That(bought, Is.True);

@@ -7,7 +7,8 @@ something listens to `OnChanged`, it runs only when one of its links changes.
 <!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
 ```csharp
 Lever leverA = new(), leverB = new();
-TinyObservable<GameLang, bool> doorOpen = new(File.ReadAllText("doorOpen.tiny"));
+string code = File.ReadAllText("doorOpen.tiny");
+TinyObservable<GameLang, bool> doorOpen = new(code);
 doorOpen.Refs["leverA"] = leverA;
 doorOpen.Refs["leverB"] = leverB;
 doorOpen.OnChanged += () => Console.WriteLine("Door open: " + doorOpen.Value);

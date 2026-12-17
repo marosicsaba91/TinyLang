@@ -6,7 +6,8 @@ its progress (`prog`). It can be paused, stepped and stopped.
 <!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
 ```csharp
 Amount heat = new();
-TinyCoroutine<GameLang, float, int> heatUp = new(File.ReadAllText("heatUp.tiny"));
+string code = File.ReadAllText("heatUp.tiny");
+TinyCoroutine<GameLang, float, int> heatUp = new(code);
 heatUp.Refs["heat"] = heat;
 heatUp.Run(50, steps => Console.WriteLine($"Heated up in {steps} steps"));
 while (heatUp.IsRunning) heatUp.Tick(0.1f);   // in Unity the shared runner ticks it

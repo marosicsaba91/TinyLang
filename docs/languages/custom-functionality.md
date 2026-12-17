@@ -70,7 +70,8 @@ C# calls a script of it like any other entry point:
 
 <!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
 ```csharp
-TinyMethod<ShopLang, (Item item, Wallet wallet), bool> buy = new(File.ReadAllText("buy.tiny"));
+string code = File.ReadAllText("buy.tiny");
+TinyMethod<ShopLang, (Item item, Wallet wallet), bool> buy = new(code);
 Calendar.Day = 6;
 bool bought = buy.Run((sword, wallet));   // true: 90 gold on a weekend
 ```

@@ -17,8 +17,9 @@ dependencies. Then make a [language](languages/index.md) and an entry point obje
 
 <!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
 ```csharp
-TinyMethod<GameLang, int, int> xpForLevel = new(File.ReadAllText("xpForLevel.tiny"));
-int xp = xpForLevel.Run(3);   // 900
+string code = File.ReadAllText("xpForLevel.tiny");
+TinyMethod<GameLang, int, float> xpForLevel = new(code);
+float xp = xpForLevel.Run(3);   // 900
 ```
 
 Continue with [Pure TinyLang](pure/index.md).

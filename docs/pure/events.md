@@ -6,7 +6,8 @@ its code runs over and over, and each `invoke` raises `Invoked` with its `out` v
 <!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
 ```csharp
 Signal hit = new();
-TinyEvent<GameLang, int> combo = new(File.ReadAllText("combo.tiny"));
+string code = File.ReadAllText("combo.tiny");
+TinyEvent<GameLang, int> combo = new(code);
 combo.Refs["hit"] = hit;
 combo.Invoked += count => Console.WriteLine($"Combo x{count}");
 combo.StartBroadcast();
