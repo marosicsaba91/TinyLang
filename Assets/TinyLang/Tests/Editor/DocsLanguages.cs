@@ -8,7 +8,7 @@ using Tiny.Runtime;
 // The C# code of the docs/ pages. The pages quote it (checked by DocsTests), so change both together.
 namespace Tiny.Docs
 {
-	// ---- docs/languages/index.md and docs/pure/ (GameLang) ----------------------------------
+	// ---- docs/languages/index.md and docs/core/ (GameLang) ----------------------------------
 
 	public class GameLang : TinyLang
 	{

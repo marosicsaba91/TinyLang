@@ -5,46 +5,46 @@
   url: /
 - title: Getting started
   url: /getting-started.html
-- title: Pure TinyLang
-  url: /pure/
+- title: TinyLang Core
+  url: /core/
 - title: The language basics
-  url: /pure/basics.html
+  url: /core/basics.html
   level: 2
 - title: Syntax rules
-  url: /pure/syntax.html
+  url: /core/syntax.html
   level: 3
 - title: Primitives and instructions
-  url: /pure/primitives.html
+  url: /core/primitives.html
   level: 3
 - title: "Memory: alloc and reuse"
-  url: /pure/memory.html
+  url: /core/memory.html
   level: 3
 - title: Loops and selections
-  url: /pure/control-flow.html
+  url: /core/control-flow.html
   level: 3
 - title: The runtime objects
-  url: /pure/runtime.html
+  url: /core/runtime.html
   level: 2
 - title: Methods
-  url: /pure/methods.html
+  url: /core/methods.html
   level: 3
 - title: Coroutines
-  url: /pure/coroutines.html
+  url: /core/coroutines.html
   level: 3
 - title: Forks and tasks
-  url: /pure/forks.html
+  url: /core/forks.html
   level: 4
 - title: Halting vs. looping
-  url: /pure/halting-looping.html
+  url: /core/halting-looping.html
   level: 4
 - title: Observables
-  url: /pure/observables.html
+  url: /core/observables.html
   level: 3
 - title: Events
-  url: /pure/events.html
+  url: /core/events.html
   level: 3
 - title: Cheat sheet
-  url: /pure/cheatsheet.html
+  url: /core/cheatsheet.html
   level: 2
 - title: Define your own languages
   url: /languages/

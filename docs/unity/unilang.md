@@ -50,7 +50,7 @@ A coroutine or event run started with an owner (`Run(input, this)`, `StartBroadc
 - **Disabled** (a Behaviour, or its GameObject): the run holds where it is, and goes on when it is enabled again.
 - **Entering or leaving Play mode** stops every run.
 
-A run can also be ended by hand, the same two ways as in the core ([Halting vs. looping](../pure/halting-looping.md)):
+A run can also be ended by hand, the same two ways as in the core ([Halting vs. looping](../core/halting-looping.md)):
 
 - **Halting**: a coroutine halts when its code ends; `StopBroadcast()` lets an event's current pass finish, then it
   halts.

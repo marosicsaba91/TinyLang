@@ -16,7 +16,7 @@ public class GameLang : TinyLang
 	}
 ```
 
-This is the docs' own test language, the one every example of [Pure TinyLang](../pure/index.md) runs in.
+This is the docs' own test language, the one every example of [TinyLang Core](../core/index.md) runs in.
 
 ## The basics
 

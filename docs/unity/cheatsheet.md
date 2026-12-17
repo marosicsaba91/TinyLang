@@ -2,7 +2,7 @@
 
 Unity TinyLang on one page: one script per field kind, each a tour of what it does in a scene. The comments are the
 headings. Every script compiles in the docs' `GameplayLang` (`UniLang` with all the [Unity libraries](libraries.md)).
-The [Pure TinyLang cheat sheet](../pure/cheatsheet.md) holds here too.
+The [TinyLang Core cheat sheet](../core/cheatsheet.md) holds here too.
 
 <div class="tabs" markdown="1">
 

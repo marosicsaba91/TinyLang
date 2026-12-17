@@ -9,7 +9,7 @@ TinyLang comes in four parts. The core runs in any .NET host; the Unity and shar
 | `Assets/TinyLang-Unity` | `Tiny.Unity`, `Tiny.Unity.Editor`, `Tiny.Unity.UI` | The serialized fields, `UniLang`, the Unity libraries, the runner and the Inspector editor | the core |
 | `Assets/TinyLang-Unity-SharedState` | `Tiny.Unity.SharedState` | State components and assets, UI bindings, `UniRef<T>` | all of the above |
 
-## Pure TinyLang
+## TinyLang Core
 
 Without Unity, compile the `.cs` files of `Assets/TinyLang/Compiler` and `Assets/TinyLang/Runtime` into your project
 (the repository's `DotNet/Core/Tiny.Core.csproj` does exactly that, for `net10.0` and C# 14). The core has no
@@ -22,7 +22,7 @@ TinyMethod<GameLang, int, float> xpForLevel = new(code);
 float xp = xpForLevel.Run(3);   // 900
 ```
 
-Continue with [Pure TinyLang](pure/index.md).
+Continue with [TinyLang Core](core/index.md).
 
 ## Unity
 

@@ -59,7 +59,7 @@ if (taken > 50)
 | Part | What it is |
 |---|---|
 | [Getting started](getting-started.md) | Installing the core, the Unity layer and the shared states. |
-| [Pure TinyLang](pure/index.md) | The engine-free core: the language and its four runtime objects. |
+| [TinyLang Core](core/index.md) | The engine-free core: the language and its four runtime objects. |
 | [Define your own languages](languages/index.md) | Languages cut to their task: libraries, collections, shared state and your own C#. |
 | [TinyLang Unity](unity/index.md) | The Unity fields, the Inspector editor and debugger, UniLang and its libraries, the example project. |
 

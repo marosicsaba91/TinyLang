@@ -3,7 +3,7 @@
 `list<T>`, `set<T>` and `map<K, V>` are built into every language, also the bare `TinyLang`. They are C#'s
 `List<T>`, `HashSet<T>` and `Dictionary<K, V>`, so they are reference types: C# and the script share the same object.
 
-A literal is typed by where it goes, and making one is an [allocation](../pure/memory.md).
+A literal is typed by where it goes, and making one is an [allocation](../core/memory.md).
 
 <!-- check: method -->
 ```tiny
@@ -29,7 +29,7 @@ list<int> buffer = reuse [1, 2, 3]   // refills the list the variable holds
 ```
 
 - The item type is any type of the language: `list<Item>`, `map<string, IBool>`.
-- The item of a `map` is a [pair](../pure/syntax.md#pairs): `"apple": 3`.
+- The item of a `map` is a [pair](../core/syntax.md#pairs): `"apple": 3`.
 - C# hands over its own collections as links: `link list<T>`, `link set<T>`, `link map<K, T>`.
 
 <!-- check: method -->

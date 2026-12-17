@@ -7,7 +7,7 @@ written, run, debugged and changed in the Unity Inspector while the game runs.
 <https://marosicsaba91.github.io/TinyLang/>.
 
 - [Getting started](docs/getting-started.md): installing the core, the Unity layer and the shared states
-- [Pure TinyLang](docs/pure/index.md): the language and its four runtime objects
+- [TinyLang Core](docs/core/index.md): the language and its four runtime objects
 - [Define your own languages](docs/languages/index.md): libraries, collections, shared state and your own C#
 - [TinyLang Unity](docs/unity/index.md): the Inspector fields, the debugger, UniLang and the example project
 

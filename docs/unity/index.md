@@ -1,8 +1,8 @@
 # TinyLang Unity
 
-The Unity layer turns the four [runtime objects](../pure/runtime.md) into serialized fields with an Inspector
+The Unity layer turns the four [runtime objects](../core/runtime.md) into serialized fields with an Inspector
 editor and debugger. You write the script in the Inspector, run it there or from C#, pause it on a breakpoint, change
-values and code, and let it go on. Everything on [Pure TinyLang](../pure/index.md) holds here too.
+values and code, and let it go on. Everything on [TinyLang Core](../core/index.md) holds here too.
 
 Install it as on [Getting started](../getting-started.md#unity).
 

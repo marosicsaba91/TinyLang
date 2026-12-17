@@ -1,6 +1,6 @@
-# Pure TinyLang
+# TinyLang Core
 
-Pure TinyLang is the engine-free core: `Assets/TinyLang`, the assemblies `Tiny.Compiler` and `Tiny.Runtime`. It
+TinyLang Core is the engine-free core: `Assets/TinyLang`, the assemblies `Tiny.Compiler` and `Tiny.Runtime`. It
 compiles a script once, runs it, and gives C# a typed object to call or to listen to. Everything here works in any
 .NET host, and everything here also holds in [Unity](../unity/index.md), which adds fields, an editor and libraries
 on top.

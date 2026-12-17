@@ -17,7 +17,7 @@ Breakpoints are saved with the field.
 
 - **⏭ Step** runs one statement, then pauses. When nothing runs, it starts a paused run before the first statement.
 - A wait gets 0.1 s per step, so stepping through `wait seconds 1` takes ten steps.
-- With [forks](../pure/forks.md), one step moves every flow (the main code, then each task) by one statement.
+- With [forks](../core/forks.md), one step moves every flow (the main code, then each task) by one statement.
 - **▶** continues to the next breakpoint, **■** stops.
 
 ## The pointer
