@@ -12,7 +12,7 @@ a script once, runs it as compiled closures, and gives C# a typed entry point ob
 - **Whitelisted access**: a script sees only what its language registers. Nothing is found by reflection, so it is
   safe, IL2CPP friendly and the code completion stays short.
 - **Indentation blocks** like Python (tabs only), C-like expressions, no braces and no semicolons.
-- **Waiting and parallel work** in the language itself: `wait Seconds(2)`, `wait until door`, `fork`, `wait all a, b`.
+- **Waiting and parallel work** in the language itself: `wait seconds 2`, `wait until door`, `fork`, `wait all a, b`.
 - **Debuggable**: a run can be paused, stepped, edited and resumed; variables keep their values from run to run.
 - **No hidden allocations**: everything a script allocates on the heap is marked with `alloc` (or refilled with
   `reuse`), the rest runs without garbage.
@@ -81,7 +81,7 @@ out int steps = 0
 while (heat < target)
 	heat += 10
 	steps++
-	wait Seconds(0.5)
+	wait seconds 0.5
 ```
 
 `IsRunning`, `IsPaused`, `IsDone`, `Progress`, `ProgressChanged`, `Pause()`, `Continue()`, `Stop()` and `Reset()`
@@ -138,7 +138,7 @@ link IEvent hit
 out int count
 wait Raised(hit)
 count = 1
-task window = fork wait Seconds(2)
+task window = fork wait seconds 2
 task counter = fork loop
 	wait Raised(hit)
 	count++

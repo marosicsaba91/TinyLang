@@ -67,7 +67,7 @@
 		}
 		if (w === "prog" || w === "in") return "keyword";
 		if (prev && (prev.text === "wait" || prev.text === "until" || prev.text === "change") &&
-			(w === "until" || ((w === "all" || w === "any" || w === "change") && nextSameLine))) return "keyword";
+			(w === "until" || ((w === "seconds" || w === "all" || w === "any" || w === "change") && nextSameLine))) return "keyword";
 		if (VALUE_TYPES.indexOf(w) >= 0) return "value-type";
 		if (REFERENCE_TYPES.indexOf(w) >= 0) return "type";
 		if (next && next.text === "(") return "function";

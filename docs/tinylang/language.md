@@ -4,7 +4,7 @@
 
 Every example on this page compiles and runs in the docs' test language, `GameLang`: a bare `TinyLang` plus the
 [math functions and the shared states](libraries.md). The comment above each one names the entry point it is written
-for. A bare `TinyLang` has only the operators and the waits `Seconds`, `until` and `all` / `any`: functions such as
+for. A bare `TinyLang` has only the operators and the waits `seconds`, `until` and `all` / `any`: functions such as
 `Max` or `Round` come from the libraries a language adds.
 
 - [Basics](#basics): for every entry point
@@ -173,7 +173,7 @@ link IBool doorOpen
 in float delay = 1
 out int opened
 
-wait Seconds(delay)
+wait seconds delay
 doorOpen = true          // setting a shared state sets its value
 opened++
 wait until !doorOpen     // checked again only when doorOpen changes
@@ -189,7 +189,7 @@ link IBool b
 link IFloat level
 link IEvent bell
 
-wait Seconds(0.5)
+wait seconds 0.5
 wait until a & level > 3        // until a condition is true
 wait until all a, b             // a & b
 wait until any a, b             // a | b
@@ -215,11 +215,11 @@ out float elapsed
 
 task clock = fork loop                    // fork loop, fork while (...), fork for (...)
 	elapsed += 0.1
-	wait Seconds(0.1)
+	wait seconds 0.1
 task reach = fork wait until goal         // one wait on the fork line
-task limit = fork wait Seconds(10)
+task limit = fork wait seconds 10
 task hint = fork                          // or a block
-	wait Seconds(5)
+	wait seconds 5
 	log "Hint: the goal is behind you"
 
 wait any reach, limit                     // also: wait t, wait all a, b, wait all list
@@ -240,7 +240,7 @@ Inspector shows them as bars. A wait is also a float: its own progress, 0 to 1.
 ```tiny
 in int steps = 4
 for (int i = 0; i < steps; i++)
-	prog = (wait Seconds(0.5) + i) / steps   // the line runs again on every frame of the wait
+	prog = ((wait seconds 0.5) + i) / steps   // the line runs again on every frame of the wait
 ```
 
 ## Observable
@@ -284,7 +284,7 @@ out int ticks
 
 wait until subscribers > 0      // the number of C# listeners
 task timer = fork loop
-	wait Seconds(1)
+	wait seconds 1
 	ticks++
 	invoke
 	if (subscribers == 0)

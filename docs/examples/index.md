@@ -43,7 +43,7 @@ int count = 0
 wait Raised(hit)
 count++
 float start = time
-task timer = fork wait Seconds(1)
+task timer = fork wait seconds 1
 task counter = fork loop
 	wait Raised(hit)
 	count++
@@ -86,7 +86,7 @@ fork loop
 	float x = Random(-boundX, boundX)
 	float y = Random(-boundY, boundY)
 	goal = (x, y, 0)
-	wait Seconds(waitTime)
+	wait seconds waitTime
 
 loop
 	(self.Position, velocity) =
@@ -146,7 +146,7 @@ while (!inTime)
 	wait until !inStart
 	float start = time
 	task reach = fork wait until inMarker
-	task limit = fork wait Seconds(runLimit)
+	task limit = fork wait seconds runLimit
 	task clock = fork loop
 		message = alloc "Time: " + Round(time - start, 1)
 		wait Frame()

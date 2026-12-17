@@ -11,7 +11,7 @@ compile in the docs' `GameplayLang` (see [Pick a language](index.md#pick-a-langu
 | `TinyLibrary.AddMathBasics(b)` | [Math functions](../tinylang/libraries.md#math-basics) | yes |
 | `AddVectors(b)` | `Vector2`, `Vector3` | yes |
 | `AddIntVectors(b)` | `Vector2Int`, `Vector3Int` (after `AddVectors`) | yes |
-| `AddUnityTime(b)` | `time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime`, `wait Frame()`, Unity's `wait Seconds` | yes |
+| `AddUnityTime(b)` | `time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime`, `wait Frame()`, Unity's `wait seconds` | yes |
 | `AddLogging(b)` | `Warning(value)`, `Error(value)` | yes |
 | `AddColor(b)` | `Color` | |
 | `AddQuaternion(b)` | `Quaternion` (after `AddVectors`) | |
@@ -86,7 +86,7 @@ Vector3 screen = mainCamera.WorldToScreenPoint(self.Position)
 float x = Random(-1.0, 1.0)              // floats: max inclusive
 int roll = Random(1, 7)                  // ints: max exclusive, 1 to 6
 float started = time                     // time, deltaTime, fixedDeltaTime, unscaledDeltaTime
-wait Seconds(0.5)                        // scaled time; freezes while paused
+wait seconds 0.5                        // scaled time; freezes while paused
 Warning(alloc "Took " + (time - started) + " s")
 Error("Something went wrong", roll)      // one or two values of any type
 ```

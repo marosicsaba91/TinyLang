@@ -134,7 +134,7 @@ A run started here behaves the same as one started from C#, with the field's obj
   click or drag in the gutter to move the pointer; a running fork gets its own ▶, and a line whose fork still runs a
   hollow ▷.
 - The **value column** on the right shows every variable's value on its declaration line: green while running,
-  yellow while paused, and editable while paused. Waits show their progress bar (drag a `wait Seconds` bar to change
+  yellow while paused, and editable while paused. Waits show their progress bar (drag a `wait seconds` bar to change
   the time left), `task` variables their state, collections an item count with a ▾ list.
 - **`link` rows** get an object field at the end of their line. It accepts only objects of the declared type
   (components or assets implementing an interface too). A `link list<T>` row gets a ▾ list of object fields.

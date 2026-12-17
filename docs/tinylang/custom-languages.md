@@ -7,7 +7,7 @@ language per task, as small as the task: a damage formula needs a few numbers an
 shared states and time. A small language keeps the scripts safe, the code completion short, and a designer can't reach
 into systems the script has no business with.
 
-- The base `TinyLang` has only the operators, `log`, `wait Seconds`, `wait until`, tasks and collections.
+- The base `TinyLang` has only the operators, `log`, `wait seconds`, `wait until`, tasks and collections.
 - `TinyLang.Get<T>()` gives the one shared instance of a language, built on first use. A mistake in `Define` throws an
   `InvalidOperationException` naming the language whenever it is used (the Inspector shows it as an error).
 - A language can build on another: derive from it and call `base.Define(b)` first, or don't call it and register a
