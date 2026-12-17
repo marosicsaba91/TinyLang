@@ -724,6 +724,9 @@ namespace Tiny.Compiler
             {
                 Next(); // Indent
                 ParseStatements(block.Statements, true);
+                // A line holding only ';' is no statement: a block needs at least one (Csaba, 2026-12-17).
+                if (block.Statements.Count == 0)
+                    Error(open.span, "A block can't be empty: write at least one statement under the line that opens it");
                 block.Span = block.Statements.Count > 0
                     ? TextSpan.Cover(open.span, block.Statements[block.Statements.Count - 1].Span)
                     : open.span;

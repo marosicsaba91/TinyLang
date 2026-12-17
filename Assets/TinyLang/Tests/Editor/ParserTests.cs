@@ -176,10 +176,11 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void ASemicolonLineIsAnEmptyBlock()
+        public void ASemicolonLineIsNoBody()
         {
-            WhileStatement w = (WhileStatement)ParseClean("while (b)\n\t;").Statements.Single();
-            Assert.That(w.Body.Statements, Is.Empty);
+            Assert.That(SingleError("while (b)\n\t;").Message, Does.Contain("can't be empty"));
+            Assert.That(SingleError("if (b)\n\tx = 1\nelse\n\t;").Message, Does.Contain("can't be empty"));
+            ParseClean("while (b)\n\tx = 1;\n\t;");   // ';' still ends a statement
         }
 
         [Test]
@@ -210,7 +211,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForWithEmptyParts()
         {
-            ForStatement f = (ForStatement)ParseClean("for (;;)\n\t;").Statements.Single();
+            ForStatement f = (ForStatement)ParseClean("for (;;)\n\tx = 1").Statements.Single();
             Assert.That(f.Initializer, Is.Null);
             Assert.That(f.Condition, Is.Null);
             Assert.That(f.Step, Is.Null);
@@ -219,7 +220,7 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ForHeaderMaySpanLines()
         {
-            ParseClean("for (int i = 0;\n\ti < 3;\n\ti += 1)\n\t;");
+            ParseClean("for (int i = 0;\n\ti < 3;\n\ti += 1)\n\tx += i");
         }
 
         [Test]

@@ -93,7 +93,7 @@ namespace Tiny.Compiler.Tests
         public void ForWithEmptyPartsAndOuterCounter()
         {
             Assert.That(Outputs("out int o = 0\nint i = 0\nfor (; i < 4;)\n\ti += 1\n\to += 10")[0], Is.EqualTo(40));
-            Assert.That(Outputs("out int o = 0\nfor (o = 3; o < 100; o *= 2)\n\t;")[0], Is.EqualTo(192));
+            Assert.That(Outputs("out int o = 0\nfor (o = 3; o < 100; o *= 2)\n\to += 0")[0], Is.EqualTo(192));
         }
 
         [Test]
@@ -326,10 +326,10 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void EmptyEndlessLoopsAreCaughtToo()
+        public void TightEndlessLoopsAreCaughtToo()
         {
-            Assert.That(Run("while (true)\n\t;", Lang()).error.message, Does.Contain("Stopped after"));
-            Assert.That(Run("for (;;)\n\t;", Lang()).error.message, Does.Contain("Stopped after"));
+            Assert.That(Run("int k = 0\nwhile (true)\n\tk++", Lang()).error.message, Does.Contain("Stopped after"));
+            Assert.That(Run("int k = 0\nfor (;;)\n\tk++", Lang()).error.message, Does.Contain("Stopped after"));
         }
 
         [Test]
