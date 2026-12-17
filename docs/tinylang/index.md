@@ -3,7 +3,7 @@
 # Language details
 
 The core of TinyLang is engine-free C# (`Assets/TinyLang`, assemblies `Tiny.Compiler` and `Tiny.Runtime`). It compiles
-a script once, runs it as compiled closures, and gives C# a typed entry point to call or to listen to.
+a script once, runs it as compiled closures, and gives C# a typed entry point object to call or to listen to.
 
 ## Main features
 
@@ -31,7 +31,7 @@ The type arguments are the same for all: the language, then the inputs and the o
 (`(float damage, bool critical)`), a single type (`int`) or `System.ValueTuple` for nothing (aliased as `None`).
 The script declares them as `in` and `out` rows, in the same order and with the same types.
 
-Pick an entry point. Each example is C# that loads a script, and the script as a `.tiny` file. In a game the script is usually serialized data instead (in Unity, an Inspector field).
+Pick an entry point. Each example is C# that makes the entry point object from a script, and the script as a `.tiny` file. In a game the script is usually serialized data instead (in Unity, an Inspector field).
 
 <div class="tabs" markdown="1">
 
@@ -50,6 +50,13 @@ int xp = xpForLevel.Run(3);   // 900
 in int level = 1
 out int xp = 100 * level ^ 2
 ```
+
+#### Running without an entry point object
+
+`TinyLang.Run<TLang>(code, variables)` runs code as a method without a `TinyMethod` object: each `in` row and `link`
+line reads the dictionary entry of its name, and the `out` rows are written back into it. It is simpler, but it
+compiles the code on every call, so it suits tests and tools. Code that runs more than once should keep a method
+object, which compiles once.
 
 </div>
 
@@ -152,12 +159,6 @@ script can read their count as `subscribers`. `TinyEvent<TLang>` (no outputs) ha
 `GameLang`, `Lever`, `Amount` and `Signal` are the docs' own types: a language with the math and shared state
 libraries, and minimal `IBool`, `IFloat` and `IEvent` implementations. In Unity you use the Inspector fields instead
 ([Unity TinyLang](../unity/index.md)), and the shared states are components or assets.
-
-## Running code without an entry point
-
-`TinyLang.Run<TLang>(code, variables)` compiles the code as a method and runs it once: each `in` row and `link` line
-reads the dictionary entry of its name, and the `out` rows are written back into it. It compiles on every call, so it
-suits tests and tools rather than code that runs often.
 
 ## Next
 
