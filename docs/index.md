@@ -31,7 +31,10 @@ C# declares the entry point and calls it:
 ```csharp
 [SerializeField] TinyUnityMethod<UniLang, (float damage, bool critical), float> damageTaken;
 
-hp -= damageTaken.Run((damage, critical), this);
+void OnEvent()
+{
+	hp -= damageTaken.Run((damage, critical));
+}
 ```
 
 The script, written and tested in the Inspector, matches the signature with its `in` and `out` rows:
@@ -40,9 +43,8 @@ The script, written and tested in the Inspector, matches the signature with its 
 ```tiny
 in float damage = 10
 in bool critical = false
-out float taken
 
-taken = critical ? damage * 2 : damage
+out float taken = critical ? damage * 2 : damage
 if (taken > 50)
 	taken = 50 + (taken - 50) / 2   // soft cap
 ```

@@ -16163,7 +16163,7 @@ MonoBehaviour:
       typeName: IEvent
       items: []
       keys: []
-    visibleLines: 25
+    visibleLines: 12
     breakpoints: 
 --- !u!1 &900001
 GameObject:

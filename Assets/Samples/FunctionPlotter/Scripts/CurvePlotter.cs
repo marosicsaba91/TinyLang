@@ -35,7 +35,8 @@ public class CurvePlotter : MonoBehaviour
 		for (int i = 0; i < sampleCount; i++)
 		{
 			float t = i / (sampleCount - 1f);
-			if (!curve.TryRun(t, out Vector3 point, this)) return false;
+			if (!curve.TryRun(t, out Vector3 point, this))
+				return false;
 			_points[i] = point;
 		}
 
