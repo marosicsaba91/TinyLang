@@ -19,7 +19,7 @@
         <p>{{ site.description }}</p>
         <nav class="site-nav">
           <ul>
-          {%- for item in nav %}
+          {%- for item in nav %}{% if item.hidden %}{% continue %}{% endif %}
             <li class="level-{{ item.level | default: 1 }}{% if forloop.index0 == here %} current{% endif %}"><a href="{{ item.url | relative_url }}">{{ item.title }}</a></li>
           {%- endfor %}
           </ul>

@@ -1,8 +1,9 @@
 # The site's navigation, in reading order. Used by _layouts/default.html for
 # the sidebar and the previous / next links. level 2 = sub-page.
-- title: Home
+- title: Home   # not in the sidebar: the site title links home
+  hidden: true
   url: /
-- title: TinyLang
+- title: Language details
   url: /tinylang/
 - title: Language cheatsheet
   url: /tinylang/language.html

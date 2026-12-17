@@ -106,3 +106,7 @@ code.language-tiny { color: #D4D4D4; }
 .ins-value { background: #303030; border-left: 1px solid #1f1f1f; padding: 1px 6px; }
 .ins-field { display: block; background: #222; border: 1px solid #1a1a1a; border-radius: 2px; padding: 0 5px; color: #d4d4d4;
   font: 12px/1.45 "Inter", "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+
+/* Sidebar title and tagline */
+header h1 { font-size: 22px; margin-bottom: 6px; }
+header h1 + p { font-size: 13px; margin-bottom: 18px; }

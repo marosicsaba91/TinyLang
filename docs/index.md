@@ -19,7 +19,7 @@ Declares the entry point as a Unity MonoBehaviour field written in C# and calls 
 ```csharp
 [SerializeField] TinyUnityMethod<UniLang, (float damage, bool critical), float> damageTaken;
 
-void OnEvent()
+void OnDamage()
 {
 	hp -= damageTaken.Run((damage, critical));
 }
