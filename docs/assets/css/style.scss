@@ -118,3 +118,7 @@ header h1 + p { font-size: 13px; margin-bottom: 18px; }
 .tab-bar button:hover { color: #eceef1; }
 .tab-bar button.on { background: #17191d; color: #fff; border-color: #4EA1D9; border-bottom: 2px solid #17191d; }
 .code-block .code-lang { text-transform: none; }
+.site-nav li.level-3 { padding-left: 2em; font-size: 0.92em; }
+.site-nav li.level-4 { padding-left: 3em; font-size: 0.9em; }
+.site-nav li.level-3.current { padding-left: calc(2em + 7px); }
+.site-nav li.level-4.current { padding-left: calc(3em + 7px); }

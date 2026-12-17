@@ -1,23 +1,85 @@
 # The site's navigation, in reading order. Used by _layouts/default.html for
-# the sidebar and the previous / next links. level 2 = sub-page.
+# the sidebar and the previous / next links. level 2, 3, 4 = sub-pages.
 - title: Home   # not in the sidebar: the site title links home
   hidden: true
   url: /
-- title: Language details
-  url: /tinylang/
-- title: Language cheatsheet
-  url: /tinylang/language.html
+- title: Getting started
+  url: /getting-started.html
+- title: Pure TinyLang
+  url: /pure/
+- title: The language basics
+  url: /pure/basics.html
   level: 2
-- title: Custom languages
-  url: /tinylang/custom-languages.html
+- title: Syntax rules
+  url: /pure/syntax.html
+  level: 3
+- title: Primitives and instructions
+  url: /pure/primitives.html
+  level: 3
+- title: "Memory: alloc and reuse"
+  url: /pure/memory.html
+  level: 3
+- title: Loops and selections
+  url: /pure/control-flow.html
+  level: 3
+- title: The runtime objects
+  url: /pure/runtime.html
   level: 2
-- title: Libraries
-  url: /tinylang/libraries.html
+- title: Methods
+  url: /pure/methods.html
+  level: 3
+- title: Coroutines
+  url: /pure/coroutines.html
+  level: 3
+- title: Forks and tasks
+  url: /pure/forks.html
+  level: 4
+- title: Halting vs. looping
+  url: /pure/halting-looping.html
+  level: 4
+- title: Observables
+  url: /pure/observables.html
+  level: 3
+- title: Events
+  url: /pure/events.html
+  level: 3
+- title: Cheat sheet
+  url: /pure/cheatsheet.html
   level: 2
-- title: Unity TinyLang
+- title: Define your own languages
+  url: /languages/
+- title: Built-in libraries
+  url: /languages/libraries.html
+  level: 2
+- title: Collections
+  url: /languages/collections.html
+  level: 2
+- title: Shared state
+  url: /languages/shared-state.html
+  level: 2
+- title: Installing custom functionality
+  url: /languages/custom-functionality.html
+  level: 2
+- title: Other overridable features
+  url: /languages/overridables.html
+  level: 2
+- title: TinyLang Unity
   url: /unity/
-- title: Unity cheatsheets
-  url: /unity/cheatsheets.html
+- title: The Editor
+  url: /unity/editor.html
   level: 2
-- title: Examples
-  url: /examples/
+- title: Debugging
+  url: /unity/debugging.html
+  level: 3
+- title: UniLang
+  url: /unity/unilang.html
+  level: 2
+- title: UniLang libraries
+  url: /unity/libraries.html
+  level: 2
+- title: Example project
+  url: /unity/examples.html
+  level: 2
+- title: Cheat sheet
+  url: /unity/cheatsheet.html
+  level: 2

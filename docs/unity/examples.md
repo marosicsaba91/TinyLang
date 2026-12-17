@@ -1,6 +1,4 @@
-[Home](../index.md) › **Examples**
-
-# Examples in the project
+# Example project
 
 Three sample scenes in `Assets/Samples`. Each has its own small language, so you can see how a language is cut to its
 task. Open a scene, press Play, select an object with a TinyLang field and change its code in the Inspector while it

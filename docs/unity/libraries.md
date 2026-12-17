@@ -1,14 +1,12 @@
-[Home](../index.md) › [Unity TinyLang](index.md) · **Cheatsheets**
-
-# Unity cheatsheets
+# UniLang libraries
 
 The Unity libraries, one call each in a language's `Define` (`Tiny.Unity`, class `TinyLibrary_Unity`). The examples
-compile in the docs' `GameplayLang` (see [Pick a language](index.md#pick-a-language)), which has all of them. The
-[language cheatsheet](../tinylang/language.md) and the [core libraries](../tinylang/libraries.md) apply in Unity too.
+compile in the docs' `GameplayLang` (see [UniLang](unilang.md)), which has all of them. The
+[core libraries](../languages/libraries.md) apply in Unity too.
 
 | Call | Adds | In `UniLang` |
 |---|---|---|
-| `TinyLibrary.AddMathBasics(b)` | [Math functions](../tinylang/libraries.md#math-basics) | yes |
+| `TinyLibrary.AddMathBasics(b)` | [Math functions](../languages/libraries.md#math-basics) | yes |
 | `AddVectors(b)` | `Vector2`, `Vector3` | yes |
 | `AddIntVectors(b)` | `Vector2Int`, `Vector3Int` (after `AddVectors`) | yes |
 | `AddUnityTime(b)` | `time`, `deltaTime`, `fixedDeltaTime`, `unscaledDeltaTime`, `wait Frame()`, Unity's `wait seconds` | yes |
@@ -18,7 +16,7 @@ compile in the docs' `GameplayLang` (see [Pick a language](index.md#pick-a-langu
 | `AddTransform(b)` | `Transform` (after `AddVectors` and `AddQuaternion`) | |
 | `AddCamera(b)` | `Camera`, `mainCamera` (after `AddVectors` and `AddColor`) | |
 | `AddRandom(b)` | `Random(min, max)` | |
-| `TinySharedState.Add(b)` | [Shared states and events](../tinylang/libraries.md#shared-state) | |
+| `TinySharedState.Add(b)` | [Shared states and events](../languages/shared-state.md) | |
 | `TinySharedState_Unity.Add(b)` | `IVector2`, `IVector3`, `IColor` states (after `AddVectors` and `AddColor`) | |
 
 Names follow one rule: raw fields are lowercase (`v.x`, `c.r`), other members PascalCase (`v.Magnitude`,
@@ -91,57 +89,10 @@ Warning(alloc "Took " + (time - started) + " s")
 Error("Something went wrong", roll)      // one or two values of any type
 ```
 
-## The four entry points in Unity
+## Shared state in Unity
 
-A per-frame behaviour is a coroutine with `wait Frame()` in a loop:
-
-<!-- check: coroutine unity -->
-```tiny
-link Transform follower
-link Transform target
-float speed = 2
-
-loop
-	follower.Position = MoveTowards(follower.Position, target.Position, speed * deltaTime)
-	wait Frame()
-```
-
-A method that returns a point, called many times per frame (like the Function Plotter):
-
-<!-- check: method unity -->
-```tiny
-in float t = 0
-out Vector3 point
-
-float angle = 2 * PI * t
-point = (Cos(angle), Sin(angle) * 0.5, t)
-```
-
-An observable that drives a look from shared states:
-
-<!-- check: observable unity -->
-```tiny
-link IFloat health
-out float size = 0.5 + health / 100
-out Color color = Lerp((1, 0.2, 0.2), (0.3, 1, 0.4), health / 100)
-```
-
-An event that fires on the frame a condition becomes true:
-
-<!-- check: event unity -->
-```tiny
-link Transform player
-link Transform goal
-out float distance
-
-wait Frame()
-distance = Distance(player.Position, goal.Position)
-if (distance < 2)
-	invoke
-	wait until change player.Position.x   // not again until the player moves
-```
-
-## Unity shared states
+The [shared states](../languages/shared-state.md) are how scripts read and drive the game. In Unity they are
+components, assets or UI controls: drag one onto a `link` row's object field.
 
 `Assets/TinyLang-Unity-SharedState` (assembly `Tiny.Unity.SharedState`) has ready objects for the shared state
 interfaces. Drag any of them onto a `link` row.

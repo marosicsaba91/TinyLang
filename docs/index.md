@@ -54,13 +54,14 @@ if (taken > 50)
   graphs and wave editors to give designers control over one kind of logic. TinyLang aims at the same need with one
   tool: a language you narrow down to the task, with a debugger built in.
 
-## The modules
+## The parts
 
-| Module | What it is |
+| Part | What it is |
 |---|---|
-| [TinyLang](tinylang/index.md) | The engine-free core: the language, its four entry points, custom languages and the libraries. |
-| [Unity TinyLang](unity/index.md) | The Unity fields, the Inspector editor and debugger, and the Unity libraries. |
-| [Examples](examples/index.md) | The sample scenes of this project. |
+| [Getting started](getting-started.md) | Installing the core, the Unity layer and the shared states. |
+| [Pure TinyLang](pure/index.md) | The engine-free core: the language and its four runtime objects. |
+| [Define your own languages](languages/index.md) | Languages cut to their task: libraries, collections, shared state and your own C#. |
+| [TinyLang Unity](unity/index.md) | The Unity fields, the Inspector editor and debugger, UniLang and its libraries, the example project. |
 
 The core (`Assets/TinyLang`, `Assets/TinyLang-SharedState`) has no Unity dependency and runs in any .NET host. The
 Unity layer (`Assets/TinyLang-Unity`, `Assets/TinyLang-Unity-SharedState`) adds the serialized fields and the editor.

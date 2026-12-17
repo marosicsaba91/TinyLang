@@ -1,42 +1,10 @@
-[Home](../index.md) › [Language details](index.md) · [Language](language.md) · [Custom languages](custom-languages.md) · **Libraries**
-
-# Libraries
-
-A language starts empty and adds the sets it needs in `Define`. The engine-free ones are here; the Unity ones
-(vectors, colors, transforms, time, the Unity shared states...) are on the [Unity cheatsheets](../unity/cheatsheets.md).
-
-| Call in `Define` | Adds | Assembly |
-|---|---|---|
-| `TinyLibrary.AddMathBasics(b)` | Math functions and constants | `Tiny.Runtime` |
-| `TinySharedState.Add(b)` | `IBool`, `IInt`, `IFloat`, `IString` states and `IEvent` | `Tiny.SharedState` |
-| `TinySharedState.AddState<TState, T>(b)` | One more state type, for example of an enum | `Tiny.SharedState` |
-
-## Math basics
-
-`TinyLibrary.AddMathBasics(b)`
-
-<!-- check: method -->
-```tiny
-int i = Abs(-3) + Sign(-3) + Min(2, 5) + Max(2, 5) + Clamp(12, 0, 10)   // int and float overloads
-float f = Abs(-1.5) + Min(0.5, 2) + Clamp(1.7, 0, 1) + Clamp01(1.7)
-int whole = Round(2.5) + Floor(2.7) + Ceil(2.1)    // to int; Round goes half away from zero
-float cents = Round(3.14159, 2)                    // 3.14, stays float
-float wave = Sin(PI / 2) + Cos(0) + Tan(0)         // radians
-float angle = 90 * Deg2Rad * Rad2Deg               // the constants PI, Deg2Rad, Rad2Deg
-float p = Pow(2, 10) + Sqrt(16)
-float mid = Lerp(0, 10, 0.25)                      // 2.5, unclamped
-float pct = Remap(15, 10, 20, 0, 100)               // 50, unclamped
-```
-
-`^` is the power operator of the language itself (`2 ^ 10`), no library needed.
-
-## Shared state
+# Shared state
 
 `TinySharedState.Add(b)`, in `Assets/TinyLang-SharedState` (assembly `Tiny.SharedState`, namespace `SharedState`).
 
 A shared state is a value that several systems read and set, and that tells when it changes: a lever, a score, the
-current message. C# owns the objects (in Unity: components and assets, see the
-[Unity shared states](../unity/cheatsheets.md#unity-shared-states)), and scripts get them through `link` rows. They
+current message. C# owns the objects (in Unity: components and assets, see
+[Shared state in Unity](../unity/libraries.md#shared-state-in-unity)), and scripts get them through `link` rows. They
 are the way scripts talk to each other and to the game.
 
 | Interface | Value |
@@ -47,7 +15,7 @@ are the way scripts talk to each other and to the game.
 A state converts to its value by itself, and assigning a value sets it. Setting fires its events only on a change.
 Every wait on a state resumes the script at once, inside the change: nothing is polled.
 
-### In a method
+## In a method
 
 <!-- check: method -->
 ```tiny
@@ -68,7 +36,7 @@ if (!doorOpen)
 message = alloc "Coins: " + coins
 ```
 
-### In a coroutine
+## In a coroutine
 
 <!-- check: coroutine -->
 ```tiny
@@ -90,7 +58,7 @@ for (IBool s in switches)
 message = alloc on + " of " + switches.Count + " switches are on"
 ```
 
-### In an observable
+## In an observable
 
 A change of any linked state runs it again while C# listens; it can read states but never set them.
 
@@ -104,7 +72,7 @@ if (powered)
 	status = temperature > 80 ? "Hot" : "Running"
 ```
 
-### In an event
+## In an event
 
 <!-- check: event -->
 ```tiny
@@ -125,7 +93,7 @@ task press = fork loop
 wait all levers, press
 ```
 
-### More state types
+## More state types
 
 `TinySharedState.AddState<TState, T>(b)` registers any other state: declare an interface for it and register its
 value type first.

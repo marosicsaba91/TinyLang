@@ -64,7 +64,7 @@ namespace Tiny.Docs
 			Assert.That(problems, Is.Empty, string.Join("\n", problems));
 		}
 
-		// ---- The C# examples of docs/tinylang/index.md (File.ReadAllText reads the docs' .tiny blocks: DocsFile.cs) ----
+		// ---- The C# examples of docs/pure/ (File.ReadAllText reads the docs' .tiny blocks: DocsFile.cs) ----
 
 		static string Printed(Action example)
 		{

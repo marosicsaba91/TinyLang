@@ -1,18 +1,7 @@
-[Home](../index.md) › [Language details](index.md) · [Language](language.md) · **Custom languages** · [Libraries](libraries.md)
+# Installing custom functionality
 
-# Custom languages
-
-A language is a `TinyLang` subclass. Its `Define` lists everything its scripts may use; nothing else is visible. Make one
-language per task, as small as the task: a damage formula needs a few numbers and functions, a tutorial needs the
-shared states and time. A small language keeps the scripts safe, the code completion short, and a designer can't reach
-into systems the script has no business with.
-
-- The base `TinyLang` has only the operators, `log`, `wait seconds`, `wait until`, tasks and collections.
-- `TinyLang.Get<T>()` gives the one shared instance of a language, built on first use. A mistake in `Define` throws an
-  `InvalidOperationException` naming the language whenever it is used (the Inspector shows it as an error).
-- A language can build on another: derive from it and call `base.Define(b)` first, or don't call it and register a
-  narrower set (the Function Plotter's `PlotLang` derives from `UniLang` but registers only curve math).
-- Registration takes typed lambdas, so there is no reflection, no code generation, and it works with IL2CPP.
+A language makes the game's own C# visible to scripts: its types, functions, properties, globals and waits. Each is
+one typed registration in `Define`.
 
 ## An example: a shop
 
@@ -157,11 +146,4 @@ sealed class RaiseWait(IEvent e) : TinyWait
 A wait that needs time calls `StartTicking()` in `Begin` and gets `Tick(deltaTime)` calls from the host (in Unity, the
 shared runner).
 
-## Overridable members
-
-| Member | Use |
-|---|---|
-| `Define(TinyLangBuilder b)` | The registrations. |
-| `Log(string text)` | Where `log` writes. The core writes to the console, `UniLang` to the Unity console. |
-| `DisplayName` | The name the Inspector shows. |
-| `ToRuntime(object)`, `ToHost(object, Type)` | Value conversion at the boundary (`UniLang` turns destroyed Unity objects into none). |
+What a language can override besides `Define` is on [Other overridable features](overridables.md).

@@ -8,7 +8,7 @@ using None = System.ValueTuple;
 // The Unity C# code of the docs/ pages. The pages quote it (checked by Tiny.Docs.DocsTests), so change both together.
 namespace Tiny.Docs
 {
-	// ---- docs/unity/index.md -------------------------------------------------------------------
+	// ---- docs/unity/ (index, unilang) ----------------------------------------------------------
 
 	public class GameplayLang : UniLang
 	{

@@ -8,7 +8,7 @@ using Tiny.Runtime;
 // The C# code of the docs/ pages. The pages quote it (checked by DocsTests), so change both together.
 namespace Tiny.Docs
 {
-	// ---- docs/tinylang/index.md, docs/tinylang/language.md ------------------------------------
+	// ---- docs/languages/index.md and docs/pure/ (GameLang) ----------------------------------
 
 	public class GameLang : TinyLang
 	{
@@ -65,7 +65,7 @@ namespace Tiny.Docs
 		}
 	}
 
-	// ---- docs/tinylang/libraries.md --------------------------------------------------------------
+	// ---- docs/languages/shared-state.md ----------------------------------------------------------
 
 	public enum Weather { Sun, Rain }
 	public interface IWeather : IStateSettable<Weather> { }
@@ -80,7 +80,7 @@ namespace Tiny.Docs
 		}
 	}
 
-	// ---- docs/tinylang/custom-languages.md -----------------------------------------------------
+	// ---- docs/languages/custom-functionality.md -------------------------------------------------
 
 	public enum Rarity { Common, Rare, Epic }
 
