@@ -3,7 +3,7 @@
 ## Lines and blocks
 
 One statement per line, no semicolons. A block is indented one tab deeper than the line that opens it, like Python
-with tabs only (spaces don't indent). A block can't be empty: write `;` for an empty body.
+with tabs only (spaces don't indent). A block can't be empty: a line that opens one needs at least one statement under it.
 
 A statement may go on over several lines: each line after the first is indented exactly one tab deeper than the
 statement's first line.
@@ -16,8 +16,6 @@ out int total = 0
 for (int i = 1; i <= n; i++)
 	if (i % 2 == 0)
 		total += i
-	else
-		;                    // an empty body
 
 int score = total * 100 +
 	n                        // continues the line above

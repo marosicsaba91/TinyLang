@@ -163,7 +163,7 @@ stop counter
 
 - **Declare before use**, and no shadowing: a name means one variable. Block variables live in their block.
 - **Types are strict.** `int` converts to `float` by itself, never back: use `(int)`, `Round`, `Floor` or `Ceil`.
-- **Tabs, not spaces**, for indentation; a block can't be empty (write `;`). A continued line is one tab deeper.
+- **Tabs, not spaces**, for indentation; a block can't be empty. A continued line is one tab deeper.
 - **One wait per statement**, only in coroutines and events.
 - **Allocation is explicit**: `alloc` for new collections, objects and strings; `reuse` to refill.
 - **Several results** from one C# call: `(each, left) = Share(gold, 3)`.
