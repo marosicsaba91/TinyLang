@@ -33,7 +33,7 @@
 		var lines = code.innerHTML.replace(/\n$/, "").split("\n"), rows = "";
 		for (var i = 0; i < lines.length; i++) {
 			var n = String(i + 1), v = values[n];
-			rows += '<div class="ins-row"><span class="ins-num">' + n + '</span><span class="ins-code">' + (lines[i] || " ") +
+			rows += '<div class="ins-row"><span class="ins-num">' + n + '</span><span class="ins-code">' + (lines[i].replace(/\t/g, "    ") || " ") +
 				'</span><span class="ins-value">' + (v !== undefined ? '<span class="ins-field">' + escape(v) + "</span>" : "") + "</span></div>";
 		}
 
