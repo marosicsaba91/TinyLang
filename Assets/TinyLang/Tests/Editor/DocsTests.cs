@@ -64,7 +64,7 @@ namespace Tiny.Docs
 			Assert.That(problems, Is.Empty, string.Join("\n", problems));
 		}
 
-		// ---- The C# examples of docs/tinylang/index.md ------------------------------------------
+		// ---- The C# examples of docs/tinylang/index.md (File.ReadAllText reads the docs' .tiny blocks: DocsFile.cs) ----
 
 		static string Printed(Action example)
 		{
@@ -85,10 +85,7 @@ namespace Tiny.Docs
 		[Test]
 		public void MethodExample()
 		{
-			TinyMethod<GameLang, int, int> xpForLevel = new("""
-				in int level = 1
-				out int xp = 100 * level ^ 2
-				""");
+			TinyMethod<GameLang, int, int> xpForLevel = new(File.ReadAllText("xpForLevel.tiny"));
 			int xp = xpForLevel.Run(3);   // 900
 			Assert.That(xp, Is.EqualTo(900));
 		}
@@ -99,15 +96,7 @@ namespace Tiny.Docs
 			string printed = Printed(() =>
 			{
 				Amount heat = new();
-				TinyCoroutine<GameLang, float, int> heatUp = new("""
-					link IFloat heat
-					in float target = 100
-					out int steps = 0
-					while (heat < target)
-						heat += 10
-						steps++
-						wait Seconds(0.5)
-					""");
+				TinyCoroutine<GameLang, float, int> heatUp = new(File.ReadAllText("heatUp.tiny"));
 				heatUp.Refs["heat"] = heat;
 				heatUp.Run(50, steps => Console.WriteLine($"Heated up in {steps} steps"));
 				while (heatUp.IsRunning) heatUp.Tick(0.1f);   // in Unity the shared runner ticks it
@@ -121,11 +110,7 @@ namespace Tiny.Docs
 			string printed = Printed(() =>
 			{
 				Lever leverA = new(), leverB = new();
-				TinyObservable<GameLang, bool> doorOpen = new("""
-					link IBool leverA
-					link IBool leverB
-					out bool open = leverA & leverB
-					""");
+				TinyObservable<GameLang, bool> doorOpen = new(File.ReadAllText("doorOpen.tiny"));
 				doorOpen.Refs["leverA"] = leverA;
 				doorOpen.Refs["leverB"] = leverB;
 				doorOpen.OnChanged += () => Console.WriteLine("Door open: " + doorOpen.Value);
@@ -141,19 +126,7 @@ namespace Tiny.Docs
 			string printed = Printed(() =>
 			{
 				Signal hit = new();
-				TinyEvent<GameLang, int> combo = new("""
-					link IEvent hit
-					out int count
-					wait Raised(hit)
-					count = 1
-					task window = fork wait Seconds(2)
-					task counter = fork loop
-						wait Raised(hit)
-						count++
-						invoke
-					wait window
-					stop counter
-					""");
+				TinyEvent<GameLang, int> combo = new(File.ReadAllText("combo.tiny"));
 				combo.Refs["hit"] = hit;
 				combo.Invoked += count => Console.WriteLine($"Combo x{count}");
 				combo.StartBroadcast();
@@ -169,19 +142,7 @@ namespace Tiny.Docs
 		{
 			Item sword = new() { Price = 120 };
 			Wallet wallet = new() { Gold = 100 };
-			TinyMethod<ShopLang, (Item item, Wallet wallet), bool> buy = new("""
-				in Item item
-				in Wallet wallet
-				out bool bought = false
-
-				Discount sale = (25, 50)
-				int price = item.Price
-				if (item.Rarity == Rarity.Common & IsWeekend(day))
-					price = sale.Apply(price)
-				if (wallet.CanPay(price))
-					wallet.Gold -= price
-					bought = true
-				""");
+			TinyMethod<ShopLang, (Item item, Wallet wallet), bool> buy = new(File.ReadAllText("buy.tiny"));
 			Calendar.Day = 6;
 			bool bought = buy.Run((sword, wallet));   // true: 90 gold on a weekend
 			Assert.That(bought, Is.True);

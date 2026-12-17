@@ -17,6 +17,8 @@ namespace Tiny.Docs
 		public string code;
 		/// <summary>The words of the &lt;!-- check: ... --&gt; comment on the line before the fence; empty without one.</summary>
 		public string[] check = Array.Empty<string>();
+		/// <summary>The file name a TinyLang block is shown as, such as xpForLevel.tiny (a word of the check comment); null without one.</summary>
+		public string name;
 
 		public override string ToString() => $"docs/{file}:{line}";
 	}
@@ -27,7 +29,9 @@ namespace Tiny.Docs
 	/// <c>&lt;!-- check: coroutine --&gt;</c> (compiled and run with the docs' GameLang), <c>&lt;!-- check: method shop --&gt;</c>
 	/// (with ShopLang), <c>&lt;!-- check: event unity --&gt;</c> (by the Unity tests), or <c>&lt;!-- check: none --&gt;</c>
 	/// for a fragment. A C# block (```csharp) with <c>&lt;!-- check: csharp path --&gt;</c> must appear in that file
-	/// of the repository, line by line (indentation ignored), so it is compiled and tested there.
+	/// of the repository, line by line (indentation ignored), so it is compiled and tested there. A word ending in .tiny
+	/// names the block as a file (<c>&lt;!-- check: method xpForLevel.tiny --&gt;</c>) that the C# examples read (DocsFile.cs).
+	/// System.IO.File is written out here: in this namespace File is the docs' one.
 	/// </summary>
 	public static class DocBlocks
 	{
@@ -38,7 +42,7 @@ namespace Tiny.Docs
 		{
 			foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
 				for (DirectoryInfo d = new(start); d != null; d = d.Parent)
-					if (File.Exists(Path.Combine(d.FullName, "docs", "index.md")))
+					if (System.IO.File.Exists(Path.Combine(d.FullName, "docs", "index.md")))
 						return d.FullName;
 			throw new InvalidOperationException("docs/index.md not found above " + Directory.GetCurrentDirectory());
 		}
@@ -50,7 +54,7 @@ namespace Tiny.Docs
 			foreach (string path in Directory.GetFiles(docs, "*.md", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal))
 			{
 				string file = Path.GetRelativePath(docs, path).Replace('\\', '/');
-				string[] lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
+				string[] lines = System.IO.File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
 				string before = "";
 				for (int i = 0; i < lines.Length; i++)
 				{
@@ -63,7 +67,12 @@ namespace Tiny.Docs
 					string indent = lines[i].Substring(0, lines[i].IndexOf('`'));
 					DocBlock block = new() { file = file, line = i + 1, fence = trimmed.Substring(3).Trim() };
 					Match m = CheckComment.Match(before);
-					if (m.Success) block.check = m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+					if (m.Success)
+					{
+						string[] words = m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+						block.name = words.FirstOrDefault(w => w.EndsWith(".tiny"));
+						block.check = words.Where(w => w != block.name).ToArray();
+					}
 					List<string> code = new();
 					for (i++; i < lines.Length && lines[i].Trim() != "```"; i++)
 						code.Add(lines[i].StartsWith(indent) ? lines[i].Substring(indent.Length) : lines[i]);
@@ -74,6 +83,10 @@ namespace Tiny.Docs
 			}
 			return blocks;
 		}
+
+		/// <summary>The code of the TinyLang block named <paramref name="name"/> (such as xpForLevel.tiny).</summary>
+		public static string Script(string name) =>
+			All().SingleOrDefault(b => b.name == name)?.code ?? throw new FileNotFoundException("No docs block is named " + name, name);
 
 		public static IEnumerable<DocBlock> Tiny(string tag) =>
 			All().Where(b => b.fence == "tiny" && b.check.Length > 0 && b.check[0] != "none" && (b.check.Length > 1 ? b.check[1] : "") == tag);
@@ -135,12 +148,12 @@ namespace Tiny.Docs
 			foreach (DocBlock b in All().Where(b => b.check.Length > 0 && b.check[0] == "csharp"))
 			{
 				string path = Path.Combine(root, b.check[1]);
-				if (!File.Exists(path))
+				if (!System.IO.File.Exists(path))
 				{
 					yield return $"{b}: {b.check[1]} not found";
 					continue;
 				}
-				string[] file = Lines(File.ReadAllText(path));
+				string[] file = Lines(System.IO.File.ReadAllText(path));
 				string[] block = Lines(b.code);
 				bool found = false;
 				for (int i = 0; i + block.Length <= file.Length && !found; i++)

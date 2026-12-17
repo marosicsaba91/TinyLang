@@ -1,4 +1,4 @@
-[Home](../index.md) › [TinyLang](index.md) · [Language](language.md) · [Custom languages](custom-languages.md) · **Libraries**
+[Home](../index.md) › [Language details](index.md) · [Language](language.md) · [Custom languages](custom-languages.md) · **Libraries**
 
 # Libraries
 

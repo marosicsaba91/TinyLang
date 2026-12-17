@@ -110,3 +110,11 @@ code.language-tiny { color: #D4D4D4; }
 /* Sidebar title and tagline */
 header h1 { font-size: 22px; margin-bottom: 6px; }
 header h1 + p { font-size: 13px; margin-bottom: 18px; }
+
+/* Tabs (assets/js/tabs.js): the entry points on the Language details page */
+.tab-bar { display: flex; gap: 4px; border-bottom: 2px solid #33373e; margin: 0 0 16px; }
+.tab-bar button { background: #22262c; color: #a7adb6; border: 1px solid #33373e; border-bottom: 0; border-radius: 5px 5px 0 0;
+  padding: 6px 16px; font: inherit; font-weight: bold; cursor: pointer; margin-bottom: -2px; }
+.tab-bar button:hover { color: #eceef1; }
+.tab-bar button.on { background: #17191d; color: #fff; border-color: #4EA1D9; border-bottom: 2px solid #17191d; }
+.code-block .code-lang { text-transform: none; }
