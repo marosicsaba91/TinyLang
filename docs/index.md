@@ -1,20 +1,18 @@
-# TinyLang
-
-TinyLang is a small interpreted scripting language complementing the precompiled C#.
+**TinyLang** is a small interpreted scripting language complementing the precompiled C#.  
 You keep the core systems in C#, and hand small pieces of logic to specific tiny scripts, easily editable while the core software runs.
 
-Ideal for Frameworsk like Unity where big parts of the software is serialized data.
-Pieces of code can live as serialized text and still runable any time.
+Ideal for frameworks like **Unity** separating C# code and serialized designer data.
+Pieces of code can be saved as plain text and run at any time.
 
-- Easily defin specific Tiny programming languages for specific problems.
-- Hand over small parts of the functionality to scrips written in these specific Tiny languages.
+- Easily define specific Tiny programming languages tailor-made for specific problems.
+- Hand over small parts of the functionality to scripts written in these specific Tiny languages.
 - Call Tiny methods, coroutines, or subscribe to events and observables from the main C# codebase.
 - Add, edit and debug Tiny code while the main software runs.
-- Use this workflow for flexability, rapid iteration or in runtime changable logic.
+- Use this workflow for flexibility, rapid iteration or logic that changes at runtime.
 
 ## A short Unity example
 
-Declares the entry point as a Unity MonoBehaviour field written in C# and calls it:
+Declare the entry point as a Unity MonoBehaviour field written in C# and calls it:
 
 ```csharp
 [SerializeField] TinyUnityMethod<UniLang, (float damage, bool critical), float> damageTaken;
@@ -25,7 +23,7 @@ void OnDamage()
 }
 ```
 
-Setup and tes the Tiny script as serialized data in the Inspector.
+Set up and test the Tiny script as serialized data in the Inspector.
 
 <!-- check: method -->
 ```tiny
@@ -36,7 +34,7 @@ out float taken = critical ? damage * 2 : damage
 if (taken > 50)
 	taken = 50 + (taken - 50) / 2   // soft cap
 ```
-{: .inspector data-title="Damage Taken" data-signature="UniLang · Method" data-values="1=10;2=false;3=10"}
+{: .inspector data-title="Damage Taken" data-signature="UniLang · Method" data-values="1=10;2=false;4=10"}
 
 
 ## Why
