@@ -1,11 +1,43 @@
 # TinyLang
 
-TinyLang is a small, statically typed scripting language that lives next to C#. You keep the systems in C#, and hand
-small pieces of logic to scripts that are stored as serialized data: a damage formula, a door that opens when two
-levers are down, a tutorial sequence, the rules of a combo. In Unity such a script is a field in the Inspector, where
-you can run, pause, step, debug and edit it while the game is running.
+TinyLang is a small interpreted scripting language complementing the precompiled C#.
+You keep the core systems in C#, and hand small pieces of logic to specific tiny scripts, easily editable while the core software runs.
 
-<div class="placeholder">IMAGE PLACEHOLDER: a TinyLang field in the Unity Inspector, paused on a breakpoint, with live values in the value column</div>
+Ideal for Frameworsk like Unity where big parts of the software is serialized data.
+Pieces of code can live as serialized text and still runable any time.
+
+- Easily defin specific Tiny programming languages for specific problems.
+- Hand over small parts of the functionality to scrips written in these specific Tiny languages.
+- Call Tiny methods, coroutines, or subscribe to events and observables from the main C# codebase.
+- Add, edit and debug Tiny code while the main software runs.
+- Use this workflow for flexability, rapid iteration or in runtime changable logic.
+
+## A short Unity example
+
+Declares the entry point as a Unity MonoBehaviour field written in C# and calls it:
+
+```csharp
+[SerializeField] TinyUnityMethod<UniLang, (float damage, bool critical), float> damageTaken;
+
+void OnEvent()
+{
+	hp -= damageTaken.Run((damage, critical));
+}
+```
+
+Setup and tes the Tiny script as serialized data in the Inspector.
+
+<!-- check: method -->
+```tiny
+in float damage = 10
+in bool critical = false
+
+out float taken = critical ? damage * 2 : damage
+if (taken > 50)
+	taken = 50 + (taken - 50) / 2   // soft cap
+```
+{: .inspector data-title="Damage Taken" data-signature="UniLang · Method" data-values="1=10;2=false;3=10"}
+
 
 ## Why
 
@@ -23,32 +55,6 @@ you can run, pause, step, debug and edit it while the game is running.
 - **A general tool instead of one more custom editor.** Teams build behaviour trees, animation state machines, dialog
   graphs and wave editors to give designers control over one kind of logic. TinyLang aims at the same need with one
   tool: a language you narrow down to the task, with a debugger built in.
-
-## A short example
-
-C# declares the entry point and calls it:
-
-```csharp
-[SerializeField] TinyUnityMethod<UniLang, (float damage, bool critical), float> damageTaken;
-
-void OnEvent()
-{
-	hp -= damageTaken.Run((damage, critical));
-}
-```
-
-The script, written and tested in the Inspector, matches the signature with its `in` and `out` rows:
-
-<!-- check: method -->
-```tiny
-in float damage = 10
-in bool critical = false
-
-out float taken = critical ? damage * 2 : damage
-if (taken > 50)
-	taken = 50 + (taken - 50) / 2   // soft cap
-```
-{: .inspector data-title="Damage Taken" data-signature="UniLang · Method" data-values="1=10;2=false;3=10"}
 
 ## The modules
 
