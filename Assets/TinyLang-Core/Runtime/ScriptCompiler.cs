@@ -115,13 +115,36 @@ namespace Tiny.Runtime
     {
         internal abstract Type type { get; }
 
+        /// <summary>
+        /// The helpers of a type whose values are structs: a registered value type (made by AddValueType), or a pair
+        /// type (made here on first use, from its key and value types).
+        /// </summary>
+        internal static ValueOps Of(TinyType t)
+        {
+            if (t.valueOps is ValueOps ops) return ops;
+            if (t.kind != TypeKind.Pair) return null;
+            lock (t)
+                t.valueOps ??= Activator.CreateInstance(typeof(PairOps<,>).MakeGenericType(
+                    Collections.ClrType(t.KeyType), Collections.ClrType(t.ElementType)));
+            return (ValueOps)t.valueOps;
+        }
+
+        /// <summary>key: value as a typed pair (a Func&lt;X, TinyPair&lt;K, V&gt;&gt;); null for a type that isn't a pair.</summary>
+        internal virtual Delegate MakePair(ScriptCompiler c, Expression key, Expression value) => null;
+
+        /// <summary>key: value as a pair in a box, for the untyped paths (a list item, a C# object argument).</summary>
+        internal virtual Func<Execution, object> MakePairBoxed(ScriptCompiler c, Expression key, Expression value) => null;
+
+        /// <summary>p.key or p.value, unboxed (a Func&lt;X, K&gt; or Func&lt;X, V&gt;); null for a type that isn't a pair.</summary>
+        internal virtual Delegate Part(ScriptCompiler c, Expression pair, bool key) => null;
+
         internal abstract Action<Execution> Write(ScriptCompiler c, ScriptCompiler.Var var, Expression value);
         internal abstract Action<Execution> WriteCompound(ScriptCompiler c, ScriptCompiler.Var var, Assignment a);
         internal abstract Delegate ItemWriter(ScriptCompiler.Var var);
         internal abstract Action<Execution> WriteMember(ScriptCompiler c, ScriptCompiler.Var var, ScriptCompiler.Host setter, Expression obj, Expression value);
     }
 
-    sealed class ValueOps<T> : ValueOps where T : struct
+    class ValueOps<T> : ValueOps where T : struct
     {
         internal override Type type => typeof(T);
 
@@ -135,6 +158,29 @@ namespace Tiny.Runtime
 
         internal override Action<Execution> WriteMember(ScriptCompiler c, ScriptCompiler.Var var, ScriptCompiler.Host setter, Expression obj, Expression value) =>
             c.MemberStruct<T>(var, setter, obj, value);
+    }
+
+    /// <summary>A pair&lt;K, V&gt;'s helpers: made, read and stored as TinyPair&lt;K, V&gt;, never boxed in typed code.</summary>
+    sealed class PairOps<TK, TV> : ValueOps<TinyPair<TK, TV>>
+    {
+        internal override Delegate MakePair(ScriptCompiler c, Expression key, Expression value)
+        {
+            Func<Execution, TK> k = c.Typed<TK>(key, null, false);
+            Func<Execution, TV> v = c.Typed<TV>(value, null, false);
+            return (Func<Execution, TinyPair<TK, TV>>)(x => new TinyPair<TK, TV>(k(x), v(x)));
+        }
+
+        internal override Func<Execution, object> MakePairBoxed(ScriptCompiler c, Expression key, Expression value)
+        {
+            var made = (Func<Execution, TinyPair<TK, TV>>)MakePair(c, key, value);
+            return x => made(x);
+        }
+
+        internal override Delegate Part(ScriptCompiler c, Expression pair, bool key)
+        {
+            Func<Execution, TinyPair<TK, TV>> p = c.Typed<TinyPair<TK, TV>>(pair, null, false);
+            return key ? (Func<Execution, TK>)(x => p(x).key) : (Func<Execution, TV>)(x => p(x).value);
+        }
     }
 
     sealed class ScriptCompiler
@@ -317,8 +363,8 @@ namespace Tiny.Runtime
                 VariableSymbol keyVar = pairs ? f.KeySymbol : item;
                 object key = keyVar == null ? null : WriterOf(keyVar, clr[0]);
                 object value = pairs && f.ValueSymbol != null ? WriterOf(f.ValueSymbol, clr[1]) : null;
-                // "for (K k, V v in map)": the pair has no name of its own ("(k, v)"), so it is never written (no boxing).
-                Action<X, object> pair = pairs && item.IsRead && !item.name.StartsWith("(") ? VarOf(item).WriteBoxed() : null;
+                // "for (K k, V v in map)": the pair has no name of its own ("(k, v)"), so it is never written.
+                object pair = pairs && item.IsRead && !item.name.StartsWith("(") ? WriterOf(item, Collections.ClrType(item.type)) : null;
                 Type map = typeof(ForMapItems<,>).MakeGenericType(clr);
                 return () => (ForItems)Activator.CreateInstance(map, key, value, pair);
             }
@@ -585,7 +631,7 @@ namespace Tiny.Runtime
                     write(x, TextBuilder.Release(sb));
                 };
             }
-            if (a.OperatorFunction != null && type.kind == TypeKind.Value && type.valueOps is ValueOps ops && a.OperatorFunction.returnType == type &&
+            if (a.OperatorFunction != null && type.kind == TypeKind.Value && ValueOps.Of(type) is ValueOps ops && a.OperatorFunction.returnType == type &&
                 ops.WriteCompound(this, r, a) is Action<X> typed)
                 return typed;
             if (a.OperatorFunction != null)
@@ -879,11 +925,20 @@ namespace Tiny.Runtime
             if (typeof(T) == typeof(int)) return (Func<X, T>)(object)Int(e);
             if (typeof(T) == typeof(bool)) return (Func<X, T>)(object)Bool(e);
             if (!raw && e.ConvertedType == e.Type && HostTyped<T>(e) is Func<X, T> host) return host;
-            if (!raw && e.ConvertedType == e.Type && e is NameExpression { Variable: { } v } && v.type.kind == TypeKind.Value &&
-                v.type.valueOps is ValueOps ops && ops.type == typeof(T))
+            if (!raw && e.ConvertedType == e.Type && e is NameExpression { Variable: { } v } && v.type.kind is TypeKind.Value or TypeKind.Pair &&
+                ValueOps.Of(v.type) is ValueOps ops && ops.type == typeof(T))
                 return VarOf(v).ReadStruct<T>();
+            if (!raw && e is PairExpression pe && ValueOps.Of(e.ConvertedType) is ValueOps pops && pops.type == typeof(T))
+                return (Func<X, T>)pops.MakePair(this, pe.Key, pe.Value);
+            if (!raw && e.ConvertedType == e.Type && PairPart(e) is Func<X, T> part) return part;
             return Unbox<T>(raw ? CoreObj(e) : Obj(e), lang);
         }
+
+        /// <summary>p.key or p.value of a pair, typed (a Func&lt;X, K&gt; or Func&lt;X, V&gt;), or null.</summary>
+        Delegate PairPart(Expression e) =>
+            e is MemberExpression { Property.getter.isIntrinsic: true } m && m.Object.Type.kind == TypeKind.Pair
+                ? ValueOps.Of(m.Object.Type).Part(this, m.Object, m.Property.name == "key")
+                : null;
 
         /// <summary>A host call, property, operator or constructor that gives a T itself: its value never boxed (a struct such as Vector3).</summary>
         Func<X, T> HostTyped<T>(Expression e)
@@ -974,6 +1029,8 @@ namespace Tiny.Runtime
                     }
                     if (c.Function?.hostData is HostFunction) return HostFloat(Call(c.Function, c.Name.Span), new Args(this, c.Arguments));
                     break;
+                case MemberExpression m when PairPart(m) is Func<X, float> part:
+                    return part;
                 case MemberExpression m when !m.Property.getter.isIntrinsic:
                     return HostFloat(Getter(m.Property, m.Name.Span), new Args(this, [m.Object]));
                 case UnaryExpression u:
@@ -1036,6 +1093,8 @@ namespace Tiny.Runtime
                     return HostInt(Call(c.Function, c.Name.Span), new Args(this, c.Arguments));
                 case CallExpression c when c.Function != null && c.IsMethod && c.Function.isIntrinsic && c.Function.name == "IndexOf":
                     return ListIndexOf(c);
+                case MemberExpression m when PairPart(m) is Func<X, int> part:
+                    return part;
                 case MemberExpression m when m.Property.getter.isIntrinsic && m.Object.Type.kind != TypeKind.Pair:
                 {
                     Func<X, object> c = Obj(m.Object);
@@ -1103,6 +1162,8 @@ namespace Tiny.Runtime
                     return VarOf(n.Variable).Bool();
                 case NameExpression n when n.Global != null:
                     return HostBool(Global(n.Global, n.Span), Args.None);
+                case MemberExpression m when PairPart(m) is Func<X, bool> part:
+                    return part;
                 case CallExpression c when c.Function?.hostData is HostFunction:
                     return HostBool(Call(c.Function, c.Name.Span), new Args(this, c.Arguments));
                 case CallExpression c when c.Function != null && c.Function.isIntrinsic && !c.IsMethod && c.Function.name == "IsRunning":
@@ -1237,7 +1298,7 @@ namespace Tiny.Runtime
                     {
                         Func<X, object> o = Obj(m.Object);
                         if (m.Object.Type.kind == TypeKind.Pair)
-                            return p.name == "key" ? x => ((TinyPair)o(x)).key : x => ((TinyPair)o(x)).value;
+                            return p.name == "key" ? x => ((ITinyPair)o(x)).Key : x => ((ITinyPair)o(x)).Value;
                         return x => Collections.Count(o(x));
                     }
                     return HostObj(Getter(p, m.Name.Span), new Args(this, [m.Object]));
@@ -1259,18 +1320,15 @@ namespace Tiny.Runtime
                     return x => cond(x) ? a(x) : b(x);
                 }
 
-                case VectorExpression vec:
-                    if (vec.Constructor == null) return _ => throw new TinyRuntimeException(vec.Span, "This vector literal has no type");
-                    return HostObj(Constructor(vec.Constructor, vec.Span), new Args(this, vec.Elements));
+                case VectorExpression vec: return vec.Constructor == null 
+	                    ? _ => throw new TinyRuntimeException(vec.Span, "This vector literal has no type") 
+	                    : HostObj(Constructor(vec.Constructor, vec.Span), new Args(this, vec.Elements));
 
                 case CollectionExpression col:
                     return Build(col);
 
                 case PairExpression p:
-                {
-                    Func<X, object> k = Obj(p.Key), v = Obj(p.Value);
-                    return x => new TinyPair(k(x), v(x));
-                }
+                    return ValueOps.Of(p.Type).MakePairBoxed(this, p.Key, p.Value);
 
                 case IndexExpression ix:
                 {
@@ -1422,8 +1480,7 @@ namespace Tiny.Runtime
                 if (keys == null) get[i] = Typed<T>(items[from + i]);
                 else
                 {
-                    Func<X, object> k = Obj(keys[from + i]), v = Obj(items[from + i]);
-                    get[i] = x => (T)(object)new TinyPair(k(x), v(x));
+                    get[i] = (Func<X, T>)ValueOps.Of(type.ElementType).MakePair(this, keys[from + i], items[from + i]);
                 }
             }
             bool reset = mode == FillMode.Reset;
@@ -1454,9 +1511,9 @@ namespace Tiny.Runtime
                 }
                 else
                 {
-                    Func<X, object> pair = Obj(items[from + i]);
-                    key[i] = x => (TK)((TinyPair)pair(x)).key;
-                    value[i] = x => (TV)((TinyPair)pair(x)).value;
+                    Func<X, TinyPair<TK, TV>> pair = Typed<TinyPair<TK, TV>>(items[from + i]);
+                    key[i] = x => pair(x).key;
+                    value[i] = x => pair(x).value;
                 }
             }
             TK[] newKeys = new TK[n];
@@ -1971,7 +2028,7 @@ namespace Tiny.Runtime
                     Func<X, Slots> ts = Store();
                     return x => ts(x).Task(s);
                 }
-                if (v.type.kind == TypeKind.Value)
+                if (v.type.kind is TypeKind.Value or TypeKind.Pair)
                 {
                     // The box may be kept by whoever reads it (another variable, a list, C#): the slot no longer owns it.
                     Func<X, Slots> vs = Store();
@@ -2009,7 +2066,7 @@ namespace Tiny.Runtime
                         return WriteInt(x => b(x) ? 1 : 0);
                     }
                     case TypeKind.Float: return WriteFloat(c.Float(value));
-                    case TypeKind.Value when v.type.valueOps is ValueOps ops && value.ConvertedType == v.type:
+                    case TypeKind.Value or TypeKind.Pair when ValueOps.Of(v.type) is ValueOps ops && value.ConvertedType == v.type:
                         return ops.Write(c, this, value);
                     default:
                     {
@@ -2086,7 +2143,7 @@ namespace Tiny.Runtime
                 if (typeof(T) == typeof(int) && v.type.kind == TypeKind.Int) a = (Action<X, int>)((x, i) => x.SetInt(st(x), s, i, v));
                 else if (typeof(T) == typeof(float) && v.type.kind == TypeKind.Float) a = (Action<X, float>)((x, f) => x.SetFloat(st(x), s, f, v));
                 else if (typeof(T) == typeof(bool) && v.type.kind == TypeKind.Bool) a = (Action<X, bool>)((x, b) => x.SetInt(st(x), s, b ? 1 : 0, v));
-                else if (v.type.valueOps is ValueOps ops && ops.type == typeof(T)) a = ops.ItemWriter(this);
+                else if (ValueOps.Of(v.type) is ValueOps ops && ops.type == typeof(T)) a = ops.ItemWriter(this);
                 if (a != null) return (Action<X, T>)a;
                 Action<X, object> o = WriteBoxed();
                 return (x, item) => o(x, item);
@@ -2173,7 +2230,7 @@ namespace Tiny.Runtime
     }
 
     /// <summary>for (K k in map) or for (pair&lt;K k, V v&gt; p in map).</summary>
-    sealed class ForMapItems<TK, TV>(Action<X, TK> key, Action<X, TV> value, Action<X, object> pair) : ForItems
+    sealed class ForMapItems<TK, TV>(Action<X, TK> key, Action<X, TV> value, Action<X, TinyPair<TK, TV>> pair) : ForItems
     {
         readonly List<KeyValuePair<TK, TV>> _items = new();
 
@@ -2192,12 +2249,12 @@ namespace Tiny.Runtime
             KeyValuePair<TK, TV> item = _items[i];
             key?.Invoke(x, item.Key);
             value?.Invoke(x, item.Value);
-            pair?.Invoke(x, new TinyPair(item.Key, item.Value));
+            pair?.Invoke(x, new TinyPair<TK, TV>(item.Key, item.Value));
         }
 
         public override int After(object at)
         {
-            object k = at is TinyPair p ? p.key : at;
+            object k = at is ITinyPair p ? p.Key : at;
             for (int i = 0; i < _items.Count; i++)
                 if (Execution.ValuesEqual(_items[i].Key, k)) return i + 1;
             return 0;

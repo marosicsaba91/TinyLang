@@ -3355,8 +3355,8 @@ namespace Tiny.Editor
 				if (map)
 					for (int i = 0; i < items.Length; i++)
 					{
-						values[i] = ((TinyPair)items[i]).value;
-						items[i] = ((TinyPair)items[i]).key;
+						values[i] = ((ITinyPair)items[i]).Value;
+						items[i] = ((ITinyPair)items[i]).Key;
 					}
 				TinyType itemType = map ? _type.KeyType : _type.ElementType;
 				float width = rect.width - _pad * 2;

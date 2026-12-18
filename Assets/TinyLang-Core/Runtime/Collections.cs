@@ -27,7 +27,7 @@ namespace Tiny.Runtime
                 case TypeKind.List: return typeof(List<>).MakeGenericType(ClrType(t.ElementType));
                 case TypeKind.Set: return typeof(HashSet<>).MakeGenericType(ClrType(t.ElementType));
                 case TypeKind.Map: return typeof(Dictionary<,>).MakeGenericType(ClrType(t.KeyType), ClrType(t.ElementType));
-                case TypeKind.Pair: return typeof(TinyPair);
+                case TypeKind.Pair: return typeof(TinyPair<,>).MakeGenericType(ClrType(t.KeyType), ClrType(t.ElementType));
                 default: return t.hostType as Type ?? typeof(object);
             }
         }
@@ -141,13 +141,13 @@ namespace Tiny.Runtime
                     switch (fn.name)
                     {
                         case "ContainsKey": return Boxes.Of(map.Contains(a));
-                        case "Add" when a is TinyPair pair:
-                            if (map.Contains(pair.key))
-                                throw new TinyRuntimeException(span, $"The map already has the key {Item(pair.key, fn.parameters[0].KeyType)}: change it with [ ] or Merge");
-                            map[pair.key] = pair.value;
+                        case "Add" when a is ITinyPair pair:
+                            if (map.Contains(pair.Key))
+                                throw new TinyRuntimeException(span, $"The map already has the key {Item(pair.Key, fn.parameters[0].KeyType)}: change it with [ ] or Merge");
+                            map[pair.Key] = pair.Value;
                             return null;
-                        case "Reset" or "Merge" when a is TinyPair pair:
-                            map[pair.key] = pair.value;
+                        case "Reset" or "Merge" when a is ITinyPair pair:
+                            map[pair.Key] = pair.Value;
                             return null;
                         case "Remove": map.Remove(a); return null;
                         case "Clear": map.Clear(); return null;
@@ -194,7 +194,10 @@ namespace Tiny.Runtime
         {
             into.Clear();
             if (c is IDictionary map)
-                foreach (DictionaryEntry e in map) into.Add(pairs ? new TinyPair(e.Key, e.Value) : e.Key);
+            {
+                Type[] kv = map.GetType().GetGenericArguments();
+                foreach (DictionaryEntry e in map) into.Add(pairs ? TinyPairs.Box(kv[0], kv[1], e.Key, e.Value) : e.Key);
+            }
             else
                 foreach (object item in (IEnumerable)c) into.Add(item);
         }

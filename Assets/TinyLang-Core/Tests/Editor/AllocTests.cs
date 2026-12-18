@@ -238,6 +238,17 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void PairsAreTypedAndAllocateNothing()
+        {
+            Assert.That(RerunBytes("int t\nfor (int i = 0; i < 20; i++)\n\tpair<int, int> p = i: 2\n\tt += p.key + p.value"), Is.LessThan(200), "pair literal");
+            Assert.That(RerunBytes("map<int, float> m = reuse [1: 2, 3: 4]\nfloat t\nfor (int i = 0; i < 20; i++)\n\tfor (pair<int, float> p in m)\n\t\tt += p.value"), Is.LessThan(200), "pair loop variable");
+            object[] outs = RunOk("out bool same\nout string text\nout int sum\npair<int, string> a = 1: \"x\"\npair<int, string> b = 1: \"x\"\nsame = a == b\ntext = alloc \"\" + a\nlist<pair<int, int>> ps = alloc [1: 2, 3: 4]\nmap<int, int> m = alloc []\nfor (pair<int, int> p in ps)\n\tm.Add(p)\nfor (int k, int v in m)\n\tsum += k * v", TinyLang.Get<AllocEnumLang>().Schema).outputs;
+            Assert.That(outs[0], Is.EqualTo(true));
+            Assert.That(outs[2], Is.EqualTo(14));
+            Assert.That(outs[1], Is.EqualTo("1: \"x\""));
+        }
+
+        [Test]
         public void EnumValuesAreCachedBoxes()
         {
             Assert.That(RerunBytes("AllocKind e = AllocKind.A\nbool b\nint n\nfor (int i = 0; i < 100; i++)\n\te = AllocKind(i % 3)\n\tn += e.Value\n\tb = e == AllocKind.B"), Is.LessThan(200));

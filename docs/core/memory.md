@@ -3,17 +3,13 @@
 TinyLang itself makes no garbage unless a script asks for it (C# functions it calls may). Everything a script makes on the heap is marked with
 `alloc`; without it, an allocating expression is a compile error. One `alloc` covers the whole expression after it.
 
-Literals, value types (numbers, bools, structs such as `Vector3`, enums) and what C# functions do inside need no mark:
+Literals, value types (numbers, bools, structs such as `Vector3`, enums, pairs) and what C# functions do inside need no mark:
 they make no garbage. A struct variable keeps one box of its own and overwrites it, and every enum value is made once.
 What needs a mark:
 
 - building a string: `alloc "Score: " + score`
 - a collection literal: `alloc [1, 2, 3]`
 - a new object of a registered class: `alloc (…)`
-
-One exception is left: a `pair` holds its key and value as objects, so making a pair of numbers allocates a little
-without a mark. To go over a map, write `for (K k, V v in map)`, which allocates nothing, rather than a `pair`
-loop variable.
 
 <!-- check: method -->
 ```tiny
