@@ -13,6 +13,7 @@ namespace SharedState;
 /// a value sets it (speed = 3, cube = false, turned += 90), and is IChanging: wait until change speed or
 /// wait Changed(speed) waits for its next change, and 'wait until' re-checks only when it changes.
 /// wait Changed(states) waits for the next change of any state of a List or Set.
+/// INumber reads any bool, int or float state as a float (true is 1): link INumber hp, then float h = hp, wait Changed(hp).
 /// The shared events: link IEvent start, then wait Raised(start) to wait for the next raise and start.Raise() to raise it.
 /// Every wait here resumes the script at once, inside the change or the raise.
 /// </summary>
@@ -28,6 +29,9 @@ public static class TinySharedState
 		AddState<IInt, int>(b);
 		AddState<IFloat, float>(b);
 		AddState<IString, string>(b);
+		b.AddInterface<INumber>();
+		b.AddValue((INumber n) => n.FloatValue);
+		AddChanged<INumber>(b);
 	}
 
 	/// <summary>One more state type, for example an enum's: b.AddEnum&lt;MyEnum&gt;(), then AddState&lt;IMyEnumState, MyEnum&gt;(b).</summary>
@@ -36,6 +40,11 @@ public static class TinySharedState
 		b.AddInterface<TState>();
 		b.AddValue((TState s) => s.Value, (s, v) => s.Value = v);
 		b.AddMethod("ForceSet", (TState s, T v) => s.SetValueWithForcedInvoke(v));
+		AddChanged<TState>(b);
+	}
+
+	static void AddChanged<TState>(TinyLangBuilder b) where TState : class, IChanging
+	{
 		b.AddWait("Changed", (TState s) => new ChangeWait([s ?? throw new ArgumentNullException(nameof(s), "no state")]));
 		b.AddWait("Changed", (List<TState> states) => new ChangeWait([.. states.Where(x => x != null)]));
 		b.AddWait("Changed", (HashSet<TState> states) => new ChangeWait([.. states.Where(x => x != null)]));

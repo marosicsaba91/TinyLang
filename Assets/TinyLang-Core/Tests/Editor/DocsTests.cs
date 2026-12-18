@@ -29,6 +29,7 @@ namespace Tiny.Docs
 			if (type == typeof(IFloat)) return new Amount();
 			if (type == typeof(IString)) return new Label();
 			if (type == typeof(IEvent)) return new Signal();
+			if (type == typeof(INumber)) return new Score();
 			if (type.IsClass && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) != null) return Activator.CreateInstance(type);
 			return null;
 		}

@@ -18,8 +18,26 @@ public interface IStateSettable<T> : IState<T>
 	void SetValueWithForcedInvoke(T value);
 }
 
+/// <summary>Any bool, int or float state read as a float: true is 1, false 0. OnChanged fires with the state's.</summary>
+public interface INumber : IChanging
+{
+	float FloatValue { get; }
+}
+
 // One non-generic interface per type, for code and tools that can't name generic types. The Unity types' are in Tiny.Unity.SharedState.
-public interface IBool : IStateSettable<bool> { }
-public interface IInt : IStateSettable<int> { }
-public interface IFloat : IStateSettable<float> { }
+public interface IBool : IStateSettable<bool>, INumber
+{
+	float INumber.FloatValue => Value ? 1 : 0;
+}
+
+public interface IInt : IStateSettable<int>, INumber
+{
+	float INumber.FloatValue => Value;
+}
+
+public interface IFloat : IStateSettable<float>, INumber
+{
+	float INumber.FloatValue => Value;
+}
+
 public interface IString : IStateSettable<string> { }

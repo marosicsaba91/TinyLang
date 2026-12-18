@@ -10,6 +10,7 @@ are the way scripts talk to each other and to the program.
 | Interface | Value |
 |---|---|
 | `IBool`, `IInt`, `IFloat`, `IString` | `bool`, `int`, `float`, `string`, each an `IStateSettable<T>` |
+| `INumber` | Any `IBool`, `IInt` or `IFloat` read as a `float` (`true` is 1, `false` 0), read-only |
 | `IEvent` | No value: `Raise()` and the `Raised` event |
 
 A state converts to its value by itself, and assigning a value sets it. Setting fires its events only on a change.
@@ -70,6 +71,20 @@ out string status = "Off"
 
 if (powered)
 	status = temperature > 80 ? "Hot" : "Running"
+```
+
+## Any state as a number
+
+An `INumber` link takes a bool, int or float state, and reads it as a `float`. A script that only reads a number
+then works with any of them: a lever, a counter or a slider.
+
+<!-- check: observable -->
+```tiny
+link INumber input
+link IFloat scale
+out float output = 0
+
+output = input * scale
 ```
 
 ## In an event
