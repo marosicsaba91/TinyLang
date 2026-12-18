@@ -11,7 +11,7 @@ string code = File.ReadAllText("doorOpen.tiny");
 TinyObservable<GameLang, bool> doorOpen = new(code);
 doorOpen.Refs["leverA"] = leverA;
 doorOpen.Refs["leverB"] = leverB;
-doorOpen.OnChanged += () => Console.WriteLine("Door open: " + doorOpen.Value);
+doorOpen.OnChanged += open => Console.WriteLine("Door open: " + open);
 leverA.Value = true;
 leverB.Value = true;   // Door open: True
 ```
@@ -24,7 +24,7 @@ out bool open = leverA & leverB
 ```
 
 - `Value` is the cached value while observed; otherwise reading it runs the script. `Recompute()` always runs it.
-- `OnChanged` is raised only when the value really changed.
+- `OnChanged` is raised with the new value, only when the value really changed.
 
 ## IChanging
 

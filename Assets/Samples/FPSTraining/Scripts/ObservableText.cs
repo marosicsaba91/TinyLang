@@ -15,10 +15,10 @@ public class ObservableText : MonoBehaviour
 	void OnEnable()
 	{
 		text.OnChanged += Show;
-		Show();
+		Show(text.Value);
 	}
 
 	void OnDisable() => text.OnChanged -= Show;
 
-	void Show() => label.text = text.Value;
+	void Show(string value) => label.text = value;
 }

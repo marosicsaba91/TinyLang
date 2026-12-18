@@ -26,14 +26,14 @@ public class ObservableBall : MonoBehaviour
 	void OnEnable()
 	{
 		observable.OnChanged += Show;
-		Show();
+		Show(observable.Value);
 	}
 
 	void OnDisable() => observable.OnChanged -= Show;
 
-	void Show()
+	void Show((float size, Color color, string message) value)
 	{
-		(float size, Color color, string message) = observable.Value;
+		(float size, Color color, string message) = value;
 		ball.localScale = _size * size;
 		_material.color = color;
 		label.text = message;

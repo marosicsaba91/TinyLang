@@ -12,14 +12,14 @@ namespace Tiny
     /// Waits, fork and changing its links are compile errors. Two links that change in one action run it twice.
     /// <code>
     /// TinyObservable&lt;TinyLang, bool&gt; isOpen = new("link Flag a\nlink Flag b\nout bool open = a | b");
-    /// isOpen.OnChanged += () => door.SetOpen(isOpen.Value);
+    /// isOpen.OnChanged += open => door.SetOpen(open);
     /// </code>
     /// It is not a shared state: to hand its value to other scripts, set a state from OnChanged.
     /// In Unity, use the serialized TinyUnityObservable field.
     /// </summary>
     public class TinyObservable<TLang, TOut> : TinyScript<TLang, ValueTuple, TOut> where TLang : TinyLang, new()
     {
-        Action _onChanged;
+        Action<TOut> _onChanged;
         readonly List<IChanging> _links = [];
         TOut _value;
         bool _running, _dirty;
@@ -34,10 +34,10 @@ namespace Tiny
         public override ScriptKind Kind => ScriptKind.Observable;
 
         /// <summary>
-        /// Raised when a run gives another value than the one before. The first listener makes it run once (the
+        /// Raised with the new value when a run gives another value than the one before. The first listener makes it run once (the
         /// value is fresh, nothing is raised) and listen to its links; after the last one leaves it doesn't listen.
         /// </summary>
-        public event Action OnChanged
+        public event Action<TOut> OnChanged
         {
             add
             {
@@ -97,7 +97,7 @@ namespace Tiny
         {
             bool changed = !EqualityComparer<TOut>.Default.Equals(value, _value);
             _value = value;
-            if (changed && raise) _onChanged?.Invoke();
+            if (changed && raise) _onChanged?.Invoke(value);
         }
 
         void Refresh(bool raise)

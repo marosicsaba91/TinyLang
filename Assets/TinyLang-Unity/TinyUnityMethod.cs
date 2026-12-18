@@ -131,7 +131,7 @@ namespace Tiny
     /// A serialized, Inspector-editable value computed from its links: the Unity field of a core
     /// <see cref="TinyObservable{TLang,TOut}"/>. While something listens to <see cref="OnChanged"/> it runs again
     /// when an IChanging link changes. Errors are logged; a failed read gives default(TOut).
-    /// <code>[SerializeField] TinyUnityObservable&lt;UniLang, bool&gt; isOpen;  isOpen.OnChanged += () => door.SetActive(isOpen.Value);</code>
+    /// <code>[SerializeField] TinyUnityObservable&lt;UniLang, bool&gt; isOpen;  isOpen.OnChanged += door.SetActive;</code>
     /// </summary>
     [Serializable]
     public class TinyUnityObservable<TLang, TOut> : TinyUnityScript where TLang : TinyLang, new()
@@ -146,7 +146,7 @@ namespace Tiny
         public TinyObservable<TLang, TOut> Observable => (TinyObservable<TLang, TOut>)Script;
 
         /// <summary>See <see cref="TinyObservable{TLang,TOut}.OnChanged"/>.</summary>
-        public event Action OnChanged
+        public event Action<TOut> OnChanged
         {
             add => Observable.OnChanged += value;
             remove => Observable.OnChanged -= value;

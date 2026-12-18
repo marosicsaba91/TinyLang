@@ -40,7 +40,7 @@ namespace Tiny.Docs
 		{
 			patrol.Run(default, this);                // the shared runner ticks it; destroying this stops it
 			tint.OnChanged += ApplyTint;              // runs again when a linked state changes
-			ApplyTint();
+			ApplyTint(tint.Value);
 			taunt.Invoked += text => Debug.Log(text, this);
 			taunt.StartBroadcast(this);
 		}
@@ -51,7 +51,7 @@ namespace Tiny.Docs
 			taunt.StopBroadcast();
 		}
 
-		void ApplyTint() => body.material.color = tint.Value;
+		void ApplyTint(Color color) => body.material.color = color;
 
 		public void Hit(float damage, bool critical) => hp -= damageTaken.Run((damage, critical), this);
 	}

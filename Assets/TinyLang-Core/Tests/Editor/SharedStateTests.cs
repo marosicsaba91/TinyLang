@@ -17,7 +17,7 @@ namespace Tiny.Compiler.Tests
 			sum.Refs["b"] = score;
 			sum.Refs["c"] = amount;
 			int changes = 0;
-			sum.OnChanged += () => changes++;
+			sum.OnChanged += _ => changes++;
 			lever.Value = true;
 			score.Value = 2;
 			amount.Value = 0.5f;

@@ -110,7 +110,7 @@ namespace Tiny.Compiler.Tests
             Assert.That(o.Value, Is.False);
             a.Value = true;
             int raised = 0;
-            o.OnChanged += () => raised++;
+            o.OnChanged += _ => raised++;
             Assert.That(raised, Is.EqualTo(0));
             Assert.That(o.Value, Is.True);
         }
@@ -121,7 +121,7 @@ namespace Tiny.Compiler.Tests
             Flag a = new(), b = new();
             TinyObservable<ObservableLang, bool> o = Either(a, b);
             List<bool> seen = new();
-            o.OnChanged += () => seen.Add(o.Value);
+            o.OnChanged += seen.Add;
             a.Value = true;
             b.Value = true; // still open: runs, raises nothing
             a.Value = false;
@@ -134,9 +134,9 @@ namespace Tiny.Compiler.Tests
         public void ListenerCountFollowsOnChanged()
         {
             TinyObservable<ObservableLang, bool> o = Either(new Flag(), new Flag());
-            Action listener = () => { };
+            Action<bool> listener = _ => { };
             o.OnChanged += listener;
-            o.OnChanged += () => { };
+            o.OnChanged += _ => { };
             Assert.That(o.ListenerCount, Is.EqualTo(2));
             o.OnChanged -= listener;
             Assert.That(o.ListenerCount, Is.EqualTo(1));
@@ -147,7 +147,7 @@ namespace Tiny.Compiler.Tests
         {
             Flag a = new(), b = new();
             TinyObservable<ObservableLang, bool> o = Either(a, b);
-            Action handler = () => { };
+            Action<bool> handler = _ => { };
             o.OnChanged += handler;
             o.OnChanged -= handler;
             int runs = o.Execution.RunId;
@@ -163,7 +163,7 @@ namespace Tiny.Compiler.Tests
             TinyObservable<ObservableLang, (int n, bool big)> o = new("link Counter c\nout int n = c\nout bool big = c > 5");
             o.Refs["c"] = c;
             int raised = 0;
-            o.OnChanged += () => raised++;
+            o.OnChanged += _ => raised++;
             c.Value = 3;
             c.Value = 9;
             Assert.That(raised, Is.EqualTo(2));
@@ -177,7 +177,7 @@ namespace Tiny.Compiler.Tests
             TinyObservable<ObservableLang, bool> o = new("link Door door\nout bool open = door.IsOpen");
             o.Refs["door"] = door;
             int raised = 0;
-            o.OnChanged += () => raised++;
+            o.OnChanged += _ => raised++;
             door.open = true;
             Assert.That(o.Value, Is.False);
             Assert.That(o.Recompute(), Is.True);
@@ -192,7 +192,7 @@ namespace Tiny.Compiler.Tests
             o.Refs["c"] = c;
             string failed = null;
             o.Failed += m => failed = m;
-            o.OnChanged += () => { };
+            o.OnChanged += _ => { };
             Assert.That(o.Value, Is.EqualTo(-3));
             c.Value = 3;
             Assert.That(failed, Does.Contain("Line 2"));

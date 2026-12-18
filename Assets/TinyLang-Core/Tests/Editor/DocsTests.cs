@@ -117,7 +117,7 @@ namespace Tiny.Docs
 				TinyObservable<GameLang, bool> doorOpen = new(code);
 				doorOpen.Refs["leverA"] = leverA;
 				doorOpen.Refs["leverB"] = leverB;
-				doorOpen.OnChanged += () => Console.WriteLine("Door open: " + doorOpen.Value);
+				doorOpen.OnChanged += open => Console.WriteLine("Door open: " + open);
 				leverA.Value = true;
 				leverB.Value = true;   // Door open: True
 			});
