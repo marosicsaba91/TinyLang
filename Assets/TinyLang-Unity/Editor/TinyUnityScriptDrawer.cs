@@ -1354,6 +1354,7 @@ namespace Tiny.Editor
 					{
 						DrawFindMatches(codeRect, codeView, state, m, rows, inputStyle);
 						DrawOccurrences(codeRect, codeView, state, m, rows, inputStyle);
+						if (CodeStyles.IndentGuides) DrawIndentGuides(codeRect, codeView, m, rows, inputStyle);
 					}
 
 					if (Event.current.type == EventType.Repaint)
@@ -3039,6 +3040,42 @@ namespace Tiny.Editor
 			{
 				state.caretName = name;
 				RepaintView();
+			}
+		}
+
+		/// <summary>
+		/// One thin line down each block's indentation, in the depth's own color (CodeStyles.IndentGuideColor), so
+		/// what belongs to which block reads at a glance. A guide runs through a block's empty lines and a wrapped
+		/// line's later rows; it sits at the left edge of its tab.
+		/// </summary>
+		static void DrawIndentGuides(Rect codeRect, Rect view, Model m, RowMap rows, GUIStyle style)
+		{
+			string[] lines = m.code.Split('\n');
+			GUIContent ten = new("0000000000");
+			float x0 = style.GetCursorPixelPosition(codeRect, ten, 0).x;
+			float charWidth = (style.GetCursorPixelPosition(codeRect, ten, 10).x - x0) / 10;
+			float tab = charWidth * CodeStyles.TabWidth;
+			int next = 0; // the depth of the next line with code, for empty lines
+			int[] depth = new int[lines.Length];
+			for (int i = lines.Length - 1; i >= 0; i--)
+			{
+				int tabs = 0;
+				while (tabs < lines[i].Length && lines[i][tabs] == '\t') tabs++;
+				bool empty = lines[i].Trim().Length == 0;
+				depth[i] = empty ? next : tabs;
+				if (!empty) next = tabs;
+			}
+
+			for (int i = 0; i < lines.Length; i++)
+			{
+				int d = depth[i];
+				// An empty line between two blocks takes the shallower one's depth.
+				if (lines[i].Trim().Length == 0 && i > 0) d = Mathf.Min(d, depth[i - 1]);
+				if (d == 0) continue;
+				float top = rows.Top(i + 1), bottom = rows.Top(i + 2);
+				if (bottom < view.y || top > view.yMax) continue;
+				for (int k = 1; k <= d; k++)
+					EditorGUI.DrawRect(new Rect(Mathf.Round(x0 + (k - 1) * tab + 1), top, 1, bottom - top), CodeStyles.IndentGuideColor(k));
 			}
 		}
 

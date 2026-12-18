@@ -46,6 +46,15 @@ namespace Tiny.Editor
             }
 
             EditorGUI.BeginChangeCheck();
+            bool guides = EditorGUILayout.Toggle(new GUIContent("Indent guides",
+                "A thin colored line down each block's indentation, one color per depth"), CodeStyles.IndentGuides);
+            if (EditorGUI.EndChangeCheck())
+            {
+                CodeStyles.IndentGuides = guides;
+                InternalEditorUtility.RepaintAllViews();
+            }
+
+            EditorGUI.BeginChangeCheck();
             // In the action bar's order and names.
             CodeView view = (CodeView)EditorGUILayout.IntPopup(
                 new GUIContent("View", "Code: the code only; State: a table of the variables and their values; Both: the code and its values"),
@@ -152,6 +161,7 @@ namespace Tiny.Editor
         {
             CodeStyles.FontSize = CodeStyles.DefaultFontSize;
             CodeStyles.WordWrap = false;
+            CodeStyles.IndentGuides = true;
             CodeStyles.View = CodeView.Split;
             CodeStyles.KeepPlayModeEdits = true;
             CodeStyles.FollowPointer = true;

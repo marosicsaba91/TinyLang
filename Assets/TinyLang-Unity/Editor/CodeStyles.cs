@@ -201,6 +201,25 @@ namespace Tiny.Editor
             set => EditorPrefs.SetInt(ViewPref, (int)value);
         }
 
+        const string IndentGuidesPref = "TinyLang.IndentGuides";
+
+        /// <summary>A thin colored line down each block's indentation, one color per depth.</summary>
+        public static bool IndentGuides
+        {
+            get => EditorPrefs.GetBool(IndentGuidesPref, true);
+            set => EditorPrefs.SetBool(IndentGuidesPref, value);
+        }
+
+        /// <summary>The indent guide of a block <paramref name="depth"/> tabs deep (1 = the first level): the palette's colors in turn, faded.</summary>
+        public static Color IndentGuideColor(int depth)
+        {
+            CodePalette p = Palette;
+            string[] hues = { p.keyword, p.function, p.type, p.number, p.@string };
+            Color c = Hex(hues[(depth - 1) % hues.Length]);
+            c.a = Pro ? 0.45f : 0.55f;
+            return c;
+        }
+
         const string FollowPointerPref = "TinyLang.FollowPointer";
 
         /// <summary>
