@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Tiny;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -7,10 +8,14 @@ using UnityEditor;
 
 namespace SharedState;
 
-/// <summary>A state's value as an object, for the Inspector.</summary>
-public interface IBoxedState
+/// <summary>A state of any type: its value as an object and as text, for the Inspector and TextBinding.</summary>
+public interface IBoxedState : IChanging
 {
+	const string FormatTooltip = "The .NET numeric format of the value as text (invariant culture), for example \"0\", \"0.00\" or \"#,##0\".";
+
 	object BoxedValue { get; set; }
+	/// <summary>The value as text: numbers in their format.</summary>
+	string ToDisplayString();
 }
 
 public abstract class GlobalState : ScriptableObject, IBoxedState
@@ -18,6 +23,8 @@ public abstract class GlobalState : ScriptableObject, IBoxedState
 	public bool debugLogChanged;
 
 	public abstract object BoxedValue { get; set; }
+	public abstract event Action OnChanged;
+	public virtual string ToDisplayString() => BoxedValue?.ToString() ?? "";
 }
 
 /// <summary>A shared state as an asset. Each Play mode starts from default(T): its owner sets the value. The live value shows in the Inspector.</summary>
@@ -26,7 +33,7 @@ public abstract class GlobalState<T> : GlobalState, IStateSettable<T>
 	[NonSerialized] T _value;
 
 	public event ValueChanged<T> ValueChangedFromTo;
-	public event Action OnChanged;
+	public override event Action OnChanged;
 
 	public T Value
 	{
@@ -64,8 +71,9 @@ public abstract class GlobalState<T> : GlobalState, IStateSettable<T>
 }
 
 #if UNITY_EDITOR
-/// <summary>The live value, editable in Play mode.</summary>
-public abstract class BoxedStateEditor : UnityEditor.Editor
+/// <summary>The one Inspector of every state component and asset: its fields (the change log checkbox, the format), the live value (editable in Play mode) and the value as text.</summary>
+[CustomEditor(typeof(State), true)]
+public class StateEditor : UnityEditor.Editor
 {
 	public override void OnInspectorGUI()
 	{
@@ -87,14 +95,12 @@ public abstract class BoxedStateEditor : UnityEditor.Editor
 			object o => o
 		};
 		if (EditorGUI.EndChangeCheck()) state.BoxedValue = value;
+		EditorGUILayout.LabelField("As text", state.ToDisplayString());
 	}
 
 	public override bool RequiresConstantRepaint() => Application.isPlaying;
 }
 
 [CustomEditor(typeof(GlobalState), true)]
-public class GlobalStateEditor : BoxedStateEditor { }
-
-[CustomEditor(typeof(State), true)]
-public class StateEditor : BoxedStateEditor { }
+public class GlobalStateEditor : StateEditor { }
 #endif

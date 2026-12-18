@@ -6,14 +6,12 @@ namespace SharedState;
 
 /// <summary>The Text as a string state, with no state object in between: setting Value shows it.</summary>
 [RequireComponent(typeof(Text))]
-public class TextState : MonoBehaviour, IString
+public class TextState : State, IString
 {
-	public bool debugLogChanged;
-
 	Text _text;
 
 	public event ValueChanged<string> ValueChangedFromTo;
-	public event Action OnChanged;
+	public override event Action OnChanged;
 
 	Text Text => _text ? _text : _text = GetComponent<Text>();
 
@@ -24,6 +22,12 @@ public class TextState : MonoBehaviour, IString
 		{
 			if (Text.text != value) SetValueWithForcedInvoke(value);
 		}
+	}
+
+	public override object BoxedValue
+	{
+		get => Value;
+		set => Value = (string)value;
 	}
 
 	public void SetValueWithForcedInvoke(string value)

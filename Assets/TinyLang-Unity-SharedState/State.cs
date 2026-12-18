@@ -3,11 +3,14 @@ using System.Collections.Generic;
 
 namespace SharedState;
 
+/// <summary>The base of every state component (State&lt;T&gt;, the UI-control states), for their one Inspector.</summary>
 public abstract class State : UnityEngine.MonoBehaviour, IBoxedState
 {
 	public bool debugLogChanged;
 
 	public abstract object BoxedValue { get; set; }
+	public abstract event Action OnChanged;
+	public virtual string ToDisplayString() => BoxedValue?.ToString() ?? "";
 }
 
 /// <summary>A shared state on a GameObject. It starts at default(T): its owner sets the value. The live value shows in the Inspector.</summary>
@@ -16,7 +19,7 @@ public abstract class State<T> : State, IStateSettable<T>
 	T _value;
 
 	public event ValueChanged<T> ValueChangedFromTo;
-	public event Action OnChanged;
+	public override event Action OnChanged;
 
 	public T Value
 	{

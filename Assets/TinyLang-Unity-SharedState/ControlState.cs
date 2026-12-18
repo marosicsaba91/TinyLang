@@ -9,15 +9,13 @@ namespace SharedState;
 /// A UI control used as a state directly, with no state object in between: Value reads and sets the control, and the
 /// events fire on every change of it, by the user or by code.
 /// </summary>
-public abstract class ControlState<TControl, T> : MonoBehaviour, IStateSettable<T> where TControl : Selectable
+public abstract class ControlState<TControl, T> : State, IStateSettable<T> where TControl : Selectable
 {
-	public bool debugLogChanged;
-
 	TControl _control;
 	T _last;
 
 	public event ValueChanged<T> ValueChangedFromTo;
-	public event Action OnChanged;
+	public override event Action OnChanged;
 
 	protected TControl Control => _control ? _control : _control = GetComponent<TControl>();
 
@@ -25,6 +23,12 @@ public abstract class ControlState<TControl, T> : MonoBehaviour, IStateSettable<
 	{
 		get => Read(Control);
 		set => Write(Control, value, true);
+	}
+
+	public override object BoxedValue
+	{
+		get => Value;
+		set => Value = (T)value;
 	}
 
 	public void SetValueWithForcedInvoke(T value)

@@ -3,11 +3,11 @@ using UnityEngine.UI;
 
 namespace SharedState;
 
-/// <summary>Shows a string state in the Text.</summary>
+/// <summary>Shows a state in the Text, of any type: numbers in their format.</summary>
 [RequireComponent(typeof(Text))]
 public class TextBinding : MonoBehaviour
 {
-	[SerializeField] UniRef<IString> state;
+	[SerializeField] UniRef<IBoxedState> state;
 	Text text;
 
 	void Awake()
@@ -19,5 +19,5 @@ public class TextBinding : MonoBehaviour
 
 	void OnDestroy() => state.Interface.OnChanged -= Show;
 
-	void Show() => text.text = state.Interface.Value;
+	void Show() => text.text = state.Interface.ToDisplayString();
 }
