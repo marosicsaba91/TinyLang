@@ -1,0 +1,12 @@
+{
+  "name": "com.marosicsaba.objectpicker",
+  "version": "0.1.0",
+  "displayName": "Object Picker",
+  "description": "An Inspector object field filtered by a type or an interface, with a picker that lists only the objects that fit.",
+  "unity": "7000.0",
+  "documentationUrl": "https://marosicsaba91.github.io/TinyLang/",
+  "author": {
+    "name": "Marosi Csaba",
+    "url": "https://github.com/marosicsaba91"
+  }
+}

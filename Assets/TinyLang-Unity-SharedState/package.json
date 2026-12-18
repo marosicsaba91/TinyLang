@@ -1,0 +1,19 @@
+{
+  "name": "com.marosicsaba.tinylang.unity.sharedstate",
+  "version": "0.1.0",
+  "displayName": "TinyLang Unity Shared State",
+  "description": "Shared state components and assets, UI bindings and UniRef for Unity.",
+  "unity": "7000.0",
+  "documentationUrl": "https://marosicsaba91.github.io/TinyLang/",
+  "author": {
+    "name": "Marosi Csaba",
+    "url": "https://github.com/marosicsaba91"
+  },
+  "dependencies": {
+    "com.marosicsaba.tinylang.core": "0.1.0",
+    "com.marosicsaba.tinylang.sharedstate": "0.1.0",
+    "com.marosicsaba.tinylang.unity": "0.1.0",
+    "com.marosicsaba.objectpicker": "0.1.0",
+    "com.unity.ugui": "7.0.0"
+  }
+}

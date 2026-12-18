@@ -1,0 +1,12 @@
+{
+  "name": "com.marosicsaba.tinylang.core",
+  "version": "0.1.0",
+  "displayName": "TinyLang Core",
+  "description": "A small interpreted scripting language next to C#: the compiler, the runtime and the four runtime objects (methods, coroutines, observables, events). No Unity dependency.",
+  "unity": "7000.0",
+  "documentationUrl": "https://marosicsaba91.github.io/TinyLang/",
+  "author": {
+    "name": "Marosi Csaba",
+    "url": "https://github.com/marosicsaba91"
+  }
+}
