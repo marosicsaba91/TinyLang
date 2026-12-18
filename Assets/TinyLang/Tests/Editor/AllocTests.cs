@@ -232,6 +232,12 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void ForInOverSetsAndMapsAllocatesNothingOnARerun()
+        {
+            Assert.That(RerunBytes("set<int> s = reuse [1, 2, 3]\nmap<int, int> m = reuse [1: 2, 3: 4]\nint t\nfor (int i = 0; i < 20; i++)\n\tfor (int x in s)\n\t\tt += x\n\tfor (int k, int v in m)\n\t\tt += k + v"), Is.LessThan(200));
+        }
+
+        [Test]
         public void EnumValuesAreCachedBoxes()
         {
             Assert.That(RerunBytes("AllocKind e = AllocKind.A\nbool b\nint n\nfor (int i = 0; i < 100; i++)\n\te = AllocKind(i % 3)\n\tn += e.Value\n\tb = e == AllocKind.B"), Is.LessThan(200));

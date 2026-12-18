@@ -317,7 +317,8 @@ namespace Tiny.Runtime
                 VariableSymbol keyVar = pairs ? f.KeySymbol : item;
                 object key = keyVar == null ? null : WriterOf(keyVar, clr[0]);
                 object value = pairs && f.ValueSymbol != null ? WriterOf(f.ValueSymbol, clr[1]) : null;
-                Action<X, object> pair = pairs && item.IsRead ? VarOf(item).WriteBoxed() : null;
+                // "for (K k, V v in map)": the pair has no name of its own ("(k, v)"), so it is never written (no boxing).
+                Action<X, object> pair = pairs && item.IsRead && !item.name.StartsWith("(") ? VarOf(item).WriteBoxed() : null;
                 Type map = typeof(ForMapItems<,>).MakeGenericType(clr);
                 return () => (ForItems)Activator.CreateInstance(map, key, value, pair);
             }
