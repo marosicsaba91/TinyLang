@@ -556,11 +556,14 @@ namespace Tiny.Editor
 
 		/// <summary>
 		/// The header's short signature: "float → Vector3", a side with several values "(...)", with none "void".
-		/// Null when both sides have none.
+		/// Null when both sides have none. An observable or event has no inputs: only its output, null for none.
 		/// </summary>
 		static string ShortSignature(Model m)
 		{
 			string Side(TinyType[] ts) => ts == null ? "?" : ts.Length == 0 ? "void" : ts.Length > 1 ? "(...)" : ts[0]?.name ?? "?";
+			ScriptKind kind = m.field.Script.Kind;
+			if (kind == ScriptKind.Observable || kind == ScriptKind.Event)
+				return m.outTypes != null && m.outTypes.Length == 0 ? null : Side(m.outTypes);
 			if (m.inTypes != null && m.outTypes != null && m.inTypes.Length == 0 && m.outTypes.Length == 0) return null;
 			return Side(m.inTypes) + " → " + Side(m.outTypes);
 		}
