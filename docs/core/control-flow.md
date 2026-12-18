@@ -43,13 +43,14 @@ loop                         // while (true)
 - `for (init; condition; step)` like C#, `while (condition)`, and `loop` for a loop without a condition.
 - `break` leaves the innermost loop, `continue` starts its next round.
 - `return` ends the whole run.
-- A method whose loop never ends stops with an error after 100 000 statements. A coroutine or event that runs 10 000
-  statements without waiting yields to the next tick instead of freezing.
+- Scripts can't freeze the program. A method whose loop never ends stops with an error after 100 000 statements. A
+  coroutine or event that runs 10 000 statements without waiting yields to the next tick instead of freezing.
 
 ## for in
 
 `for (T x in collection)` goes over a list, a set or anything enumerable the language registered; over a map it takes a
-key and a value.
+key and a value. It allocates nothing on a rerun: the loop copies the items into a list of its own, made once and
+reused. Changing the collection inside a loop over it is a compile error: make the changes after the loop.
 
 <!-- check: method -->
 ```tiny

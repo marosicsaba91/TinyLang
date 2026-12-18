@@ -13,7 +13,7 @@ Besides `Define`, a language can override how it meets its host.
 <!-- check: csharp Assets/TinyLang/Tests/Editor/DocsLanguages.cs -->
 ```csharp
 		public readonly List<string> logged = new();
-		public override void Log(string text) => logged.Add(text);
+		public override void Log(string text) => logged.Add(text);   // log in scripts lands here
 ```
 
 The docs' `GameLang` keeps what its scripts log in a list, so the tests can check it.

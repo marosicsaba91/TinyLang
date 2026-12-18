@@ -26,7 +26,7 @@ TinyEvent<GameLang, int>          // TinyEvent<GameLang>: no outputs
 The script declares the same sides as [rows](primitives.md#in-out-and-link-rows): `in` rows for the inputs and `out`
 rows for the outputs, in the same order and with the same types. `link` rows are objects C# hands over by name.
 
-| | `in` | `out` | `link` | Waits and `fork` | Changes its links |
+| | `in` | `out` | `link` | Waits and `fork` | Changes its linked objects' state |
 |---|---|---|---|---|---|
 | Method | yes | yes | yes | no | yes |
 | Coroutine | yes | yes | yes | yes | yes |
@@ -53,20 +53,16 @@ state: `IsRunning`, `IsPaused`, `IsDone`, `Status`, `Error`.
 ## Error handling
 
 **Compile errors** come first. A script compiles on its first use (and again after its code changes); a mistake gives
-a list of errors, each with its line and column.
+a list of errors, each with its line and column. `GetCompiled()` compiles without running and returns null on errors;
+`CompileProblem()` says why in one message, and `LastCompileResult.Errors` lists them.
 
-- `Run`, `StartBroadcast` and `Value` throw an `InvalidOperationException` with the errors when the code doesn't
-  compile.
-- `GetCompiled()` compiles without running and returns null on errors; `CompileProblem()` says why in one message, and
-  `LastCompileResult.Errors` lists them.
+**Runtime errors** (an index out of range, a loop that never ends in a method) stop the run, with a message that
+names the line.
 
-**Runtime errors** (an index out of range, a loop that never ends in a method) stop the run.
-
-- A method's `Run` throws an `InvalidOperationException` naming the line.
-- A coroutine or event ends with `Status` `Failed`, and `Error` holds the message and the line.
-- The [Unity fields](../unity/index.md) log errors to the console instead of throwing, and have
-  `TryRun(input, out output)`, which tells whether it worked.
-
-**Finding the mistake.** A method or coroutine can be run in debug mode (`RunDebug`, for an event `StartBroadcast(debug: true)`) with `Breakpoints` (line numbers) set: the run
-pauses on them and can be stepped and continued. In Unity the Inspector does this for you: see
+**Finding the mistake.** Each kind can run in debug mode with `Breakpoints` (line numbers) set: the run pauses on
+them and can be stepped and continued. In Unity the Inspector does this for you: see
 [Debugging](../unity/debugging.md).
+
+How each kind reports its errors, by throwing or by its `Status`, is on its own page: [Methods](methods.md#errors),
+[Coroutines](coroutines.md#errors), [Observables](observables.md#errors), [Events](events.md#errors), and the
+[Unity fields](../unity/index.md#the-fields), which log errors instead of throwing.

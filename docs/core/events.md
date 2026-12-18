@@ -77,3 +77,10 @@ if (score >= milestone + 100)
 	milestone = score / 100 * 100
 	invoke                      // raises Invoked with the out values
 ```
+
+## Errors
+
+`StartBroadcast` throws an `InvalidOperationException` with the list of errors when the code doesn't compile. A
+runtime error ends the broadcast instead of throwing: `Status` becomes `Failed`, and `Error` holds the message and
+the line. `StartBroadcast(debug: true)` runs it in debug mode: it pauses on the line numbers in `Breakpoints`. The
+general picture is on [The runtime objects](runtime.md#error-handling).

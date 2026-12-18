@@ -44,3 +44,10 @@ else if (level >= 5)
 line reads the dictionary entry of its name, and the `out` rows are written back into it. It is simpler, but it
 compiles the code on every call, so it suits tests and tools. Code that runs more than once should keep a method
 object, which compiles once.
+
+## Errors
+
+`Run` throws an `InvalidOperationException`: with the list of errors when the code doesn't compile, or naming the
+line when the run fails (a loop that never ends stops after 100 000 statements). `RunDebug(input, onEnd)` runs it in
+debug mode: it pauses on the line numbers in `Breakpoints`, and can be stepped and continued. The general picture is
+on [The runtime objects](runtime.md#error-handling).

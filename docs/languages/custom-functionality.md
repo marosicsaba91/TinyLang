@@ -1,11 +1,11 @@
 # Installing custom functionality
 
-A language makes the game's own C# visible to scripts: its types, functions, properties, globals and waits. Each is
+A language makes the program's own C# visible to scripts: its types, functions, properties, globals and waits. Each is
 one typed registration in `Define`.
 
 ## An example: a shop
 
-The C# side of a small game: items, a wallet, a discount and a day counter.
+The C# side of a small shop program: items, a wallet, a discount and a day counter.
 
 <!-- check: csharp Assets/TinyLang/Tests/Editor/DocsLanguages.cs -->
 ```csharp

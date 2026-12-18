@@ -26,6 +26,9 @@ A run started here behaves the same as one started from C#, with the field's obj
 ## Code box
 
 - The **gutter** holds breakpoints, the line numbers and the pointer ▶ (see [Debugging](debugging.md)).
+- **Indent guides**: a thin colored line runs down each block's indentation, one color per depth, so you see at a
+  glance which lines belong to which block and which step back closes it. TinyLang has no closing braces, so this does
+  their job.
 - The **value column** on the right shows every variable's value on its declaration line: green while running,
   yellow while paused, and editable while paused. Waits show their progress bar, `task` variables their state,
   collections an item count with a ▾ list.
@@ -44,7 +47,7 @@ The code recompiles as you type. While it doesn't compile, the last version that
 
 ## Preferences
 
-**Preferences > TinyLang**: font size, word wrap, view (Code, State: a table of variables, or Both), follow
+**Preferences > TinyLang**: font size, word wrap, indent guides, view (Code, State: a table of variables, or Both), follow
 pointer, keep play mode edits (writes the code and `link` objects changed in Play mode back to the scene objects when
 Play mode ends), and the shortcuts.
 

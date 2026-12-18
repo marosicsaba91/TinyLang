@@ -76,3 +76,10 @@ for (int i = 0; i < steps; i++)
 
 - [Forks and tasks](forks.md): parallel work inside one coroutine.
 - [Halting vs. looping](halting-looping.md): how a coroutine ends, and how to keep one going.
+
+## Errors
+
+`Run` throws an `InvalidOperationException` with the list of errors when the code doesn't compile. A runtime error
+ends the run instead of throwing: `Status` becomes `Failed`, and `Error` holds the message and the line.
+`RunDebug(input, onEnd)` runs it in debug mode: it pauses on the line numbers in `Breakpoints`, and can be stepped
+and continued. The general picture is on [The runtime objects](runtime.md#error-handling).

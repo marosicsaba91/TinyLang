@@ -19,7 +19,7 @@ namespace Tiny.Docs
 		}
 
 		public readonly List<string> logged = new();
-		public override void Log(string text) => logged.Add(text);
+		public override void Log(string text) => logged.Add(text);   // log in scripts lands here
 	}
 
 	/// <summary>A minimal shared state, as a game keeps them (in Unity: the BoolState component, the Global Bool asset...).</summary>

@@ -161,7 +161,7 @@ stop counter
 
 ## Rules worth knowing
 
-- **Declare before use**, and no shadowing: a name means one variable. Block variables live in their block.
+- **Declare before use**, and no shadowing: a name means one variable. Block variables can only be accessed in their block (they keep their value).
 - **Types are strict.** `int` converts to `float` by itself, never back: use `(int)`, `Round`, `Floor` or `Ceil`.
 - **Tabs, not spaces**, for indentation; a block can't be empty. A continued line is one tab deeper.
 - **One wait per statement**, only in coroutines and events.

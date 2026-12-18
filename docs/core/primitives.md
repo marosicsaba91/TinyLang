@@ -19,8 +19,7 @@ lives -= 1
 lives++
 ```
 
-A variable declared without a value starts at its type's default, as in C# (`0`, `false`, `(0, 0)`), and keeps
-its value from one run to the next (see [Values persist](#values-persist)).
+A variable declared without a value starts at its type's default, as in C# (`0`, `false`), and keeps its value from one run to the next (see [Values persist](#values-persist)).
 
 ## Strings
 
@@ -38,7 +37,9 @@ string multi = "A string can go on
 
 ## log
 
-`log` prints a string through the language's `Log(string)`: the console by default, the Unity console in Unity.
+`log` prints a string through the language's `Log(string)`: the console by default, the Unity console in Unity. A
+language can [override `Log`](../languages/overridables.md) to send it anywhere else, for example to a console inside
+your program.
 
 <!-- check: method -->
 ```tiny
@@ -50,7 +51,9 @@ log "A plain literal needs no alloc"
 
 ## in, out and link rows
 
-The rows connect a script to C#. They stand at the top level of the script, anywhere, and run where they stand.
+The rows connect a script to C#. They stand at the top level of the script, anywhere. `in` and `link` rows are where
+C# hands values in: an `in` value is placed into its variable when its line is reached (until then the variable holds
+its default), and stepping stops on the row's line. An `out` row is set where it stands.
 
 <!-- check: method -->
 ```tiny
@@ -68,8 +71,10 @@ out bool blocked = taken == 0   // an out row may also compute its value
   missing or mismatched row is a compile error.
 - An `in` value is set by the caller when the run starts. An `in` row of a reference type (`in Item item`) has no
   default: it gets its object only from C#.
-- **`link`** rows are objects C# hands over by name (`Refs["armor"]`), or that the Inspector holds. The script can't
-  assign the variable itself, but can use and change the object. `link` takes interfaces and classes the language
+- **`link`** is a general marker: "this variable will be injected", by whatever means the host decides, not as a run
+  input. In the core, C# hands the object over by name (`Refs["armor"]`). Unity uses it for the MonoBehaviours,
+  ScriptableObjects and other Unity objects picked in the Inspector. The script can't assign the variable itself, but
+  can use and change the object. `link` takes interfaces and classes the language
   registered, and `link list<T>`, `link set<T>`, `link map<K, T>`.
 - How C# declares the matching types is on [The runtime objects](runtime.md).
 
@@ -83,5 +88,5 @@ resets one.
 out int calls
 calls++                 // 1, 2, 3 ... on each call
 int fresh = 0           // starts from 0 every run
-int total += calls      // a compound declaration works on the kept value
+int total += calls      // declares total and adds calls to the value kept from the last run
 ```

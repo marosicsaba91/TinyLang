@@ -91,7 +91,7 @@ Error("Something went wrong", roll)      // one or two values of any type
 
 ## Shared state in Unity
 
-The [shared states](../languages/shared-state.md) are how scripts read and drive the game. In Unity they are
+The [shared states](../languages/shared-state.md) are how scripts read and drive the program. In Unity they are
 components, assets or UI controls: drag one onto a `link` row's object field.
 
 `Assets/TinyLang-Unity-SharedState` (assembly `Tiny.Unity.SharedState`) has ready objects for the shared state

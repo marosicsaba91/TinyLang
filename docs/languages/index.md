@@ -45,7 +45,7 @@ public class GameplayLang : UniLang
 
 ## Small examples
 
-A language for damage formulas, with one function of the game:
+A language for damage formulas, with one function of the program:
 
 ```csharp
 public class DamageLang : TinyLang
@@ -58,13 +58,13 @@ public class DamageLang : TinyLang
 }
 ```
 
-A language for a shop, with the game's own classes, an enum and a wait, is on
+A language for a shop, with the program's own classes, an enum and a wait, is on
 [Installing custom functionality](custom-functionality.md).
 
 ## In this part
 
 - [Built-in libraries](libraries.md): the ready-made sets a language can add.
 - [Collections](collections.md): lists, sets and maps, in every language.
-- [Shared state](shared-state.md): values several systems share, the way scripts talk to the game.
+- [Shared state](shared-state.md): values several systems share, the way scripts talk to the program.
 - [Installing custom functionality](custom-functionality.md): your own types, functions, properties and waits.
 - [Other overridable features](overridables.md): logging, display name, value conversion.

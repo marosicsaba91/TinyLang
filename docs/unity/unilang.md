@@ -35,7 +35,7 @@ language can register.
 
 The shared runner, `TinyRunner`, is a hidden `DontDestroyOnLoad` object made on first use. Every frame it ticks the
 waits that need time (`wait seconds`, `wait Frame()`, a polled `wait until`, C# coroutines) with `Time.deltaTime`, so
-`wait seconds` runs on scaled time and freezes while the game is paused.
+`wait seconds` runs on scaled time and freezes while `Time.timeScale` is 0.
 
 A script waiting on an event or a shared state isn't ticked at all: the change resumes it at once, inside the call
 that made it. A thousand waiting scripts cost nothing until they are woken.

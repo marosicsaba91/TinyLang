@@ -1,6 +1,8 @@
 # Getting started
 
-TinyLang comes in four parts. The core runs in any .NET host; the Unity and shared state parts are optional.
+TinyLang comes in four parts. The core runs in any .NET host; the Unity and shared state parts are optional. The
+source is on GitHub: [marosicsaba91/TinyLang](https://github.com/marosicsaba91/TinyLang). Download it as a zip from
+there, or clone it, and copy the folders you need.
 
 | Folder | Assembly | What it holds | Needs |
 |---|---|---|---|
@@ -13,7 +15,25 @@ TinyLang comes in four parts. The core runs in any .NET host; the Unity and shar
 
 Without Unity, compile the `.cs` files of `Assets/TinyLang/Compiler` and `Assets/TinyLang/Runtime` into your project
 (the repository's `DotNet/Core/Tiny.Core.csproj` does exactly that, for `net10.0` and C# 14). The core has no
-dependencies. Then make a [language](languages/index.md) and an entry point object:
+dependencies. Then make a [language](languages/index.md): a class that registers what its scripts may use. The
+examples on these pages use `GameLang`, a bare `TinyLang` plus the math functions and the shared states:
+
+<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsLanguages.cs -->
+```csharp
+public class GameLang : TinyLang
+{
+	protected override void Define(TinyLangBuilder b)
+	{
+		TinyLibrary.AddMathBasics(b);   // Abs, Min, Max, Clamp, Round, Sin, Lerp, PI ...
+		TinySharedState.Add(b);         // IBool, IInt, IFloat, IString states and IEvent
+	}
+
+	public readonly List<string> logged = new();
+	public override void Log(string text) => logged.Add(text);   // log in scripts lands here
+}
+```
+
+Then make an entry point object that runs a script in that language:
 
 <!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
 ```csharp
@@ -39,6 +59,10 @@ Continue with [TinyLang Unity](unity/index.md).
 
 ## Shared state
 
+Shared states are small C# objects, such as a bool, a number or an event, that many scripts and C# read and watch at
+once: a door that is open, a score, a bell. A script can wait until one changes. You need this part only if your
+scripts use them; see [Shared state](languages/shared-state.md).
+
 Copy `Assets/TinyLang-SharedState` (engine-free) and, in Unity, `Assets/TinyLang-Unity-SharedState`. Reference
 `Tiny.SharedState` (and `Tiny.Unity.SharedState`) and register the states in your language; nothing registers them on
 its own:
@@ -49,10 +73,3 @@ TinySharedState_Unity.Add(b);   // IVector2, IVector3, IColor (Unity, after the 
 ```
 
 See [Shared state](languages/shared-state.md) and its [Unity side](unity/libraries.md#shared-state-in-unity).
-
-## Running the tests
-
-The repository's tests cover every code block on these pages.
-
-- Outside Unity: `dotnet test DotNet` from the repository root.
-- In Unity: Window > General > Test Runner, EditMode.

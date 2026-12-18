@@ -5,7 +5,7 @@
 A shared state is a value that several systems read and set, and that tells when it changes: a lever, a score, the
 current message. C# owns the objects (in Unity: components and assets, see
 [Shared state in Unity](../unity/libraries.md#shared-state-in-unity)), and scripts get them through `link` rows. They
-are the way scripts talk to each other and to the game.
+are the way scripts talk to each other and to the program.
 
 | Interface | Value |
 |---|---|

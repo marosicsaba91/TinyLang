@@ -45,3 +45,10 @@ low = ratio < 0.25
 ```
 
 Nothing is polled: an observed observable costs nothing until a link changes, and nothing at all while nobody listens.
+
+## Errors
+
+`Value` throws an `InvalidOperationException` when the code doesn't compile or the run fails. While the observable
+is listened to, it runs on its own when a link changes: handle `Failed` to get such an error as one message (the value
+stays the last one); without a handler, it throws. The general picture is on
+[The runtime objects](runtime.md#error-handling).
