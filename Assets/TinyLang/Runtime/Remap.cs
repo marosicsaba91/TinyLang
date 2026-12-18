@@ -325,6 +325,7 @@ namespace Tiny.Runtime
                 int to = slotMap[s];
                 if (to < 0 || !store.has[s]) continue;
                 result.cells[to] = store.cells[s];
+                result.cells[to].owned = false;
                 result.has[to] = true;
             }
             return result;

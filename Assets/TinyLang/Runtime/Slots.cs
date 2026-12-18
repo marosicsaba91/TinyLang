@@ -11,6 +11,13 @@ namespace Tiny.Runtime
         public int i;
         public float f;
         public object o;
+
+        /// <summary>
+        /// o is a struct's box that only this cell holds, so a typed write may overwrite it in place
+        /// (Execution.SetStruct) instead of boxing again. Cleared whenever the box may be shared: a copy,
+        /// an untyped read, a value written from elsewhere.
+        /// </summary>
+        public bool owned;
     }
 
     /// <summary>A value per variable of a script, by slot (see CompiledScript.SlotOf); has tells which slots hold one.</summary>
@@ -33,9 +40,20 @@ namespace Tiny.Runtime
             has[s] = false;
         }
 
+        /// <summary>A copy: both stores now hold the same box, so neither owns it.</summary>
         public void Copy(int s, Slots from)
         {
             cells[s] = from.cells[s];
+            cells[s].owned = false;
+            from.cells[s].owned = false;
+            has[s] = true;
+        }
+
+        /// <summary>A move (the value parks in or comes back from the kept store): the ownership of a struct's box moves along.</summary>
+        public void Take(int s, Slots from)
+        {
+            cells[s] = from.cells[s];
+            from.cells[s].owned = false;
             has[s] = true;
         }
 
@@ -47,7 +65,9 @@ namespace Tiny.Runtime
                 case TypeKind.Bool: return Boxes.Of(cells[s].i != 0);
                 case TypeKind.Float: return cells[s].f;
                 case TypeKind.Task: return Task(s);
-                default: return cells[s].o;
+                default:
+                    cells[s].owned = false; // the box may now be kept elsewhere
+                    return cells[s].o;
             }
         }
 
@@ -70,7 +90,10 @@ namespace Tiny.Runtime
                 case TypeKind.Bool: cells[s].i = (bool)value ? 1 : 0; break;
                 case TypeKind.Float: cells[s].f = value is int i ? i : (float)value; break;
                 case TypeKind.Task: SetTask(s, value); break;
-                default: cells[s].o = value; break;
+                default:
+                    cells[s].o = value;
+                    cells[s].owned = false;
+                    break;
             }
             has[s] = true;
         }

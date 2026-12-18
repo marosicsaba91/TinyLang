@@ -28,7 +28,7 @@ namespace Tiny.Compiler.Tests
         public void AStatementGoesOnOverLinesOneTabDeeper()
         {
             const string src = "out string o\nint runLimit = 5\nint other = 7\n" +
-                               "if (runLimit > 0 &\n\tother > 0)\n" +
+                               "bool both = runLimit > 0 &\n\tother > 0\nif (both)\n" +
                                "\to = alloc \"Run to the blue marker in \" +\n\t\trunLimit + \" seconds. \" +\n\t\tother\n" +
                                "o += alloc \"!\"";
             Assert.That(Outputs(src)[0], Is.EqualTo("Run to the blue marker in 5 seconds. 7!"));

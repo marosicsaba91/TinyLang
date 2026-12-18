@@ -240,13 +240,17 @@ namespace Tiny.Compiler.Tests
                 TokenKind.Identifier, TokenKind.Assign, TokenKind.Identifier, TokenKind.Plus, TokenKind.Identifier,
                 TokenKind.Plus, TokenKind.Identifier, TokenKind.NewLine, TokenKind.Identifier, TokenKind.EndOfFile,
             }));
-            // Under an if, the deeper line is its block; inside its open '(' it continues the condition.
-            Assert.That(Kinds("if (a &\n\tb)\n\tc"), Is.EqualTo(new[]
+            // A line that opens a block must fit on one line: wrapping it inside its open '(' is an error.
+            List<Token> header = Lex("if (a &\n\tb)\n\tc", out DiagnosticBag h);
+            Assert.That(h.Items.Single().Message, Does.Contain("must fit on one line"));
+            Assert.That(header.Select(t => t.kind), Is.EqualTo(new[]
             {
                 TokenKind.If, TokenKind.OpenParen, TokenKind.Identifier, TokenKind.And, TokenKind.Identifier,
                 TokenKind.CloseParen, TokenKind.NewLine, TokenKind.Indent, TokenKind.Identifier, TokenKind.NewLine,
                 TokenKind.Dedent, TokenKind.EndOfFile,
             }));
+            Lex("for (int i = 0;\n\ti < 3; i++)\n\tc = i", out DiagnosticBag f);
+            Assert.That(f.Items.Single().Message, Does.Contain("must fit on one line"));
             Lex("F(1,\n\t\t2)", out DiagnosticBag d);
             Assert.That(d.Items.Single().Message, Does.Contain("exactly one tab deeper"));
         }

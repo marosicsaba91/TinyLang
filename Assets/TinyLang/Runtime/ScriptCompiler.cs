@@ -110,6 +110,33 @@ namespace Tiny.Runtime
     /// Compiles a checked script into closures: every variable read or write goes to a fixed slot, int, float and bool
     /// are computed without boxing, and each host call is bound to its typed lambda.
     /// </summary>
+    /// <summary>The C# type of a registered value type, so its variables are written and read without boxing.</summary>
+    abstract class ValueOps
+    {
+        internal abstract Type type { get; }
+
+        internal abstract Action<Execution> Write(ScriptCompiler c, ScriptCompiler.Var var, Expression value);
+        internal abstract Action<Execution> WriteCompound(ScriptCompiler c, ScriptCompiler.Var var, Assignment a);
+        internal abstract Delegate ItemWriter(ScriptCompiler.Var var);
+        internal abstract Action<Execution> WriteMember(ScriptCompiler c, ScriptCompiler.Var var, ScriptCompiler.Host setter, Expression obj, Expression value);
+    }
+
+    sealed class ValueOps<T> : ValueOps where T : struct
+    {
+        internal override Type type => typeof(T);
+
+        internal override Action<Execution> Write(ScriptCompiler c, ScriptCompiler.Var var, Expression value) =>
+            var.WriteStruct(c.Typed<T>(value, null, false));
+
+        internal override Action<Execution> WriteCompound(ScriptCompiler c, ScriptCompiler.Var var, Assignment a) =>
+            c.CompoundStruct<T>(var, a);
+
+        internal override Delegate ItemWriter(ScriptCompiler.Var var) => var.WriteStructItem<T>();
+
+        internal override Action<Execution> WriteMember(ScriptCompiler c, ScriptCompiler.Var var, ScriptCompiler.Host setter, Expression obj, Expression value) =>
+            c.MemberStruct<T>(var, setter, obj, value);
+    }
+
     sealed class ScriptCompiler
     {
         readonly CompiledScript _p;
@@ -557,6 +584,9 @@ namespace Tiny.Runtime
                     write(x, TextBuilder.Release(sb));
                 };
             }
+            if (a.OperatorFunction != null && type.kind == TypeKind.Value && type.valueOps is ValueOps ops && a.OperatorFunction.returnType == type &&
+                ops.WriteCompound(this, r, a) is Action<X> typed)
+                return typed;
             if (a.OperatorFunction != null)
             {
                 Func<X, object> current = r.Obj();
@@ -589,6 +619,34 @@ namespace Tiny.Runtime
         }
 
         /// <summary>The result of a compound assignment on a value read from a property or a collection (boxed: these are rare).</summary>
+        /// <summary>"v += w" on a struct variable through a typed operator: the variable read and written without boxing (null when the operator isn't typed so).</summary>
+        internal Action<X> CompoundStruct<T>(Var r, Assignment a) where T : struct
+        {
+            Func<X, object> fallback = r.Obj();
+            Host h = Call(a.OperatorFunction, a.OperatorSpan);
+            Args args = new(this, [null, a.Value], [fallback, null], typed: [r.ReadStruct<T>(), null]);
+            return h.function?.Bind(args) is Func<X, T> f ? r.WriteStruct(Guard(f, h)) : null;
+        }
+
+        /// <summary>The new value of "o.p op= v" as one typed expression (o.p op v), or v for "="; null when it can't be typed.</summary>
+        static Expression MemberValue(Assignment a, PropertySymbol p)
+        {
+            if (a.Operator == AssignmentOperator.Assign) return a.Value;
+            if (a.OperatorFunction == null && p.type.kind is not (TypeKind.Int or TypeKind.Float)) return null;
+            var current = new MemberExpression { Object = a.Object, Name = a.Target, Property = p, Type = p.type, ConvertedType = p.type, Span = a.Span };
+            var changed = new BinaryExpression
+            {
+                Operator = Arithmetic(a.Operator), OperatorSpan = a.OperatorSpan, Left = current, Right = a.Value,
+                OperatorFunction = a.OperatorFunction, Type = p.type, ConvertedType = p.type, Span = a.Span,
+            };
+            if (a.Operator is AssignmentOperator.Increment or AssignmentOperator.Decrement)
+                changed.Right = new LiteralExpression { Kind = LiteralKind.Int, Value = 1, Type = TinyType.@int, ConvertedType = p.type, Span = a.OperatorSpan };
+            return changed;
+        }
+
+        internal Action<X> MemberStruct<T>(Var r, Host setter, Expression obj, Expression value) where T : struct =>
+            setter.function?.Bind(new Args(this, [obj, value])) is Func<X, T> f ? r.WriteStruct(Guard(f, setter)) : null;
+
         Func<X, object, object> Combine(Assignment a, TinyType type)
         {
             TextSpan span = a.OperatorSpan;
@@ -631,6 +689,11 @@ namespace Tiny.Runtime
             Func<X, object> obj = a.SetsValue ? r.Obj() : Obj(a.Object);
             Action<X, object> writeBack = r != null && !a.SetsValue ? r.WriteBoxed() : null;
             Host setter = Call(p.setter, a.Target.Span);
+            // "v.x = 5" / "v.x += 1" on a struct variable: its setter gives the changed copy, written back into the slot's own box.
+            if (writeBack != null && a.Object is NameExpression && !a.IsStringConcat && r.Type.kind == TypeKind.Value &&
+                r.Type.valueOps is ValueOps vops && MemberValue(a, p) is Expression newValue &&
+                vops.WriteMember(this, r, setter, a.Object, newValue) is Action<X> inPlace)
+                return inPlace;
             if (a.Operator == AssignmentOperator.Assign)
             {
                 Func<X, object> set = HostObj(setter, new Args(this, [null, a.Value], [obj, null]));
@@ -640,15 +703,7 @@ namespace Tiny.Runtime
             if (writeBack == null && !a.SetsValue && a.Object is NameExpression && !a.IsStringConcat)
             {
                 // "t.position += v": t.position + v as a typed expression, given to the typed setter (nothing boxed).
-                var current = new MemberExpression { Object = a.Object, Name = a.Target, Property = p, Type = p.type, ConvertedType = p.type, Span = a.Span };
-                var changed = new BinaryExpression
-                {
-                    Operator = Arithmetic(a.Operator), OperatorSpan = a.OperatorSpan, Left = current, Right = a.Value,
-                    OperatorFunction = a.OperatorFunction, Type = p.type, ConvertedType = p.type, Span = a.Span,
-                };
-                if (a.Operator is AssignmentOperator.Increment or AssignmentOperator.Decrement)
-                    changed.Right = new LiteralExpression { Kind = LiteralKind.Int, Value = 1, Type = TinyType.@int, ConvertedType = p.type, Span = a.OperatorSpan };
-                if (a.OperatorFunction != null || p.type.kind is TypeKind.Int or TypeKind.Float)
+                if (MemberValue(a, p) is Expression changed)
                 {
                     Func<X, object> typed = HostObj(setter, new Args(this, [a.Object, changed]));
                     return x => typed(x);
@@ -823,6 +878,9 @@ namespace Tiny.Runtime
             if (typeof(T) == typeof(int)) return (Func<X, T>)(object)Int(e);
             if (typeof(T) == typeof(bool)) return (Func<X, T>)(object)Bool(e);
             if (!raw && e.ConvertedType == e.Type && HostTyped<T>(e) is Func<X, T> host) return host;
+            if (!raw && e.ConvertedType == e.Type && e is NameExpression { Variable: { } v } && v.type.kind == TypeKind.Value &&
+                v.type.valueOps is ValueOps ops && ops.type == typeof(T))
+                return VarOf(v).ReadStruct<T>();
             return Unbox<T>(raw ? CoreObj(e) : Obj(e), lang);
         }
 
@@ -1641,7 +1699,7 @@ namespace Tiny.Runtime
         // ---- Host calls -----------------------------------------------------------------------
 
         /// <summary>A host function at a call site, with the texts of its runtime errors.</summary>
-        sealed class Host
+        internal sealed class Host
         {
             public HostFunction function;
             public TextSpan span;
@@ -1774,14 +1832,16 @@ namespace Tiny.Runtime
             readonly ScriptCompiler _c;
             readonly IReadOnlyList<Expression> _expressions;
             readonly Func<X, object>[] _given;
+            readonly Delegate[] _typed;
             readonly bool _raw;
 
             /// <param name="raw">The first expression as its own type, unconverted (a cast's operand).</param>
-            public Args(ScriptCompiler c, IReadOnlyList<Expression> expressions, Func<X, object>[] given = null, bool raw = false)
+            public Args(ScriptCompiler c, IReadOnlyList<Expression> expressions, Func<X, object>[] given = null, bool raw = false, Delegate[] typed = null)
             {
                 _c = c;
                 _expressions = expressions;
                 _given = given;
+                _typed = typed;
                 _raw = raw;
             }
 
@@ -1789,6 +1849,7 @@ namespace Tiny.Runtime
 
             public Func<X, T> Get<T>(int index, TinyLang lang)
             {
+                if (_typed != null && _typed[index] is Func<X, T> typed) return typed;
                 if (_given != null && _given[index] != null) return Unbox<T>(_given[index], lang);
                 return _c.Typed<T>(_expressions[index], lang, _raw && index == 0);
             }
@@ -1842,7 +1903,7 @@ namespace Tiny.Runtime
         // ---- Variables ----------------------------------------------------------------------
 
         /// <summary>A variable at a site: its slot, and where the running flow keeps it.</summary>
-        sealed class Var(ScriptCompiler c, VariableSymbol v, int slot, Storage storage)
+        internal sealed class Var(ScriptCompiler c, VariableSymbol v, int slot, Storage storage)
         {
             Func<X, Slots> Store()
             {
@@ -1909,10 +1970,23 @@ namespace Tiny.Runtime
                     Func<X, Slots> ts = Store();
                     return x => ts(x).Task(s);
                 }
+                if (v.type.kind == TypeKind.Value)
+                {
+                    // The box may be kept by whoever reads it (another variable, a list, C#): the slot no longer owns it.
+                    Func<X, Slots> vs = Store();
+                    return x =>
+                    {
+                        ref Cell c = ref vs(x).cells[s];
+                        c.owned = false;
+                        return c.o;
+                    };
+                }
                 if (storage == Storage.Shared) return x => x.shared.cells[s].o;
                 Func<X, Slots> st = Store();
                 return x => st(x).cells[s].o;
             }
+
+            public TinyType Type => v.type;
 
             public Func<X, bool> Has()
             {
@@ -1934,6 +2008,8 @@ namespace Tiny.Runtime
                         return WriteInt(x => b(x) ? 1 : 0);
                     }
                     case TypeKind.Float: return WriteFloat(c.Float(value));
+                    case TypeKind.Value when v.type.valueOps is ValueOps ops && value.ConvertedType == v.type:
+                        return ops.Write(c, this, value);
                     default:
                     {
                         Func<X, object> o = c.Obj(value);
@@ -1948,6 +2024,31 @@ namespace Tiny.Runtime
                         return x => x.SetObj(st(x), s, o(x), v);
                     }
                 }
+            }
+
+            /// <summary>A struct written with its C# type into the box its slot owns (Execution.SetStruct): no boxing.</summary>
+            public Action<X> WriteStruct<T>(Func<X, T> f) where T : struct
+            {
+                int s = slot;
+                if (storage == Storage.Shared) return x => x.SetStruct(x.shared, s, f(x), v);
+                Func<X, Slots> st = Store();
+                return x => x.SetStruct(st(x), s, f(x), v);
+            }
+
+            /// <summary>A struct read with its C# type: unboxed, and the box stays the slot's own.</summary>
+            public Action<X, T> WriteStructItem<T>() where T : struct
+            {
+                int s = slot;
+                Func<X, Slots> st = Store();
+                return (x, item) => x.SetStruct(st(x), s, item, v);
+            }
+
+            public Func<X, T> ReadStruct<T>()
+            {
+                int s = slot;
+                if (storage == Storage.Shared) return x => (T)x.shared.cells[s].o;
+                Func<X, Slots> st = Store();
+                return x => (T)st(x).cells[s].o;
             }
 
             public Action<X> WriteInt(Func<X, int> f)
@@ -1984,6 +2085,7 @@ namespace Tiny.Runtime
                 if (typeof(T) == typeof(int) && v.type.kind == TypeKind.Int) a = (Action<X, int>)((x, i) => x.SetInt(st(x), s, i, v));
                 else if (typeof(T) == typeof(float) && v.type.kind == TypeKind.Float) a = (Action<X, float>)((x, f) => x.SetFloat(st(x), s, f, v));
                 else if (typeof(T) == typeof(bool) && v.type.kind == TypeKind.Bool) a = (Action<X, bool>)((x, b) => x.SetInt(st(x), s, b ? 1 : 0, v));
+                else if (v.type.valueOps is ValueOps ops && ops.type == typeof(T)) a = ops.ItemWriter(this);
                 if (a != null) return (Action<X, T>)a;
                 Action<X, object> o = WriteBoxed();
                 return (x, item) => o(x, item);

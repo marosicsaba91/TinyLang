@@ -218,9 +218,11 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void ForHeaderMaySpanLines()
+        public void ForHeaderMustFitOnOneLine()
         {
-            ParseClean("for (int i = 0;\n\ti < 3;\n\ti += 1)\n\tx += i");
+            Parse("for (int i = 0;\n\ti < 3;\n\ti += 1)\n\tx += i", out DiagnosticBag d);
+            Assert.That(d.Items.Select(i => i.Message), Is.All.Contains("must fit on one line"));
+            Assert.That(d.Items.Select(i => i.Line), Is.EqualTo(new[] { 2, 3 }));
         }
 
         [Test]

@@ -220,14 +220,14 @@ namespace Tiny.Runtime
             foreach (int s in Program.localSlots)
             {
                 if (!shared.has[s]) continue;
-                _kept.Copy(s, shared);
+                _kept.Take(s, shared);
                 shared.Drop(s);
             }
             foreach (Flow flow in _taskFlows)
             {
                 Slots vars = flow.vars;
                 for (int s = 0; s < vars.Count; s++)
-                    if (vars.has[s]) _kept.Copy(s, vars);
+                    if (vars.has[s]) _kept.Take(s, vars);
                 vars.Clear();
             }
         }
@@ -756,8 +756,27 @@ namespace Tiny.Runtime
         internal void SetObj(Slots st, int s, object value, VariableSymbol v)
         {
             st.cells[s].o = value;
+            st.cells[s].owned = false;
             st.has[s] = true;
             _shown.cells[s].o = value;
+            Touched(s, v);
+        }
+
+        /// <summary>
+        /// A struct variable written with its C# type: the value goes into the box the slot owns, so after
+        /// the first write the variable never allocates (a struct written with a = would box every time).
+        /// </summary>
+        internal void SetStruct<T>(Slots st, int s, T value, VariableSymbol v) where T : struct
+        {
+            ref Cell c = ref st.cells[s];
+            if (c.owned && c.o is T) System.Runtime.CompilerServices.Unsafe.Unbox<T>(c.o) = value;
+            else
+            {
+                c.o = value;
+                c.owned = true;
+            }
+            st.has[s] = true;
+            _shown.cells[s].o = c.o;
             Touched(s, v);
         }
 
@@ -861,7 +880,7 @@ namespace Tiny.Runtime
         /// <summary>The value a variable had when its block last ended in this run, else default(T).</summary>
         void KeptOrDefault(Slots store, int s)
         {
-            if (_kept.has[s]) store.Copy(s, _kept);
+            if (_kept.has[s]) store.Take(s, _kept);
             else store.SetDefault(s, Program.slotSymbols[s].type);
         }
 
@@ -873,7 +892,7 @@ namespace Tiny.Runtime
             Slots store = StoreOf(flow);
             foreach (int s in f.slots)
             {
-                if (store.has[s]) _kept.Copy(s, store);
+                if (store.has[s]) _kept.Take(s, store);
                 store.Drop(s);
             }
         }

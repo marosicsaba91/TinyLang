@@ -89,7 +89,7 @@ namespace Tiny.Compiler
     /// strings are reported and skipped.
     ///
     /// Statements are separated by new lines, so the lexer emits <see cref="TokenKind.NewLine"/>
-    /// tokens, but not inside ( ) or [ ]: an argument list or a for header may span several lines.
+    /// tokens, but not inside ( ) or [ ]: an argument list may span several lines.
     ///
     /// Blocks are indented with tabs, one tab per level (like Python, but tabs only). At the start of
     /// each line that holds code, the lexer compares its tabs with the current level and emits one
@@ -104,7 +104,9 @@ namespace Tiny.Compiler
     /// A statement goes on over the next lines when they are indented exactly one tab deeper than its
     /// first line (Csaba, 2026-12-09), all at that one level: no NewLine or Indent between them. Under
     /// a line that opens a block (if, else, while, for, loop, or one with fork) a deeper line is the
-    /// block, except inside its open ( or [, where a line one tab deeper continues the brackets when
+    /// block. A line that opens a block must fit on one line (Csaba, 2026-12-18): continuing its open
+    /// ( or [ is an error (still read as a continuation, for recovery). Elsewhere, inside an open ( or [, a
+    /// line one tab deeper continues the brackets when
     /// the line before ends with a comma, an operator or an open bracket, or the line starts with a
     /// closing bracket or an operator. Brackets don't free the indentation: a line of them at another
     /// depth is an error. A bracket the next line doesn't continue is taken as unclosed and the line
@@ -320,7 +322,11 @@ namespace Tiny.Compiler
             {
                 if (ContinuesBrackets(first))
                 {
-                    if (tabs != _indent + 1)
+                    // A line that opens a block is one line (Csaba, 2026-12-18): a wrapped one sits at its body's depth.
+                    if (_header)
+                        _diagnostics.Error(new(_pos, i - _pos, _line, 1),
+                            "A line that opens a block (if, else, while, for, loop, fork) must fit on one line");
+                    else if (tabs != _indent + 1)
                         _diagnostics.Error(new(_pos, i - _pos, _line, 1),
                             "A statement goes on over lines indented exactly one tab deeper than its first line");
                     _hasBreak = false;

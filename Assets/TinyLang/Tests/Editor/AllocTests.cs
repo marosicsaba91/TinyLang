@@ -201,5 +201,52 @@ namespace Tiny.Compiler.Tests
             run.RunToEnd();
             Assert.That(System.GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(200));
         }
+
+        static long RerunBytes(string source)
+        {
+            CompiledScript script = CompileOk(source, TinyLang.Get<AllocEnumLang>().Schema);
+            Execution run = new(script);
+            for (int i = 0; i < 3; i++)
+            {
+                run.Start();
+                run.RunToEnd();
+                Assert.That(run.Error, Is.Null, run.Error?.message);
+            }
+            long before = System.GC.GetAllocatedBytesForCurrentThread();
+            run.Start();
+            run.RunToEnd();
+            return System.GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        [Test]
+        public void StructVariablesAreWrittenWithoutBoxing()
+        {
+            // 100 writes of a struct variable: the slot overwrites its own box instead of boxing each value.
+            Assert.That(RerunBytes("Vec v = (1, 2)\nfor (int i = 0; i < 100; i++)\n\tv = v + Vec(1, 1)"), Is.LessThan(200));
+            Assert.That(RerunBytes("Vec v\nfor (int i = 0; i < 100; i++)\n\tVec w = v + v\n\tv = w"), Is.LessThan(200));
+            Assert.That(RerunBytes("Vec v = (1, 2)\nfor (int i = 0; i < 100; i++)\n\tv += Vec(1, 1)"), Is.LessThan(200), "v += w");
+            Assert.That(RerunBytes("list<Vec> vs = reuse [(1, 2), (3, 4)]\nfloat sum\nfor (int i = 0; i < 50; i++)\n\tfor (Vec v in vs)\n\t\tsum += v.x"), Is.LessThan(200), "for (Vec v in vs)");
+            Assert.That(RerunBytes("Vec v = (1, 2)\nfor (int i = 0; i < 100; i++)\n\tv.y = i\n\tv.y += 1"), Is.LessThan(200), "v.y = …");
+            Assert.That(RunOk("out float o\nVec v = (1, 2)\nVec w = v\nv.y += 5\no = w.y * 10 + v.y", TinyLang.Get<AllocEnumLang>().Schema).outputs[0], Is.EqualTo(27f));
+            Assert.That(Out("out float o\nVec v = (1, 2)\nVec w = v\nv = v + v\no = w.x * 10 + v.x"), Is.EqualTo(12f), "w keeps its own copy");
+        }
+
+        [Test]
+        public void EnumValuesAreCachedBoxes()
+        {
+            Assert.That(RerunBytes("AllocKind e = AllocKind.A\nbool b\nint n\nfor (int i = 0; i < 100; i++)\n\te = AllocKind(i % 3)\n\tn += e.Value\n\tb = e == AllocKind.B"), Is.LessThan(200));
+        }
+    }
+
+    public enum AllocKind { A, B, C }
+
+    public class AllocEnumLang : AllocTestLang
+    {
+        protected override void Define(TinyLangBuilder b)
+        {
+            base.Define(b);
+            b.AddEnum<AllocKind>();
+            b.AddProperty("y", (Vec v) => v.y, (Vec v, float y) => new Vec(v.x, y));
+        }
     }
 }

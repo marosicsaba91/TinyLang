@@ -48,6 +48,7 @@ namespace Tiny
         public TypeBuilder<T> AddValueType<T>() where T : struct
         {
             TinyType t = Register(typeof(T), TypeKind.Value);
+            t.valueOps = new ValueOps<T>();
             t.defaultValue = Ret(default(T));
             return new(this, t);
         }
@@ -84,13 +85,18 @@ namespace Tiny
                 foreach (object v in runtime) list.Add(v);
                 return list;
             });
-            t.FindProperty("Value").getter.Implement((object v) => Convert.ToInt32(v));
-            Schema.FindFunctions(clr.Name)[0].Implement((int n) =>
+            // Element(n) and e.Value use the boxes made above, so neither allocates.
+            var byValue = new System.Collections.Generic.Dictionary<int, object>();
+            var toInt = new System.Collections.Generic.Dictionary<object, int>();
+            foreach (object v in runtime)
             {
-                object v = Enum.ToObject(clr, n);
-                if (!Enum.IsDefined(clr, v)) throw new ArgumentException($"{clr.Name} has no value {n}");
-                return Ret(v);
-            });
+                int n = Convert.ToInt32(v);
+                byValue[n] = v;
+                toInt[v] = n;
+            }
+            t.FindProperty("Value").getter.Implement((object v) => toInt.TryGetValue(v, out int n) ? n : Convert.ToInt32(v));
+            Schema.FindFunctions(clr.Name)[0].Implement((int n) =>
+                byValue.TryGetValue(n, out object v) ? v : throw new ArgumentException($"{clr.Name} has no value {n}"));
             return t;
         }
 

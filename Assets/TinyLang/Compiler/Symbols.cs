@@ -57,6 +57,9 @@ namespace Tiny.Compiler
         /// set by the engine layer. Built-in and reference types have fixed defaults.
         /// </summary>
         public object defaultValue;
+
+        /// <summary>Runtime helpers of a registered value type (Tiny.Runtime.ValueOps&lt;T&gt;), so a struct variable is written without boxing.</summary>
+        public object valueOps;
         /// <summary>
         /// Optional text of a runtime value of this type, for string '+' and the Inspector (for example
         /// "(1, 2)" for a Vector2), set by the engine layer. Without it a value's ToString() is used.

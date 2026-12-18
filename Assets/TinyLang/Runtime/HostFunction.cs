@@ -65,6 +65,10 @@ namespace Tiny.Runtime
 
     static class HostValues
     {
+        /// <summary>A typed C# result as the interpreter stores it. An enum value is its one cached box (no allocation).</summary>
+        public static object Ret<T>(TinyLang lang, T value) =>
+            EnumBoxes<T>.isEnum ? EnumBoxes<T>.Of(value) : Ret(lang, (object)value);
+
         /// <summary>A C# result as the interpreter stores it; a C# tuple becomes its values, each converted (see LanguageSchema.TupleOf).</summary>
         public static object Ret(TinyLang lang, object value)
         {
@@ -75,6 +79,22 @@ namespace Tiny.Runtime
             if (lang != null)
                 for (int i = 0; i < values.Length; i++) values[i] = lang.ToRuntime(values[i]);
             return values;
+        }
+    }
+
+    /// <summary>One box per enum value, made on first use and shared after: enum values are immutable, so sharing is safe.</summary>
+    static class EnumBoxes<T>
+    {
+        public static readonly bool isEnum = typeof(T).IsEnum;
+        static readonly System.Collections.Generic.Dictionary<T, object> _boxes = new();
+
+        public static object Of(T value)
+        {
+            lock (_boxes)
+            {
+                if (!_boxes.TryGetValue(value, out object box)) _boxes[value] = box = value;
+                return box;
+            }
         }
     }
 
