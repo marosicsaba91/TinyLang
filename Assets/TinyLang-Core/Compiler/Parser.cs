@@ -338,7 +338,12 @@ namespace Tiny.Compiler
                     case TokenKind.Loop: return ParseLoop();
                     case TokenKind.Stop: return ParseStop();
                     case TokenKind.For: return ParseFor();
-                    case TokenKind.Return: return new ReturnStatement { span = Next().span };
+                    case TokenKind.Return:
+                    {
+                        Next();
+                        Expression value = AtStatementEnd ? null : ParseValue();
+                        return new ReturnStatement { value = value, span = From(first) };
+                    }
                     case TokenKind.Invoke: return new InvokeStatement { span = Next().span };
                     case TokenKind.Log:
                     {

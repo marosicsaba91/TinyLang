@@ -410,6 +410,15 @@ namespace Tiny.Runtime
                     return x => x.RaiseInvoked();
                 case LogStatement l:
                     return Log(l.value);
+                case ReturnStatement { value: not null } r:
+                {
+                    Action<X> write = VarOf(r.output).Write(r.value);
+                    return x =>
+                    {
+                        write(x);
+                        x.ReturnAll();
+                    };
+                }
                 case ReturnStatement _:
                     return x => x.ReturnAll();
                 case BreakStatement _:

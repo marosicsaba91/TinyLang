@@ -76,6 +76,8 @@ namespace Tiny.Compiler
         VariableSymbol _progress;
         VariableSymbol _subscribers;
         Script _script;
+        /// <summary>The 'return value' statements: bound to the out row once every row is declared.</summary>
+        readonly List<ReturnStatement> _valueReturns = [];
         /// <summary>The collections of the 'for … in' loops being checked: their bodies can't change them.</summary>
         readonly List<Expression> _iterated = [];
         /// <summary>The loops around the statement being checked, inside the innermost fork block (a fork block starts at 0).</summary>
@@ -129,6 +131,7 @@ namespace Tiny.Compiler
             // A row is declared at its own line, like a local: a line above it can't use it yet.
             _scope = new Scope(null);
             foreach (Statement s in script.statements) CheckStatement(s);
+            BindValueReturns();
             CheckSignature(script);
             PopScope();
             List<(ForkExpression fork, VariableSymbol task)> unjoined = CheckForkJoins(script.statements);
@@ -439,6 +442,23 @@ namespace Tiny.Compiler
             return false;
         }
 
+        /// <summary>'return value' gives the value to the script's only out row (which may stand below it).</summary>
+        void BindValueReturns()
+        {
+            foreach (ReturnStatement r in _valueReturns)
+            {
+                if (outputs.Count != 1)
+                {
+                    Error(r.value.span, outputs.Count == 0
+                        ? "'return' with a value needs an out row to give it to"
+                        : $"'return' with a value works only with one out row, and this script has {outputs.Count}: set them, then write 'return' alone");
+                    continue;
+                }
+                r.output = outputs[0];
+                if (!r.value.type.IsError && RequireValue(r.value)) Convert(r.value, r.output.type);
+            }
+        }
+
         void CheckSignature(Script script)
         {
             CheckSignatureSide(script, false, _options.expectedInputs, _options.expectedInputNames);
@@ -694,6 +714,10 @@ namespace Tiny.Compiler
                         break;
                     case InvokeStatement _:
                         if (_options.kind != ScriptKind.Event) Error(statement.span, "'invoke' is only allowed in a TinyEvent");
+                        break;
+                    case ReturnStatement { value: not null } r:
+                        CheckExpression(r.value);
+                        _valueReturns.Add(r);
                         break;
                     case ReturnStatement _:
                     case ErrorStatement _: break;

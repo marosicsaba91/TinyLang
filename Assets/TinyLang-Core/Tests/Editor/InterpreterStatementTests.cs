@@ -43,6 +43,26 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void ReturnWithAValueSetsTheOnlyOutRow()
+        {
+            const string src = "in int n = 0\nout float o = -1\nif (n < 0) return 0\nfor (int i = 0; i < 10; i++)\n\tif (i == n)\n\t\treturn i * 2\no = 100";
+            Assert.That(Outputs(src, -3)[0], Is.EqualTo(0f));
+            Assert.That(Outputs(src, 4)[0], Is.EqualTo(8f));
+            Assert.That(Outputs(src, 20)[0], Is.EqualTo(100f));
+            // The out row may stand below the return.
+            Assert.That(Outputs("return alloc \"a\" + 1\nout string s")[0], Is.EqualTo("a1"));
+        }
+
+        [TestCase("in int a\nreturn a", "needs an out row")]
+        [TestCase("out int a\nout int b\nreturn 1", "only with one out row")]
+        [TestCase("out int a\nreturn \"x\"", "")]
+        [TestCase("out string s\nreturn \"a\" + 1", "alloc")]
+        public void ReturnWithAValueErrors(string src, string fragment)
+        {
+            TestUtil.AssertError(TestUtil.Method(src), fragment, src.Split('\n').Length);
+        }
+
+        [Test]
         public void BreakLeavesTheInnermostLoop()
         {
             Assert.That(Outputs("out int o = 0\nwhile (true)\n\to++\n\tif (o == 4)\n\t\tbreak")[0], Is.EqualTo(4));

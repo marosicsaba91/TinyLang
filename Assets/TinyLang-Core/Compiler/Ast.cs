@@ -213,8 +213,15 @@ namespace Tiny.Compiler
         public VariableSymbol keySymbol, valueSymbol;
     }
 
-    /// <summary>`return`: ends the whole run at once (its tasks too); the values stay.</summary>
-    public sealed class ReturnStatement : Statement { }
+    /// <summary>`return` / `return value`: ends the whole run at once (its tasks too); the values stay. A value goes to the only out row first.</summary>
+    public sealed class ReturnStatement : Statement
+    {
+        /// <summary>Null for a bare `return`.</summary>
+        public Expression value;
+
+        // Bound: the out row the value goes to.
+        public VariableSymbol output;
+    }
 
     /// <summary>`invoke`: a TinyEvent publishes its current outputs to C# (its Invoked event) and goes on.</summary>
     public sealed class InvokeStatement : Statement { }

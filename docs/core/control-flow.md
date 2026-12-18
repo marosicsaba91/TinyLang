@@ -42,9 +42,24 @@ loop                         // while (true)
 
 - `for (init; condition; step)` like C#, `while (condition)`, and `loop` for a loop without a condition.
 - `break` leaves the innermost loop, `continue` starts its next round.
-- `return` ends the whole run.
+- `return` ends the whole run (its forks too); the values set so far stay.
 - Scripts can't freeze the program. A method whose loop never ends stops with an error after 100 000 statements. A
   coroutine or event that runs 10 000 statements without waiting yields to the next tick instead of freezing.
+
+## return with a value
+
+In a script with exactly one out row, `return value` sets that row and ends the run: `return "fine"` below is
+`state = "fine"` and then `return`. With no out row, or with several, write `return` alone.
+
+<!-- check: method -->
+```tiny
+in float health = 40
+out string state
+
+if (health <= 0) return "dead"
+if (health < 50) return "hurt"
+return "fine"
+```
 
 ## for in
 

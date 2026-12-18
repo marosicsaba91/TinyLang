@@ -385,9 +385,11 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void NothingFollowsReturnOnItsLine()
+        public void ReturnTakesAnOptionalValue()
         {
-            Assert.That(SingleError("return 1").Span.Line, Is.EqualTo(1));
+            Assert.That(((ReturnStatement)ParseClean("return a + 1").statements[0]).value, Is.InstanceOf<BinaryExpression>());
+            Assert.That(((ReturnStatement)ParseClean("return\nb = 1").statements[0]).value, Is.Null);
+            Assert.That(SingleError("return 1 2").Span.Line, Is.EqualTo(1));
         }
 
         [Test]

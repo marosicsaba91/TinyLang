@@ -64,6 +64,7 @@ namespace Tiny.Compiler
                     Expr(t.value, false);
                     break;
                 case ExpressionStatement e: Expr(e.expression, false); break;
+                case ReturnStatement r: Value(r.value, true); break;
                 case IfStatement i:
                     foreach (IfBranch b in i.branches)
                     {
