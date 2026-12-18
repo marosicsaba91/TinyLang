@@ -99,9 +99,9 @@ interfaces. Drag any of them onto a `link` row.
 
 | Kind | Types | Notes |
 |---|---|---|
-| Components | `BoolState`, `IntState`, `FloatState`, `StringState`, `Vector2State`, `Vector3State`, `ColorState`, `SharedEvent` | Start at the default value each Play mode; the live value shows in the Inspector. |
+| Components | `BoolState`, `IntState`, `FloatState`, `StringState`, `Vector2State`, `Vector3State`, `ColorState`, `SharedEvent` | Start at the default value each Play mode; the live value shows in the Inspector, with an optional log of every change. |
 | Assets | Create > Shared State > Global Bool, Int, Float, String, Vector2, Vector3, Color, Event | One state for the whole project, with an optional log of every change. |
-| UI controls as states | `ToggleState` (`IBool`), `SliderState` (`IFloat`), `DropdownState` (`IInt`, the index), `TextState` (`IString`), `ButtonEvent` (`IEvent`) | Put them on the control: the control itself is the state. |
+| UI controls as states | `ToggleState` (`IBool`), `SliderState` (`IFloat`), `DropdownState` (`IInt`, the index), `TextState` (`IString`), `ButtonEvent` (`IEvent`) | Put them on the control: the control itself is the state. The states log every change when asked, too. |
 | Bindings | `ToggleBinding`, `SliderBinding`, `TextBinding`, `ButtonEventBinding` | Keep a control and a separate state in step. |
 
 Events show when they were last raised, and a button raises them by hand in Play mode. For your own C# fields of these

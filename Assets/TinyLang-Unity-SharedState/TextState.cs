@@ -8,6 +8,8 @@ namespace SharedState;
 [RequireComponent(typeof(Text))]
 public class TextState : MonoBehaviour, IString
 {
+	public bool debugLogChanged;
+
 	Text _text;
 
 	public event ValueChanged<string> ValueChangedFromTo;
@@ -28,6 +30,7 @@ public class TextState : MonoBehaviour, IString
 	{
 		string old = Text.text;
 		Text.text = value;
+		if (debugLogChanged) Debug.Log($"{name} changed from {old} to {value}", this);
 		ValueChangedFromTo?.Invoke(old, value);
 		OnChanged?.Invoke();
 	}

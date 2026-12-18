@@ -5,6 +5,8 @@ namespace SharedState;
 
 public abstract class State : UnityEngine.MonoBehaviour, IBoxedState
 {
+	public bool debugLogChanged;
+
 	public abstract object BoxedValue { get; set; }
 }
 
@@ -35,6 +37,7 @@ public abstract class State<T> : State, IStateSettable<T>
 	{
 		T oldValue = _value;
 		_value = value;
+		if (debugLogChanged) UnityEngine.Debug.Log($"{name} changed from {oldValue} to {_value}", this);
 		ValueChangedFromTo?.Invoke(oldValue, _value);
 		OnChanged?.Invoke();
 	}

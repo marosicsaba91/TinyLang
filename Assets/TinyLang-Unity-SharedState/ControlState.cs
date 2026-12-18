@@ -11,6 +11,8 @@ namespace SharedState;
 /// </summary>
 public abstract class ControlState<TControl, T> : MonoBehaviour, IStateSettable<T> where TControl : Selectable
 {
+	public bool debugLogChanged;
+
 	TControl _control;
 	T _last;
 
@@ -46,6 +48,7 @@ public abstract class ControlState<TControl, T> : MonoBehaviour, IStateSettable<
 	{
 		T old = _last;
 		_last = value;
+		if (debugLogChanged) Debug.Log($"{name} changed from {old} to {value}", this);
 		ValueChangedFromTo?.Invoke(old, value);
 		OnChanged?.Invoke();
 	}
