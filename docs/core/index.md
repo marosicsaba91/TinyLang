@@ -1,6 +1,6 @@
 # TinyLang Core
 
-TinyLang Core is the engine-free core: `Assets/TinyLang`, the assemblies `Tiny.Compiler` and `Tiny.Runtime`. There
+TinyLang Core is the engine-free core: `Assets/TinyLang-Core`, the assemblies `Tiny.Core.Compiler` and `Tiny.Core.Runtime`. There
 is no big, global runtime behind it: each script compiles into its own small, independent runtime object, with its own
 code and variables, that C# calls or listens to. Scripts share no state. What is shared is only the setup: one
 instance of each language (its registered types and functions), and in Unity one runner that ticks every running

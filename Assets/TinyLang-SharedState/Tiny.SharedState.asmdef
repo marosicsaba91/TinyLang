@@ -2,8 +2,8 @@
     "name": "Tiny.SharedState",
     "rootNamespace": "SharedState",
     "references": [
-        "Tiny.Compiler",
-        "Tiny.Runtime"
+        "Tiny.Core.Compiler",
+        "Tiny.Core.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

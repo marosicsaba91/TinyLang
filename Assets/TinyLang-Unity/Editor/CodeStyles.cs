@@ -154,7 +154,7 @@ namespace Tiny.Editor
         static double _retryAt;
 
         /// <summary>
-        /// The bundled JetBrains Mono (Assets/TinyLang/Unity/Font/JetBrainsMono[wght].ttf), found by its GUID so moving
+        /// The bundled JetBrains Mono (Assets/TinyLang-Unity/Font/JetBrainsMono[wght].ttf), found by its GUID so moving
         /// the folder keeps it. Next to it is one copy per size (JetBrainsMono-12.ttf ... -18.ttf) whose line
         /// metrics are edited so the line height is a whole pixel: 12-15 -> 17 px, 16 -> 18, 17 -> 19, 18 -> 20 px.
         /// </summary>

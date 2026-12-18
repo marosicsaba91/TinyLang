@@ -3,7 +3,7 @@
 A script that **decides when something happened**. An event has no inputs, only `link` rows. After `StartBroadcast()`
 its code runs over and over, and each `invoke` raises `Invoked` with its `out` values.
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsTests.cs -->
 ```csharp
 Signal hit = new();
 string code = File.ReadAllText("combo.tiny");

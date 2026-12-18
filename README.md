@@ -27,4 +27,4 @@ and its tests together. The comment above a block says how it is checked:
 - A word ending in `.tiny` names the block as a file that the C# examples read (`DocsFile.cs`).
 - `<!-- check: csharp <path> -->` above a C# block: its lines must appear, in order, in that file of the repository.
 
-See `Assets/TinyLang/Tests/Editor/DocBlocks.cs`.
+See `Assets/TinyLang-Core/Tests/Editor/DocBlocks.cs`.

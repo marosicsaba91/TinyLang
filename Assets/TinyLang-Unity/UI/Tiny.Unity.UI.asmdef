@@ -2,8 +2,8 @@
     "name": "Tiny.Unity.UI",
     "rootNamespace": "Tiny.UI",
     "references": [
-        "Tiny.Compiler",
-        "Tiny.Runtime",
+        "Tiny.Core.Compiler",
+        "Tiny.Core.Runtime",
         "Tiny.Unity",
         "UnityEngine.UI"
     ],

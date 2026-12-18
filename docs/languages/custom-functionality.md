@@ -7,7 +7,7 @@ one typed registration in `Define`.
 
 The C# side of a small shop program: items, a wallet, a discount and a day counter.
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsLanguages.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsLanguages.cs -->
 ```csharp
 public enum Rarity { Common, Rare, Epic }
 
@@ -26,7 +26,7 @@ public class Wallet
 
 The language makes a chosen part of it visible to scripts:
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsLanguages.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsLanguages.cs -->
 ```csharp
 public class ShopLang : TinyLang
 {
@@ -68,7 +68,7 @@ public class ShopLang : TinyLang
 
 C# calls a script of it like any other entry point:
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsTests.cs -->
 ```csharp
 string code = File.ReadAllText("buy.tiny");
 TinyMethod<ShopLang, (Item item, Wallet wallet), bool> buy = new(code);

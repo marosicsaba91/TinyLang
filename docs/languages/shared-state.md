@@ -98,7 +98,7 @@ wait all levers, press
 `TinySharedState.AddState<TState, T>(b)` registers any other state: declare an interface for it and register its
 value type first.
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsLanguages.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsLanguages.cs -->
 ```csharp
 public enum Weather { Sun, Rain }
 public interface IWeather : IStateSettable<Weather> { }

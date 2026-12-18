@@ -4,7 +4,7 @@ A **value computed from its links**. An observable has no inputs, only `link` ro
 It is pure: it can't wait, fork or change anything, not even its links. That makes it limited, and cheap: while
 something listens to `OnChanged`, it runs only when one of its links changes.
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsTests.cs -->
 ```csharp
 Lever leverA = new(), leverB = new();
 string code = File.ReadAllText("doorOpen.tiny");

@@ -5,7 +5,7 @@ one language per task, as small as the task: a damage formula needs a few number
 shared states and time. A small language keeps the scripts safe and the code completion short, and a designer can't
 reach into systems the script has no business with.
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsLanguages.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsLanguages.cs -->
 ```csharp
 public class GameLang : TinyLang
 {

@@ -10,7 +10,7 @@ Besides `Define`, a language can override how it meets its host.
 | `ToRuntime(object)`, `ToHost(object, Type)` | Value conversion at the boundary (`UniLang` turns destroyed Unity objects into none). |
 | `AdaptCoroutine(IEnumerator)` | How a registered C# coroutine is run (`UniLang` translates Unity yield instructions such as `WaitForSeconds`). |
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsLanguages.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsLanguages.cs -->
 ```csharp
 		public readonly List<string> logged = new();
 		public override void Log(string text) => logged.Add(text);   // log in scripts lands here

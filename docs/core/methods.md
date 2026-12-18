@@ -3,7 +3,7 @@
 A **function**. C# calls `Run(input)` and gets the outputs back at once. Waits and `fork` are compile errors, so a
 method always returns.
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsTests.cs -->
 ```csharp
 string code = File.ReadAllText("xpForLevel.tiny");
 TinyMethod<GameLang, int, float> xpForLevel = new(code);

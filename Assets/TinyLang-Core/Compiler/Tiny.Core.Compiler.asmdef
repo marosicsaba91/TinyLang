@@ -1,9 +1,7 @@
 {
-    "name": "Tiny.Runtime",
-    "rootNamespace": "Tiny.Runtime",
-    "references": [
-        "Tiny.Compiler"
-    ],
+    "name": "Tiny.Core.Compiler",
+    "rootNamespace": "Tiny.Compiler",
+    "references": [],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

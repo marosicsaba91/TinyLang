@@ -2,13 +2,13 @@
     "name": "Tiny.Unity.Tests",
     "rootNamespace": "Tiny.Unity.Tests",
     "references": [
-        "Tiny.Compiler",
-        "Tiny.Runtime",
+        "Tiny.Core.Compiler",
+        "Tiny.Core.Runtime",
         "Tiny.Unity",
         "Tiny.Unity.Editor",
         "Tiny.SharedState",
         "Tiny.Unity.SharedState",
-        "Tiny.Compiler.Tests",
+        "Tiny.Core.Tests",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

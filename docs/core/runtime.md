@@ -35,7 +35,7 @@ rows for the outputs, in the same order and with the same types. `link` rows are
 
 C# gives the links through `Refs` before running:
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsTests.cs -->
 ```csharp
 heatUp.Refs["heat"] = heat;
 ```

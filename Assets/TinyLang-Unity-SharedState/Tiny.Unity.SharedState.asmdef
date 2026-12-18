@@ -2,8 +2,8 @@
     "name": "Tiny.Unity.SharedState",
     "rootNamespace": "SharedState",
     "references": [
-        "Tiny.Compiler",
-        "Tiny.Runtime",
+        "Tiny.Core.Compiler",
+        "Tiny.Core.Runtime",
         "Tiny.Unity",
         "Tiny.SharedState",
         "UnityEngine.UI",

@@ -4,9 +4,9 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
 
 ## Layout
 
-- `Tiny.Compiler` (asmdef, `noEngineReferences: true`, namespace `Tiny.Compiler`): lexer, parser, AST, type checker. No UnityEngine. The namespace is not `TinyLang` so that a future `TinyLang` base class doesn't collide with it.
+- `Tiny.Core.Compiler` (asmdef, `noEngineReferences: true`, namespace `Tiny.Compiler`): lexer, parser, AST, type checker. No UnityEngine. The namespace is not `TinyLang` so that a future `TinyLang` base class doesn't collide with it.
 - `LanguageSchema` is the engine-agnostic core of a language definition: types, functions, operators, globals. The Unity-side `TinyLangBuilder` (typed lambdas) is a later step; it will fill the `HostType` / `HostData` fields.
-- Tests: `Assets/TinyLang/Tests/Editor` (Unity EditMode). The same files run outside Unity with `dotnet test DotNet`.
+- Tests: `Assets/TinyLang-Core/Tests/Editor` (Unity EditMode). The same files run outside Unity with `dotnet test DotNet`.
 - Entry point: `TinyCompiler.Compile(source, schema, options)` returns the checked AST plus sorted diagnostics. It never throws on any text; a compiler bug becomes an "Internal compiler error" diagnostic.
 
 ## Syntax
@@ -90,9 +90,9 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
 - One error per position, and errors in operands don't cascade into the expressions around them (an error type absorbs later checks).
 - Nesting deeper than 128 levels (blocks, brackets, or the height of one expression) is rejected with one error, so absurd input can't overflow the stack.
 
-## Interpreter (`Tiny.Runtime`, step 2)
+## Interpreter (`Tiny.Core.Runtime`, step 2)
 
-- **Assembly:** `Assets/TinyLang/Runtime`, asmdef `Tiny.Runtime` (references `Tiny.Compiler`, `noEngineReferences`). Compiles the checked AST into C# closures when the script is loaded (see "Compiled closures" below); no separate bytecode.
+- **Assembly:** `Assets/TinyLang-Core/Runtime`, asmdef `Tiny.Core.Runtime` (references `Tiny.Core.Compiler`, `noEngineReferences`). Compiles the checked AST into C# closures when the script is loaded (see "Compiled closures" below); no separate bytecode.
 - **Compiled vs. per-instance state.** `CompiledScript` is immutable and shared (AST + precomputed scope tables). `Execution` holds one run: the pointer, the variable values, status, error and step count. One script can back many field instances.
 - **Explicit pointer.** An `Execution` has a `Flow` (the main flow; forked tasks will each get one) holding a stack of frames: `BlockFrame` (statement list + index), `WhileFrame`, `ForFrame` (phase: initializer / condition / body / step). No C# recursion over statements, so a run can stop between any two statements. `Step()` runs exactly one unit; `RunToEnd()` is a loop over it.
 - **What one step is:** a simple statement; a `while` / `for` condition check; a `for` initializer or step; and the whole `if / else if / else` decision (all conditions up to the first true one) as **one** step. Entering or leaving a block costs nothing. Expressions are evaluated recursively and atomically (bounded by the parser's depth limit).
@@ -113,7 +113,7 @@ Spec: `Design/TinyLang_Documentation.md`. This file lists only the choices the s
 
 ## Core and Unity split (2026-11-28)
 
-- **The core has no UnityEngine.** `Tiny.Compiler` and `Tiny.Runtime` (both `noEngineReferences`) hold the compiler, the executor, `TinyLang` (concrete: standard library and `Log` to the console, no vectors), `TinyLangBuilder`, `TupleShape`, `TinyScript` (the shared signature, compile cache and last run), `TinyMethod` / `TinyCoroutine` (plain C#: `Source`, `Refs` by name, errors throw, the host ticks a coroutine) and `TinyLang.Run`. Core tests use vanilla `TinyLang` and `TestLang_Extended : TinyLang`.
+- **The core has no UnityEngine.** `Tiny.Core.Compiler` and `Tiny.Core.Runtime` (both `noEngineReferences`) hold the compiler, the executor, `TinyLang` (concrete: standard library and `Log` to the console, no vectors), `TinyLangBuilder`, `TupleShape`, `TinyScript` (the shared signature, compile cache and last run), `TinyMethod` / `TinyCoroutine` (plain C#: `Source`, `Refs` by name, errors throw, the host ticks a coroutine) and `TinyLang.Run`. Core tests use vanilla `TinyLang` and `TestLang_Extended : TinyLang`.
 - **Host hooks** on `TinyLang`: `ToRuntime` / `ToHost` (value conversion), `Log`, `AdaptCoroutine` (yield instructions). `UniLang : TinyLang` in `Tiny.Unity` overrides them for Unity vectors, destroyed Objects, `Debug.Log` and Unity yield instructions, and adds the vector functions and `time`.
 - **Unity fields** are `UniMethod` / `UniCoroutine` (`TinyScriptField : TinyScript`): serialized code (rows included) and `link` objects, Inspector, logging, `TinyRunner`. The serialized list was renamed `uniRefs` → `refs` with `FormerlySerializedAs`.
 - **No `[NoAutoStaticsCleanup]` in the core.** Its statics are constants (`TinyType.Int`...) and stateless caches, so the core assemblies suppress `UAL0010` (formerly `UAL0013`) with an assembly-level `SuppressMessage` in `AssemblyInfo.cs` instead of a stand-in attribute.
@@ -306,3 +306,8 @@ Csaba: an optional StartRun gets missed, the inner fork loop felt like a hidden 
 - **Enums**: every value is one cached box (`EnumBoxes<T>` for C# results, the registration's boxes for `Element.Fire` / `Element(n)`, a dictionary for `e.Value`), so enum values never allocate.
 - `for (K k, V v in map)` no longer writes its nameless pair, so it allocates nothing either. Still boxing: a `pair` value (`TinyPair` holds its key and value as objects, so `p = i: 2` or `for (pair<K, V> p in map)` costs 80 bytes a pair; the docs' Memory page says so).
 - Measured on a rerun (AllocTests): 100 struct writes, `+=`, member sets, struct loop items and enum conversions each allocate nothing (it was 24 bytes per write).
+
+## Core naming (2026-12-18, Csaba: "Rename Pure TinyLang to TinyLang Core, both in the documentation and in the project")
+
+- The engine-free core is **TinyLang Core**: folder `Assets/TinyLang-Core` (was `Assets/TinyLang`), assemblies `Tiny.Core.Compiler`, `Tiny.Core.Runtime` and `Tiny.Core.Tests` (were `Tiny.Compiler`, `Tiny.Runtime`, `Tiny.Compiler.Tests`); outside Unity one assembly, `Tiny.Core` (DotNet/Core), tested by `DotNet/Tiny.Core.DotNetTests.csproj`.
+- The namespaces stay `Tiny.Compiler` and `Tiny.Runtime` (what they hold), so C# that uses TinyLang needs no change.

@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("Tiny.Compiler.Tests")]
+[assembly: InternalsVisibleTo("Tiny.Core.Tests")]
 
 // The core is engine-free, so it doesn't use Unity's [AutoStaticsCleanup] / [NoAutoStaticsCleanup].
 // Its only static fields are constants and the shared language and tuple-shape caches, which stay

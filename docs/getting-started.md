@@ -6,19 +6,19 @@ there, or clone it, and copy the folders you need.
 
 | Folder | Assembly | What it holds | Needs |
 |---|---|---|---|
-| `Assets/TinyLang` | `Tiny.Compiler`, `Tiny.Runtime` | The language, the compiler, the runtime objects | nothing |
+| `Assets/TinyLang-Core` | `Tiny.Core.Compiler`, `Tiny.Core.Runtime` | The language, the compiler, the runtime objects | nothing |
 | `Assets/TinyLang-SharedState` | `Tiny.SharedState` | The shared state interfaces and their TinyLang registration | the core |
 | `Assets/TinyLang-Unity` | `Tiny.Unity`, `Tiny.Unity.Editor`, `Tiny.Unity.UI` | The serialized fields, `UniLang`, the Unity libraries, the runner and the Inspector editor | the core |
 | `Assets/TinyLang-Unity-SharedState` | `Tiny.Unity.SharedState` | State components and assets, UI bindings, `UniRef<T>` | all of the above |
 
 ## TinyLang Core
 
-Without Unity, compile the `.cs` files of `Assets/TinyLang/Compiler` and `Assets/TinyLang/Runtime` into your project
+Without Unity, compile the `.cs` files of `Assets/TinyLang-Core/Compiler` and `Assets/TinyLang-Core/Runtime` into your project
 (the repository's `DotNet/Core/Tiny.Core.csproj` does exactly that, for `net10.0` and C# 14). The core has no
 dependencies. Then make a [language](languages/index.md): a class that registers what its scripts may use. The
 examples on these pages use `GameLang`, a bare `TinyLang` plus the math functions and the shared states:
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsLanguages.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsLanguages.cs -->
 ```csharp
 public class GameLang : TinyLang
 {
@@ -35,7 +35,7 @@ public class GameLang : TinyLang
 
 Then make an entry point object that runs a script in that language:
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsTests.cs -->
 ```csharp
 string code = File.ReadAllText("xpForLevel.tiny");
 TinyMethod<GameLang, int, float> xpForLevel = new(code);
@@ -46,7 +46,7 @@ Continue with [TinyLang Core](core/index.md).
 
 ## Unity
 
-Copy `Assets/TinyLang` and `Assets/TinyLang-Unity` into your project's `Assets`. Reference `Tiny.Runtime` and
+Copy `Assets/TinyLang-Core` and `Assets/TinyLang-Unity` into your project's `Assets`. Reference `Tiny.Core.Runtime` and
 `Tiny.Unity` from your assembly definition; code without an assembly definition sees them all. Then declare a field
 and write its script in the Inspector:
 

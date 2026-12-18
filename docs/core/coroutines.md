@@ -3,7 +3,7 @@
 A **sequence over time**. `Run(input, onEnd)` starts it; it can `wait`, [`fork`](forks.md) parallel tasks and report
 its progress (`prog`). It can be paused, stepped and stopped.
 
-<!-- check: csharp Assets/TinyLang/Tests/Editor/DocsTests.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsTests.cs -->
 ```csharp
 Amount heat = new();
 string code = File.ReadAllText("heatUp.tiny");

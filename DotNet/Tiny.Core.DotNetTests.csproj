@@ -9,7 +9,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>14</LangVersion>
     <Nullable>disable</Nullable>
-    <AssemblyName>Tiny.Compiler.Tests</AssemblyName>
+    <AssemblyName>Tiny.Core.Tests</AssemblyName>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -17,7 +17,7 @@
     <RollForward>Major</RollForward>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Assets/TinyLang/Tests/Editor/**/*.cs" />
+    <Compile Include="../Assets/TinyLang-Core/Tests/Editor/**/*.cs" />
     <ProjectReference Include="Core/Tiny.Core.csproj" />
     <ProjectReference Include="SharedState/Tiny.SharedState.csproj" />
   </ItemGroup>

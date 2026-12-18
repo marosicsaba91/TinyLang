@@ -4,7 +4,7 @@ A language starts empty and adds the sets it needs in `Define`, one call each.
 
 | Call in `Define` | Adds | Assembly |
 |---|---|---|
-| `TinyLibrary.AddMathBasics(b)` | [Math functions and constants](#math-basics) | `Tiny.Runtime` |
+| `TinyLibrary.AddMathBasics(b)` | [Math functions and constants](#math-basics) | `Tiny.Core.Runtime` |
 | `TinySharedState.Add(b)` | `IBool`, `IInt`, `IFloat`, `IString` states and `IEvent`: [Shared state](shared-state.md) | `Tiny.SharedState` |
 | `TinySharedState.AddState<TState, T>(b)` | One more state type, for example of an enum | `Tiny.SharedState` |
 
