@@ -67,6 +67,12 @@ The same points, with the reasons and examples, are on [The language basics](cor
   graphs and wave editors to give designers control over one kind of logic. TinyLang aims at the same need with one
   tool: a language you narrow down to the task, with a debugger built in.
 
+## Compatibility
+
+TinyLang Core needs .NET 9 or later and C# 14. The Unity layer is made and tested in Unity 7000.0, in the editor;
+older Unity versions can't compile C# 14. Builds with IL2CPP haven't been tested yet. Details are on
+[Getting started](getting-started.md#compatibility).
+
 ## Where next
 
 Start with [Getting started](getting-started.md). Then read [TinyLang Core](core/index.md) for the language,

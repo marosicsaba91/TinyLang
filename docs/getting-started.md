@@ -12,6 +12,19 @@ clone it, and copy the folders you need.
 | `Assets/TinyLang-Unity` | `Tiny.Unity`, `Tiny.Unity.Editor`, `Tiny.Unity.UI` | The serialized fields, `UniLang`, the Unity libraries, the runner and the Inspector editor | the core, `Assets/ObjectPicker` (an Inspector object field filtered by type) |
 | `Assets/TinyLang-Unity-SharedState` | `Tiny.Unity.SharedState` | State components and assets, UI bindings, `UniRef<T>` | all of the above |
 
+## Compatibility
+
+| | Needs | Tested with |
+|---|---|---|
+| TinyLang Core, Shared state | .NET 9 or later, C# 14 (the code uses `System.Threading.Lock` and `field`) | .NET 10 |
+| TinyLang Unity, Unity shared state, Object picker | A Unity version with C# 14 | Unity 7000.0 (7000.0.0a22), in the editor (Mono) |
+| Player builds | | Not tested yet, with Mono or with IL2CPP |
+
+Unity 6 and older can't compile it: they support C# 9. The registration of types and functions uses typed lambdas,
+not reflection, so IL2CPP code stripping keeps what scripts use. The runtime makes some generic types on the fly
+(for example the typed copy of a `for … in` loop's items), which IL2CPP supports through generic sharing; until an
+IL2CPP build is tested, treat IL2CPP as not yet verified.
+
 ## TinyLang Core
 
 Without Unity, compile the `.cs` files of `Assets/TinyLang-Core/Compiler` and `Assets/TinyLang-Core/Runtime` into your project

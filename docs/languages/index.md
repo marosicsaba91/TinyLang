@@ -22,7 +22,8 @@ This is the docs' own test language, the one every example of [TinyLang Core](..
 
 - The base `TinyLang` has only the operators, `log`, `wait seconds`, `wait until`, tasks and
   [collections](collections.md). Everything else comes from `Define`.
-- Registration takes typed lambdas, so there is no reflection, no code generation, and it works with IL2CPP.
+- Registration takes typed lambdas, so there is no reflection and no code generation, which suits IL2CPP (not tested
+  in a build yet: see [Compatibility](../getting-started.md#compatibility)).
 - `TinyLang.Get<T>()` gives the one shared instance of a language, built on first use. The runtime objects use it,
   so `Define` runs once per language.
 - A mistake in `Define` throws an `InvalidOperationException` naming the language whenever the language is used (the

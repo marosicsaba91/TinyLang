@@ -51,7 +51,8 @@ log alloc "Opened " + opened + " times"
 - **Easy to hand over: whitelisted access.** TinyLang is for making tools for designers and end users. They don't need
   to know most of the program, only what is there for the task at hand, which can be a small part of the whole
   software. So nothing is found by reflection: a script reaches only the types, functions and properties its language
-  registered. That gives the focus, and it also keeps scripts safe, IL2CPP friendly and the code completion short.
+  registered. That gives the focus, and it also keeps scripts safe, friendly to IL2CPP code stripping and the code completion short (IL2CPP builds
+  aren't tested yet: see [Compatibility](../getting-started.md#compatibility)).
   See [Define your own languages](../languages/index.md).
 - **C#'s own types.** `int`, `float`, `bool` and `string` are C#'s, `list<T>`, `set<T>` and `map<K, V>` are
   `List<T>`, `HashSet<T>` and `Dictionary<K, V>`, and every other type is a C# type the language registered. They keep
