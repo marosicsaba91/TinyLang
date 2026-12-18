@@ -109,7 +109,7 @@ namespace Tiny.Docs
 		public static string Check(DocBlock b, TinyLang lang, Func<Type, object> makeHost, bool run, float seconds = 30)
 		{
 			ScriptKind kind = Kind(b);
-			CompiledScript script = CompiledScript.Compile(b.code, lang.Schema, new() { Kind = kind, WarnUnusedVariables = false }, out CompileResult r);
+			CompiledScript script = CompiledScript.Compile(b.code, lang.Schema, new() { kind = kind, warnUnusedVariables = false }, out CompileResult r);
 			if (r.Diagnostics.Count > 0 || script == null)
 				return $"{b} does not compile as a {kind}:\n" + string.Join("\n", r.Diagnostics.Select(d => d.ToString()));
 			if (!run) return null;

@@ -592,7 +592,7 @@ namespace Tiny.Editor
 			{
 				// The Control row's Play button in small: the state colour with the play icon, and the main
 				// code's 'prog' after it as text once it is above 0%.
-				int percent = m.script?.script != null && m.script.script.UsesProgress
+				int percent = m.script?.script != null && m.script.script.usesProgress
 					? Mathf.FloorToInt(Mathf.Clamp01(float.IsNaN(m.run.Progress) ? 0 : m.run.Progress) * 100 + 1e-4f)
 					: 0;
 				GUIContent percentText = new(percent > 0 ? percent + "%" : "");
@@ -1196,7 +1196,7 @@ namespace Tiny.Editor
 			// (a new compiled script, or none while it doesn't compile) never scrolls.
 			if (CodeStyles.FollowPointer && m.Active && (m.run.IsDebug || m.field.Script.Kind.RunsOverTime()))
 			{
-				int line = m.run.CurrentStatement != null ? m.run.CurrentStatement.Span.Line : -1;
+				int line = m.run.CurrentStatement != null ? m.run.CurrentStatement.span.Line : -1;
 				bool moved = line != state.followLine && m.script == state.followScript;
 				state.followLine = line;
 				state.followScript = m.script;
@@ -1600,9 +1600,9 @@ namespace Tiny.Editor
 				if (line < 1 || line - 1 < first - 1 || line - 1 > last) continue;
 				Rect cell = CellRect(cellX, cellWidth, rows.Top(line), lineH);
 				VariableDeclaration d = kv.Value;
-				if (d.Symbol == null) continue;
-				if (d.IsRef) DrawRefCell(cell, property, m, d.Symbol);
-				else DrawValueCell(cell, m, d.Symbol, d.Initializer, d.Symbol.type);
+				if (d.symbol == null) continue;
+				if (d.isRef) DrawRefCell(cell, property, m, d.symbol);
+				else DrawValueCell(cell, m, d.symbol, d.initializer, d.symbol.type);
 			}
 
 			// The in / out rows: their values.
@@ -1613,7 +1613,7 @@ namespace Tiny.Editor
 				    m.declarationsByLine.ContainsKey(line)) continue;
 				Rect cell = CellRect(cellX, cellWidth, rows.Top(line), lineH);
 				HeaderRow row = kv.Value;
-				DrawValueCell(cell, m, row.Symbol, row.Default ?? row.Computed, row.Symbol.type);
+				DrawValueCell(cell, m, row.symbol, row.@default ?? row.computed, row.symbol.type);
 			}
 
 			// Every flow's current wait (the main code's and each running task's) shows its progress on its own line.
@@ -1626,7 +1626,7 @@ namespace Tiny.Editor
 				foreach (TinyWait wait in waits)
 				{
 					if (wait?.Statement == null) continue;
-					int line = wait.Statement.Span.Line;
+					int line = wait.Statement.span.Line;
 					if (line >= 1 && !m.declarationsByLine.ContainsKey(line))
 						DrawWaitCell(CellRect(cellX, cellWidth, rows.Top(line), lineH), m, wait);
 				}
@@ -1827,9 +1827,9 @@ namespace Tiny.Editor
 				{
 					VariableRow row = list[i];
 					Rect cell = CellRect(cellX, cellWidth, i * lineH, lineH);
-					if (row.header != null) DrawValueCell(cell, m, row.symbol, row.header.Default ?? row.header.Computed, row.symbol.type);
-					else if (row.declaration.IsRef) DrawRefCell(cell, property, m, row.symbol);
-					else DrawValueCell(cell, m, row.symbol, row.declaration.Initializer, row.symbol.type);
+					if (row.header != null) DrawValueCell(cell, m, row.symbol, row.header.@default ?? row.header.computed, row.symbol.type);
+					else if (row.declaration.isRef) DrawRefCell(cell, property, m, row.symbol);
+					else DrawValueCell(cell, m, row.symbol, row.declaration.initializer, row.symbol.type);
 				}
 			}
 			finally
@@ -1981,9 +1981,9 @@ namespace Tiny.Editor
 				Color tint = CodeStyles.StateTint(!m.Running);
 				Color fork = Color.Lerp(tint, Color.white, 0.5f);
 				foreach (ForkTask t in m.run.Tasks)
-					if (t.IsRunning && t.Fork.Body != null && t.flow.CurrentStatement != null)
-						Mark(t.flow.CurrentStatement.Span.Line, fork);
-				if (m.run.CurrentStatement != null) Mark(m.run.CurrentStatement.Span.Line, tint);
+					if (t.IsRunning && t.Fork.body != null && t.flow.CurrentStatement != null)
+						Mark(t.flow.CurrentStatement.span.Line, fork);
+				if (m.run.CurrentStatement != null) Mark(m.run.CurrentStatement.span.Line, tint);
 			}
 
 			if (m.result != null)
@@ -2506,13 +2506,13 @@ namespace Tiny.Editor
 			forkLines = new HashSet<int>();
 			if (!m.Active) return pointers;
 			Statement s = m.run.CurrentStatement;
-			if (s != null) pointers.Add(s.Span.Line);
+			if (s != null) pointers.Add(s.span.Line);
 			foreach (ForkTask t in m.run.Tasks)
 			{
 				if (!t.IsRunning) continue;
-				forkLines.Add(t.ForkStatement.Span.Line);
-				if (t.Fork.Body != null && t.flow.CurrentStatement != null)
-					pointers.Add(t.flow.CurrentStatement.Span.Line);
+				forkLines.Add(t.ForkStatement.span.Line);
+				if (t.Fork.body != null && t.flow.CurrentStatement != null)
+					pointers.Add(t.flow.CurrentStatement.span.Line);
 			}
 
 			return pointers;

@@ -7,7 +7,7 @@ namespace Tiny.Compiler.Tests
     public class TypeCheckerTests
     {
         /// <summary>The first statement that is not an in / out row's line.</summary>
-        static Statement FirstCode(CompileResult r) => r.Script.Statements.First(s => !(s is RowStatement));
+        static Statement FirstCode(CompileResult r) => r.Script.statements.First(s => !(s is RowStatement));
 
         // ---- Declarations and scoping -------------------------------------------------------
 
@@ -164,7 +164,7 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = TinyCompiler.Compile("int unused = 1", TestTinyLang_Combat(),
                 new()
-	                { WarnUnusedVariables = false });
+	                { warnUnusedVariables = false });
             AssertClean(r);
         }
 
@@ -182,8 +182,8 @@ namespace Tiny.Compiler.Tests
             CompileResult r = Method("out float o = 0\nfloat f = 5\no = f + 1");
             AssertClean(r);
             VariableDeclaration decl = (VariableDeclaration)FirstCode(r);
-            Assert.That(decl.Initializer.Type, Is.EqualTo(TinyType.@int));
-            Assert.That(decl.Initializer.ConvertedType, Is.EqualTo(TinyType.@float));
+            Assert.That(decl.initializer.type, Is.EqualTo(TinyType.@int));
+            Assert.That(decl.initializer.convertedType, Is.EqualTo(TinyType.@float));
         }
 
         [Test]
@@ -237,9 +237,9 @@ namespace Tiny.Compiler.Tests
             CompileResult r = Method("in int wave = 1\nout string o = \"\"\no = alloc \"Wave \" + wave + \" at \" + 1.5 + \" \" + true\no += alloc 3\no += alloc \"!\"");
             AssertClean(r);
             Assignment a = (Assignment)FirstCode(r);
-            BinaryExpression b = (BinaryExpression)a.Value;
-            Assert.That(b.IsStringConcat, Is.True);
-            Assert.That(b.Type, Is.EqualTo(TinyType.@string));
+            BinaryExpression b = (BinaryExpression)a.value;
+            Assert.That(b.isStringConcat, Is.True);
+            Assert.That(b.type, Is.EqualTo(TinyType.@string));
         }
 
         [Test]
@@ -248,10 +248,10 @@ namespace Tiny.Compiler.Tests
             // Same as C#: 1 + 2 + "x" is "3x".
             CompileResult r = Method("out string o = \"\"\no = alloc 1 + 2 + \"x\"");
             AssertClean(r);
-            BinaryExpression b = (BinaryExpression)((Assignment)FirstCode(r)).Value;
-            BinaryExpression left = (BinaryExpression)b.Left;
-            Assert.That(left.IsStringConcat, Is.False);
-            Assert.That(left.Type, Is.EqualTo(TinyType.@int));
+            BinaryExpression b = (BinaryExpression)((Assignment)FirstCode(r)).value;
+            BinaryExpression left = (BinaryExpression)b.left;
+            Assert.That(left.isStringConcat, Is.False);
+            Assert.That(left.type, Is.EqualTo(TinyType.@int));
         }
 
         [Test]
@@ -319,10 +319,10 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("out float o = 0\nVector2 v = (5, 5.25)\nVector3 p = (1, 2, 3)\no = v.x + v.y\nif (p == (1, 2, 3))\n\to = 1");
             AssertClean(r);
-            VectorExpression v = (VectorExpression)((VariableDeclaration)FirstCode(r)).Initializer;
-            Assert.That(v.Type.name, Is.EqualTo("Vector2"));
-            Assert.That(v.Constructor.type.name, Is.EqualTo("Vector2"));
-            Assert.That(v.Elements[0].ConvertedType, Is.EqualTo(TinyType.@float));
+            VectorExpression v = (VectorExpression)((VariableDeclaration)FirstCode(r)).initializer;
+            Assert.That(v.type.name, Is.EqualTo("Vector2"));
+            Assert.That(v.constructor.type.name, Is.EqualTo("Vector2"));
+            Assert.That(v.elements[0].convertedType, Is.EqualTo(TinyType.@float));
         }
 
         [Test]
@@ -349,9 +349,9 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("in bool h = false\nout Vector2 o = (0, 0)\no = h ? (1, 2) : (3, 4)");
             AssertClean(r);
-            ConditionalExpression c = (ConditionalExpression)((Assignment)FirstCode(r)).Value;
-            Assert.That(c.Type.name, Is.EqualTo("Vector2"));
-            Assert.That(((VectorExpression)c.WhenTrue).Constructor, Is.Not.Null);
+            ConditionalExpression c = (ConditionalExpression)((Assignment)FirstCode(r)).value;
+            Assert.That(c.type.name, Is.EqualTo("Vector2"));
+            Assert.That(((VectorExpression)c.whenTrue).constructor, Is.Not.Null);
         }
 
         [Test]
@@ -377,9 +377,9 @@ namespace Tiny.Compiler.Tests
 
             r = Method("in Vector2 a = (1, 0)\nout Vector2 o = (0, 0)\no = -(a + (1, 2)) * 2\no += a", lang);
             AssertClean(r);
-            BinaryExpression bin = (BinaryExpression)((Assignment)FirstCode(r)).Value;
-            Assert.That(bin.OperatorFunction, Is.Not.Null);
-            Assert.That(bin.Type.name, Is.EqualTo("Vector2"));
+            BinaryExpression bin = (BinaryExpression)((Assignment)FirstCode(r)).value;
+            Assert.That(bin.operatorFunction, Is.Not.Null);
+            Assert.That(bin.type.name, Is.EqualTo("Vector2"));
 
             AssertSingleError(Method("in Vector2 a = (1, 0)\nout Vector2 o = (0, 0)\no = a - a", lang), "Operator '-' can't be applied to Vector2 and Vector2");
         }
@@ -391,14 +391,14 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("out int o = 0\no = Max(1, 2)");
             AssertClean(r);
-            CallExpression call = (CallExpression)((Assignment)FirstCode(r)).Value;
-            Assert.That(call.Function.returnType, Is.EqualTo(TinyType.@int));
+            CallExpression call = (CallExpression)((Assignment)FirstCode(r)).value;
+            Assert.That(call.function.returnType, Is.EqualTo(TinyType.@int));
 
             r = Method("out float o = 0\no = Max(1, 2.5) + Clamp(o, 0, 1) + Round(o, 2) + Abs(-3)");
             AssertClean(r);
-            call = (CallExpression)((BinaryExpression)((BinaryExpression)((BinaryExpression)((Assignment)FirstCode(r)).Value).Left).Left).Left;
-            Assert.That(call.Function.returnType, Is.EqualTo(TinyType.@float));
-            Assert.That(call.Arguments[0].ConvertedType, Is.EqualTo(TinyType.@float));
+            call = (CallExpression)((BinaryExpression)((BinaryExpression)((BinaryExpression)((Assignment)FirstCode(r)).value).left).left).left;
+            Assert.That(call.function.returnType, Is.EqualTo(TinyType.@float));
+            Assert.That(call.arguments[0].convertedType, Is.EqualTo(TinyType.@float));
         }
 
         [Test]
@@ -512,8 +512,8 @@ namespace Tiny.Compiler.Tests
             LanguageSchema lang = TestTinyLang_Combat();
             CompileOptions options = new()
             {
-                ExpectedInputs = new[] { lang.FindType("Vector2"), TinyType.@bool },
-                ExpectedOutputs = new[] { TinyType.@float },
+                expectedInputs = new[] { lang.FindType("Vector2"), TinyType.@bool },
+                expectedOutputs = new[] { TinyType.@float },
             };
             AssertClean(TinyCompiler.Compile("in Vector2 dir = (1, 0)\nin bool crit = false\nout float dmg = 0", lang, options));
 
@@ -535,8 +535,8 @@ namespace Tiny.Compiler.Tests
                 "Wrong signature variable: the 2nd input's type should be bool instead of Vector2",
             }));
 
-            options.ExpectedInputNames = new[] { "hitDir", null };
-            options.ExpectedOutputNames = new[] { "damage" };
+            options.expectedInputNames = new[] { "hitDir", null };
+            options.expectedOutputNames = new[] { "damage" };
             r = TinyCompiler.Compile("in int x = 0", lang, options);
             Assert.That(r.Errors.Select(e => e.Message), Is.EqualTo(new[]
             {
@@ -569,10 +569,10 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("in float a = 0\nfloat m = 2\nout float o = Max(0, a * m)");
             AssertClean(r);
-            HeaderRow row = r.Script.Header[1];
-            Assert.That(row.Default, Is.Null);
-            Assert.That(row.Computed, Is.Not.Null);
-            Assert.That(r.Script.Statements.Last(), Is.SameAs(row.Statement));
+            HeaderRow row = r.Script.header[1];
+            Assert.That(row.@default, Is.Null);
+            Assert.That(row.computed, Is.Not.Null);
+            Assert.That(r.Script.statements.Last(), Is.SameAs(row.statement));
             AssertSingleError(Method("out float o = m * 2\nfloat m = 2"), "used before it is declared");
             AssertSingleError(Method("out int o = alloc \"x\" + 1"), "Cannot convert string to int");
             AssertSingleError(Method("in float a = 1 + 2"), "default must be a literal");
@@ -626,10 +626,10 @@ namespace Tiny.Compiler.Tests
             AssertError(Method("prog = 1"), "'prog' is only for a TinyCoroutine");
             CompileResult r = Coroutine("task t = fork\n\tprog = wait seconds 1\ntask u = fork\n\twait seconds 1\nwait all t, u");
             AssertClean(r);
-            Assert.That(r.Script.UsesProgress, Is.False);
-            var forks = r.Script.Statements.OfType<Tiny.Compiler.VariableDeclaration>().Select(d => (Tiny.Compiler.ForkExpression)d.Initializer).ToList();
-            Assert.That(forks[0].UsesProgress, Is.True);
-            Assert.That(forks[1].UsesProgress, Is.False);
+            Assert.That(r.Script.usesProgress, Is.False);
+            var forks = r.Script.statements.OfType<Tiny.Compiler.VariableDeclaration>().Select(d => (Tiny.Compiler.ForkExpression)d.initializer).ToList();
+            Assert.That(forks[0].usesProgress, Is.True);
+            Assert.That(forks[1].usesProgress, Is.False);
         }
 
         [Test]
@@ -653,7 +653,7 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Coroutine("task t = fork wait seconds 5\nstop t");
             AssertClean(r);
-            Assert.That(((ForkExpression)((VariableDeclaration)r.Script.Statements[0]).Initializer).UsesProgress, Is.True);
+            Assert.That(((ForkExpression)((VariableDeclaration)r.Script.statements[0]).initializer).usesProgress, Is.True);
             AssertClean(Coroutine("link IDoor door\ntask t = fork wait until IsOpen(door)\nwait all t"));
             AssertSingleError(Coroutine("link IDoor door\ntask t = fork wait until IsOpen(door)\n\tlog \"open\"\nwait all t"), "'fork wait …' is a single line");
             AssertClean(Coroutine("in ISpawnPoint p\nin IEnemy e\nfork wait Spawn(p, e, 3, 1)"));
@@ -697,8 +697,8 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Coroutine("out int n = 0\nloop\n\tn++\n\twait Frame()");
             AssertClean(r);
-            var w = (WhileStatement)r.Script.Statements[1];
-            Assert.That(((LiteralExpression)w.Condition).Value, Is.EqualTo(true));
+            var w = (WhileStatement)r.Script.statements[1];
+            Assert.That(((LiteralExpression)w.condition).value, Is.EqualTo(true));
             AssertClean(Coroutine("task fx = fork loop\n\twait Frame()\nstop fx"));
             AssertError(Coroutine("int loop = 1"), "'loop' is a keyword");
             AssertError(Coroutine("loop\nwait Frame()"), "an indented block");
@@ -785,10 +785,10 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = Method("in float a = 1\nout float o = 0\no = a + time");
             AssertClean(r);
-            BinaryExpression b = (BinaryExpression)((Assignment)FirstCode(r)).Value;
-            Assert.That(((NameExpression)b.Left).Variable, Is.SameAs(r.Inputs[0]));
-            Assert.That(((NameExpression)b.Right).Global.name, Is.EqualTo("time"));
-            Assert.That(((Assignment)FirstCode(r)).Symbol, Is.SameAs(r.Outputs[0]));
+            BinaryExpression b = (BinaryExpression)((Assignment)FirstCode(r)).value;
+            Assert.That(((NameExpression)b.left).variable, Is.SameAs(r.Inputs[0]));
+            Assert.That(((NameExpression)b.right).global.name, Is.EqualTo("time"));
+            Assert.That(((Assignment)FirstCode(r)).symbol, Is.SameAs(r.Outputs[0]));
         }
 
         [Test]

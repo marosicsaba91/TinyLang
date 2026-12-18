@@ -27,15 +27,15 @@ namespace Tiny.Compiler
         public static SymbolIndex Build(Script script, LanguageSchema schema)
         {
             SymbolIndex index = new(schema);
-            foreach (HeaderRow row in script.Header)
+            foreach (HeaderRow row in script.header)
             {
-                index.Type(row.TypeName);
-                index.Add(row.Name?.Span ?? default, row.Symbol, true);
-                index.Expression(row.Default);
-                index.Expression(row.Computed);
+                index.Type(row.typeName);
+                index.Add(row.name?.span ?? default, row.symbol, true);
+                index.Expression(row.@default);
+                index.Expression(row.computed);
             }
 
-            index.Statements(script.Statements);
+            index.Statements(script.statements);
             index.References.Sort((a, b) => a.Span.Start.CompareTo(b.Span.Start));
             return index;
         }
@@ -73,18 +73,18 @@ namespace Tiny.Compiler
         void Type(NameToken name)
         {
             if (name == null) return;
-            int open = name.Text.IndexOf('<');
-            if (open >= 0 || name.Arguments != null)
+            int open = name.text.IndexOf('<');
+            if (open >= 0 || name.arguments != null)
             {
-                string kind = open < 0 ? name.Text : name.Text.Substring(0, open);
-                Add(new TextSpan(name.Span.Start, kind.Length, name.Span.Line, name.Span.Column), kind);
-                if (name.Arguments != null)
-                    foreach (NameToken a in name.Arguments)
+                string kind = open < 0 ? name.text : name.text.Substring(0, open);
+                Add(new TextSpan(name.span.Start, kind.Length, name.span.Line, name.span.Column), kind);
+                if (name.arguments != null)
+                    foreach (NameToken a in name.arguments)
                         Type(a);
                 return;
             }
 
-            Add(name.Span, _schema.FindType(name.Text));
+            Add(name.span, _schema.FindType(name.text));
         }
 
         void Statements(List<Statement> statements)
@@ -94,7 +94,7 @@ namespace Tiny.Compiler
 
         void Block(Block b)
         {
-            if (b != null) Statements(b.Statements);
+            if (b != null) Statements(b.statements);
         }
 
         void Statement(Statement s)
@@ -102,49 +102,49 @@ namespace Tiny.Compiler
             switch (s)
             {
                 case VariableDeclaration d:
-                    Type(d.TypeName);
-                    Add(d.Name?.Span ?? default, d.Symbol, true);
-                    Expression(d.Initializer);
-                    if (d.Compound != null) Expression(d.Compound.Value);
+                    Type(d.typeName);
+                    Add(d.name?.span ?? default, d.symbol, true);
+                    Expression(d.initializer);
+                    if (d.compound != null) Expression(d.compound.value);
                     break;
                 case Assignment a:
-                    Expression(a.Object);
-                    Expression(a.Index);
-                    if (a.Target != null && a.Index == null)
-                        Add(a.Target.Span, a.Object == null ? a.Symbol : a.Property);
-                    Expression(a.Value);
+                    Expression(a.@object);
+                    Expression(a.index);
+                    if (a.target != null && a.index == null)
+                        Add(a.target.span, a.@object == null ? a.symbol : a.property);
+                    Expression(a.value);
                     break;
                 case TupleAssignment t:
-                    Expression(t.Value);
-                    foreach (Assignment ta in t.Targets) Statement(ta);
+                    Expression(t.value);
+                    foreach (Assignment ta in t.targets) Statement(ta);
                     break;
                 case ExpressionStatement e:
-                    Expression(e.Expression);
+                    Expression(e.expression);
                     break;
                 case IfStatement i:
-                    foreach (IfBranch b in i.Branches)
+                    foreach (IfBranch b in i.branches)
                     {
-                        Expression(b.Condition);
-                        Block(b.Body);
+                        Expression(b.condition);
+                        Block(b.body);
                     }
 
-                    Block(i.Else);
+                    Block(i.@else);
                     break;
                 case WhileStatement w:
-                    Expression(w.Condition);
-                    Block(w.Body);
+                    Expression(w.condition);
+                    Block(w.body);
                     break;
                 case ForStatement f:
-                    if (f.Initializer != null) Statement(f.Initializer);
-                    if (f.KeyName != null) Add(f.KeyName.Span, f.KeySymbol, true);
-                    if (f.ValueName != null) Add(f.ValueName.Span, f.ValueSymbol, true);
-                    Expression(f.Collection);
-                    Expression(f.Condition);
-                    if (f.Step != null) Statement(f.Step);
-                    Block(f.Body);
+                    if (f.initializer != null) Statement(f.initializer);
+                    if (f.keyName != null) Add(f.keyName.span, f.keySymbol, true);
+                    if (f.valueName != null) Add(f.valueName.span, f.valueSymbol, true);
+                    Expression(f.collection);
+                    Expression(f.condition);
+                    if (f.step != null) Statement(f.step);
+                    Block(f.body);
                     break;
                 case StopStatement st:
-                    foreach (Expression t in st.Tasks) Expression(t);
+                    foreach (Expression t in st.tasks) Expression(t);
                     break;
             }
         }
@@ -154,54 +154,54 @@ namespace Tiny.Compiler
             switch (e)
             {
                 case NameExpression n:
-                    Add(n.Name.Span, (object)n.Variable ?? (object)n.Global ?? n.TypeName);
+                    Add(n.name.span, (object)n.variable ?? (object)n.global ?? n.typeName);
                     break;
                 case CallExpression c:
-                    if (c.IsMethod && c.Arguments.Count > 0) Expression(c.Arguments[0]);
-                    object called = (object)c.Function ?? c.Constructor;
-                    if (called == null && !c.IsMethod && _schema.FindFunctions(c.Name?.Text) is { Count: > 0 } candidates)
+                    if (c.isMethod && c.arguments.Count > 0) Expression(c.arguments[0]);
+                    object called = (object)c.function ?? c.constructor;
+                    if (called == null && !c.isMethod && _schema.FindFunctions(c.name?.text) is { Count: > 0 } candidates)
                         called = candidates;
-                    if (c.Name != null) Add(c.Name.Span, called);
-                    for (int i = c.IsMethod ? 1 : 0; i < c.Arguments.Count; i++) Expression(c.Arguments[i]);
+                    if (c.name != null) Add(c.name.span, called);
+                    for (int i = c.isMethod ? 1 : 0; i < c.arguments.Count; i++) Expression(c.arguments[i]);
                     break;
                 case MemberExpression m:
-                    Expression(m.Object);
-                    Add(m.Name.Span, m.Property);
+                    Expression(m.@object);
+                    Add(m.name.span, m.property);
                     break;
                 case UnaryExpression u:
-                    Type(u.CastTypeName);
-                    Expression(u.Operand);
+                    Type(u.castTypeName);
+                    Expression(u.operand);
                     break;
                 case BinaryExpression b:
-                    Expression(b.Left);
-                    Expression(b.Right);
+                    Expression(b.left);
+                    Expression(b.right);
                     break;
                 case ConditionalExpression c:
-                    Expression(c.Condition);
-                    Expression(c.WhenTrue);
-                    Expression(c.WhenFalse);
+                    Expression(c.condition);
+                    Expression(c.whenTrue);
+                    Expression(c.whenFalse);
                     break;
                 case VectorExpression v:
-                    foreach (Expression x in v.Elements) Expression(x);
+                    foreach (Expression x in v.elements) Expression(x);
                     break;
                 case PairExpression p:
-                    Expression(p.Key);
-                    Expression(p.Value);
+                    Expression(p.key);
+                    Expression(p.value);
                     break;
                 case CollectionExpression c:
-                    for (int i = 0; i < c.Elements.Count; i++)
+                    for (int i = 0; i < c.elements.Count; i++)
                     {
-                        if (c.Keys != null) Expression(c.Keys[i]);
-                        Expression(c.Elements[i]);
+                        if (c.keys != null) Expression(c.keys[i]);
+                        Expression(c.elements[i]);
                     }
 
                     break;
                 case IndexExpression x:
-                    Expression(x.Object);
-                    Expression(x.Index);
+                    Expression(x.@object);
+                    Expression(x.index);
                     break;
                 case ForkExpression f:
-                    Block(f.Body);
+                    Block(f.body);
                     break;
             }
         }

@@ -72,22 +72,22 @@ waveTime = time - startTime
         public void WaveScriptBindsTheExpectedTypes()
         {
             CompileResult r = Coroutine(WaveScript);
-            ForStatement forLoop = r.Script.Statements.OfType<ForStatement>().Single();
-            VariableDeclaration count = (VariableDeclaration)forLoop.Body.Statements[0];
-            Assert.That(count.Symbol.type, Is.EqualTo(TinyType.@int));
-            VariableDeclaration gap = (VariableDeclaration)forLoop.Body.Statements[1];
-            CallExpression max = (CallExpression)gap.Initializer;
-            Assert.That(max.Function.ToString(), Is.EqualTo("Max(float, float) → float"));
+            ForStatement forLoop = r.Script.statements.OfType<ForStatement>().Single();
+            VariableDeclaration count = (VariableDeclaration)forLoop.body.statements[0];
+            Assert.That(count.symbol.type, Is.EqualTo(TinyType.@int));
+            VariableDeclaration gap = (VariableDeclaration)forLoop.body.statements[1];
+            CallExpression max = (CallExpression)gap.initializer;
+            Assert.That(max.function.ToString(), Is.EqualTo("Max(float, float) → float"));
 
-            IfStatement ifStmt = forLoop.Body.Statements.OfType<IfStatement>().Single();
-            Assert.That(AstPrinter.Print(ifStmt.Branches[1].Condition), Is.EqualTo("(hardMode & ((wave % 2) == 0))"));
-            ExpressionStatement blocking = (ExpressionStatement)ifStmt.Branches[1].Body.Statements[0];
-            Assert.That(((CallExpression)blocking.Expression).Function.kind, Is.EqualTo(FunctionKind.Coroutine));
+            IfStatement ifStmt = forLoop.body.statements.OfType<IfStatement>().Single();
+            Assert.That(AstPrinter.Print(ifStmt.branches[1].condition), Is.EqualTo("(hardMode & ((wave % 2) == 0))"));
+            ExpressionStatement blocking = (ExpressionStatement)ifStmt.branches[1].body.statements[0];
+            Assert.That(((CallExpression)blocking.expression).function.kind, Is.EqualTo(FunctionKind.Coroutine));
 
             // wait seconds (wave < waveCount ? 3 : 0): an int argument converted to float
-            CallExpression wait = (CallExpression)((ExpressionStatement)forLoop.Body.Statements.Last()).Expression;
-            Assert.That(wait.Arguments[0].Type, Is.EqualTo(TinyType.@int));
-            Assert.That(wait.Arguments[0].ConvertedType, Is.EqualTo(TinyType.@float));
+            CallExpression wait = (CallExpression)((ExpressionStatement)forLoop.body.statements.Last()).expression;
+            Assert.That(wait.arguments[0].type, Is.EqualTo(TinyType.@int));
+            Assert.That(wait.arguments[0].convertedType, Is.EqualTo(TinyType.@float));
         }
 
         [Test]
@@ -124,9 +124,9 @@ if (damage > 40)
             LanguageSchema lang = TestTinyLang_Combat();
             CompileOptions options = new()
             {
-                Kind = ScriptKind.Method,
-                ExpectedInputs = new[] { lang.FindType("Vector2"), lang.FindType("IStats") },
-                ExpectedOutputs = new[] { TinyType.@float },
+                kind = ScriptKind.Method,
+                expectedInputs = new[] { lang.FindType("Vector2"), lang.FindType("IStats") },
+                expectedOutputs = new[] { TinyType.@float },
             };
             AssertClean(TinyCompiler.Compile(script, lang, options));
         }

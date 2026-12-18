@@ -150,14 +150,14 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void SettingALoopVariablesStateCountsAsUsingIt()
         {
-            CompileResult r = TinyCompiler.Compile("in list<Counter> counters\nfor (Counter c in counters)\n\tc = 0", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
+            CompileResult r = TinyCompiler.Compile("in list<Counter> counters\nfor (Counter c in counters)\n\tc = 0", TinyLang.Get<EventWaitLang>().Schema, new() { kind = ScriptKind.Coroutine });
             Assert.That(r.Diagnostics, Is.Empty);
         }
 
         [Test]
         public void AStateWithoutASetterCantBeAssigned()
         {
-            CompileResult r = TinyCompiler.Compile("link Gauge g\ng = 2", TinyLang.Get<EventWaitLang>().Schema, new() { Kind = ScriptKind.Coroutine });
+            CompileResult r = TinyCompiler.Compile("link Gauge g\ng = 2", TinyLang.Get<EventWaitLang>().Schema, new() { kind = ScriptKind.Coroutine });
             TestUtil.AssertSingleError(r, "'g' is a Gauge, and its value can't be set");
         }
 

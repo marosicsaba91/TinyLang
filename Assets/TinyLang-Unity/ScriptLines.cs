@@ -37,22 +37,22 @@ namespace Tiny
 		public ScriptLines(CompileResult result)
 		{
 			if (result == null) return;
-			Collect(result.Script.Statements);
-			foreach (HeaderRow row in result.Script.Header)
-				if (row.Symbol != null && !headers.ContainsKey(row.Span.Line))
-					headers[row.Span.Line] = row;
+			Collect(result.Script.statements);
+			foreach (HeaderRow row in result.Script.header)
+				if (row.symbol != null && !headers.ContainsKey(row.span.Line))
+					headers[row.span.Line] = row;
 
 			foreach (KeyValuePair<int, VariableDeclaration> kv in declarations)
 			{
 				VariableDeclaration d = kv.Value;
-				if (d.Symbol == null) continue;
-				string role = d.IsRef ? "link" : loops.Contains(d) ? "loop" : "";
-				rows.Add(new VariableRow { line = kv.Key, role = role, symbol = d.Symbol, declaration = d });
+				if (d.symbol == null) continue;
+				string role = d.isRef ? "link" : loops.Contains(d) ? "loop" : "";
+				rows.Add(new VariableRow { line = kv.Key, role = role, symbol = d.symbol, declaration = d });
 			}
 
 			foreach (KeyValuePair<int, HeaderRow> kv in headers)
 				if (!declarations.ContainsKey(kv.Key))
-					rows.Add(new VariableRow { line = kv.Key, role = kv.Value.IsOutput ? "out" : "in", symbol = kv.Value.Symbol, header = kv.Value });
+					rows.Add(new VariableRow { line = kv.Key, role = kv.Value.isOutput ? "out" : "in", symbol = kv.Value.symbol, header = kv.Value });
 			rows.Sort((a, b) => a.line.CompareTo(b.line));
 		}
 
@@ -66,26 +66,26 @@ namespace Tiny
 			switch (s)
 			{
 				case VariableDeclaration d:
-					declarations.TryAdd(d.Span.Line, d);
-					if (d.Initializer is ForkExpression f && f.Body != null) Collect(f.Body.Statements);
+					declarations.TryAdd(d.span.Line, d);
+					if (d.initializer is ForkExpression f && f.body != null) Collect(f.body.statements);
 					break;
 				case IfStatement i:
-					foreach (IfBranch b in i.Branches) Collect(b.Body.Statements);
-					if (i.Else != null) Collect(i.Else.Statements);
+					foreach (IfBranch b in i.branches) Collect(b.body.statements);
+					if (i.@else != null) Collect(i.@else.statements);
 					break;
 				case WhileStatement w:
-					Collect(w.Body.Statements);
+					Collect(w.body.statements);
 					break;
 				case ForStatement fo:
-					if (fo.Initializer is VariableDeclaration counter) loops.Add(counter);
-					if (fo.Initializer != null) Collect(fo.Initializer);
-					if (fo.Body != null) Collect(fo.Body.Statements);
+					if (fo.initializer is VariableDeclaration counter) loops.Add(counter);
+					if (fo.initializer != null) Collect(fo.initializer);
+					if (fo.body != null) Collect(fo.body.statements);
 					break;
-				case ExpressionStatement e when e.Expression is ForkExpression fe && fe.Body != null:
-					Collect(fe.Body.Statements);
+				case ExpressionStatement e when e.expression is ForkExpression fe && fe.body != null:
+					Collect(fe.body.statements);
 					break;
-				case Assignment a when a.Value is ForkExpression fa && fa.Body != null:
-					Collect(fa.Body.Statements);
+				case Assignment a when a.value is ForkExpression fa && fa.body != null:
+					Collect(fa.body.statements);
 					break;
 			}
 		}

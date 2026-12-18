@@ -50,11 +50,11 @@ namespace Tiny.Compiler.Tests
 
         public static CompileResult Method(string source, LanguageSchema lang = null) =>
             TinyCompiler.Compile(source, lang ?? TestTinyLang_Combat(), new()
-	            { Kind = ScriptKind.Method });
+	            { kind = ScriptKind.Method });
 
         public static CompileResult Coroutine(string source, LanguageSchema lang = null) =>
             TinyCompiler.Compile(source, lang ?? LevelLang(), new()
-	            { Kind = ScriptKind.Coroutine });
+	            { kind = ScriptKind.Coroutine });
 
         public static string Dump(CompileResult r) =>
             r.Diagnostics.Count == 0 ? "(no diagnostics)" : string.Join("\n", r.Diagnostics.Select(d => d.ToString()));

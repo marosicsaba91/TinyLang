@@ -168,7 +168,7 @@ namespace Tiny.Compiler.Tests
             CompiledScript script = CompileOk("in int a = 5\nout int o = 1\no = a", Lang());
             Execution run = new(script);
             run.Start(new object[] { 10 });
-            Assert.That(run.CurrentStatement.Span.Line, Is.EqualTo(1));
+            Assert.That(run.CurrentStatement.span.Line, Is.EqualTo(1));
             Assert.That(run.TryGetShownValue(script.inputs[0], out _), Is.False);
             run.Step(); // in int a
             Assert.That(run.GetValue(script.inputs[0]), Is.EqualTo(10));
@@ -358,7 +358,7 @@ namespace Tiny.Compiler.Tests
             List<object> values = new();
             while (run.Status == ExecutionStatus.Running)
             {
-                lines.Add(run.CurrentStatement.Span.Line);
+                lines.Add(run.CurrentStatement.span.Line);
                 values.Add(run.GetOutputs()[0]);
                 run.Step();
             }

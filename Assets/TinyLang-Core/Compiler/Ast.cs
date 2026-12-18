@@ -7,61 +7,61 @@ namespace Tiny.Compiler
 
     public abstract class Node
     {
-        public TextSpan Span;
+        public TextSpan span;
         /// <summary>Nesting height of this subtree, used to reject absurdly deep input before it can overflow the stack.</summary>
-        internal int Height = 1;
+        internal int height = 1;
     }
 
     public sealed class NameToken
     {
-        public readonly string Text;
-        public readonly TextSpan Span;
+        public readonly string text;
+        public readonly TextSpan span;
         /// <summary>A type name's type arguments: List&lt;int&gt;, Map&lt;string, float&gt;. Null for a plain name.</summary>
-        public readonly NameToken[] Arguments;
+        public readonly NameToken[] arguments;
 
         public NameToken(string text, TextSpan span, NameToken[] arguments = null)
         {
-            Text = text;
-            Span = span;
-            Arguments = arguments;
+            this.text = text;
+            this.span = span;
+            this.arguments = arguments;
         }
 
-        public override string ToString() => Text;
+        public override string ToString() => text;
     }
 
     public sealed class Script : Node
     {
-        public readonly List<HeaderRow> Header = new();
-        public readonly List<Statement> Statements = new();
+        public readonly List<HeaderRow> header = new();
+        public readonly List<Statement> statements = new();
 
         // Bound
         /// <summary>The built-in 'prog' variable (one value per flow at run time).</summary>
-        public VariableSymbol Progress;
+        public VariableSymbol progress;
         /// <summary>The main code (outside the fork blocks) uses 'prog'.</summary>
         /// <summary>A TinyEvent's built-in 'subscribers' (null in the other kinds).</summary>
-        public VariableSymbol Subscribers;
-        public bool UsesProgress;
+        public VariableSymbol subscribers;
+        public bool usesProgress;
     }
 
     /// <summary>in Vector2 hitDir = (1, 0)  or  out float damage = 0  or  out float damage = a * 2</summary>
     public sealed class HeaderRow : Node
     {
-        public bool IsOutput;
-        public NameToken TypeName;
-        public NameToken Name;
+        public bool isOutput;
+        public NameToken typeName;
+        public NameToken name;
         /// <summary>The literal value; null when the row has no "= value" or its value is computed.</summary>
-        public Expression Default;
+        public Expression @default;
         /// <summary>The value of an out row that is not a literal ("out float r = Max(0, a)"), computed when its line runs.</summary>
-        public Expression Computed;
+        public Expression computed;
         /// <summary>The row's line among the statements: running it gives the row its value.</summary>
-        public RowStatement Statement;
+        public RowStatement statement;
 
         // Bound
         /// <summary>The row's position among the in rows (or among the out rows): its place in the C# signature.</summary>
-        public int Index;
+        public int index;
 
         // Bound
-        public VariableSymbol Symbol;
+        public VariableSymbol symbol;
     }
 
     // ---- Statements -------------------------------------------------------------------------
@@ -73,7 +73,7 @@ namespace Tiny.Compiler
         /// again on every frame of the wait, the call giving the wait's progress (0..1), and once more,
         /// with 1, when it is over.
         /// </summary>
-        public CallExpression WaitCall;
+        public CallExpression waitCall;
     }
 
     /// <summary>
@@ -83,31 +83,31 @@ namespace Tiny.Compiler
     /// </summary>
     public sealed class RowStatement : Statement
     {
-        public HeaderRow Row;
+        public HeaderRow row;
     }
 
     public sealed class Block : Node
     {
-        public readonly List<Statement> Statements = new();
+        public readonly List<Statement> statements = new();
     }
 
     /// <summary>int count = 10 / link ILight lamp / task t = fork (block under it) / float f</summary>
     public sealed class VariableDeclaration : Statement
     {
-        public NameToken TypeName;
-        public NameToken Name;
-        /// <summary>Null when there is no initializer. May be a <see cref="ForkExpression"/>.</summary>
-        public Expression Initializer;
+        public NameToken typeName;
+        public NameToken name;
+        /// <summary>Null when there is no initializer. May it be a <see cref="ForkExpression"/>.</summary>
+        public Expression initializer;
         /// <summary>
         /// "int o += g" (also -=, *=, /=): declares, then works on the value the variable already holds
-        /// (kept from its last time in scope, or default(T)). Then <see cref="Initializer"/> is null.
+        /// (kept from its last time in scope, or default(T)). Then <see cref="initializer"/> is null.
         /// </summary>
-        public Assignment Compound;
+        public Assignment compound;
         /// <summary>"link Type name": its object is set in the Inspector (no initializer).</summary>
-        public bool IsRef;
+        public bool isRef;
 
         // Bound
-        public VariableSymbol Symbol;
+        public VariableSymbol symbol;
     }
 
     public enum AssignmentOperator
@@ -125,25 +125,25 @@ namespace Tiny.Compiler
     public sealed class Assignment : Statement
     {
         /// <summary>"v.x = 1": the object v (Target is then the property x); "list[i] = 1": the collection; null for a variable.</summary>
-        public Expression Object;
+        public Expression @object;
         /// <summary>"list[i] = 1" / "map[k] = 1": the index or key (Target is then the brackets).</summary>
-        public Expression Index;
-        public NameToken Target;
-        public AssignmentOperator Operator;
-        public TextSpan OperatorSpan;
+        public Expression index;
+        public NameToken target;
+        public AssignmentOperator @operator;
+        public TextSpan operatorSpan;
         /// <summary>May be a <see cref="ForkExpression"/> for plain '='.</summary>
-        public Expression Value;
+        public Expression value;
 
         // Bound
         /// <summary>The assigned variable; for a property of a value type, the variable its changed copy is stored back into.</summary>
-        public VariableSymbol Symbol;
-        public PropertySymbol Property;
+        public VariableSymbol symbol;
+        public PropertySymbol property;
         /// <summary>"turned = 0" on a state variable: sets the state's value property (Property), not the variable.</summary>
-        public bool SetsValue;
+        public bool setsValue;
         /// <summary>For compound assignments: the operator function when it is a registered operator, otherwise null.</summary>
-        public FunctionSymbol OperatorFunction;
+        public FunctionSymbol operatorFunction;
         /// <summary>For compound assignments: true when "+=" is string concatenation.</summary>
-        public bool IsStringConcat;
+        public bool isStringConcat;
     }
 
     /// <summary>
@@ -152,66 +152,65 @@ namespace Tiny.Compiler
     /// </summary>
     public sealed class TupleAssignment : Statement
     {
-        public readonly List<Assignment> Targets = new();
+        public readonly List<Assignment> targets = new();
         /// <summary>The number of parts in the parentheses (a part that can't take a value has no target).</summary>
-        public int Count;
-        public TextSpan OperatorSpan;
-        public Expression Value;
+        public int count;
+        public TextSpan operatorSpan;
+        public Expression value;
     }
 
-    /// <summary>The value at <see cref="Index"/> of a <see cref="TupleAssignment"/>'s result.</summary>
+    /// <summary>The value at <see cref="index"/> of a <see cref="TupleAssignment"/>'s result.</summary>
     public sealed class TupleItemExpression : Expression
     {
-        public int Index;
+        public int index;
     }
 
     /// <summary>A function call or a fork used as a whole statement.</summary>
     public sealed class ExpressionStatement : Statement
     {
-        public Expression Expression;
+        public Expression expression;
     }
 
     public sealed class IfBranch
     {
-        public Expression Condition;
-        public Block Body;
-        public TextSpan KeywordSpan;
+        public Expression condition;
+        public Block body;
+        public TextSpan keywordSpan;
     }
 
     /// <summary>if (…) / else if (…) / else, each with an indented block. The else-if chain is flat, not nested.</summary>
     public sealed class IfStatement : Statement
     {
-        public readonly List<IfBranch> Branches = new();
+        public readonly List<IfBranch> branches = new();
         /// <summary>Null when there is no final else.</summary>
-        public Block Else;
+        public Block @else;
     }
 
     /// <summary>while (…) with an indented block; 'loop' is the same with the condition true.</summary>
     public sealed class WhileStatement : Statement
     {
-        public Expression Condition;
-        public Block Body;
+        public Expression condition;
+        public Block body;
     }
 
     /// <summary>
     /// for (int i = 1; i &lt;= n; i++) and an indented block. Each of the three parts may be empty.
-    /// Or for (int x in list) / for (string k, float v in map): then <see cref="Collection"/> is set, the
-    /// initializer declares the item (the key), <see cref="Value"/> the map's value, and there is no condition or step.
+    /// Or for (int x in list) / for (string k, float v in map): then <see cref="collection"/> is set, the
     /// </summary>
     public sealed class ForStatement : Statement
     {
-        public Statement Initializer;
-        public Expression Condition;
-        public Statement Step;
-        public Block Body;
+        public Statement initializer;
+        public Expression condition;
+        public Statement step;
+        public Block body;
         /// <summary>The collection after 'in', or null for a counting loop.</summary>
-        public Expression Collection;
+        public Expression collection;
         /// <summary>
         /// for (pair&lt;K k, V v&gt; p in map) or for (K k, V v in map): read-only names for the pair's key and value
         /// (either may be null). The loop still declares one variable, the pair: in the second form it has no name of its own.
         /// </summary>
-        public NameToken KeyName, ValueName;
-        public VariableSymbol KeySymbol, ValueSymbol;
+        public NameToken keyName, valueName;
+        public VariableSymbol keySymbol, valueSymbol;
     }
 
     /// <summary>`return`: ends the whole run at once (its tasks too); the values stay.</summary>
@@ -223,7 +222,7 @@ namespace Tiny.Compiler
     /// <summary>`log value`: the value as text, to the language's Log (the Unity console). Text it has to make is marked alloc.</summary>
     public sealed class LogStatement : Statement
     {
-        public Expression Value;
+        public Expression value;
     }
 
     /// <summary>`break`: leaves the innermost loop (while, loop, for, for … in) at once.</summary>
@@ -239,8 +238,8 @@ namespace Tiny.Compiler
     public sealed class StopStatement : Statement
     {
         /// <summary>The tasks after 'stop'; empty for 'stop fork'.</summary>
-        public readonly List<Expression> Tasks = new();
-        public bool IsFork;
+        public readonly List<Expression> tasks = [];
+        public bool isFork;
     }
 
     /// <summary>Placeholder for a statement that could not be parsed.</summary>
@@ -251,15 +250,15 @@ namespace Tiny.Compiler
     public abstract class Expression : Node
     {
         /// <summary>The expression's own type, set by the type checker.</summary>
-        public TinyType Type;
+        public TinyType type;
         /// <summary>
         /// The type the value is implicitly converted to where it is used (int → float, task → bool,
-        /// vector literal → Vector2 ...). Equals <see cref="Type"/> when there is no conversion.
+        /// vector literal → Vector2 ...). Equals <see cref="type"/> when there is no conversion.
         /// </summary>
-        public TinyType ConvertedType;
+        public TinyType convertedType;
         /// <summary>"alloc" or "reuse" written before this expression (it covers all of it).</summary>
-        public AllocKind Alloc;
-        public TextSpan AllocSpan;
+        public AllocKind alloc;
+        public TextSpan allocSpan;
     }
 
     /// <summary>
@@ -283,87 +282,87 @@ namespace Tiny.Compiler
 
     public sealed class LiteralExpression : Expression
     {
-        public LiteralKind Kind;
+        public LiteralKind kind;
         /// <summary>int, float, bool or string.</summary>
-        public object Value;
+        public object value;
     }
 
     public sealed class NameExpression : Expression
     {
-        public NameToken Name;
+        public NameToken name;
 
         // Bound: exactly one of these is set when checking succeeds.
-        public VariableSymbol Variable;
-        public GlobalSymbol Global;
+        public VariableSymbol variable;
+        public GlobalSymbol global;
         /// <summary>Instead, the type in Element.Fire or Element.All(); it evaluates to null.</summary>
-        public TinyType TypeName;
+        public TinyType typeName;
     }
 
     public sealed class CallExpression : Expression
     {
-        public NameToken Name;
-        public readonly List<Expression> Arguments = new();
+        public NameToken name;
+        public readonly List<Expression> arguments = new();
         /// <summary>"v.Name(…)": the object v is the first argument.</summary>
-        public bool IsMethod;
+        public bool isMethod;
         /// <summary>"wait Name(…)", or a keyword form named by its keyword: until, all, any ("wait t" is all), change all / change any.</summary>
-        public bool IsWait;
+        public bool isWait;
 
         // Bound
-        public FunctionSymbol Function;
+        public FunctionSymbol function;
         /// <summary>A constructor call, Vector2(1, 2) or pair(k, v), instead of a function.</summary>
-        public ConstructorSymbol Constructor;
+        public ConstructorSymbol constructor;
     }
 
     /// <summary>v.x: a property of an object.</summary>
     public sealed class MemberExpression : Expression
     {
-        public Expression Object;
-        public NameToken Name;
+        public Expression @object;
+        public NameToken name;
 
         // Bound
-        public PropertySymbol Property;
+        public PropertySymbol property;
     }
 
     public sealed class UnaryExpression : Expression
     {
-        public UnaryOperator Operator;
-        public TextSpan OperatorSpan;
-        public Expression Operand;
+        public UnaryOperator @operator;
+        public TextSpan operatorSpan;
+        public Expression operand;
         /// <summary>The T of a cast (T) x.</summary>
-        public NameToken CastTypeName;
+        public NameToken castTypeName;
 
         // Bound: a registered operator or cast, or null for the built-in meaning.
-        public FunctionSymbol OperatorFunction;
+        public FunctionSymbol operatorFunction;
     }
 
     public sealed class BinaryExpression : Expression
     {
-        public BinaryOperator Operator;
-        public TextSpan OperatorSpan;
-        public Expression Left;
-        public Expression Right;
+        public BinaryOperator @operator;
+        public TextSpan operatorSpan;
+        public Expression left;
+        public Expression right;
 
         // Bound
         /// <summary>A registered operator, or null for the built-in meaning.</summary>
-        public FunctionSymbol OperatorFunction;
+        public FunctionSymbol operatorFunction;
         /// <summary>"+" with a string on either side.</summary>
-        public bool IsStringConcat;
+        public bool isStringConcat;
     }
 
     public sealed class ConditionalExpression : Expression
     {
-        public Expression Condition;
-        public Expression WhenTrue;
-        public Expression WhenFalse;
+        public Expression condition;
+        public Expression whenTrue;
+        public Expression whenFalse;
     }
 
     /// <summary>A vector literal (1, 2) or (1, 2, 3), typed from its target.</summary>
     public sealed class VectorExpression : Expression
     {
-        public readonly List<Expression> Elements = new();
+        public readonly List<Expression> elements = new();
 
         // Bound
-        public ConstructorSymbol Constructor;
+        public ConstructorSymbol constructor;
     }
 
     /// <summary>
@@ -372,8 +371,8 @@ namespace Tiny.Compiler
     /// </summary>
     public sealed class PairExpression : Expression
     {
-        public Expression Key;
-        public Expression Value;
+        public Expression key;
+        public Expression value;
     }
 
     /// <summary>
@@ -383,16 +382,16 @@ namespace Tiny.Compiler
     public sealed class CollectionExpression : Expression
     {
         /// <summary>The items, or a map's values.</summary>
-        public readonly List<Expression> Elements = new();
+        public readonly List<Expression> elements = new();
         /// <summary>A map's keys, one per element; null for a list or set literal.</summary>
-        public List<Expression> Keys;
+        public List<Expression> keys;
     }
 
     /// <summary>list[i] or map[key].</summary>
     public sealed class IndexExpression : Expression
     {
-        public Expression Object;
-        public Expression Index;
+        public Expression @object;
+        public Expression index;
     }
 
     /// <summary>
@@ -402,13 +401,13 @@ namespace Tiny.Compiler
     public sealed class ForkExpression : Expression
     {
         /// <summary>All of the forked code: for 'fork wait …' only that wait.</summary>
-        public Block Body;
+        public Block body;
         /// <summary>The wait of 'fork wait …', or null: the task's progress is that wait's.</summary>
-        public CallExpression Wait;
+        public CallExpression wait;
 
         // Bound
         /// <summary>The fork block uses 'prog' (its task's progress is that value).</summary>
-        public bool UsesProgress;
+        public bool usesProgress;
     }
 
     /// <summary>Placeholder for an expression that could not be parsed. Its type is the error type.</summary>

@@ -174,18 +174,18 @@ namespace Tiny.Runtime
                 object value;
                 if (inputs != null && i < inputs.Count && !ReferenceEquals(inputs[i], useDefault))
                 {
-                    if (!RuntimeValues.Fits(inputs[i], row.Symbol.type, out value))
-                        throw new TinyRuntimeException(row.Span,
-                            $"Input {i + 1} ('{row.Symbol.name}') must be {row.Symbol.type.name}, but got {Describe(inputs[i])}");
+                    if (!RuntimeValues.Fits(inputs[i], row.symbol.type, out value))
+                        throw new TinyRuntimeException(row.span,
+                            $"Input {i + 1} ('{row.symbol.name}') must be {row.symbol.type.name}, but got {Describe(inputs[i])}");
                 }
                 else
                 {
                     value = RowDefault(row);
                 }
                 _inputs[i] = value;
-                int s = Program.SlotOf(row.Symbol);
-                shared.Set(s, row.Symbol.type, value);
-                if (_shown.has[s]) _shown.Set(s, row.Symbol.type, value);
+                int s = Program.SlotOf(row.symbol);
+                shared.Set(s, row.symbol.type, value);
+                if (_shown.has[s]) _shown.Set(s, row.symbol.type, value);
             }
             if (inputs != null && inputs.Count > Program.inputRows.Count)
                 throw new TinyRuntimeException(new(0, 0, 1, 1),
@@ -264,7 +264,7 @@ namespace Tiny.Runtime
             if (!IsDebug || Breakpoints == null || Breakpoints.Count == 0) return false;
             Statement next = flow.CurrentStatement;
             if (next == null) return false;
-            int line = next.Span.Line;
+            int line = next.span.Line;
             if (line == flow.heldLine || !Breakpoints.Contains(line)) return false;
             flow.heldLine = line;
             BreakpointLine = line;
@@ -297,7 +297,7 @@ namespace Tiny.Runtime
 
         internal object RowDefault(HeaderRow row)
         {
-            if (row.Default == null) return RuntimeValues.Default(row.Symbol.type);
+            if (row.@default == null) return RuntimeValues.Default(row.symbol.type);
             return Program.rowDefaults[row](this);
         }
 
@@ -372,7 +372,7 @@ namespace Tiny.Runtime
             Statement at = flow.CurrentStatement;
             Current = flow;
             BreakpointLine = 0;
-            if (at != null) flow.heldLine = at.Span.Line;
+            if (at != null) flow.heldLine = at.span.Line;
             try
             {
                 ExecuteUnit(flow);
@@ -381,7 +381,7 @@ namespace Tiny.Runtime
             }
             catch (Exception e)
             {
-                Fail(e, at != null ? at.Span : new(0, 0, 1, 1));
+                Fail(e, at != null ? at.span : new(0, 0, 1, 1));
             }
             finally
             {
@@ -418,9 +418,9 @@ namespace Tiny.Runtime
         {
             if (count == Subscribers) return;
             Subscribers = count;
-            if (watchers.Count > 0 && Status == ExecutionStatus.Running && Program.script.Subscribers != null)
+            if (watchers.Count > 0 && Status == ExecutionStatus.Running && Program.script.subscribers != null)
             {
-                NotifyWritten(Program.script.Subscribers);
+                NotifyWritten(Program.script.subscribers);
                 Advance();
             }
         }
@@ -586,7 +586,7 @@ namespace Tiny.Runtime
                     Statement at = main.CurrentStatement;
                     Error = new(
                         $"Stopped after {options.maxSteps} statements without finishing. Is there an endless loop?",
-                        at != null ? at.Span : new(0, 0, 1, 1));
+                        at != null ? at.span : new(0, 0, 1, 1));
                     Status = ExecutionStatus.Failed;
                     break;
                 }
@@ -594,12 +594,12 @@ namespace Tiny.Runtime
                 if (Status != ExecutionStatus.Running) break;
                 if (main.Wait != null)
                 {
-                    Error = new("This script waits: only a TinyCoroutine can run it", main.Wait.Statement.Span);
+                    Error = new("This script waits: only a TinyCoroutine can run it", main.Wait.Statement.span);
                     Status = ExecutionStatus.Failed;
                 }
                 else if (_tasks.Count > 0)
                 {
-                    Error = new("This script forks: only a TinyCoroutine can run it", _tasks[0].ForkStatement.Span);
+                    Error = new("This script forks: only a TinyCoroutine can run it", _tasks[0].ForkStatement.span);
                     Status = ExecutionStatus.Failed;
                 }
             }

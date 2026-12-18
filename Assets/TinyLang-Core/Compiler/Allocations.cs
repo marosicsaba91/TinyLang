@@ -17,12 +17,12 @@ namespace Tiny.Compiler
         public static void Check(Script script, DiagnosticBag d)
         {
             var a = new Allocations(d);
-            foreach (HeaderRow row in script.Header)
+            foreach (HeaderRow row in script.header)
             {
-                a.Value(row.Default, false);
-                a.Value(row.Computed, false);
+                a.Value(row.@default, false);
+                a.Value(row.computed, false);
             }
-            a.Statements(script.Statements);
+            a.Statements(script.statements);
         }
 
         void Statements(List<Statement> statements)
@@ -32,7 +32,7 @@ namespace Tiny.Compiler
 
         void Block(Block b)
         {
-            if (b != null) Statements(b.Statements);
+            if (b != null) Statements(b.statements);
         }
 
         void Statement(Statement s)
@@ -40,63 +40,63 @@ namespace Tiny.Compiler
             switch (s)
             {
                 case VariableDeclaration d:
-                    if (d.Compound != null) Statement(d.Compound);
-                    else Value(d.Initializer, true);
+                    if (d.compound != null) Statement(d.compound);
+                    else Value(d.initializer, true);
                     break;
                 case Assignment a:
-                    Expr(a.Object, false);
-                    Expr(a.Index, false);
-                    if (a.IsStringConcat)
+                    Expr(a.@object, false);
+                    Expr(a.index, false);
+                    if (a.isStringConcat)
                     {
-                        bool marked = a.Value.Alloc == AllocKind.Alloc;
+                        bool marked = a.value.alloc == AllocKind.Alloc;
                         if (!marked)
-                            _d.Error(a.OperatorSpan, $"'+=' builds a new string on the heap: write 'alloc' before the value ({a.Target.Text} += alloc …)");
-                        Expr(a.Value, true, marked);
+                            _d.Error(a.operatorSpan, $"'+=' builds a new string on the heap: write 'alloc' before the value ({a.target.text} += alloc …)");
+                        Expr(a.value, true, marked);
                     }
-                    else Value(a.Value, a.Operator == AssignmentOperator.Assign && a.Object == null && a.Index == null);
+                    else Value(a.value, a.@operator == AssignmentOperator.Assign && a.@object == null && a.index == null);
                     break;
                 case TupleAssignment t:
-                    foreach (Assignment target in t.Targets)
+                    foreach (Assignment target in t.targets)
                     {
-                        Expr(target.Object, false);
-                        Expr(target.Index, false);
+                        Expr(target.@object, false);
+                        Expr(target.index, false);
                     }
-                    Expr(t.Value, false);
+                    Expr(t.value, false);
                     break;
-                case ExpressionStatement e: Expr(e.Expression, false); break;
+                case ExpressionStatement e: Expr(e.expression, false); break;
                 case IfStatement i:
-                    foreach (IfBranch b in i.Branches)
+                    foreach (IfBranch b in i.branches)
                     {
-                        Expr(b.Condition, false);
-                        Block(b.Body);
+                        Expr(b.condition, false);
+                        Block(b.body);
                     }
-                    Block(i.Else);
+                    Block(i.@else);
                     break;
                 case WhileStatement w:
-                    Expr(w.Condition, false);
-                    Block(w.Body);
+                    Expr(w.condition, false);
+                    Block(w.body);
                     break;
                 case ForStatement f:
-                    if (f.Initializer != null) Statement(f.Initializer);
-                    Expr(f.Condition, false);
-                    if (f.Step != null) Statement(f.Step);
-                    Expr(f.Collection, false);
-                    Block(f.Body);
+                    if (f.initializer != null) Statement(f.initializer);
+                    Expr(f.condition, false);
+                    if (f.step != null) Statement(f.step);
+                    Expr(f.collection, false);
+                    Block(f.body);
                     break;
                 case StopStatement st:
-                    foreach (Expression t in st.Tasks) Expr(t, false);
+                    foreach (Expression t in st.tasks) Expr(t, false);
                     break;
                 case LogStatement l:
-                    if (l.Value.Type == null || l.Value.Type.IsError || l.Value.Type == TinyType.@string)
-                        Expr(l.Value, false);
+                    if (l.value.type == null || l.value.type.IsError || l.value.type == TinyType.@string)
+                        Expr(l.value, false);
                     else
                     {
-                        bool marked = l.Value.Alloc == AllocKind.Alloc;
+                        bool marked = l.value.alloc == AllocKind.Alloc;
                         if (!marked)
                         {
-                            _d.Error(l.Value.Span, $"'log' turns this {l.Value.Type.name} into a new string on the heap: write 'alloc' before it (log alloc …)");
+                            _d.Error(l.value.span, $"'log' turns this {l.value.type.name} into a new string on the heap: write 'alloc' before it (log alloc …)");
                         }
-                        Expr(l.Value, true, true);
+                        Expr(l.value, true, true);
                     }
                     break;
             }
@@ -106,19 +106,19 @@ namespace Tiny.Compiler
         void Value(Expression e, bool refills)
         {
             if (e == null) return;
-            if (e.Alloc != AllocKind.Reuse)
+            if (e.alloc != AllocKind.Reuse)
             {
                 Expr(e, false);
                 return;
             }
             if (!refills)
-                _d.Error(e.AllocSpan, "'reuse' refills the collection a variable holds: it is the value of '=' or of a declaration of a variable");
+                _d.Error(e.allocSpan, "'reuse' refills the collection a variable holds: it is the value of '=' or of a declaration of a variable");
             else if (Site(e) == Kind.String)
-                _d.Error(e.AllocSpan, "A string can't be refilled: write 'alloc' to build a new one");
+                _d.Error(e.allocSpan, "A string can't be refilled: write 'alloc' to build a new one");
             else if (Site(e) == Kind.Object && Constructor(e).reset == null)
-                _d.Error(e.AllocSpan, $"'{e.ConvertedType.name}' has no reset registered from C#, so 'reuse' can't refill it: write 'alloc'");
+                _d.Error(e.allocSpan, $"'{e.convertedType.name}' has no reset registered from C#, so 'reuse' can't refill it: write 'alloc'");
             else if (Site(e) == Kind.None)
-                _d.Error(e.AllocSpan, "'reuse' refills a collection literal or a class object: this makes neither");
+                _d.Error(e.allocSpan, "'reuse' refills a collection literal or a class object: this makes neither");
             Children(e, false);
         }
 
@@ -128,15 +128,15 @@ namespace Tiny.Compiler
         {
             switch (e)
             {
-                case CollectionExpression c when c.ConvertedType != null && c.ConvertedType.IsCollection: return Kind.Collection;
-                case BinaryExpression b when b.IsStringConcat: return Kind.String;
-                case CallExpression c when c.Constructor?.type.kind == TypeKind.Reference: return Kind.Object;
-                case VectorExpression v when v.Constructor?.type.kind == TypeKind.Reference: return Kind.Object;
+                case CollectionExpression { convertedType.IsCollection: true }: return Kind.Collection;
+                case BinaryExpression { isStringConcat: true }: return Kind.String;
+                case CallExpression c when c.constructor?.type.kind == TypeKind.Reference: return Kind.Object;
+                case VectorExpression v when v.constructor?.type.kind == TypeKind.Reference: return Kind.Object;
                 default: return Kind.None;
             }
         }
 
-        static ConstructorSymbol Constructor(Expression e) => e is CallExpression c ? c.Constructor : ((VectorExpression)e).Constructor;
+        static ConstructorSymbol Constructor(Expression e) => e is CallExpression c ? c.constructor : ((VectorExpression)e).constructor;
 
         static string What(Kind k, Expression e)
         {
@@ -144,7 +144,7 @@ namespace Tiny.Compiler
             {
                 case Kind.Collection: return "This [ ] literal makes a new collection";
                 case Kind.String: return "This builds a new string";
-                default: return $"This makes a new {e.ConvertedType.name}";
+                default: return $"This makes a new {e.convertedType.name}";
             }
         }
 
@@ -152,16 +152,16 @@ namespace Tiny.Compiler
         bool Expr(Expression e, bool covered, bool markedByParent = false)
         {
             if (e == null) return false;
-            if (e.Alloc == AllocKind.Reuse)
-                _d.Error(e.AllocSpan, "'reuse' refills the collection a variable holds: it is the value of '=' or of a declaration of a variable");
-            bool marked = e.Alloc != AllocKind.None;
+            if (e.alloc == AllocKind.Reuse)
+                _d.Error(e.allocSpan, "'reuse' refills the collection a variable holds: it is the value of '=' or of a declaration of a variable");
+            bool marked = e.alloc != AllocKind.None;
             Kind own = Site(e);
             bool report = own != Kind.None && !covered && !marked;
             if (report)
-                _d.Error(e.Span, $"{What(own, e)} on the heap: write 'alloc' before it (or 'reuse' to refill a variable's own)");
+                _d.Error(e.span, $"{What(own, e)} on the heap: write 'alloc' before it (or 'reuse' to refill a variable's own)");
             bool inner = Children(e, covered || marked || report);
-            if (e.Alloc == AllocKind.Alloc && !covered && !markedByParent && own == Kind.None && !inner)
-                _d.Warning(e.AllocSpan, "Nothing here is made on the heap: 'alloc' isn't needed");
+            if (e.alloc == AllocKind.Alloc && !covered && !markedByParent && own == Kind.None && !inner)
+                _d.Warning(e.allocSpan, "Nothing here is made on the heap: 'alloc' isn't needed");
             return own != Kind.None || inner;
         }
 
@@ -171,38 +171,38 @@ namespace Tiny.Compiler
             switch (e)
             {
                 case CallExpression c:
-                    foreach (Expression a in c.Arguments) any |= Expr(a, covered);
+                    foreach (Expression a in c.arguments) any |= Expr(a, covered);
                     break;
-                case MemberExpression m: any = Expr(m.Object, covered); break;
-                case UnaryExpression u: any = Expr(u.Operand, covered); break;
+                case MemberExpression m: any = Expr(m.@object, covered); break;
+                case UnaryExpression u: any = Expr(u.operand, covered); break;
                 case BinaryExpression b:
-                    any = Expr(b.Left, covered);
-                    any |= Expr(b.Right, covered);
+                    any = Expr(b.left, covered);
+                    any |= Expr(b.right, covered);
                     break;
                 case ConditionalExpression c:
-                    any = Expr(c.Condition, covered);
-                    any |= Expr(c.WhenTrue, covered);
-                    any |= Expr(c.WhenFalse, covered);
+                    any = Expr(c.condition, covered);
+                    any |= Expr(c.whenTrue, covered);
+                    any |= Expr(c.whenFalse, covered);
                     break;
                 case VectorExpression v:
-                    foreach (Expression el in v.Elements) any |= Expr(el, covered);
+                    foreach (Expression el in v.elements) any |= Expr(el, covered);
                     break;
                 case PairExpression p:
-                    any = Expr(p.Key, covered);
-                    any |= Expr(p.Value, covered);
+                    any = Expr(p.key, covered);
+                    any |= Expr(p.value, covered);
                     break;
                 case CollectionExpression col:
-                    foreach (Expression el in col.Elements) any |= Expr(el, covered);
-                    if (col.Keys != null)
-                        foreach (Expression k in col.Keys) any |= Expr(k, covered);
+                    foreach (Expression el in col.elements) any |= Expr(el, covered);
+                    if (col.keys != null)
+                        foreach (Expression k in col.keys) any |= Expr(k, covered);
                     break;
                 case IndexExpression ix:
-                    any = Expr(ix.Object, covered);
-                    any |= Expr(ix.Index, covered);
+                    any = Expr(ix.@object, covered);
+                    any |= Expr(ix.index, covered);
                     break;
                 case ForkExpression f:
-                    Block(f.Body);
-                    if (f.Body == null) Expr(f.Wait, false);
+                    Block(f.body);
+                    if (f.body == null) Expr(f.wait, false);
                     break;
             }
             return any;

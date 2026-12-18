@@ -92,7 +92,7 @@ namespace Tiny.Runtime
         public virtual string Text => "";
 
         /// <summary>The wait in a task's status: "wait seconds 0.4/1.5 s".</summary>
-        public virtual string Describe() => Call == null ? "yield" : "wait " + Call.Function.name + "…";
+        public virtual string Describe() => Call == null ? "yield" : "wait " + Call.function.name + "…";
 
         /// <summary>Asks for a <see cref="Tick"/> on every tick of <see cref="Ticker"/>, until the wait is over.</summary>
         protected void StartTicking()
@@ -124,7 +124,7 @@ namespace Tiny.Runtime
         /// <summary>The run fails with this message, at the wait.</summary>
         protected void Fail(string message) => Fail(new TinyRuntimeException(Span, message));
 
-        internal TextSpan Span => Call != null ? Call.Name.Span : Statement != null ? Statement.Span : new(0, 0, 1, 1);
+        internal TextSpan Span => Call != null ? Call.name.span : Statement != null ? Statement.span : new(0, 0, 1, 1);
 
         internal void Fail(Exception e)
         {
@@ -260,7 +260,7 @@ namespace Tiny.Runtime
     {
         protected internal override void Begin() => StartTicking();
         protected internal override void Tick(float deltaTime) => Complete();
-        public override string Describe() => Call == null ? "yield" : "wait " + Call.Function.name;
+        public override string Describe() => Call == null ? "yield" : "wait " + Call.function.name;
     }
 
     /// <summary>
@@ -304,7 +304,7 @@ namespace Tiny.Runtime
                 _vars.Clear();
                 _sourceVars.Clear();
                 _tasks = _poll = false;
-                Walk(Call.Arguments[0]);
+                Walk(Call.arguments[0]);
             }
             if (begin && _poll) StartTicking();
             Unsubscribe();
@@ -369,51 +369,51 @@ namespace Tiny.Runtime
         void Walk(Expression e)
         {
             if (e == null) return;
-            if (e.ConvertedType != null && e.Type != null && e.ConvertedType != e.Type && e.Type.kind == TypeKind.Reference && !e.Type.isChanging)
+            if (e.convertedType != null && e.type != null && e.convertedType != e.type && e.type.kind == TypeKind.Reference && !e.type.isChanging)
                 _poll = true; // a host conversion that reads an object nobody hears change
             switch (e)
             {
                 case LiteralExpression _:
                     return;
                 case NameExpression n:
-                    if (n.Variable != null) Read(n.Variable);
-                    else if (n.Global != null) _poll = true;
+                    if (n.variable != null) Read(n.variable);
+                    else if (n.global != null) _poll = true;
                     return;
                 case CallExpression c:
-                    if (c.Function != null)
+                    if (c.function != null)
                     {
-                        if (c.Function.isIntrinsic && !c.IsMethod) _tasks = true; // IsRunning, Progress
-                        else if (!c.IsMethod || !Pure(c.Arguments[0].Type)) _poll = true;
+                        if (c.function.isIntrinsic && !c.isMethod) _tasks = true; // IsRunning, Progress
+                        else if (!c.isMethod || !Pure(c.arguments[0].type)) _poll = true;
                     }
-                    foreach (Expression a in c.Arguments) Walk(a);
+                    foreach (Expression a in c.arguments) Walk(a);
                     return;
                 case MemberExpression m:
-                    if (!Pure(m.Object.Type)) _poll = true;
-                    Walk(m.Object);
+                    if (!Pure(m.@object.type)) _poll = true;
+                    Walk(m.@object);
                     return;
                 case UnaryExpression u:
-                    Walk(u.Operand);
+                    Walk(u.operand);
                     return;
                 case BinaryExpression b:
-                    Walk(b.Left);
-                    Walk(b.Right);
+                    Walk(b.left);
+                    Walk(b.right);
                     return;
                 case ConditionalExpression c:
-                    Walk(c.Condition);
-                    Walk(c.WhenTrue);
-                    Walk(c.WhenFalse);
+                    Walk(c.condition);
+                    Walk(c.whenTrue);
+                    Walk(c.whenFalse);
                     return;
                 case VectorExpression v:
-                    foreach (Expression x in v.Elements) Walk(x);
+                    foreach (Expression x in v.elements) Walk(x);
                     return;
                 case PairExpression p:
-                    Walk(p.Key);
-                    Walk(p.Value);
+                    Walk(p.key);
+                    Walk(p.value);
                     return;
                 case CollectionExpression col:
-                    foreach (Expression x in col.Elements) Walk(x);
-                    if (col.Keys != null)
-                        foreach (Expression x in col.Keys) Walk(x);
+                    foreach (Expression x in col.elements) Walk(x);
+                    if (col.keys != null)
+                        foreach (Expression x in col.keys) Walk(x);
                     return;
                 default:
                     _poll = true;
@@ -534,7 +534,7 @@ namespace Tiny.Runtime
             _sources.Clear();
         }
 
-        public override string Describe() => "wait until " + Call.Function.name;
+        public override string Describe() => "wait until " + Call.function.name;
     }
 
     /// <summary>wait all / wait any: checked again whenever a task of the run ends.</summary>
@@ -678,7 +678,7 @@ namespace Tiny.Runtime
                 }
                 catch (Exception ex)
                 {
-                    throw new TinyRuntimeException(Span, $"'{Call.Function.name}' failed: {ex.GetType().Name}: {ex.Message}");
+                    throw new TinyRuntimeException(Span, $"'{Call.function.name}' failed: {ex.GetType().Name}: {ex.Message}");
                 }
                 if (!moved)
                 {
@@ -706,11 +706,11 @@ namespace Tiny.Runtime
                         return false;
                 }
             }
-            throw new TinyRuntimeException(Span, $"'{Call.Function.name}' never yields");
+            throw new TinyRuntimeException(Span, $"'{Call.function.name}' never yields");
         }
 
         public override float Progress => ReportedProgress;
-        public override string Text => Call.Function.name + "…";
+        public override string Text => Call.function.name + "…";
     }
 
     /// <summary>A wait function that gets a resume callback (AddWait with an Action last): over when the host calls it. A late call, after the run stopped, does nothing.</summary>
@@ -772,14 +772,14 @@ namespace Tiny.Runtime
                 case WaitKind.Change:
                 {
                     ChangeWait w = (ChangeWait)(reused ??= new ChangeWait());
-                    w.Restart(site.call.Function.name == Parser.changeAll, site.args.Length);
+                    w.Restart(site.call.function.name == Parser.changeAll, site.args.Length);
                     for (int i = 0; i < site.args.Length; i++) w.Values[i] = site.args[i](this);
                     return w;
                 }
                 case WaitKind.Join:
                 {
                     JoinWait w = (JoinWait)(reused ??= new JoinWait());
-                    w.all = site.call.Function.name == "all";
+                    w.all = site.call.function.name == "all";
                     w.tasks.Clear();
                     // all / any of a List<task>: the tasks the list holds when the wait starts.
                     if (site.args.Length == 1 && site.args[0](this) is List<TaskHandle> list)
@@ -801,9 +801,9 @@ namespace Tiny.Runtime
                     return w;
                 }
                 case WaitKind.Host:
-                    return site.host(this) ?? throw new TinyRuntimeException(site.call.Name.Span, $"'{site.call.Function.name}' gave no wait");
+                    return site.host(this) ?? throw new TinyRuntimeException(site.call.name.span, $"'{site.call.function.name}' gave no wait");
                 default:
-                    throw new TinyRuntimeException(site.call.Name.Span, $"'{site.call.Function.name}' has no implementation in this language");
+                    throw new TinyRuntimeException(site.call.name.span, $"'{site.call.function.name}' has no implementation in this language");
             }
         }
 
@@ -826,7 +826,7 @@ namespace Tiny.Runtime
             }
             catch (Exception e)
             {
-                Fail(e, w.Statement.Span);
+                Fail(e, w.Statement.span);
             }
             finally
             {

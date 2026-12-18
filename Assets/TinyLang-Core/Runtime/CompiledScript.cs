@@ -24,14 +24,14 @@ namespace Tiny.Runtime
 
         // Every variable has a fixed slot in the runs' value stores.
         readonly Dictionary<VariableSymbol, int> _slots = new();
-        readonly List<VariableSymbol> _slotSymbols = new();
-        internal VariableSymbol[] slotSymbols;
+        readonly List<VariableSymbol> _slotSymbols = [];
+        internal readonly VariableSymbol[] slotSymbols;
         /// <summary>The slots of the code's own variables (not the rows).</summary>
-        internal int[] localSlots;
+        internal readonly int[] localSlots;
         /// <summary>The slots of the block variables (scope depth above 0): what a fork copies.</summary>
-        internal int[] blockSlots;
-        internal int[] rowSlots;
-        internal HeaderRow[] rows;
+        internal readonly int[] blockSlots;
+        internal readonly int[] rowSlots;
+        internal readonly HeaderRow[] rows;
 
         internal BlockCode root;
         internal readonly Dictionary<Block, BlockCode> blocks = new();
@@ -49,11 +49,11 @@ namespace Tiny.Runtime
             this.kind = kind;
             inputs = result.Inputs;
             outputs = result.Outputs;
-            List<HeaderRow> inRows = new(), outRows = new(), all = new();
-            foreach (HeaderRow row in script.Header)
+            List<HeaderRow> inRows = [], outRows = [], all = [];
+            foreach (HeaderRow row in script.header)
             {
-                if (row.Symbol == null) continue;
-                (row.IsOutput ? outRows : inRows).Add(row);
+                if (row.symbol == null) continue;
+                (row.isOutput ? outRows : inRows).Add(row);
                 all.Add(row);
             }
             inputRows = inRows;
@@ -64,8 +64,8 @@ namespace Tiny.Runtime
             new ScriptCompiler(this).Compile();
             slotSymbols = [.. _slotSymbols];
             rowSlots = new int[rows.Length];
-            for (int i = 0; i < rows.Length; i++) rowSlots[i] = _slots[rows[i].Symbol];
-            List<int> locals = new(), deep = new();
+            for (int i = 0; i < rows.Length; i++) rowSlots[i] = _slots[rows[i].symbol];
+            List<int> locals = [], deep = [];
             for (int s = 0; s < slotSymbols.Length; s++)
             {
                 if (slotSymbols[s].kind == VariableKind.Local) locals.Add(s);
@@ -96,7 +96,7 @@ namespace Tiny.Runtime
         {
             options = options ?? new CompileOptions();
             result = TinyCompiler.Compile(source, language, options);
-            return result.Success ? new CompiledScript(result, language, options.Kind, source ?? "") : null;
+            return result.Success ? new CompiledScript(result, language, options.kind, source ?? "") : null;
         }
 
         public static CompiledScript Compile(string source, LanguageSchema language, CompileOptions options = null) =>
@@ -107,9 +107,9 @@ namespace Tiny.Runtime
         {
             if (result == null) throw new ArgumentNullException(nameof(result));
             if (!result.Success) throw new InvalidOperationException("A script with compile errors can't run");
-            return new(result, language, kind, null);
+            return new CompiledScript(result, language, kind, null);
         }
 
-        internal StatementCode CodeOf(Statement s) => statements.TryGetValue(s, out StatementCode c) ? c : null;
+        internal StatementCode CodeOf(Statement s) => statements.GetValueOrDefault(s);
     }
 }

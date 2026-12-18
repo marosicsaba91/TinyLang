@@ -52,7 +52,7 @@ namespace Tiny.Runtime
             if (language == null) throw new ArgumentNullException(nameof(language));
             if (variables == null) throw new ArgumentNullException(nameof(variables));
 
-            var compileOptions = new CompileOptions { Kind = ScriptKind.Method, WarnUnusedVariables = false };
+            var compileOptions = new CompileOptions { kind = ScriptKind.Method, warnUnusedVariables = false };
             CompiledScript script = CompiledScript.Compile(code, language, compileOptions, out CompileResult compiled);
             if (script == null)
                 throw new InvalidOperationException("TinyLang compile error:\n" + string.Join("\n", compiled.Errors));

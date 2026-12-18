@@ -29,8 +29,7 @@ namespace Tiny.Compiler
 
             foreach (Token t in tokens)
             {
-                bool genericOpen = t.kind == TokenKind.Less && prev is { kind: TokenKind.Identifier } &&
-                                   prev.text is "list" or "set" or "map" or "pair";
+                bool genericOpen = t.kind == TokenKind.Less && prev is { kind: TokenKind.Identifier, text: "list" or "set" or "map" or "pair" };
                 bool genericClose = t.kind == TokenKind.Greater && generics.Count > 0 && generics.Peek() == depth;
                 bool pairColon = false;
                 if (t.kind == TokenKind.Colon)
@@ -65,9 +64,10 @@ namespace Tiny.Compiler
         }
 
         static bool EndsValue(Token t) =>
-            t != null && t.kind is TokenKind.Identifier or TokenKind.IntLiteral or TokenKind.FloatLiteral or
-                TokenKind.StringLiteral or TokenKind.True or TokenKind.False or TokenKind.CloseParen or
-                TokenKind.CloseBracket;
+            t is { kind: TokenKind.Identifier or TokenKind.IntLiteral or TokenKind.FloatLiteral or
+	            TokenKind.StringLiteral or TokenKind.True or TokenKind.False or TokenKind.CloseParen or
+	            TokenKind.CloseBracket
+            };
 
         static bool NoSpaceAfter(Token t) => t.kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.Dot;
 

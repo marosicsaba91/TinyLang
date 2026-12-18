@@ -48,7 +48,7 @@ namespace Tiny.Compiler.Tests
         public static CompiledScript CompileOk(string source, LanguageSchema lang, ScriptKind kind = ScriptKind.Method)
         {
             CompiledScript script = CompiledScript.Compile(source, lang, new()
-	            { Kind = kind, WarnUnusedVariables = false }, out CompileResult r);
+	            { kind = kind, warnUnusedVariables = false }, out CompileResult r);
             Assert.That(script, Is.Not.Null, "Expected the script to compile:\n" + TestUtil.Dump(r));
             return script;
         }

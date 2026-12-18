@@ -197,13 +197,13 @@ namespace Tiny.Runtime
 
         public void Compile()
         {
-            Declare(_p.script.Statements, null);
-            foreach (HeaderRow row in _p.script.Header)
+            Declare(_p.script.statements, null);
+            foreach (HeaderRow row in _p.script.header)
             {
-                if (row.Symbol != null) _p.SlotOf(row.Symbol);
-                if (row.Default != null) _p.rowDefaults[row] = Obj(row.Default);
+                if (row.symbol != null) _p.SlotOf(row.symbol);
+                if (row.@default != null) _p.rowDefaults[row] = Obj(row.@default);
             }
-            _p.root = Block(null, _p.script.Statements);
+            _p.root = Block(null, _p.script.statements);
         }
 
         // ---- Where variables live -----------------------------------------------------------
@@ -218,34 +218,34 @@ namespace Tiny.Runtime
             switch (s)
             {
                 case VariableDeclaration d:
-                    if (d.Symbol != null) _rootOf[d.Symbol] = root;
-                    if (d.Initializer is ForkExpression df) DeclareFork(df);
+                    if (d.symbol != null) _rootOf[d.symbol] = root;
+                    if (d.initializer is ForkExpression df) DeclareFork(df);
                     break;
-                case Assignment a when a.Value is ForkExpression af:
+                case Assignment a when a.value is ForkExpression af:
                     DeclareFork(af);
                     break;
-                case ExpressionStatement e when e.Expression is ForkExpression ef:
+                case ExpressionStatement e when e.expression is ForkExpression ef:
                     DeclareFork(ef);
                     break;
                 case IfStatement i:
-                    foreach (IfBranch b in i.Branches) Declare(b.Body.Statements, root);
-                    if (i.Else != null) Declare(i.Else.Statements, root);
+                    foreach (IfBranch b in i.branches) Declare(b.body.statements, root);
+                    if (i.@else != null) Declare(i.@else.statements, root);
                     break;
                 case WhileStatement w:
-                    Declare(w.Body.Statements, root);
+                    Declare(w.body.statements, root);
                     break;
                 case ForStatement f:
-                    if (f.Initializer != null) Declare(f.Initializer, root);
-                    if (f.KeySymbol != null) _rootOf[f.KeySymbol] = root;
-                    if (f.ValueSymbol != null) _rootOf[f.ValueSymbol] = root;
-                    Declare(f.Body.Statements, root);
+                    if (f.initializer != null) Declare(f.initializer, root);
+                    if (f.keySymbol != null) _rootOf[f.keySymbol] = root;
+                    if (f.valueSymbol != null) _rootOf[f.valueSymbol] = root;
+                    Declare(f.body.statements, root);
                     break;
             }
         }
 
         void DeclareFork(ForkExpression fork)
         {
-            if (fork.Body != null) Declare(fork.Body.Statements, fork.Body);
+            if (fork.body != null) Declare(fork.body.statements, fork.body);
         }
 
         Storage StorageOf(VariableSymbol v)
@@ -267,7 +267,7 @@ namespace Tiny.Runtime
             if (block != null) _p.blocks[block] = code;
             List<VariableSymbol> locals = [];
             foreach (Statement s in statements)
-                if (s is VariableDeclaration d && d.Symbol != null) locals.Add(d.Symbol);
+                if (s is VariableDeclaration d && d.symbol != null) locals.Add(d.symbol);
             code.locals = [.. locals];
             code.slots = Slots(code.locals);
             code.code = new StatementCode[statements.Count];
@@ -290,14 +290,14 @@ namespace Tiny.Runtime
             {
                 case IfStatement i:
                     c.kind = StatementKind.If;
-                    c.conditions = new Func<X, bool>[i.Branches.Count];
-                    c.bodies = new BlockCode[i.Branches.Count];
-                    for (int k = 0; k < i.Branches.Count; k++)
+                    c.conditions = new Func<X, bool>[i.branches.Count];
+                    c.bodies = new BlockCode[i.branches.Count];
+                    for (int k = 0; k < i.branches.Count; k++)
                     {
-                        c.conditions[k] = Bool(i.Branches[k].Condition);
-                        c.bodies[k] = Block(i.Branches[k].Body, i.Branches[k].Body.Statements);
+                        c.conditions[k] = Bool(i.branches[k].condition);
+                        c.bodies[k] = Block(i.branches[k].body, i.branches[k].body.statements);
                     }
-                    if (i.Else != null) c.elseBody = Block(i.Else, i.Else.Statements);
+                    if (i.@else != null) c.elseBody = Block(i.@else, i.@else.statements);
                     break;
 
                 case WhileStatement w:
@@ -305,8 +305,8 @@ namespace Tiny.Runtime
                     c.frameId = _p.frameCount++;
                     c.locals = [];
                     c.slots = [];
-                    c.condition = Bool(w.Condition);
-                    c.body = Block(w.Body, w.Body.Statements);
+                    c.condition = Bool(w.condition);
+                    c.body = Block(w.body, w.body.statements);
                     break;
 
                 case ForStatement f:
@@ -330,39 +330,39 @@ namespace Tiny.Runtime
             c.kind = StatementKind.For;
             c.frameId = _p.frameCount++;
             List<VariableSymbol> locals = [];
-            if (f.Initializer is VariableDeclaration d && d.Symbol != null) locals.Add(d.Symbol);
-            if (f.KeySymbol != null) locals.Add(f.KeySymbol);
-            if (f.ValueSymbol != null) locals.Add(f.ValueSymbol);
+            if (f.initializer is VariableDeclaration d && d.symbol != null) locals.Add(d.symbol);
+            if (f.keySymbol != null) locals.Add(f.keySymbol);
+            if (f.valueSymbol != null) locals.Add(f.valueSymbol);
             c.locals = [.. locals];
             c.slots = Slots(c.locals);
-            if (f.Collection != null)
+            if (f.collection != null)
             {
-                VariableSymbol item = ((VariableDeclaration)f.Initializer).Symbol;
-                _p.statements[f.Initializer] = new StatementCode { statement = f.Initializer, kind = StatementKind.Skip };
-                c.collection = Obj(f.Collection);
+                VariableSymbol item = ((VariableDeclaration)f.initializer).symbol;
+                _p.statements[f.initializer] = new StatementCode { statement = f.initializer, kind = StatementKind.Skip };
+                c.collection = Obj(f.collection);
                 c.readItem = VarOf(item).Obj();
                 c.newItems = ForItemsOf(f, item);
             }
             else
             {
-                if (f.Initializer != null) c.init = Statement(f.Initializer);
-                if (f.Condition != null) c.condition = Bool(f.Condition);
-                if (f.Step != null) c.step = Statement(f.Step);
+                if (f.initializer != null) c.init = Statement(f.initializer);
+                if (f.condition != null) c.condition = Bool(f.condition);
+                if (f.step != null) c.step = Statement(f.step);
             }
-            c.body = Block(f.Body, f.Body.Statements);
+            c.body = Block(f.body, f.body.statements);
         }
 
         /// <summary>A loop's typed copy of its collection's items.</summary>
         Func<ForItems> ForItemsOf(ForStatement f, VariableSymbol item)
         {
-            TinyType type = f.Collection.Type;
+            TinyType type = f.collection.type;
             Type[] clr = Collections.ClrType(type).GetGenericArguments();
             if (type.kind == TypeKind.Map)
             {
                 bool pairs = item.type.kind == TypeKind.Pair;
-                VariableSymbol keyVar = pairs ? f.KeySymbol : item;
+                VariableSymbol keyVar = pairs ? f.keySymbol : item;
                 object key = keyVar == null ? null : WriterOf(keyVar, clr[0]);
-                object value = pairs && f.ValueSymbol != null ? WriterOf(f.ValueSymbol, clr[1]) : null;
+                object value = pairs && f.valueSymbol != null ? WriterOf(f.valueSymbol, clr[1]) : null;
                 // "for (K k, V v in map)": the pair has no name of its own ("(k, v)"), so it is never written.
                 object pair = pairs && item.IsRead && !item.name.StartsWith("(") ? WriterOf(item, Collections.ClrType(item.type)) : null;
                 Type map = typeof(ForMapItems<,>).MakeGenericType(clr);
@@ -378,12 +378,12 @@ namespace Tiny.Runtime
 
         Action<X> Simple(Statement s, StatementCode c)
         {
-            if (s is VariableDeclaration vd && vd.Initializer != null && !(vd.Initializer is ForkExpression)) c.initial = Obj(vd.Initializer);
-            if (s.WaitCall != null)
+            if (s is VariableDeclaration vd && vd.initializer != null && !(vd.initializer is ForkExpression)) c.initial = Obj(vd.initializer);
+            if (s.waitCall != null)
             {
                 // The wait starts, and the statement runs at once with its progress (0, or 1 when there is
                 // nothing to wait for); then again on every frame of the wait, and when it ends.
-                WaitSite site = Site(s, s.WaitCall);
+                WaitSite site = Site(s, s.waitCall);
                 Action<X> again = Rerun(s);
                 site.rerun = again;
                 c.wait = site;
@@ -393,7 +393,7 @@ namespace Tiny.Runtime
                     again(x);
                 };
             }
-            TextSpan span = s.Span;
+            TextSpan span = s.span;
             switch (s)
             {
                 case VariableDeclaration d:
@@ -403,13 +403,13 @@ namespace Tiny.Runtime
                 case TupleAssignment t:
                     return Tuple(t);
                 case ExpressionStatement e:
-                    return e.Expression is ForkExpression fork ? Fork(fork, s, null) : Effect(e.Expression);
+                    return e.expression is ForkExpression fork ? Fork(fork, s, null) : Effect(e.expression);
                 case RowStatement r:
-                    return Row(r.Row);
+                    return Row(r.row);
                 case InvokeStatement _:
                     return x => x.RaiseInvoked();
                 case LogStatement l:
-                    return Log(l.Value);
+                    return Log(l.value);
                 case ReturnStatement _:
                     return x => x.ReturnAll();
                 case BreakStatement _:
@@ -420,11 +420,11 @@ namespace Tiny.Runtime
                     };
                 case ContinueStatement _:
                     return x => x.LeaveToLoop(x.Current, span); // the loop's phase is Body: settling runs its step (for), then its condition
-                case StopStatement st when st.IsFork:
+                case StopStatement st when st.isFork:
                     return x => x.Current.Task.Stop();
                 case StopStatement st:
                 {
-                    Func<X, object>[] tasks = Objs(st.Tasks);
+                    Func<X, object>[] tasks = Objs(st.tasks);
                     return x =>
                     {
                         foreach (Func<X, object> t in tasks)
@@ -450,14 +450,14 @@ namespace Tiny.Runtime
             switch (s)
             {
                 case VariableDeclaration d:
-                    return VarOf(d.Symbol).Write(d.Initializer);
+                    return VarOf(d.symbol).Write(d.initializer);
                 case Assignment a:
                     return Assign(a);
-                case ExpressionStatement e when e.Expression != s.WaitCall:
-                    return Effect(e.Expression);
-                case ExpressionStatement e when _fork != null && _fork.Wait == e.Expression:
+                case ExpressionStatement e when e.expression != s.waitCall:
+                    return Effect(e.expression);
+                case ExpressionStatement e when _fork != null && _fork.wait == e.expression:
                     // "fork wait …": the task's progress is the wait's.
-                    return VarOf(_p.script.Progress).Write(e.Expression);
+                    return VarOf(_p.script.progress).Write(e.expression);
                 default:
                     return _ => { };
             }
@@ -465,27 +465,27 @@ namespace Tiny.Runtime
 
         Action<X> Declaration(VariableDeclaration d)
         {
-            VariableSymbol v = d.Symbol;
+            VariableSymbol v = d.symbol;
             Var r = VarOf(v);
-            if (d.Compound != null)
+            if (d.compound != null)
             {
                 // "int o += g": works on the value the slot holds (kept, set by hand, or default(T)).
                 Func<X, bool> has = r.Has();
                 Action<X, object> write = r.WriteBoxed();
-                Action<X> compound = Assign(d.Compound);
+                Action<X> compound = Assign(d.compound);
                 return x =>
                 {
                     if (!has(x)) write(x, RuntimeValues.Default(v.type));
                     compound(x);
                 };
             }
-            switch (d.Initializer)
+            switch (d.initializer)
             {
-                case null when d.IsRef:
+                case null when d.isRef:
                 {
                     Action<X, object> write = r.WriteBoxed();
                     string name = v.name;
-                    TextSpan span = d.Span;
+                    TextSpan span = d.span;
                     return x =>
                     {
                         x.refs.TryGetValue(name, out object value);
@@ -501,19 +501,19 @@ namespace Tiny.Runtime
                 case ForkExpression fork:
                     return Fork(fork, d, v);
                 default:
-                    return r.Write(d.Initializer);
+                    return r.Write(d.initializer);
             }
         }
 
         Action<X> Row(HeaderRow row)
         {
-            Action<X, object> write = VarOf(row.Symbol).WriteBoxed();
-            if (!row.IsOutput)
+            Action<X, object> write = VarOf(row.symbol).WriteBoxed();
+            if (!row.isOutput)
             {
-                int index = row.Index;
+                int index = row.index;
                 return x => write(x, index < x.InputCount ? x.InputAt(index) : x.RowDefault(row));
             }
-            if (row.Computed != null) return VarOf(row.Symbol).Write(row.Computed);
+            if (row.computed != null) return VarOf(row.symbol).Write(row.computed);
             return x => write(x, x.RowDefault(row));
         }
 
@@ -524,9 +524,9 @@ namespace Tiny.Runtime
             _p.forks[fork] = code;
             Block root = _root;
             ForkExpression outer = _fork;
-            _root = fork.Body;
+            _root = fork.body;
             _fork = fork;
-            if (fork.Body != null) code.body = Block(fork.Body, fork.Body.Statements);
+            if (fork.body != null) code.body = Block(fork.body, fork.body.statements);
             _root = root;
             _fork = outer;
             if (v == null) return x => x.StartFork(code);
@@ -536,11 +536,11 @@ namespace Tiny.Runtime
 
         Action<X> Tuple(TupleAssignment t)
         {
-            Func<X, object> value = Obj(t.Value);
-            Action<X>[] targets = new Action<X>[t.Targets.Count];
-            for (int i = 0; i < targets.Length; i++) targets[i] = Assign(t.Targets[i]);
-            int count = t.Count;
-            TextSpan span = t.Value.Span;
+            Func<X, object> value = Obj(t.value);
+            Action<X>[] targets = new Action<X>[t.targets.Count];
+            for (int i = 0; i < targets.Length; i++) targets[i] = Assign(t.targets[i]);
+            int count = t.count;
+            TextSpan span = t.value.span;
             return x =>
             {
                 if (!(value(x) is object[] values) || values.Length != count)
@@ -561,7 +561,7 @@ namespace Tiny.Runtime
         /// <summary>An expression run for its effect: its value is dropped (unboxed).</summary>
         Action<X> Effect(Expression e)
         {
-            switch (e.Type.kind)
+            switch (e.type.kind)
             {
                 case TypeKind.Int:
                 {
@@ -590,9 +590,9 @@ namespace Tiny.Runtime
 
         Action<X> Assign(Assignment a)
         {
-            if (a.Value is ForkExpression fork) return Fork(fork, a, a.Symbol);
-            if (a.Index != null) return AssignIndex(a);
-            if (a.Property != null) return AssignProperty(a);
+            if (a.value is ForkExpression fork) return Fork(fork, a, a.symbol);
+            if (a.index != null) return AssignIndex(a);
+            if (a.property != null) return AssignProperty(a);
             return AssignVariable(a);
         }
 
@@ -612,16 +612,16 @@ namespace Tiny.Runtime
 
         Action<X> AssignVariable(Assignment a)
         {
-            VariableSymbol v = a.Symbol;
+            VariableSymbol v = a.symbol;
             Var r = VarOf(v);
-            if (a.Operator == AssignmentOperator.Assign) return r.Write(a.Value);
+            if (a.@operator == AssignmentOperator.Assign) return r.Write(a.value);
 
             TinyType type = v.type;
-            TextSpan span = a.OperatorSpan;
-            if (a.IsStringConcat)
+            TextSpan span = a.operatorSpan;
+            if (a.isStringConcat)
             {
                 Func<X, object> current = r.Obj();
-                Action<X, StringBuilder> right = Append(a.Value);
+                Action<X, StringBuilder> right = Append(a.value);
                 Action<X, object> write = r.WriteBoxed();
                 return x =>
                 {
@@ -631,21 +631,21 @@ namespace Tiny.Runtime
                     write(x, TextBuilder.Release(sb));
                 };
             }
-            if (a.OperatorFunction != null && type.kind == TypeKind.Value && ValueOps.Of(type) is ValueOps ops && a.OperatorFunction.returnType == type &&
+            if (a.operatorFunction != null && type.kind == TypeKind.Value && ValueOps.Of(type) is ValueOps ops && a.operatorFunction.returnType == type &&
                 ops.WriteCompound(this, r, a) is Action<X> typed)
                 return typed;
-            if (a.OperatorFunction != null)
+            if (a.operatorFunction != null)
             {
                 Func<X, object> current = r.Obj();
-                Func<X, object> call = HostObj(Call(a.OperatorFunction, span), new Args(this, [null, a.Value], [current, null]));
-                TinyType from = a.OperatorFunction.returnType;
+                Func<X, object> call = HostObj(Call(a.operatorFunction, span), new Args(this, [null, a.value], [current, null]));
+                TinyType from = a.operatorFunction.returnType;
                 Action<X, object> write = r.WriteBoxed();
                 return x => write(x, Converted(call(x), from, type));
             }
-            BinaryOperator op = Arithmetic(a.Operator);
-            if (type.kind == TypeKind.Int && Target(a.Value).kind == TypeKind.Int)
+            BinaryOperator op = Arithmetic(a.@operator);
+            if (type.kind == TypeKind.Int && Target(a.value).kind == TypeKind.Int)
             {
-                Func<X, int> right = Int(a.Value), current = r.Int();
+                Func<X, int> right = Int(a.value), current = r.Int();
                 return r.WriteInt(x =>
                 {
                     int rv = right(x);
@@ -653,7 +653,7 @@ namespace Tiny.Runtime
                 });
             }
             {
-                Func<X, float> right = Float(a.Value), current = r.Float();
+                Func<X, float> right = Float(a.value), current = r.Float();
                 Func<X, float> result = x =>
                 {
                     float rv = right(x);
@@ -670,24 +670,24 @@ namespace Tiny.Runtime
         internal Action<X> CompoundStruct<T>(Var r, Assignment a) where T : struct
         {
             Func<X, object> fallback = r.Obj();
-            Host h = Call(a.OperatorFunction, a.OperatorSpan);
-            Args args = new(this, [null, a.Value], [fallback, null], typed: [r.ReadStruct<T>(), null]);
+            Host h = Call(a.operatorFunction, a.operatorSpan);
+            Args args = new(this, [null, a.value], [fallback, null], typed: [r.ReadStruct<T>(), null]);
             return h.function?.Bind(args) is Func<X, T> f ? r.WriteStruct(Guard(f, h)) : null;
         }
 
         /// <summary>The new value of "o.p op= v" as one typed expression (o.p op v), or v for "="; null when it can't be typed.</summary>
         static Expression MemberValue(Assignment a, PropertySymbol p)
         {
-            if (a.Operator == AssignmentOperator.Assign) return a.Value;
-            if (a.OperatorFunction == null && p.type.kind is not (TypeKind.Int or TypeKind.Float)) return null;
-            var current = new MemberExpression { Object = a.Object, Name = a.Target, Property = p, Type = p.type, ConvertedType = p.type, Span = a.Span };
+            if (a.@operator == AssignmentOperator.Assign) return a.value;
+            if (a.operatorFunction == null && p.type.kind is not (TypeKind.Int or TypeKind.Float)) return null;
+            var current = new MemberExpression { @object = a.@object, name = a.target, property = p, type = p.type, convertedType = p.type, span = a.span };
             var changed = new BinaryExpression
             {
-                Operator = Arithmetic(a.Operator), OperatorSpan = a.OperatorSpan, Left = current, Right = a.Value,
-                OperatorFunction = a.OperatorFunction, Type = p.type, ConvertedType = p.type, Span = a.Span,
+                @operator = Arithmetic(a.@operator), operatorSpan = a.operatorSpan, left = current, right = a.value,
+                operatorFunction = a.operatorFunction, type = p.type, convertedType = p.type, span = a.span,
             };
-            if (a.Operator is AssignmentOperator.Increment or AssignmentOperator.Decrement)
-                changed.Right = new LiteralExpression { Kind = LiteralKind.Int, Value = 1, Type = TinyType.@int, ConvertedType = p.type, Span = a.OperatorSpan };
+            if (a.@operator is AssignmentOperator.Increment or AssignmentOperator.Decrement)
+                changed.right = new LiteralExpression { kind = LiteralKind.Int, value = 1, type = TinyType.@int, convertedType = p.type, span = a.operatorSpan };
             return changed;
         }
 
@@ -696,10 +696,10 @@ namespace Tiny.Runtime
 
         Func<X, object, object> Combine(Assignment a, TinyType type)
         {
-            TextSpan span = a.OperatorSpan;
-            if (a.IsStringConcat)
+            TextSpan span = a.operatorSpan;
+            if (a.isStringConcat)
             {
-                Action<X, StringBuilder> right = Append(a.Value);
+                Action<X, StringBuilder> right = Append(a.value);
                 return (x, current) =>
                 {
                     StringBuilder sb = TextBuilder.Rent();
@@ -708,16 +708,16 @@ namespace Tiny.Runtime
                     return TextBuilder.Release(sb);
                 };
             }
-            if (a.OperatorFunction != null)
+            if (a.operatorFunction != null)
             {
-                FunctionSymbol fn = a.OperatorFunction;
-                Func<X, object> right = Obj(a.Value);
+                FunctionSymbol fn = a.operatorFunction;
+                Func<X, object> right = Obj(a.value);
                 Host host = Call(fn, span);
                 return (x, current) => Converted(host.CallValues(current, right(x)), fn.returnType, type);
             }
-            BinaryOperator op = Arithmetic(a.Operator);
-            bool asInt = type.kind == TypeKind.Int && Target(a.Value).kind == TypeKind.Int;
-            Func<X, object> value = Obj(a.Value);
+            BinaryOperator op = Arithmetic(a.@operator);
+            bool asInt = type.kind == TypeKind.Int && Target(a.value).kind == TypeKind.Int;
+            Func<X, object> value = Obj(a.value);
             return (x, current) =>
             {
                 object rv = value(x);
@@ -731,32 +731,32 @@ namespace Tiny.Runtime
         /// <summary>v.p = value (a value type's changed copy goes back into its variable), or a compound assignment on it.</summary>
         Action<X> AssignProperty(Assignment a)
         {
-            PropertySymbol p = a.Property;
-            Var r = a.Symbol != null ? VarOf(a.Symbol) : null;
-            Func<X, object> obj = a.SetsValue ? r.Obj() : Obj(a.Object);
-            Action<X, object> writeBack = r != null && !a.SetsValue ? r.WriteBoxed() : null;
-            Host setter = Call(p.setter, a.Target.Span);
+            PropertySymbol p = a.property;
+            Var r = a.symbol != null ? VarOf(a.symbol) : null;
+            Func<X, object> obj = a.setsValue ? r.Obj() : Obj(a.@object);
+            Action<X, object> writeBack = r != null && !a.setsValue ? r.WriteBoxed() : null;
+            Host setter = Call(p.setter, a.target.span);
             // "v.x = 5" / "v.x += 1" on a struct variable: its setter gives the changed copy, written back into the slot's own box.
-            if (writeBack != null && a.Object is NameExpression && !a.IsStringConcat && r.Type.kind == TypeKind.Value &&
+            if (writeBack != null && a.@object is NameExpression && !a.isStringConcat && r.Type.kind == TypeKind.Value &&
                 r.Type.valueOps is ValueOps vops && MemberValue(a, p) is Expression newValue &&
-                vops.WriteMember(this, r, setter, a.Object, newValue) is Action<X> inPlace)
+                vops.WriteMember(this, r, setter, a.@object, newValue) is Action<X> inPlace)
                 return inPlace;
-            if (a.Operator == AssignmentOperator.Assign)
+            if (a.@operator == AssignmentOperator.Assign)
             {
-                Func<X, object> set = HostObj(setter, new Args(this, [null, a.Value], [obj, null]));
+                Func<X, object> set = HostObj(setter, new Args(this, [null, a.value], [obj, null]));
                 if (writeBack == null) return x => set(x);
                 return x => writeBack(x, set(x));
             }
-            if (writeBack == null && !a.SetsValue && a.Object is NameExpression && !a.IsStringConcat)
+            if (writeBack == null && !a.setsValue && a.@object is NameExpression && !a.isStringConcat)
             {
                 // "t.position += v": t.position + v as a typed expression, given to the typed setter (nothing boxed).
                 if (MemberValue(a, p) is Expression changed)
                 {
-                    Func<X, object> typed = HostObj(setter, new Args(this, [a.Object, changed]));
+                    Func<X, object> typed = HostObj(setter, new Args(this, [a.@object, changed]));
                     return x => typed(x);
                 }
             }
-            Host getter = Getter(p, a.Target.Span);
+            Host getter = Getter(p, a.target.span);
             Func<X, object, object> combine = Combine(a, p.type);
             return x =>
             {
@@ -769,29 +769,29 @@ namespace Tiny.Runtime
         /// <summary>list[i] = value (i must exist) or map[key] = value (the key must be there).</summary>
         Action<X> AssignIndex(Assignment a)
         {
-            TinyType type = a.Object.Type;
-            Func<X, object> collection = Obj(a.Object);
-            TextSpan span = a.Index.Span;
+            TinyType type = a.@object.type;
+            Func<X, object> collection = Obj(a.@object);
+            TextSpan span = a.index.span;
             if (type.kind == TypeKind.List)
             {
-                Func<X, int> index = Int(a.Index);
-                if (a.Operator == AssignmentOperator.Assign)
+                Func<X, int> index = Int(a.index);
+                if (a.@operator == AssignmentOperator.Assign)
                 {
                     switch (type.ElementType.kind)
                     {
                         case TypeKind.Int:
                         {
-                            Func<X, int> value = Int(a.Value);
+                            Func<X, int> value = Int(a.value);
                             return x => TypedList<int>.Set(collection(x), index(x), value(x), span);
                         }
                         case TypeKind.Float:
                         {
-                            Func<X, float> value = Float(a.Value);
+                            Func<X, float> value = Float(a.value);
                             return x => TypedList<float>.Set(collection(x), index(x), value(x), span);
                         }
                         case TypeKind.Bool:
                         {
-                            Func<X, bool> value = Bool(a.Value);
+                            Func<X, bool> value = Bool(a.value);
                             return x => TypedList<bool>.Set(collection(x), index(x), value(x), span);
                         }
                     }
@@ -799,14 +799,14 @@ namespace Tiny.Runtime
                 Func<X, object> boxedIndex = x => index(x);
                 return IndexAssign(a, collection, boxedIndex, type, span);
             }
-            return IndexAssign(a, collection, Obj(a.Index), type, span);
+            return IndexAssign(a, collection, Obj(a.index), type, span);
         }
 
         Action<X> IndexAssign(Assignment a, Func<X, object> collection, Func<X, object> index, TinyType type, TextSpan span)
         {
-            if (a.Operator == AssignmentOperator.Assign)
+            if (a.@operator == AssignmentOperator.Assign)
             {
-                Func<X, object> value = Obj(a.Value);
+                Func<X, object> value = Obj(a.value);
                 return x =>
                 {
                     object c = collection(x), i = index(x);
@@ -823,7 +823,7 @@ namespace Tiny.Runtime
 
         // ---- Conversions ----------------------------------------------------------------------
 
-        static TinyType Target(Expression e) => e.ConvertedType ?? e.Type;
+        static TinyType Target(Expression e) => e.convertedType ?? e.type;
 
         /// <summary>A value converted from one type to another, boxed (a compound assignment's result).</summary>
         static object Converted(object value, TinyType from, TinyType to)
@@ -840,7 +840,7 @@ namespace Tiny.Runtime
         /// <summary>The value converted to the type it is used as (e.ConvertedType), as the interpreter stores it.</summary>
         public Func<X, object> Obj(Expression e)
         {
-            TinyType from = e.Type, to = Target(e);
+            TinyType from = e.type, to = Target(e);
             switch (to.kind)
             {
                 case TypeKind.Int:
@@ -861,7 +861,7 @@ namespace Tiny.Runtime
             }
             if (from == to) return CoreObj(e);
             FunctionSymbol cast = from.FindCast(to, true);
-            if (cast != null) return HostObj(Call(cast, e.Span), new Args(this, [e], raw: true));
+            if (cast != null) return HostObj(Call(cast, e.span), new Args(this, [e], raw: true));
             return CoreObj(e); // vector literals are built as their target type already
         }
 
@@ -874,7 +874,7 @@ namespace Tiny.Runtime
 
         public Func<X, float> Float(Expression e)
         {
-            TinyType from = e.Type;
+            TinyType from = e.type;
             if (from.kind == TypeKind.Float) return CoreFloat(e);
             if (from.kind == TypeKind.Int)
             {
@@ -882,11 +882,11 @@ namespace Tiny.Runtime
                 return x => i(x);
             }
             FunctionSymbol cast = from.FindCast(TinyType.@float, true);
-            if (cast != null) return HostFloat(Call(cast, e.Span), new Args(this, [e], raw: true));
+            if (cast != null) return HostFloat(Call(cast, e.span), new Args(this, [e], raw: true));
             cast = from.FindCast(TinyType.@int, true);
             if (cast != null)
             {
-                Func<X, int> i = HostInt(Call(cast, e.Span), new Args(this, [e], raw: true));
+                Func<X, int> i = HostInt(Call(cast, e.span), new Args(this, [e], raw: true));
                 return x => i(x);
             }
             Func<X, object> o = CoreObj(e);
@@ -895,17 +895,17 @@ namespace Tiny.Runtime
 
         public Func<X, int> Int(Expression e)
         {
-            TinyType from = e.Type;
+            TinyType from = e.type;
             if (from.kind == TypeKind.Int) return CoreInt(e);
             FunctionSymbol cast = from.FindCast(TinyType.@int, true);
-            if (cast != null) return HostInt(Call(cast, e.Span), new Args(this, [e], raw: true));
+            if (cast != null) return HostInt(Call(cast, e.span), new Args(this, [e], raw: true));
             Func<X, object> o = CoreObj(e);
             return x => (int)o(x);
         }
 
         public Func<X, bool> Bool(Expression e)
         {
-            TinyType from = e.Type;
+            TinyType from = e.type;
             if (from.kind == TypeKind.Bool) return CoreBool(e);
             if (from.kind == TypeKind.Task)
             {
@@ -913,7 +913,7 @@ namespace Tiny.Runtime
                 return x => !(t(x) is TaskHandle h) || !h.IsRunning;
             }
             FunctionSymbol cast = from.FindCast(TinyType.@bool, true);
-            if (cast != null) return HostBool(Call(cast, e.Span), new Args(this, [e], raw: true));
+            if (cast != null) return HostBool(Call(cast, e.span), new Args(this, [e], raw: true));
             Func<X, object> o = CoreObj(e);
             return x => (bool)o(x);
         }
@@ -924,20 +924,20 @@ namespace Tiny.Runtime
             if (typeof(T) == typeof(float)) return (Func<X, T>)(object)Float(e);
             if (typeof(T) == typeof(int)) return (Func<X, T>)(object)Int(e);
             if (typeof(T) == typeof(bool)) return (Func<X, T>)(object)Bool(e);
-            if (!raw && e.ConvertedType == e.Type && HostTyped<T>(e) is Func<X, T> host) return host;
-            if (!raw && e.ConvertedType == e.Type && e is NameExpression { Variable: { } v } && v.type.kind is TypeKind.Value or TypeKind.Pair &&
+            if (!raw && e.convertedType == e.type && HostTyped<T>(e) is Func<X, T> host) return host;
+            if (!raw && e.convertedType == e.type && e is NameExpression { variable: { } v } && v.type.kind is TypeKind.Value or TypeKind.Pair &&
                 ValueOps.Of(v.type) is ValueOps ops && ops.type == typeof(T))
                 return VarOf(v).ReadStruct<T>();
-            if (!raw && e is PairExpression pe && ValueOps.Of(e.ConvertedType) is ValueOps pops && pops.type == typeof(T))
-                return (Func<X, T>)pops.MakePair(this, pe.Key, pe.Value);
-            if (!raw && e.ConvertedType == e.Type && PairPart(e) is Func<X, T> part) return part;
+            if (!raw && e is PairExpression pe && ValueOps.Of(e.convertedType) is ValueOps pops && pops.type == typeof(T))
+                return (Func<X, T>)pops.MakePair(this, pe.key, pe.value);
+            if (!raw && e.convertedType == e.type && PairPart(e) is Func<X, T> part) return part;
             return Unbox<T>(raw ? CoreObj(e) : Obj(e), lang);
         }
 
         /// <summary>p.key or p.value of a pair, typed (a Func&lt;X, K&gt; or Func&lt;X, V&gt;), or null.</summary>
         Delegate PairPart(Expression e) =>
-            e is MemberExpression { Property.getter.isIntrinsic: true } m && m.Object.Type.kind == TypeKind.Pair
-                ? ValueOps.Of(m.Object.Type).Part(this, m.Object, m.Property.name == "key")
+            e is MemberExpression { property.getter.isIntrinsic: true } m && m.@object.type.kind == TypeKind.Pair
+                ? ValueOps.Of(m.@object.type).Part(this, m.@object, m.property.name == "key")
                 : null;
 
         /// <summary>A host call, property, operator or constructor that gives a T itself: its value never boxed (a struct such as Vector3).</summary>
@@ -947,25 +947,25 @@ namespace Tiny.Runtime
             Args args;
             switch (e)
             {
-                case CallExpression c when c.Constructor != null:
-                    h = Constructor(c.Constructor, c.Name.Span);
-                    args = new Args(this, c.Arguments);
+                case CallExpression c when c.constructor != null:
+                    h = Constructor(c.constructor, c.name.span);
+                    args = new Args(this, c.arguments);
                     break;
-                case VectorExpression v when v.Constructor != null:
-                    h = Constructor(v.Constructor, v.Span);
-                    args = new Args(this, v.Elements);
+                case VectorExpression v when v.constructor != null:
+                    h = Constructor(v.constructor, v.span);
+                    args = new Args(this, v.elements);
                     break;
-                case CallExpression c when c.Function is { kind: FunctionKind.Normal, isIntrinsic: false }:
-                    h = Call(c.Function, c.Name.Span);
-                    args = new Args(this, c.Arguments);
+                case CallExpression c when c.function is { kind: FunctionKind.Normal, isIntrinsic: false }:
+                    h = Call(c.function, c.name.span);
+                    args = new Args(this, c.arguments);
                     break;
-                case MemberExpression m when m.Property is { getter.isIntrinsic: false }:
-                    h = Getter(m.Property, m.Name.Span);
-                    args = new Args(this, [m.Object]);
+                case MemberExpression m when m.property is { getter.isIntrinsic: false }:
+                    h = Getter(m.property, m.name.span);
+                    args = new Args(this, [m.@object]);
                     break;
-                case BinaryExpression b when b.OperatorFunction != null:
-                    h = Call(b.OperatorFunction, b.OperatorSpan);
-                    args = new Args(this, [b.Left, b.Right]);
+                case BinaryExpression b when b.operatorFunction != null:
+                    h = Call(b.operatorFunction, b.operatorSpan);
+                    args = new Args(this, [b.left, b.right]);
                     break;
                 default:
                     return null;
@@ -985,7 +985,7 @@ namespace Tiny.Runtime
 
         Func<X, object> CoreObj(Expression e)
         {
-            switch (e.Type.kind)
+            switch (e.type.kind)
             {
                 case TypeKind.Int:
                 {
@@ -1013,41 +1013,41 @@ namespace Tiny.Runtime
             {
                 case LiteralExpression lit:
                 {
-                    float v = RuntimeValues.ToFloat(lit.Value);
+                    float v = RuntimeValues.ToFloat(lit.value);
                     return _ => v;
                 }
-                case NameExpression n when n.Variable != null:
-                    return VarOf(n.Variable).Float();
-                case NameExpression n when n.Global != null:
-                    return HostFloat(Global(n.Global, n.Span), Args.None);
+                case NameExpression n when n.variable != null:
+                    return VarOf(n.variable).Float();
+                case NameExpression n when n.global != null:
+                    return HostFloat(Global(n.global, n.span), Args.None);
                 case CallExpression c:
-                    if (c.Function != null && c.Function.kind != FunctionKind.Normal) return WaitProgress(c);
-                    if (c.Function != null && c.Function.hostData == null && c.Function.isIntrinsic && !c.IsMethod && c.Function.name == "Progress")
+                    if (c.function != null && c.function.kind != FunctionKind.Normal) return WaitProgress(c);
+                    if (c.function != null && c.function.hostData == null && c.function.isIntrinsic && !c.isMethod && c.function.name == "Progress")
                     {
-                        Func<X, object> task = Obj(c.Arguments[0]);
+                        Func<X, object> task = Obj(c.arguments[0]);
                         return x => task(x) is TaskHandle t ? t.Progress : 1f;
                     }
-                    if (c.Function?.hostData is HostFunction) return HostFloat(Call(c.Function, c.Name.Span), new Args(this, c.Arguments));
+                    if (c.function?.hostData is HostFunction) return HostFloat(Call(c.function, c.name.span), new Args(this, c.arguments));
                     break;
                 case MemberExpression m when PairPart(m) is Func<X, float> part:
                     return part;
-                case MemberExpression m when !m.Property.getter.isIntrinsic:
-                    return HostFloat(Getter(m.Property, m.Name.Span), new Args(this, [m.Object]));
+                case MemberExpression m when !m.property.getter.isIntrinsic:
+                    return HostFloat(Getter(m.property, m.name.span), new Args(this, [m.@object]));
                 case UnaryExpression u:
-                    if (u.OperatorFunction != null) return HostFloat(Call(u.OperatorFunction, u.OperatorSpan), new Args(this, [u.Operand]));
-                    if (u.Operator == UnaryOperator.Negate)
+                    if (u.operatorFunction != null) return HostFloat(Call(u.operatorFunction, u.operatorSpan), new Args(this, [u.operand]));
+                    if (u.@operator == UnaryOperator.Negate)
                     {
-                        Func<X, float> f = Float(u.Operand);
+                        Func<X, float> f = Float(u.operand);
                         return x => -f(x);
                     }
-                    if (u.Operator == UnaryOperator.Cast) return Float(u.Operand);
+                    if (u.@operator == UnaryOperator.Cast) return Float(u.operand);
                     break;
-                case BinaryExpression b when b.OperatorFunction != null:
-                    return HostFloat(Call(b.OperatorFunction, b.OperatorSpan), new Args(this, [b.Left, b.Right]));
+                case BinaryExpression b when b.operatorFunction != null:
+                    return HostFloat(Call(b.operatorFunction, b.operatorSpan), new Args(this, [b.left, b.right]));
                 case BinaryExpression b:
                 {
-                    Func<X, float> l = Float(b.Left), r = Float(b.Right);
-                    switch (b.Operator)
+                    Func<X, float> l = Float(b.left), r = Float(b.right);
+                    switch (b.@operator)
                     {
                         case BinaryOperator.Add: return x => l(x) + r(x);
                         case BinaryOperator.Subtract: return x => l(x) - r(x);
@@ -1060,15 +1060,15 @@ namespace Tiny.Runtime
                 }
                 case ConditionalExpression c:
                 {
-                    Func<X, bool> cond = Bool(c.Condition);
-                    Func<X, float> a = Float(c.WhenTrue), b = Float(c.WhenFalse);
+                    Func<X, bool> cond = Bool(c.condition);
+                    Func<X, float> a = Float(c.whenTrue), b = Float(c.whenFalse);
                     return x => cond(x) ? a(x) : b(x);
                 }
-                case IndexExpression ix when ix.Object.Type.kind == TypeKind.List:
+                case IndexExpression ix when ix.@object.type.kind == TypeKind.List:
                 {
-                    Func<X, object> list = Obj(ix.Object);
-                    Func<X, int> index = Int(ix.Index);
-                    TextSpan span = ix.Index.Span;
+                    Func<X, object> list = Obj(ix.@object);
+                    Func<X, int> index = Int(ix.index);
+                    TextSpan span = ix.index.span;
                     return x => TypedList<float>.Get(list(x), index(x), span);
                 }
             }
@@ -1082,47 +1082,47 @@ namespace Tiny.Runtime
             {
                 case LiteralExpression lit:
                 {
-                    int v = (int)lit.Value;
+                    int v = (int)lit.value;
                     return _ => v;
                 }
-                case NameExpression n when n.Variable != null:
-                    return VarOf(n.Variable).Int();
-                case NameExpression n when n.Global != null:
-                    return HostInt(Global(n.Global, n.Span), Args.None);
-                case CallExpression c when c.Function?.hostData is HostFunction:
-                    return HostInt(Call(c.Function, c.Name.Span), new Args(this, c.Arguments));
-                case CallExpression c when c.Function != null && c.IsMethod && c.Function.isIntrinsic && c.Function.name == "IndexOf":
+                case NameExpression n when n.variable != null:
+                    return VarOf(n.variable).Int();
+                case NameExpression n when n.global != null:
+                    return HostInt(Global(n.global, n.span), Args.None);
+                case CallExpression c when c.function?.hostData is HostFunction:
+                    return HostInt(Call(c.function, c.name.span), new Args(this, c.arguments));
+                case CallExpression c when c.function != null && c.isMethod && c.function.isIntrinsic && c.function.name == "IndexOf":
                     return ListIndexOf(c);
                 case MemberExpression m when PairPart(m) is Func<X, int> part:
                     return part;
-                case MemberExpression m when m.Property.getter.isIntrinsic && m.Object.Type.kind != TypeKind.Pair:
+                case MemberExpression m when m.property.getter.isIntrinsic && m.@object.type.kind != TypeKind.Pair:
                 {
-                    Func<X, object> c = Obj(m.Object);
+                    Func<X, object> c = Obj(m.@object);
                     return x => Collections.Count(c(x));
                 }
-                case MemberExpression m when !m.Property.getter.isIntrinsic:
-                    return HostInt(Getter(m.Property, m.Name.Span), new Args(this, [m.Object]));
+                case MemberExpression m when !m.property.getter.isIntrinsic:
+                    return HostInt(Getter(m.property, m.name.span), new Args(this, [m.@object]));
                 case UnaryExpression u:
-                    if (u.OperatorFunction != null) return HostInt(Call(u.OperatorFunction, u.OperatorSpan), new Args(this, [u.Operand]));
-                    if (u.Operator == UnaryOperator.Negate)
+                    if (u.operatorFunction != null) return HostInt(Call(u.operatorFunction, u.operatorSpan), new Args(this, [u.operand]));
+                    if (u.@operator == UnaryOperator.Negate)
                     {
-                        Func<X, int> f = Int(u.Operand);
+                        Func<X, int> f = Int(u.operand);
                         return x => unchecked(-f(x));
                     }
-                    if (u.Operator == UnaryOperator.Cast)
+                    if (u.@operator == UnaryOperator.Cast)
                     {
-                        if (u.Operand.Type.kind == TypeKind.Int) return Int(u.Operand);
-                        Func<X, float> f = Float(u.Operand);
+                        if (u.operand.type.kind == TypeKind.Int) return Int(u.operand);
+                        Func<X, float> f = Float(u.operand);
                         return x => unchecked((int)f(x));
                     }
                     break;
-                case BinaryExpression b when b.OperatorFunction != null:
-                    return HostInt(Call(b.OperatorFunction, b.OperatorSpan), new Args(this, [b.Left, b.Right]));
+                case BinaryExpression b when b.operatorFunction != null:
+                    return HostInt(Call(b.operatorFunction, b.operatorSpan), new Args(this, [b.left, b.right]));
                 case BinaryExpression b:
                 {
-                    Func<X, int> l = Int(b.Left), r = Int(b.Right);
-                    BinaryOperator op = b.Operator;
-                    TextSpan span = b.OperatorSpan;
+                    Func<X, int> l = Int(b.left), r = Int(b.right);
+                    BinaryOperator op = b.@operator;
+                    TextSpan span = b.operatorSpan;
                     switch (op)
                     {
                         case BinaryOperator.Add: return x => unchecked(l(x) + r(x));
@@ -1133,15 +1133,15 @@ namespace Tiny.Runtime
                 }
                 case ConditionalExpression c:
                 {
-                    Func<X, bool> cond = Bool(c.Condition);
-                    Func<X, int> a = Int(c.WhenTrue), b = Int(c.WhenFalse);
+                    Func<X, bool> cond = Bool(c.condition);
+                    Func<X, int> a = Int(c.whenTrue), b = Int(c.whenFalse);
                     return x => cond(x) ? a(x) : b(x);
                 }
-                case IndexExpression ix when ix.Object.Type.kind == TypeKind.List:
+                case IndexExpression ix when ix.@object.type.kind == TypeKind.List:
                 {
-                    Func<X, object> list = Obj(ix.Object);
-                    Func<X, int> index = Int(ix.Index);
-                    TextSpan span = ix.Index.Span;
+                    Func<X, object> list = Obj(ix.@object);
+                    Func<X, int> index = Int(ix.index);
+                    TextSpan span = ix.index.span;
                     return x => TypedList<int>.Get(list(x), index(x), span);
                 }
             }
@@ -1155,49 +1155,49 @@ namespace Tiny.Runtime
             {
                 case LiteralExpression lit:
                 {
-                    bool v = (bool)lit.Value;
+                    bool v = (bool)lit.value;
                     return _ => v;
                 }
-                case NameExpression n when n.Variable != null:
-                    return VarOf(n.Variable).Bool();
-                case NameExpression n when n.Global != null:
-                    return HostBool(Global(n.Global, n.Span), Args.None);
+                case NameExpression n when n.variable != null:
+                    return VarOf(n.variable).Bool();
+                case NameExpression n when n.global != null:
+                    return HostBool(Global(n.global, n.span), Args.None);
                 case MemberExpression m when PairPart(m) is Func<X, bool> part:
                     return part;
-                case CallExpression c when c.Function?.hostData is HostFunction:
-                    return HostBool(Call(c.Function, c.Name.Span), new Args(this, c.Arguments));
-                case CallExpression c when c.Function != null && c.Function.isIntrinsic && !c.IsMethod && c.Function.name == "IsRunning":
+                case CallExpression c when c.function?.hostData is HostFunction:
+                    return HostBool(Call(c.function, c.name.span), new Args(this, c.arguments));
+                case CallExpression c when c.function != null && c.function.isIntrinsic && !c.isMethod && c.function.name == "IsRunning":
                 {
-                    Func<X, object> task = Obj(c.Arguments[0]);
+                    Func<X, object> task = Obj(c.arguments[0]);
                     return x => task(x) is TaskHandle t && t.IsRunning;
                 }
-                case CallExpression c when c.Function != null && c.IsMethod && c.Function.isIntrinsic && c.Function.name is "Contains" or "ContainsKey":
+                case CallExpression c when c.function != null && c.isMethod && c.function.isIntrinsic && c.function.name is "Contains" or "ContainsKey":
                     return Contains(c);
-                case MemberExpression m when !m.Property.getter.isIntrinsic:
-                    return HostBool(Getter(m.Property, m.Name.Span), new Args(this, [m.Object]));
+                case MemberExpression m when !m.property.getter.isIntrinsic:
+                    return HostBool(Getter(m.property, m.name.span), new Args(this, [m.@object]));
                 case UnaryExpression u:
-                    if (u.OperatorFunction != null) return HostBool(Call(u.OperatorFunction, u.OperatorSpan), new Args(this, [u.Operand]));
-                    if (u.Operator == UnaryOperator.Not)
+                    if (u.operatorFunction != null) return HostBool(Call(u.operatorFunction, u.operatorSpan), new Args(this, [u.operand]));
+                    if (u.@operator == UnaryOperator.Not)
                     {
-                        Func<X, bool> f = Bool(u.Operand);
+                        Func<X, bool> f = Bool(u.operand);
                         return x => !f(x);
                     }
                     break;
-                case BinaryExpression b when b.OperatorFunction != null:
-                    return HostBool(Call(b.OperatorFunction, b.OperatorSpan), new Args(this, [b.Left, b.Right]));
+                case BinaryExpression b when b.operatorFunction != null:
+                    return HostBool(Call(b.operatorFunction, b.operatorSpan), new Args(this, [b.left, b.right]));
                 case BinaryExpression b:
                     return Compare(b);
                 case ConditionalExpression c:
                 {
-                    Func<X, bool> cond = Bool(c.Condition);
-                    Func<X, bool> a = Bool(c.WhenTrue), b = Bool(c.WhenFalse);
+                    Func<X, bool> cond = Bool(c.condition);
+                    Func<X, bool> a = Bool(c.whenTrue), b = Bool(c.whenFalse);
                     return x => cond(x) ? a(x) : b(x);
                 }
-                case IndexExpression ix when ix.Object.Type.kind == TypeKind.List:
+                case IndexExpression ix when ix.@object.type.kind == TypeKind.List:
                 {
-                    Func<X, object> list = Obj(ix.Object);
-                    Func<X, int> index = Int(ix.Index);
-                    TextSpan span = ix.Index.Span;
+                    Func<X, object> list = Obj(ix.@object);
+                    Func<X, int> index = Int(ix.index);
+                    TextSpan span = ix.index.span;
                     return x => TypedList<bool>.Get(list(x), index(x), span);
                 }
             }
@@ -1207,44 +1207,44 @@ namespace Tiny.Runtime
 
         Func<X, bool> Compare(BinaryExpression b)
         {
-            BinaryOperator op = b.Operator;
+            BinaryOperator op = b.@operator;
             // & and | short-circuit, like C#'s && and ||.
             if (op == BinaryOperator.And)
             {
-                Func<X, bool> l = Bool(b.Left), r = Bool(b.Right);
+                Func<X, bool> l = Bool(b.left), r = Bool(b.right);
                 return x => l(x) && r(x);
             }
             if (op == BinaryOperator.Or)
             {
-                Func<X, bool> l = Bool(b.Left), r = Bool(b.Right);
+                Func<X, bool> l = Bool(b.left), r = Bool(b.right);
                 return x => l(x) || r(x);
             }
-            TypeKind lk = Target(b.Left).kind, rk = Target(b.Right).kind;
+            TypeKind lk = Target(b.left).kind, rk = Target(b.right).kind;
             bool numeric = lk is TypeKind.Int or TypeKind.Float && rk is TypeKind.Int or TypeKind.Float;
             if (op is BinaryOperator.Equal or BinaryOperator.NotEqual)
             {
                 bool equal = op == BinaryOperator.Equal;
                 if (lk == TypeKind.Int && rk == TypeKind.Int)
                 {
-                    Func<X, int> l = Int(b.Left), r = Int(b.Right);
+                    Func<X, int> l = Int(b.left), r = Int(b.right);
                     return equal ? x => l(x) == r(x) : x => l(x) != r(x);
                 }
                 if (numeric)
                 {
-                    Func<X, float> l = Float(b.Left), r = Float(b.Right);
+                    Func<X, float> l = Float(b.left), r = Float(b.right);
                     return equal ? x => l(x) == r(x) : x => l(x) != r(x); // NaN != NaN, like C#
                 }
                 if (lk == TypeKind.Bool && rk == TypeKind.Bool)
                 {
-                    Func<X, bool> l = Bool(b.Left), r = Bool(b.Right);
+                    Func<X, bool> l = Bool(b.left), r = Bool(b.right);
                     return equal ? x => l(x) == r(x) : x => l(x) != r(x);
                 }
-                Func<X, object> lo = Obj(b.Left), ro = Obj(b.Right);
+                Func<X, object> lo = Obj(b.left), ro = Obj(b.right);
                 return equal ? x => X.ValuesEqual(lo(x), ro(x)) : x => !X.ValuesEqual(lo(x), ro(x));
             }
             if (lk == TypeKind.Int && rk == TypeKind.Int)
             {
-                Func<X, int> l = Int(b.Left), r = Int(b.Right);
+                Func<X, int> l = Int(b.left), r = Int(b.right);
                 switch (op)
                 {
                     case BinaryOperator.Less: return x => l(x) < r(x);
@@ -1254,7 +1254,7 @@ namespace Tiny.Runtime
                 }
             }
             {
-                Func<X, float> l = Float(b.Left), r = Float(b.Right);
+                Func<X, float> l = Float(b.left), r = Float(b.right);
                 switch (op)
                 {
                     case BinaryOperator.Less: return x => l(x) < r(x);
@@ -1272,93 +1272,93 @@ namespace Tiny.Runtime
             {
                 case LiteralExpression lit:
                 {
-                    object v = lit.Value;
+                    object v = lit.value;
                     return _ => v;
                 }
 
                 case NameExpression n:
-                    if (n.Variable != null) return VarOf(n.Variable).Obj();
-                    if (n.Global != null) return HostObj(Global(n.Global, n.Span), Args.None);
-                    if (n.TypeName != null) return _ => null;
-                    return _ => throw new TinyRuntimeException(n.Span, $"'{n.Name.Text}' is not bound");
+                    if (n.variable != null) return VarOf(n.variable).Obj();
+                    if (n.global != null) return HostObj(Global(n.global, n.span), Args.None);
+                    if (n.typeName != null) return _ => null;
+                    return _ => throw new TinyRuntimeException(n.span, $"'{n.name.text}' is not bound");
 
                 case CallExpression call:
                     return CallObj(call);
 
                 case TupleItemExpression item:
                 {
-                    int index = item.Index;
+                    int index = item.index;
                     return x => x.tupleValues[index];
                 }
 
                 case MemberExpression m:
                 {
-                    PropertySymbol p = m.Property;
+                    PropertySymbol p = m.property;
                     if (p.getter.isIntrinsic)
                     {
-                        Func<X, object> o = Obj(m.Object);
-                        if (m.Object.Type.kind == TypeKind.Pair)
+                        Func<X, object> o = Obj(m.@object);
+                        if (m.@object.type.kind == TypeKind.Pair)
                             return p.name == "key" ? x => ((ITinyPair)o(x)).Key : x => ((ITinyPair)o(x)).Value;
                         return x => Collections.Count(o(x));
                     }
-                    return HostObj(Getter(p, m.Name.Span), new Args(this, [m.Object]));
+                    return HostObj(Getter(p, m.name.span), new Args(this, [m.@object]));
                 }
 
-                case UnaryExpression u when u.OperatorFunction != null:
-                    return HostObj(Call(u.OperatorFunction, u.OperatorSpan), new Args(this, [u.Operand]));
+                case UnaryExpression u when u.operatorFunction != null:
+                    return HostObj(Call(u.operatorFunction, u.operatorSpan), new Args(this, [u.operand]));
 
-                case BinaryExpression b when b.OperatorFunction != null:
-                    return HostObj(Call(b.OperatorFunction, b.OperatorSpan), new Args(this, [b.Left, b.Right]));
+                case BinaryExpression b when b.operatorFunction != null:
+                    return HostObj(Call(b.operatorFunction, b.operatorSpan), new Args(this, [b.left, b.right]));
 
-                case BinaryExpression b when b.IsStringConcat:
+                case BinaryExpression b when b.isStringConcat:
                     return Concat(b);
 
                 case ConditionalExpression c:
                 {
-                    Func<X, bool> cond = Bool(c.Condition);
-                    Func<X, object> a = Obj(c.WhenTrue), b = Obj(c.WhenFalse);
+                    Func<X, bool> cond = Bool(c.condition);
+                    Func<X, object> a = Obj(c.whenTrue), b = Obj(c.whenFalse);
                     return x => cond(x) ? a(x) : b(x);
                 }
 
-                case VectorExpression vec: return vec.Constructor == null 
-	                    ? _ => throw new TinyRuntimeException(vec.Span, "This vector literal has no type") 
-	                    : HostObj(Constructor(vec.Constructor, vec.Span), new Args(this, vec.Elements));
+                case VectorExpression vec: return vec.constructor == null 
+	                    ? _ => throw new TinyRuntimeException(vec.span, "This vector literal has no type") 
+	                    : HostObj(Constructor(vec.constructor, vec.span), new Args(this, vec.elements));
 
                 case CollectionExpression col:
                     return Build(col);
 
                 case PairExpression p:
-                    return ValueOps.Of(p.Type).MakePairBoxed(this, p.Key, p.Value);
+                    return ValueOps.Of(p.type).MakePairBoxed(this, p.key, p.value);
 
                 case IndexExpression ix:
                 {
-                    Func<X, object> c = Obj(ix.Object), i = Obj(ix.Index);
-                    TinyType type = ix.Object.Type;
-                    TextSpan span = ix.Index.Span;
+                    Func<X, object> c = Obj(ix.@object), i = Obj(ix.index);
+                    TinyType type = ix.@object.type;
+                    TextSpan span = ix.index.span;
                     return x => Collections.Get(c(x), i(x), type, span);
                 }
 
                 case ForkExpression fork:
-                    return _ => throw new TinyRuntimeException(fork.Span, "'fork' needs the coroutine runner, which this interpreter doesn't have yet");
+                    return _ => throw new TinyRuntimeException(fork.span, "'fork' needs the coroutine runner, which this interpreter doesn't have yet");
 
-                case UnaryExpression u when u.Operator == UnaryOperator.Cast && e.Type.kind is not (TypeKind.Int or TypeKind.Float or TypeKind.Bool):
-                    return Obj(u.Operand); // a cast to the type it already has
+                case UnaryExpression u when u.@operator == UnaryOperator.Cast && e.type.kind is not (TypeKind.Int or TypeKind.Float or TypeKind.Bool):
+                    return Obj(u.operand); // a cast to the type it already has
 
                 case UnaryExpression _:
                 case BinaryExpression _:
-                    if (e.Type.kind is TypeKind.Int or TypeKind.Float or TypeKind.Bool) return CoreObj(e);
-                    return _ => throw new TinyRuntimeException(e.Span, "This expression can't run");
+                    if (e.type.kind is TypeKind.Int or TypeKind.Float or TypeKind.Bool) return CoreObj(e);
+                    return _ => throw new TinyRuntimeException(e.span, "This expression can't run");
 
                 default:
-                    return _ => throw new TinyRuntimeException(e.Span, "This expression can't run");
+                    return _ => throw new TinyRuntimeException(e.span, "This expression can't run");
             }
         }
 
         Func<X, object> CallObj(CallExpression call)
         {
-            FunctionSymbol fn = call.Function;
-            if (fn == null && call.Constructor == null) return _ => throw new TinyRuntimeException(call.Span, $"'{call.Name.Text}' is not bound");
-            if (call.Constructor != null) return HostObj(Constructor(call.Constructor, call.Name.Span), new Args(this, call.Arguments));
+            FunctionSymbol fn = call.function;
+            if (fn == null && call.constructor == null) return _ => throw new TinyRuntimeException(call.span, $"'{call.name.text}' is not bound");
+            if (call.constructor != null) return HostObj(Constructor(call.constructor, call.name.span), new Args(this, call.arguments));
             if (fn.kind != FunctionKind.Normal)
             {
                 Func<X, float> p = WaitProgress(call);
@@ -1366,10 +1366,10 @@ namespace Tiny.Runtime
             }
             if (fn.hostData == null && fn.isIntrinsic)
             {
-                if (call.IsMethod) return CollectionCall(call);
+                if (call.isMethod) return CollectionCall(call);
                 if (fn.name == "IsRunning" || fn.name == "Progress") return CoreObj(call);
             }
-            return HostObj(Call(fn, call.Name.Span), new Args(this, call.Arguments));
+            return HostObj(Call(fn, call.name.span), new Args(this, call.arguments));
         }
 
         /// <summary>A wait gives its progress: the flow's wait while it goes on, 1 once it is over.</summary>
@@ -1382,8 +1382,8 @@ namespace Tiny.Runtime
         /// <summary>A new collection of the literal's (target) type, with its items in order; a repeated map key keeps the last value.</summary>
         Func<X, object> Build(CollectionExpression c)
         {
-            TinyType type = c.Type;
-            Action<X, object> fill = Fill(type, c.Elements, c.Keys, 0, FillMode.Reset, c.Span);
+            TinyType type = c.type;
+            Action<X, object> fill = Fill(type, c.elements, c.keys, 0, FillMode.Reset, c.span);
             return x =>
             {
                 object made = Collections.Create(type);
@@ -1397,8 +1397,8 @@ namespace Tiny.Runtime
             switch (value)
             {
                 case CollectionExpression col: return Reuse(v, col);
-                case CallExpression call when call.Constructor != null: return Reuse(v, call, call.Constructor, call.Arguments);
-                case VectorExpression vec when vec.Constructor != null: return Reuse(v, vec, vec.Constructor, vec.Elements);
+                case CallExpression call when call.constructor != null: return Reuse(v, call, call.constructor, call.arguments);
+                case VectorExpression vec when vec.constructor != null: return Reuse(v, vec, vec.constructor, vec.elements);
                 default: return null;
             }
         }
@@ -1406,8 +1406,8 @@ namespace Tiny.Runtime
         /// <summary>"v = reuse [1, 2]": the collection v holds, cleared and refilled; a new one while v holds none.</summary>
         Action<X> Reuse(VariableSymbol v, CollectionExpression c)
         {
-            TinyType type = c.Type;
-            Action<X, object> fill = Fill(type, c.Elements, c.Keys, 0, FillMode.Reset, c.Span);
+            TinyType type = c.type;
+            Action<X, object> fill = Fill(type, c.elements, c.keys, 0, FillMode.Reset, c.span);
             Var target = VarOf(v);
             Func<X, object> held = target.Obj();
             Action<X, object> write = target.WriteBoxed();
@@ -1433,12 +1433,12 @@ namespace Tiny.Runtime
         Action<X> Reuse(VariableSymbol v, Expression made, ConstructorSymbol ctor, List<Expression> args)
         {
             Func<X, object> create = Obj(made);
-            var self = new NameExpression { Name = new(v.name, made.Span), Variable = v, Type = v.type, ConvertedType = v.type, Span = made.Span };
+            var self = new NameExpression { name = new(v.name, made.span), variable = v, type = v.type, convertedType = v.type, span = made.span };
             List<Expression> all = [self, .. args];
             Host h = new()
             {
                 function = ctor.reset as HostFunction,
-                span = made.Span,
+                span = made.span,
                 missing = $"{ctor.type.name} has no reset",
                 failed = $"Resetting {ctor.type.name} failed: ",
             };
@@ -1506,8 +1506,8 @@ namespace Tiny.Runtime
                 }
                 else if (items[from + i] is PairExpression p)
                 {
-                    key[i] = Typed<TK>(p.Key);
-                    value[i] = Typed<TV>(p.Value);
+                    key[i] = Typed<TK>(p.key);
+                    value[i] = Typed<TV>(p.value);
                 }
                 else
                 {
@@ -1593,7 +1593,7 @@ namespace Tiny.Runtime
 
         Func<X, object> CollectionCall(CallExpression call)
         {
-            FunctionSymbol fn = call.Function;
+            FunctionSymbol fn = call.function;
             if (fn.name is "Contains" or "ContainsKey")
             {
                 Func<X, bool> f = Contains(call);
@@ -1604,9 +1604,9 @@ namespace Tiny.Runtime
                 Func<X, int> f = ListIndexOf(call);
                 return x => f(x);
             }
-            TinyType type = call.Arguments[0].Type;
-            Func<X, object> c = Obj(call.Arguments[0]);
-            TextSpan span = call.Name.Span;
+            TinyType type = call.arguments[0].type;
+            Func<X, object> c = Obj(call.arguments[0]);
+            TextSpan span = call.name.span;
             switch (fn.name)
             {
                 case "Add":
@@ -1614,7 +1614,7 @@ namespace Tiny.Runtime
                 case "Reset":
                 {
                     FillMode mode = fn.name == "Add" ? FillMode.Add : fn.name == "Merge" ? FillMode.Merge : FillMode.Reset;
-                    Action<X, object> fill = Fill(type, call.Arguments, null, 1, mode, span);
+                    Action<X, object> fill = Fill(type, call.arguments, null, 1, mode, span);
                     return x =>
                     {
                         fill(x, c(x));
@@ -1625,7 +1625,7 @@ namespace Tiny.Runtime
                 case "MergeAll":
                 {
                     Action<X, object, object> all = AddAll(type, fn.name == "MergeAll", span);
-                    Func<X, object> other = Obj(call.Arguments[1]);
+                    Func<X, object> other = Obj(call.arguments[1]);
                     return x =>
                     {
                         all(x, c(x), other(x));
@@ -1633,34 +1633,34 @@ namespace Tiny.Runtime
                     };
                 }
             }
-            Func<X, object> a = call.Arguments.Count > 1 ? Obj(call.Arguments[1]) : null;
-            Func<X, object> b = call.Arguments.Count > 2 ? Obj(call.Arguments[2]) : null;
+            Func<X, object> a = call.arguments.Count > 1 ? Obj(call.arguments[1]) : null;
+            Func<X, object> b = call.arguments.Count > 2 ? Obj(call.arguments[2]) : null;
             return x => Collections.Call(fn, c(x), a?.Invoke(x), b?.Invoke(x), span);
         }
 
         Func<X, bool> Contains(CallExpression call)
         {
-            TinyType type = call.Arguments[0].Type;
-            Func<X, object> c = Obj(call.Arguments[0]);
+            TinyType type = call.arguments[0].type;
+            Func<X, object> c = Obj(call.arguments[0]);
             if (type.kind == TypeKind.List && type.ElementType.kind == TypeKind.Int)
             {
-                Func<X, int> item = Int(call.Arguments[1]);
+                Func<X, int> item = Int(call.arguments[1]);
                 return x => ((List<int>)c(x)).Contains(item(x));
             }
-            Func<X, object> a = Obj(call.Arguments[1]);
+            Func<X, object> a = Obj(call.arguments[1]);
             return x => Collections.Contains(c(x), a(x));
         }
 
         Func<X, int> ListIndexOf(CallExpression call)
         {
-            TinyType type = call.Arguments[0].Type;
-            Func<X, object> c = Obj(call.Arguments[0]);
+            TinyType type = call.arguments[0].type;
+            Func<X, object> c = Obj(call.arguments[0]);
             if (type.ElementType.kind == TypeKind.Int)
             {
-                Func<X, int> item = Int(call.Arguments[1]);
+                Func<X, int> item = Int(call.arguments[1]);
                 return x => ((List<int>)c(x)).IndexOf(item(x));
             }
-            Func<X, object> a = Obj(call.Arguments[1]);
+            Func<X, object> a = Obj(call.arguments[1]);
             return x => ((IList)c(x)).IndexOf(a(x));
         }
 
@@ -1683,10 +1683,10 @@ namespace Tiny.Runtime
 
         static void Flatten(Expression e, List<Expression> parts)
         {
-            if (e is BinaryExpression b && b.IsStringConcat && b.OperatorFunction == null)
+            if (e is BinaryExpression b && b.isStringConcat && b.operatorFunction == null)
             {
-                Flatten(b.Left, parts);
-                Flatten(b.Right, parts);
+                Flatten(b.left, parts);
+                Flatten(b.right, parts);
             }
             else parts.Add(e);
         }
@@ -1696,7 +1696,7 @@ namespace Tiny.Runtime
         Action<X> Log(Expression value)
         {
             LanguageSchema schema = _p.language;
-            if (value.Type == TinyType.@string)
+            if (value.type == TinyType.@string)
             {
                 Func<X, object> s = Obj(value);
                 return x => schema.log?.Invoke((string)s(x) ?? "");
@@ -1732,7 +1732,7 @@ namespace Tiny.Runtime
                 }
                 case TypeKind.String:
                 {
-                    if (e is BinaryExpression b && b.IsStringConcat && b.OperatorFunction == null)
+                    if (e is BinaryExpression b && b.isStringConcat && b.operatorFunction == null)
                     {
                         List<Expression> parts = [];
                         Flatten(b, parts);
@@ -1918,16 +1918,16 @@ namespace Tiny.Runtime
         WaitSite Site(Statement s, CallExpression call)
         {
             WaitSite site = new() { id = _p.waitCount++, statement = s, call = call };
-            FunctionSymbol fn = call.Function;
+            FunctionSymbol fn = call.function;
             if (fn.isIntrinsic && fn.name == "until")
             {
                 site.kind = WaitKind.Until;
-                site.condition = Bool(call.Arguments[0]);
+                site.condition = Bool(call.arguments[0]);
             }
             else if (fn.hostData is HostFunction h)
             {
-                Host host = Call(fn, call.Name.Span);
-                Delegate bound = h.Bind(new Args(this, call.Arguments));
+                Host host = Call(fn, call.name.span);
+                Delegate bound = h.Bind(new Args(this, call.arguments));
                 if (fn.kind == FunctionKind.Coroutine)
                 {
                     site.kind = WaitKind.Routine;
@@ -1936,24 +1936,24 @@ namespace Tiny.Runtime
                 else
                 {
                     site.kind = h is IReusedWait ? WaitKind.Reused : WaitKind.Host;
-                    if (h is IReusedWait reused) site.restart = reused.BindRestart(new Args(this, call.Arguments));
+                    if (h is IReusedWait reused) site.restart = reused.BindRestart(new Args(this, call.arguments));
                     site.host = Guard((Func<X, TinyWait>)bound, host);
                 }
             }
             else if (fn.isIntrinsic && fn.name == "seconds")
             {
                 site.kind = WaitKind.Seconds;
-                site.seconds = Float(call.Arguments[0]);
+                site.seconds = Float(call.arguments[0]);
             }
             else if (fn.isIntrinsic && fn.name is Parser.changeAll or Parser.changeAny)
             {
                 site.kind = WaitKind.Change;
-                site.args = Objs(call.Arguments);
+                site.args = Objs(call.arguments);
             }
             else if (fn.isIntrinsic && fn.name is "all" or "any")
             {
                 site.kind = WaitKind.Join;
-                site.args = Objs(call.Arguments);
+                site.args = Objs(call.arguments);
             }
             return site;
         }
@@ -2056,7 +2056,7 @@ namespace Tiny.Runtime
 
             public Action<X> Write(Expression value)
             {
-                if (value.Alloc == AllocKind.Reuse && c.Reuse(v, value) is Action<X> reuse) return reuse;
+                if (value.alloc == AllocKind.Reuse && c.Reuse(v, value) is Action<X> reuse) return reuse;
                 switch (storage == Storage.Progress ? TypeKind.Float : v.type.kind)
                 {
                     case TypeKind.Int: return WriteInt(c.Int(value));
@@ -2066,7 +2066,7 @@ namespace Tiny.Runtime
                         return WriteInt(x => b(x) ? 1 : 0);
                     }
                     case TypeKind.Float: return WriteFloat(c.Float(value));
-                    case TypeKind.Value or TypeKind.Pair when ValueOps.Of(v.type) is ValueOps ops && value.ConvertedType == v.type:
+                    case TypeKind.Value or TypeKind.Pair when ValueOps.Of(v.type) is ValueOps ops && value.convertedType == v.type:
                         return ops.Write(c, this, value);
                     default:
                     {

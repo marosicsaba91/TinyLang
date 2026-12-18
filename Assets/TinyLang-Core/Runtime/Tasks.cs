@@ -56,7 +56,7 @@ namespace Tiny.Runtime
         public override float Progress => IsFinished ? 1 : Execution.Clamp01(flow.Progress);
 
         /// <summary>The fork block sets 'prog': the Inspector shows a bar for it.</summary>
-        public bool UsesProgress => Fork != null && Fork.UsesProgress;
+        public bool UsesProgress => Fork != null && Fork.usesProgress;
 
         public override void Stop()
         {
@@ -74,7 +74,7 @@ namespace Tiny.Runtime
             {
                 if (IsFinished) return name + ": done";
                 string text = name + ":";
-                bool steps = Fork.Body != null && Fork.Body.Statements.Count > 1 && flow.Frames.Count > 0;
+                bool steps = Fork.body != null && Fork.body.statements.Count > 1 && flow.Frames.Count > 0;
                 if (steps)
                 {
                     var root = (BlockFrame)flow.Frames[0];
@@ -141,7 +141,7 @@ namespace Tiny.Runtime
             Flow flow = _forkFlows[fork.id];
             // One pointer per fork block: a fork can't start again while its previous instance runs.
             if (flow?.Task != null && flow.Task.IsRunning)
-                throw new TinyRuntimeException(fork.statement.Span,
+                throw new TinyRuntimeException(fork.statement.span,
                     $"This fork is still running ('{flow.Task.name}'): wait for it or Stop it before it starts again, a fork runs only once at a time");
 
             Flow parent = Current;

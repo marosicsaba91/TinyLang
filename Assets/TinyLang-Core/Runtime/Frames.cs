@@ -91,7 +91,7 @@ namespace Tiny.Runtime
 
         internal void Reset()
         {
-            phase = loop.Initializer != null ? LoopPhase.Initializer : LoopPhase.Condition;
+            phase = loop.initializer != null ? LoopPhase.Initializer : LoopPhase.Condition;
             items?.Clear();
             hasItems = false;
             position = 0;
@@ -103,8 +103,8 @@ namespace Tiny.Runtime
             {
                 switch (phase)
                 {
-                    case LoopPhase.Initializer: return loop.Initializer;
-                    case LoopPhase.Step: return loop.Step;
+                    case LoopPhase.Initializer: return loop.initializer;
+                    case LoopPhase.Step: return loop.step;
                     default: return loop;
                 }
             }

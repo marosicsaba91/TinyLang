@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 
 namespace Tiny.Compiler
 {
@@ -21,7 +22,7 @@ namespace Tiny.Compiler
     public sealed class Parser
     {
         /// <summary>Maximum nesting of blocks and brackets, and maximum height of one expression tree.</summary>
-        public const int MaxDepth = 128;
+        public const int maxDepth = 128;
 
         readonly List<Token> _tokens;
         readonly DiagnosticBag _diagnostics;
@@ -35,14 +36,14 @@ namespace Tiny.Compiler
         /// <summary>The script being parsed: in / out rows found among the top-level lines go to its header.</summary>
         Script _script;
 
-        static readonly LanguageSchema BuiltInTypes = new();
+        static readonly LanguageSchema _builtInTypes = new();
         readonly LanguageSchema _schema;
 
         Parser(List<Token> tokens, DiagnosticBag diagnostics, LanguageSchema schema)
         {
             _tokens = tokens;
             _diagnostics = diagnostics;
-            _schema = schema ?? BuiltInTypes;
+            _schema = schema ?? _builtInTypes;
         }
 
         /// <summary>The schema tells casts from brackets: (Vector2) -v is a cast, (a) - b a subtraction.</summary>
@@ -88,7 +89,7 @@ namespace Tiny.Compiler
             if ((cur.kind == TokenKind.NewLine || cur.kind == TokenKind.EndOfFile || (cur.PrecededByNewLine && _pos > _statementStart)) && _pos > 0)
             {
                 Token prev = Previous;
-                return new(prev.span.End, 0, prev.span.Line, prev.span.Column + prev.span.Length);
+                return new TextSpan(prev.span.End, 0, prev.span.Line, prev.span.Column + prev.span.Length);
             }
             return cur.span;
         }
@@ -124,7 +125,7 @@ namespace Tiny.Compiler
 
         bool EnterDepth()
         {
-            if (_depth >= MaxDepth)
+            if (_depth >= maxDepth)
             {
                 if (!_tooDeep)
                 {
@@ -140,7 +141,7 @@ namespace Tiny.Compiler
 
         void SkipSeparators()
         {
-            while (Current.kind == TokenKind.NewLine || Current.kind == TokenKind.Semicolon) Next();
+            while (Current.kind is TokenKind.NewLine or TokenKind.Semicolon) Next();
         }
 
         void SkipNewLines()
@@ -151,8 +152,7 @@ namespace Tiny.Compiler
         bool AtStatementEnd => IsStatementEnd(Current.kind) || (Current.PrecededByNewLine && _pos > _statementStart);
 
         static bool IsStatementEnd(TokenKind k) =>
-            k == TokenKind.NewLine || k == TokenKind.Semicolon || k == TokenKind.EndOfFile ||
-            k == TokenKind.Indent || k == TokenKind.Dedent;
+            k is TokenKind.NewLine or TokenKind.Semicolon or TokenKind.EndOfFile or TokenKind.Indent or TokenKind.Dedent;
 
         /// <summary>The line ends and the next one is indented: a block follows.</summary>
         bool AtBlockStart => Current.kind == TokenKind.Indent ||
@@ -176,31 +176,31 @@ namespace Tiny.Compiler
         {
             int h = 0;
             foreach (Node c in children)
-                if (c != null && c.Height > h) h = c.Height;
-            node.Height = h + 1;
+                if (c != null && c.height > h) h = c.height;
+            node.height = h + 1;
             return node;
         }
 
         Expression CheckHeight(Expression e)
         {
-            if (e.Height <= MaxDepth) return e;
+            if (e.height <= maxDepth) return e;
             if (!_tooDeep)
             {
-                Error(e.Span, "This expression is too complex");
+                Error(e.span, "This expression is too complex");
                 _tooDeep = true;
             }
-            return new ErrorExpression { Span = e.Span };
+            return new ErrorExpression { span = e.span };
         }
 
         // ---- Script and header --------------------------------------------------------------
 
         Script ParseScript()
         {
-            var script = new Script();
+            Script script = new();
             _script = script;
             Token first = Current;
-            ParseStatements(script.Statements, false);
-            script.Span = TextSpan.Cover(first.span, Current.span);
+            ParseStatements(script.statements, false);
+            script.span = TextSpan.Cover(first.span, Current.span);
             return script;
         }
 
@@ -223,10 +223,10 @@ namespace Tiny.Compiler
             }
             return new VariableDeclaration
             {
-                TypeName = type,
-                Name = new(name.text, name.span),
-                IsRef = true,
-                Span = From(keyword),
+                typeName = type,
+                name = new NameToken(name.text, name.span),
+                isRef = true,
+                span = From(keyword),
             };
         }
 
@@ -234,24 +234,24 @@ namespace Tiny.Compiler
         HeaderRow ParseHeaderRow()
         {
             Token keyword = Next(); // in / out
-            var row = new HeaderRow { IsOutput = keyword.text == "out" };
+            HeaderRow row = new() { isOutput = keyword.text == "out" };
             NameToken type = ExpectTypeName();
             if (type == null) { SkipRestOfStatement(); return null; }
             if (Current.kind == TokenKind.Assign || IsStatementEnd(Current.kind))
             {
                 // "out result = 5": the keyword only goes on the line that declares the row.
-                Error(TextSpan.Cover(keyword.span, type.Span), $"'{keyword.text}' only goes on the line that declares the row, with its type: {keyword.text} Type {type.Text}. Other lines use the name alone");
+                Error(TextSpan.Cover(keyword.span, type.span), $"'{keyword.text}' only goes on the line that declares the row, with its type: {keyword.text} Type {type.text}. Other lines use the name alone");
                 SkipRestOfStatement();
                 return null;
             }
             Token name = ExpectName();
             if (name == null) { SkipRestOfStatement(); return null; }
-            row.TypeName = type;
-            row.Name = new(name.text, name.span);
+            row.typeName = type;
+            row.name = new NameToken(name.text, name.span);
 
             if (Match(TokenKind.Assign))
-                row.Default = ParseInitializer();
-            row.Span = From(keyword);
+                row.@default = ParseInitializer();
+            row.span = From(keyword);
             return row;
         }
 
@@ -266,19 +266,19 @@ namespace Tiny.Compiler
         NameToken ParseTypeName()
         {
             Token name = Next();
-            if (Current.kind != TokenKind.Less) return new(name.text, name.span);
+            if (Current.kind != TokenKind.Less) return new NameToken(name.text, name.span);
             Next();
-            var args = new List<NameToken>();
+            List<NameToken> args = new();
             do
             {
                 NameToken arg = ExpectTypeName();
-                if (arg == null) return new(name.text, From(name));
+                if (arg == null) return new NameToken(name.text, From(name));
                 args.Add(arg);
             } while (Match(TokenKind.Comma));
             Expect(TokenKind.Greater, "'>'");
-            var text = new System.Text.StringBuilder(name.text).Append('<');
-            for (int i = 0; i < args.Count; i++) text.Append(i > 0 ? ", " : "").Append(args[i].Text);
-            return new(text.Append('>').ToString(), From(name), args.ToArray());
+            StringBuilder text = new StringBuilder(name.text).Append('<');
+            for (int i = 0; i < args.Count; i++) text.Append(i > 0 ? ", " : "").Append(args[i].text);
+            return new NameToken(text.Append('>').ToString(), From(name), args.ToArray());
         }
 
         /// <summary>The index after a type name that starts at <paramref name="i"/> (see <see cref="ParseTypeName"/>), or -1.</summary>
@@ -312,16 +312,13 @@ namespace Tiny.Compiler
         }
 
         static bool IsKeywordToken(TokenKind k) =>
-            k == TokenKind.If || k == TokenKind.Else || k == TokenKind.While || k == TokenKind.For ||
-            k == TokenKind.Fork || k == TokenKind.Loop || k == TokenKind.Stop || k == TokenKind.Return || k == TokenKind.Invoke ||
-            k == TokenKind.Break || k == TokenKind.Continue || k == TokenKind.Wait || k == TokenKind.Alloc || k == TokenKind.Reuse || k == TokenKind.Log ||
-            k == TokenKind.True || k == TokenKind.False;
+            k is TokenKind.If or TokenKind.Else or TokenKind.While or TokenKind.For or TokenKind.Fork or TokenKind.Loop or TokenKind.Stop or TokenKind.Return or TokenKind.Invoke or TokenKind.Break or TokenKind.Continue or TokenKind.Wait or TokenKind.Alloc or TokenKind.Reuse or TokenKind.Log or TokenKind.True or TokenKind.False;
 
         // ---- Statements ---------------------------------------------------------------------
 
         Statement ParseStatement()
         {
-            if (!EnterDepth()) return new ErrorStatement { Span = Current.span };
+            if (!EnterDepth()) return new ErrorStatement { span = Current.span };
             int savedStart = _statementStart;
             _statementStart = _pos;
             try
@@ -332,7 +329,7 @@ namespace Tiny.Compiler
                     Error(first.span, "in, out and link rows can't be inside a block: write them with no indentation");
                     if (IsLinkRow) ParseLinkRow();
                     else ParseHeaderRow();
-                    return new ErrorStatement { Span = From(first) };
+                    return new ErrorStatement { span = From(first) };
                 }
                 switch (first.kind)
                 {
@@ -341,22 +338,22 @@ namespace Tiny.Compiler
                     case TokenKind.Loop: return ParseLoop();
                     case TokenKind.Stop: return ParseStop();
                     case TokenKind.For: return ParseFor();
-                    case TokenKind.Return: return new ReturnStatement { Span = Next().span };
-                    case TokenKind.Invoke: return new InvokeStatement { Span = Next().span };
+                    case TokenKind.Return: return new ReturnStatement { span = Next().span };
+                    case TokenKind.Invoke: return new InvokeStatement { span = Next().span };
                     case TokenKind.Log:
                     {
                         Next();
                         Expression value = ParseValue();
-                        return new LogStatement { Value = value, Span = From(first) };
+                        return new LogStatement { value = value, span = From(first) };
                     }
-                    case TokenKind.Break: return new BreakStatement { Span = Next().span };
-                    case TokenKind.Continue: return new ContinueStatement { Span = Next().span };
+                    case TokenKind.Break: return new BreakStatement { span = Next().span };
+                    case TokenKind.Continue: return new ContinueStatement { span = Next().span };
                     case TokenKind.Else:
                         Error(first.span, "'else' without a matching 'if'");
                         Next();
                         if (Current.kind == TokenKind.If) ParseIf();
                         else if (AtBlockStart) ParseBlock();
-                        return new ErrorStatement { Span = From(first) };
+                        return new ErrorStatement { span = From(first) };
                     default:
                         return ParseSimpleStatement(true);
                 }
@@ -369,8 +366,7 @@ namespace Tiny.Compiler
         }
 
         static bool IsAssignmentOperator(TokenKind k) =>
-            k == TokenKind.Assign || k == TokenKind.PlusAssign || k == TokenKind.MinusAssign ||
-            k == TokenKind.StarAssign || k == TokenKind.SlashAssign || k == TokenKind.CaretAssign;
+            k is TokenKind.Assign or TokenKind.PlusAssign or TokenKind.MinusAssign or TokenKind.StarAssign or TokenKind.SlashAssign or TokenKind.CaretAssign;
 
         /// <summary>A declaration, an assignment, a call or a fork.</summary>
         Statement ParseSimpleStatement(bool allowDeclaration)
@@ -392,37 +388,37 @@ namespace Tiny.Compiler
             if (first.kind == TokenKind.Identifier && IsAssignmentOperator(next))
                 return ParseAssignment();
 
-            if (first.kind == TokenKind.Identifier && (next == TokenKind.PlusPlus || next == TokenKind.MinusMinus))
+            if (first.kind == TokenKind.Identifier && next is TokenKind.PlusPlus or TokenKind.MinusMinus)
                 return ParseIncrement();
 
-            if ((first.kind == TokenKind.PlusPlus || first.kind == TokenKind.MinusMinus) && next == TokenKind.Identifier)
+            if (first.kind is TokenKind.PlusPlus or TokenKind.MinusMinus && next == TokenKind.Identifier)
             {
                 // ++x: read it as x++ so the rest checks normally.
                 Token op = Next();
                 Token name = Next();
                 Error(op.span, $"'{op.text}' goes after the variable: write {name.text}{op.text}");
-                return Increment(new(name.text, name.span), op);
+                return Increment(new NameToken(name.text, name.span), op);
             }
 
             if (first.kind == TokenKind.Fork)
             {
                 Expression fork = ParseFork();
-                return new ExpressionStatement { Expression = fork, Span = From(first) };
+                return new ExpressionStatement { expression = fork, span = From(first) };
             }
 
             Expression e = ParseExpression();
             if (e is VectorExpression targets && Current.kind == TokenKind.Assign)
                 return ParseTupleAssignment(targets);
-            if ((e is MemberExpression || e is IndexExpression) && (IsAssignmentOperator(Current.kind) || Current.kind == TokenKind.PlusPlus || Current.kind == TokenKind.MinusMinus))
+            if (e is MemberExpression or IndexExpression && (IsAssignmentOperator(Current.kind) || Current.kind == TokenKind.PlusPlus || Current.kind == TokenKind.MinusMinus))
                 return ParseMemberAssignment(e);
-            if (e is CallExpression || e is ErrorExpression)
-                return new ExpressionStatement { Expression = e, Span = From(first) };
+            if (e is CallExpression or ErrorExpression)
+                return new ExpressionStatement { expression = e, span = From(first) };
 
-            if (e is BinaryExpression b && b.Operator == BinaryOperator.Equal && b.Left is NameExpression)
-                Error(e.Span, "Only declarations, assignments and calls can be statements. Did you mean '=' instead of '=='?");
+            if (e is BinaryExpression { @operator: BinaryOperator.Equal, left: NameExpression })
+                Error(e.span, "Only declarations, assignments and calls can be statements. Did you mean '=' instead of '=='?");
             else
-                Error(e.Span, "Only declarations, assignments and calls can be statements");
-            return new ErrorStatement { Span = From(first) };
+                Error(e.span, "Only declarations, assignments and calls can be statements");
+            return new ErrorStatement { span = From(first) };
         }
 
         Statement ParseDeclaration()
@@ -430,30 +426,30 @@ namespace Tiny.Compiler
             Token type = Current;
             NameToken typeName = ParseTypeName();
             Token name = ExpectName();
-            var decl = new VariableDeclaration
+            VariableDeclaration decl = new()
             {
-                TypeName = typeName,
-                Name = new(name.text, name.span),
+                typeName = typeName,
+                name = new NameToken(name.text, name.span),
             };
             if (Match(TokenKind.Assign))
             {
-                decl.Initializer = ParseInitializer();
+                decl.initializer = ParseInitializer();
             }
             else if (IsAssignmentOperator(Current.kind))
             {
                 // "int o += g": the variable keeps its value between runs, so it can be worked on as it is declared.
                 Token op = Next();
-                var a = new Assignment
+                Assignment a = new()
                 {
-                    Target = decl.Name,
-                    OperatorSpan = op.span,
-                    Operator = ToAssignmentOperator(op.kind),
+                    target = decl.name,
+                    operatorSpan = op.span,
+                    @operator = ToAssignmentOperator(op.kind),
                 };
-                a.Value = ParseInitializer();
-                a.Span = From(type);
-                decl.Compound = a;
+                a.value = ParseInitializer();
+                a.span = From(type);
+                decl.compound = a;
             }
-            decl.Span = From(type);
+            decl.span = From(type);
             return decl;
         }
 
@@ -461,14 +457,14 @@ namespace Tiny.Compiler
         {
             Token target = Next();
             Token op = Next();
-            var a = new Assignment
+            Assignment a = new()
             {
-                Target = new(target.text, target.span),
-                OperatorSpan = op.span,
+                target = new NameToken(target.text, target.span),
+                operatorSpan = op.span,
             };
-            a.Operator = ToAssignmentOperator(op.kind);
-            a.Value = ParseInitializer();
-            a.Span = From(target);
+            a.@operator = ToAssignmentOperator(op.kind);
+            a.value = ParseInitializer();
+            a.span = From(target);
             return a;
         }
 
@@ -476,34 +472,34 @@ namespace Tiny.Compiler
         Statement ParseTupleAssignment(VectorExpression targets)
         {
             Token op = Next();
-            var t = new TupleAssignment { OperatorSpan = op.span, Count = targets.Elements.Count };
-            for (int i = 0; i < targets.Elements.Count; i++)
+            TupleAssignment t = new() { operatorSpan = op.span, count = targets.elements.Count };
+            for (int i = 0; i < targets.elements.Count; i++)
             {
-                Expression target = targets.Elements[i];
-                var a = new Assignment { Operator = AssignmentOperator.Assign, OperatorSpan = op.span, Span = target.Span };
+                Expression target = targets.elements[i];
+                Assignment a = new() { @operator = AssignmentOperator.Assign, operatorSpan = op.span, span = target.span };
                 switch (target)
                 {
                     case NameExpression n:
-                        a.Target = n.Name;
+                        a.target = n.name;
                         break;
                     case MemberExpression m:
-                        a.Target = m.Name;
-                        a.Object = m.Object;
+                        a.target = m.name;
+                        a.@object = m.@object;
                         break;
                     case IndexExpression ix:
-                        a.Target = new("[]", ix.Index.Span);
-                        a.Object = ix.Object;
-                        a.Index = ix.Index;
+                        a.target = new NameToken("[]", ix.index.span);
+                        a.@object = ix.@object;
+                        a.index = ix.index;
                         break;
                     default:
-                        Error(target.Span, "Only a variable, a property or an item can take a value here: (a, b) = F(…)");
+                        Error(target.span, "Only a variable, a property or an item can take a value here: (a, b) = F(…)");
                         continue;
                 }
-                a.Value = new TupleItemExpression { Index = i, Span = target.Span };
-                t.Targets.Add(a);
+                a.value = new TupleItemExpression { index = i, span = target.span };
+                t.targets.Add(a);
             }
-            t.Value = ParseExpression();
-            t.Span = TextSpan.Cover(targets.Span, Previous.span);
+            t.value = ParseExpression();
+            t.span = TextSpan.Cover(targets.span, Previous.span);
             return t;
         }
 
@@ -511,22 +507,22 @@ namespace Tiny.Compiler
         Statement ParseMemberAssignment(Expression target)
         {
             Token op = Next();
-            NameToken name = target is MemberExpression m ? m.Name : new("[]", ((IndexExpression)target).Index.Span);
+            NameToken name = target is MemberExpression m ? m.name : new NameToken("[]", ((IndexExpression)target).index.span);
             Assignment a;
-            if (op.kind == TokenKind.PlusPlus || op.kind == TokenKind.MinusMinus)
+            if (op.kind is TokenKind.PlusPlus or TokenKind.MinusMinus)
                 a = Increment(name, op);
             else
             {
-                a = new Assignment { Target = name, OperatorSpan = op.span, Operator = ToAssignmentOperator(op.kind) };
-                a.Value = ParseInitializer();
+                a = new Assignment { target = name, operatorSpan = op.span, @operator = ToAssignmentOperator(op.kind) };
+                a.value = ParseInitializer();
             }
             if (target is IndexExpression ix)
             {
-                a.Object = ix.Object;
-                a.Index = ix.Index;
+                a.@object = ix.@object;
+                a.index = ix.index;
             }
-            else a.Object = ((MemberExpression)target).Object;
-            a.Span = TextSpan.Cover(target.Span, Previous.span);
+            else a.@object = ((MemberExpression)target).@object;
+            a.span = TextSpan.Cover(target.span, Previous.span);
             return a;
         }
 
@@ -548,24 +544,24 @@ namespace Tiny.Compiler
         {
             Token target = Next();
             Token op = Next();
-            return Increment(new(target.text, target.span), op);
+            return Increment(new NameToken(target.text, target.span), op);
         }
 
         Assignment Increment(NameToken target, Token op)
         {
             return new Assignment
             {
-                Target = target,
-                Operator = op.kind == TokenKind.PlusPlus ? AssignmentOperator.Increment : AssignmentOperator.Decrement,
-                OperatorSpan = op.span,
+                target = target,
+                @operator = op.kind == TokenKind.PlusPlus ? AssignmentOperator.Increment : AssignmentOperator.Decrement,
+                operatorSpan = op.span,
                 // The implied 1, placed right after the operator.
-                Value = new LiteralExpression
+                value = new LiteralExpression
                 {
-                    Kind = LiteralKind.Int,
-                    Value = 1,
-                    Span = new(op.span.End, 0, op.span.Line, op.span.Column + op.span.Length),
+                    kind = LiteralKind.Int,
+                    value = 1,
+                    span = new TextSpan(op.span.End, 0, op.span.Line, op.span.Column + op.span.Length),
                 },
-                Span = TextSpan.Cover(target.Span, op.span),
+                span = TextSpan.Cover(target.span, op.span),
             };
         }
 
@@ -588,7 +584,7 @@ namespace Tiny.Compiler
             if (AtBlockStart)
             {
                 Block body = ParseBlock();
-                return new ForkExpression { Body = body, Span = From(fork) };
+                return new ForkExpression { body = body, span = From(fork) };
             }
             if (Current.kind is TokenKind.Loop or TokenKind.While or TokenKind.For)
             {
@@ -598,33 +594,33 @@ namespace Tiny.Compiler
                     TokenKind.While => ParseWhile(),
                     _ => ParseFor(),
                 };
-                var body = new Block { Span = loop.Span };
-                body.Statements.Add(loop);
-                return new ForkExpression { Body = body, Span = From(fork) };
+                Block body = new() { span = loop.span };
+                body.statements.Add(loop);
+                return new ForkExpression { body = body, span = From(fork) };
             }
             if (!AtStatementEnd)
             {
                 Expression first = ParseExpression();
-                var body = new Block();
-                var result = new ForkExpression { Body = body, Wait = first is CallExpression { IsWait: true } w ? w : null };
-                if (result.Wait != null)
-                    body.Statements.Add(new ExpressionStatement { Expression = first, Span = first.Span });
+                Block body = new();
+                ForkExpression result = new() { body = body, wait = first is CallExpression { isWait: true } w ? w : null };
+                if (result.wait != null)
+                    body.statements.Add(new ExpressionStatement { expression = first, span = first.span });
                 else if (!(first is ErrorExpression))
-                    Error(first.Span, "Only a loop or a single wait can follow 'fork' on its line, for example: task t = fork wait seconds 2. Put other code in an indented block under it");
-                if (!AtStatementEnd && result.Wait != null) Error(Current.span, "Nothing more can follow the wait of 'fork' on its line");
+                    Error(first.span, "Only a loop or a single wait can follow 'fork' on its line, for example: task t = fork wait seconds 2. Put other code in an indented block under it");
+                if (!AtStatementEnd && result.wait != null) Error(Current.span, "Nothing more can follow the wait of 'fork' on its line");
                 SkipRestOfStatement();
                 if (AtBlockStart)
                 {
-                    if (result.Wait != null)
+                    if (result.wait != null)
                         Error(From(fork), "'fork wait …' is a single line: for more, write 'fork' alone and make the wait the first line of its block");
-                    body.Statements.AddRange(ParseBlock().Statements);
+                    body.statements.AddRange(ParseBlock().statements);
                 }
-                body.Span = From(fork);
-                result.Span = From(fork);
+                body.span = From(fork);
+                result.span = From(fork);
                 return result;
             }
             Error(MissingSpan(), "'fork' needs an indented block under it");
-            return new ErrorExpression { Span = fork.span };
+            return new ErrorExpression { span = fork.span };
         }
 
         
@@ -649,7 +645,7 @@ namespace Tiny.Compiler
                 {
                     if (_pos == 0 || Previous.kind != TokenKind.Indent) // one error for a line two or more tabs deeper
                         Error(Current.span, "Unexpected indentation: a block under 'if', 'else', 'while', 'loop', 'for' or 'fork' is one tab deeper, and so is a line that goes on with the statement above");
-                    statements.AddRange(ParseIndentedBlock().Statements);
+                    statements.AddRange(ParseIndentedBlock().statements);
                     SkipSeparators();
                     continue;
                 }
@@ -665,17 +661,17 @@ namespace Tiny.Compiler
                     HeaderRow row = ParseHeaderRow();
                     if (row != null)
                     {
-                        _script.Header.Add(row);
+                        _script.header.Add(row);
                         // An out row's value may be computed (checked and run at the row's line).
-                        if (row.IsOutput && row.Default != null && !TypeChecker.IsLiteral(row.Default))
+                        if (row.isOutput && row.@default != null && !TypeChecker.IsLiteral(row.@default))
                         {
-                            row.Computed = row.Default;
-                            row.Default = null;
+                            row.computed = row.@default;
+                            row.@default = null;
                         }
                         // The row's line is also a statement: its value is given where it stands.
-                        row.Statement = new()
-	                        { Row = row, Span = row.Span };
-                        statements.Add(row.Statement);
+                        row.statement = new RowStatement
+	                        { row = row, span = row.span };
+                        statements.Add(row.statement);
                     }
                 }
                 else
@@ -697,38 +693,38 @@ namespace Tiny.Compiler
                 if (Current.kind == TokenKind.NewLine) Next();
                 return ParseIndentedBlock();
             }
-            var block = new Block();
+            Block block = new();
             Token at = Current;
             ReportExpected("an indented block on the next line");
             // Recovery: treat a statement on the same line as the body.
             if (!AtStatementEnd && Current.kind != TokenKind.Else)
             {
                 Statement s = ParseStatement();
-                if (s != null) block.Statements.Add(s);
+                if (s != null) block.statements.Add(s);
             }
-            block.Span = From(at);
+            block.span = From(at);
             return block;
         }
 
         /// <summary>From an Indent to its Dedent.</summary>
         Block ParseIndentedBlock()
         {
-            var block = new Block();
+            Block block = new();
             Token open = Current;
             if (!EnterDepth())
             {
-                block.Span = open.span;
+                block.span = open.span;
                 return block;
             }
             try
             {
                 Next(); // Indent
-                ParseStatements(block.Statements, true);
+                ParseStatements(block.statements, true);
                 // A line holding only ';' is no statement: a block needs at least one (Csaba, 2026-12-17).
-                if (block.Statements.Count == 0)
+                if (block.statements.Count == 0)
                     Error(open.span, "A block can't be empty: write at least one statement under the line that opens it");
-                block.Span = block.Statements.Count > 0
-                    ? TextSpan.Cover(open.span, block.Statements[block.Statements.Count - 1].Span)
+                block.span = block.statements.Count > 0
+                    ? TextSpan.Cover(open.span, block.statements[block.statements.Count - 1].span)
                     : open.span;
                 Match(TokenKind.Dedent);
                 return block;
@@ -750,17 +746,17 @@ namespace Tiny.Compiler
             }
             ReportExpected($"'(' after '{keyword}'");
             if (AtStatementEnd)
-                return new ErrorExpression { Span = Current.span };
+                return new ErrorExpression { span = Current.span };
             return ParseExpression();
         }
 
         Statement ParseIf()
         {
             Token first = Current;
-            var stmt = new IfStatement();
+            IfStatement stmt = new();
             Token kw = Next();
-            stmt.Branches.Add(new()
-	            { KeywordSpan = kw.span, Condition = ParseCondition("if"), Body = ParseBranchBody() });
+            stmt.branches.Add(new IfBranch
+	            { keywordSpan = kw.span, condition = ParseCondition("if"), body = ParseBranchBody() });
 
             while (true)
             {
@@ -775,18 +771,18 @@ namespace Tiny.Compiler
                 if (Current.kind == TokenKind.If)
                 {
                     Token ifTok = Next();
-                    stmt.Branches.Add(new()
+                    stmt.branches.Add(new IfBranch
                     {
-                        KeywordSpan = TextSpan.Cover(elseTok.span, ifTok.span),
-                        Condition = ParseCondition("if"),
-                        Body = ParseBranchBody(),
+                        keywordSpan = TextSpan.Cover(elseTok.span, ifTok.span),
+                        condition = ParseCondition("if"),
+                        body = ParseBranchBody(),
                     });
                     continue;
                 }
-                stmt.Else = ParseBranchBody();
+                stmt.@else = ParseBranchBody();
                 break;
             }
-            stmt.Span = From(first);
+            stmt.span = From(first);
             return stmt;
         }
 
@@ -797,19 +793,19 @@ namespace Tiny.Compiler
         Block ParseBranchBody()
         {
             TokenKind k = Current.kind;
-            if (!AtStatementEnd && (k == TokenKind.Break || k == TokenKind.Continue || k == TokenKind.Return))
+            if (!AtStatementEnd && k is TokenKind.Break or TokenKind.Continue or TokenKind.Return)
             {
                 Statement s = ParseStatement();
-                return new Block { Statements = { s }, Span = s.Span };
+                return new Block { statements = { s }, span = s.span };
             }
             if (!AtBlockStart && !AtStatementEnd && k != TokenKind.Else)
             {
                 Token at = Current;
                 Error(at.span, "Only 'break', 'continue' or 'return' can follow on the line of 'if' or 'else': put other code in an indented block under it");
-                var block = new Block();
+                Block block = new();
                 Statement s = ParseStatement();
-                if (s != null) block.Statements.Add(s);
-                block.Span = From(at);
+                if (s != null) block.statements.Add(s);
+                block.span = From(at);
                 return block;
             }
             return ParseBlock();
@@ -818,9 +814,9 @@ namespace Tiny.Compiler
         Statement ParseWhile()
         {
             Token first = Next();
-            var stmt = new WhileStatement { Condition = ParseCondition("while") };
-            stmt.Body = ParseBlock();
-            stmt.Span = From(first);
+            WhileStatement stmt = new() { condition = ParseCondition("while") };
+            stmt.body = ParseBlock();
+            stmt.span = From(first);
             return stmt;
         }
 
@@ -828,12 +824,12 @@ namespace Tiny.Compiler
         Statement ParseLoop()
         {
             Token first = Next();
-            var stmt = new WhileStatement
+            WhileStatement stmt = new()
             {
-                Condition = new LiteralExpression { Kind = LiteralKind.Bool, Value = true, Span = first.span },
-                Body = ParseBlock(),
+                condition = new LiteralExpression { kind = LiteralKind.Bool, value = true, span = first.span },
+                body = ParseBlock(),
             };
-            stmt.Span = From(first);
+            stmt.span = From(first);
             return stmt;
         }
 
@@ -841,50 +837,50 @@ namespace Tiny.Compiler
         Statement ParseStop()
         {
             Token first = Next();
-            var stmt = new StopStatement();
-            if (Match(TokenKind.Fork)) stmt.IsFork = true;
+            StopStatement stmt = new();
+            if (Match(TokenKind.Fork)) stmt.isFork = true;
             else if (AtStatementEnd) Error(MissingSpan(), "'stop' needs the tasks to stop (stop a, b) or 'fork' (stop fork: the fork block it is in)");
             else
-                do stmt.Tasks.Add(ParseExpression());
+                do stmt.tasks.Add(ParseExpression());
                 while (Match(TokenKind.Comma));
-            stmt.Span = From(first);
+            stmt.span = From(first);
             return stmt;
         }
 
         Statement ParseFor()
         {
             Token first = Next();
-            var stmt = new ForStatement();
+            ForStatement stmt = new();
             if (Expect(TokenKind.OpenParen, "'(' after 'for'") == null)
             {
                 SkipUntilBlock();
-                stmt.Body = ParseBlock();
-                stmt.Span = From(first);
+                stmt.body = ParseBlock();
+                stmt.span = From(first);
                 return stmt;
             }
 
             if (IsForIn())
             {
                 ParseForIn(stmt);
-                stmt.Body = ParseBlock();
-                stmt.Span = From(first);
+                stmt.body = ParseBlock();
+                stmt.span = From(first);
                 return stmt;
             }
 
             if (Current.kind != TokenKind.Semicolon && Current.kind != TokenKind.CloseParen)
-                stmt.Initializer = ParseSimpleStatement(true);
+                stmt.initializer = ParseSimpleStatement(true);
             if (Expect(TokenKind.Semicolon, "';' after the loop's start") == null) SkipForPart();
 
             if (Current.kind != TokenKind.Semicolon && Current.kind != TokenKind.CloseParen)
-                stmt.Condition = ParseExpression();
+                stmt.condition = ParseExpression();
             if (Expect(TokenKind.Semicolon, "';' after the loop's condition") == null) SkipForPart();
 
             if (Current.kind != TokenKind.CloseParen && !IsStatementEnd(Current.kind))
-                stmt.Step = ParseSimpleStatement(false);
+                stmt.step = ParseSimpleStatement(false);
             if (Expect(TokenKind.CloseParen, "')'") == null) SkipUntilBlock();
 
-            stmt.Body = ParseBlock();
-            stmt.Span = From(first);
+            stmt.body = ParseBlock();
+            stmt.span = From(first);
             return stmt;
         }
 
@@ -916,22 +912,22 @@ namespace Tiny.Compiler
 
         void ParseForIn(ForStatement stmt)
         {
-            var item = ParseLoopVariable(stmt);
-            stmt.Initializer = item;
+            VariableDeclaration item = ParseLoopVariable(stmt);
+            stmt.initializer = item;
             if (Match(TokenKind.Comma) && Current.kind == TokenKind.Identifier)
             {
                 // for (K k, V v in map): one hidden pair<K, V> variable, k and v name its parts.
                 VariableDeclaration value = ParseLoopVariable(stmt);
-                TextSpan span = TextSpan.Cover(item.Span, value.Span);
-                stmt.KeyName = item.Name;
-                stmt.ValueName = value.Name;
-                item.TypeName = new($"pair<{item.TypeName.Text}, {value.TypeName.Text}>", span, [item.TypeName, value.TypeName]);
-                item.Name = new($"({item.Name.Text}, {value.Name.Text})", span);
-                item.Span = span;
+                TextSpan span = TextSpan.Cover(item.span, value.span);
+                stmt.keyName = item.name;
+                stmt.valueName = value.name;
+                item.typeName = new NameToken($"pair<{item.typeName.text}, {value.typeName.text}>", span, [item.typeName, value.typeName]);
+                item.name = new NameToken($"({item.name.text}, {value.name.text})", span);
+                item.span = span;
             }
             if (Current.kind == TokenKind.Identifier && Current.text == "in") Next();
             else ReportExpected("'in'");
-            stmt.Collection = ParseExpression();
+            stmt.collection = ParseExpression();
             if (Expect(TokenKind.CloseParen, "')'") == null) SkipUntilBlock();
         }
 
@@ -940,7 +936,7 @@ namespace Tiny.Compiler
             Token start = Current;
             NameToken type = NamedPairEnd(_pos) > TypeEnd(_pos) ? ParseNamedPair(loop) : ParseTypeName();
             Token name = ExpectName() ?? start;
-            return new VariableDeclaration { TypeName = type, Name = new(name.text, name.span), Span = From(start) };
+            return new VariableDeclaration { typeName = type, name = new NameToken(name.text, name.span), span = From(start) };
         }
 
         /// <summary>pair&lt;K k, V v&gt;: the type pair&lt;K, V&gt;, and k and v as the loop's names for its parts.</summary>
@@ -948,19 +944,19 @@ namespace Tiny.Compiler
         {
             Token start = Next();
             Next();
-            var args = new NameToken[2];
+            NameToken[] args = new NameToken[2];
             for (int part = 0; part < 2; part++)
             {
                 args[part] = ParseTypeName();
                 if (Current.kind == TokenKind.Identifier)
                 {
                     Token name = Next();
-                    if (part == 0) loop.KeyName = new(name.text, name.span);
-                    else loop.ValueName = new(name.text, name.span);
+                    if (part == 0) loop.keyName = new NameToken(name.text, name.span);
+                    else loop.valueName = new NameToken(name.text, name.span);
                 }
                 Next(); // the ',' or the '>', checked by NamedPairEnd
             }
-            return new($"pair<{args[0].Text}, {args[1].Text}>", From(start), args);
+            return new NameToken($"pair<{args[0].text}, {args[1].text}>", From(start), args);
         }
 
         void SkipForPart()
@@ -980,7 +976,7 @@ namespace Tiny.Compiler
         Expression ParseExpression()
         {
             if (Current.kind is TokenKind.Alloc or TokenKind.Reuse) return ParseAlloc();
-            if (!EnterDepth()) return new ErrorExpression { Span = Current.span };
+            if (!EnterDepth()) return new ErrorExpression { span = Current.span };
             try
             {
                 return ParseConditional();
@@ -996,9 +992,9 @@ namespace Tiny.Compiler
         {
             Token mark = Next();
             Expression e = ParseExpression();
-            if (e.Alloc != AllocKind.None) Error(mark.span, "'alloc' or 'reuse' is written once, before the whole value");
-            e.Alloc = mark.kind == TokenKind.Alloc ? AllocKind.Alloc : AllocKind.Reuse;
-            e.AllocSpan = mark.span;
+            if (e.alloc != AllocKind.None) Error(mark.span, "'alloc' or 'reuse' is written once, before the whole value");
+            e.alloc = mark.kind == TokenKind.Alloc ? AllocKind.Alloc : AllocKind.Reuse;
+            e.allocSpan = mark.span;
             return e;
         }
 
@@ -1010,12 +1006,12 @@ namespace Tiny.Compiler
             Expression whenTrue = ParseExpression();
             Expect(TokenKind.Colon, "':' in 'condition ? a : b'");
             Expression whenFalse = ParseExpression();
-            var e = new ConditionalExpression
+            ConditionalExpression e = new()
             {
-                Condition = condition,
-                WhenTrue = whenTrue,
-                WhenFalse = whenFalse,
-                Span = TextSpan.Cover(condition.Span, whenFalse.Span),
+                condition = condition,
+                whenTrue = whenTrue,
+                whenFalse = whenFalse,
+                span = TextSpan.Cover(condition.span, whenFalse.span),
             };
             return CheckHeight(WithHeight(e, condition, whenTrue, whenFalse));
         }
@@ -1052,13 +1048,13 @@ namespace Tiny.Compiler
                 if (prec == 0 || prec < minPrecedence) return left;
                 Token opTok = Next();
                 Expression right = ParseBinary(op == BinaryOperator.Power ? prec : prec + 1);
-                var b = new BinaryExpression
+                BinaryExpression b = new()
                 {
-                    Operator = op,
-                    OperatorSpan = opTok.span,
-                    Left = left,
-                    Right = right,
-                    Span = TextSpan.Cover(left.Span, right.Span),
+                    @operator = op,
+                    operatorSpan = opTok.span,
+                    left = left,
+                    right = right,
+                    span = TextSpan.Cover(left.span, right.span),
                 };
                 left = CheckHeight(WithHeight(b, left, right));
             }
@@ -1071,7 +1067,7 @@ namespace Tiny.Compiler
             if (t.kind == TokenKind.Wait) return ParseWait();
             bool cast = IsCast();
             if (!cast && t.kind != TokenKind.Bang && t.kind != TokenKind.Minus) return ParseMembers(ParsePrimary());
-            if (!EnterDepth()) return new ErrorExpression { Span = t.span };
+            if (!EnterDepth()) return new ErrorExpression { span = t.span };
             try
             {
                 Next();
@@ -1080,29 +1076,29 @@ namespace Tiny.Compiler
                     Token typeName = Next();
                     Token close = Next();
                     Expression castOperand = ParseUnary();
-                    var c = new UnaryExpression
+                    UnaryExpression c = new()
                     {
-                        Operator = UnaryOperator.Cast,
-                        CastTypeName = new(typeName.text, typeName.span),
-                        OperatorSpan = TextSpan.Cover(t.span, close.span),
-                        Operand = castOperand,
-                        Span = TextSpan.Cover(t.span, castOperand.Span),
+                        @operator = UnaryOperator.Cast,
+                        castTypeName = new NameToken(typeName.text, typeName.span),
+                        operatorSpan = TextSpan.Cover(t.span, close.span),
+                        operand = castOperand,
+                        span = TextSpan.Cover(t.span, castOperand.span),
                     };
                     return CheckHeight(WithHeight(c, castOperand));
                 }
                 Expression operand = ParseUnary();
                 // Fold "-literal" so that header defaults like -1 stay literals.
-                if (t.kind == TokenKind.Minus && operand is LiteralExpression lit && t.span.End == operand.Span.Start)
+                if (t.kind == TokenKind.Minus && operand is LiteralExpression lit && t.span.End == operand.span.Start)
                 {
-                    if (lit.Kind == LiteralKind.Int) { lit.Value = -(int)lit.Value; lit.Span = TextSpan.Cover(t.span, lit.Span); return lit; }
-                    if (lit.Kind == LiteralKind.Float) { lit.Value = -(float)lit.Value; lit.Span = TextSpan.Cover(t.span, lit.Span); return lit; }
+                    if (lit.kind == LiteralKind.Int) { lit.value = -(int)lit.value; lit.span = TextSpan.Cover(t.span, lit.span); return lit; }
+                    if (lit.kind == LiteralKind.Float) { lit.value = -(float)lit.value; lit.span = TextSpan.Cover(t.span, lit.span); return lit; }
                 }
-                var u = new UnaryExpression
+                UnaryExpression u = new()
                 {
-                    Operator = t.kind == TokenKind.Bang ? UnaryOperator.Not : UnaryOperator.Negate,
-                    OperatorSpan = t.span,
-                    Operand = operand,
-                    Span = TextSpan.Cover(t.span, operand.Span),
+                    @operator = t.kind == TokenKind.Bang ? UnaryOperator.Not : UnaryOperator.Negate,
+                    operatorSpan = t.span,
+                    operand = operand,
+                    span = TextSpan.Cover(t.span, operand.span),
                 };
                 return CheckHeight(WithHeight(u, operand));
             }
@@ -1174,23 +1170,23 @@ namespace Tiny.Compiler
                 {
                     Token form = Next();
                     CallExpression list = WaitList("until", form, "a condition", true);
-                    call = new CallExpression { Name = new(until.text, until.span), Span = list.Span };
-                    if (list.Arguments.Count > 0)
+                    call = new CallExpression { name = new NameToken(until.text, until.span), span = list.span };
+                    if (list.arguments.Count > 0)
                     {
-                        Expression condition = list.Arguments[0];
-                        for (int i = 1; i < list.Arguments.Count; i++)
+                        Expression condition = list.arguments[0];
+                        for (int i = 1; i < list.arguments.Count; i++)
                         {
-                            Expression right = list.Arguments[i];
+                            Expression right = list.arguments[i];
                             condition = WithHeight(new BinaryExpression
                             {
-                                Operator = form.text == "all" ? BinaryOperator.And : BinaryOperator.Or,
-                                OperatorSpan = form.span,
-                                Left = condition,
-                                Right = right,
-                                Span = TextSpan.Cover(condition.Span, right.Span),
+                                @operator = form.text == "all" ? BinaryOperator.And : BinaryOperator.Or,
+                                operatorSpan = form.span,
+                                left = condition,
+                                right = right,
+                                span = TextSpan.Cover(condition.span, right.span),
                             }, condition, right);
                         }
-                        call.Arguments.Add(condition);
+                        call.arguments.Add(condition);
                     }
                 }
                 else
@@ -1207,31 +1203,31 @@ namespace Tiny.Compiler
                 call = e as CallExpression;
                 if (call == null)
                 {
-                    if (e is ErrorExpression) return new ErrorExpression { Span = From(wait) };
+                    if (e is ErrorExpression) return new ErrorExpression { span = From(wait) };
                     // wait t: the call has no keyword of its own, so its name is empty where the task starts.
-                    call = new CallExpression { Name = new("all", new(e.Span.Start, 0, e.Span.Line, e.Span.Column)) };
-                    call.Arguments.Add(e);
+                    call = new CallExpression { name = new NameToken("all", new TextSpan(e.span.Start, 0, e.span.Line, e.span.Column)) };
+                    call.arguments.Add(e);
                     if (Current.kind == TokenKind.Comma) SeveralNeedAllOrAny("wait", "tasks");
-                    call.Span = e.Span;
+                    call.span = e.span;
                     WithHeight(call, e);
                 }
             }
-            call.IsWait = true;
-            call.Span = TextSpan.Cover(wait.span, call.Span);
+            call.isWait = true;
+            call.span = TextSpan.Cover(wait.span, call.span);
             return CheckHeight(call);
         }
 
         /// <summary>The values after a wait keyword, as a call named <paramref name="name"/>: a list after all / any, otherwise one.</summary>
         CallExpression WaitList(string name, Token keyword, string what, bool several)
         {
-            var call = new CallExpression { Name = new(name, keyword.span) };
+            CallExpression call = new() { name = new NameToken(name, keyword.span) };
             if (AtStatementEnd || Current.kind == TokenKind.CloseParen)
                 ReportExpected(what);
             else if (several)
-                do call.Arguments.Add(ParseExpression()); while (Match(TokenKind.Comma));
+                do call.arguments.Add(ParseExpression()); while (Match(TokenKind.Comma));
             else
             {
-                call.Arguments.Add(ParseExpression());
+                call.arguments.Add(ParseExpression());
                 if (Current.kind == TokenKind.Comma && keyword.text == "seconds")
                 {
                     Error(Current.span, "wait seconds takes one number, for example: wait seconds 2");
@@ -1240,8 +1236,8 @@ namespace Tiny.Compiler
                 else if (Current.kind == TokenKind.Comma)
                     SeveralNeedAllOrAny(keyword.text == "change" ? "wait until change" : "wait until", keyword.text == "change" ? "objects" : "conditions");
             }
-            call.Span = From(keyword);
-            WithHeight(call, call.Arguments.ToArray());
+            call.span = From(keyword);
+            WithHeight(call, call.arguments.ToArray());
             return call;
         }
 
@@ -1258,27 +1254,27 @@ namespace Tiny.Compiler
             {
                 case TokenKind.IntLiteral:
                     Next();
-                    return new LiteralExpression { Kind = LiteralKind.Int, Value = t.value, Span = t.span };
+                    return new LiteralExpression { kind = LiteralKind.Int, value = t.value, span = t.span };
                 case TokenKind.FloatLiteral:
                     Next();
-                    return new LiteralExpression { Kind = LiteralKind.Float, Value = t.value, Span = t.span };
+                    return new LiteralExpression { kind = LiteralKind.Float, value = t.value, span = t.span };
                 case TokenKind.StringLiteral:
                     Next();
-                    return new LiteralExpression { Kind = LiteralKind.String, Value = t.value, Span = t.span };
+                    return new LiteralExpression { kind = LiteralKind.String, value = t.value, span = t.span };
                 case TokenKind.True:
                 case TokenKind.False:
                     Next();
-                    return new LiteralExpression { Kind = LiteralKind.Bool, Value = t.kind == TokenKind.True, Span = t.span };
+                    return new LiteralExpression { kind = LiteralKind.Bool, value = t.kind == TokenKind.True, span = t.span };
 
                 case TokenKind.Identifier:
                     Next();
                     if (Current.kind == TokenKind.OpenParen) return ParseCallArguments(t);
-                    if (Current.kind == TokenKind.PlusPlus || Current.kind == TokenKind.MinusMinus)
+                    if (Current.kind is TokenKind.PlusPlus or TokenKind.MinusMinus)
                     {
                         Token op = Next();
                         Error(op.span, $"'{t.text}{op.text}' must be a statement on its own line: it has no value");
                     }
-                    return new NameExpression { Name = new(t.text, t.span), Span = t.span };
+                    return new NameExpression { name = new NameToken(t.text, t.span), span = t.span };
 
                 case TokenKind.OpenParen:
                     return ParseParenthesized();
@@ -1289,14 +1285,14 @@ namespace Tiny.Compiler
                 case TokenKind.Fork:
                     Error(t.span, "'fork' must start a statement or be the whole value of an assignment");
                     ParseFork();
-                    return new ErrorExpression { Span = From(t) };
+                    return new ErrorExpression { span = From(t) };
 
                 default:
                     ReportExpected("a value");
                     if (!AtStatementEnd && t.kind != TokenKind.CloseParen && t.kind != TokenKind.Comma &&
                         t.kind != TokenKind.Colon)
                         Next();
-                    return new ErrorExpression { Span = t.span };
+                    return new ErrorExpression { span = t.span };
             }
         }
 
@@ -1310,7 +1306,7 @@ namespace Tiny.Compiler
             if (Current.kind != TokenKind.Colon) return key;
             Next();
             Expression value = ParseExpression();
-            var pair = new PairExpression { Key = key, Value = value, Span = TextSpan.Cover(key.Span, value.Span) };
+            PairExpression pair = new() { key = key, value = value, span = TextSpan.Cover(key.span, value.span) };
             return CheckHeight(WithHeight(pair, key, value));
         }
 
@@ -1323,18 +1319,21 @@ namespace Tiny.Compiler
                 {
                     Expression index = ParseExpression();
                     Expect(TokenKind.CloseBracket, "']'");
-                    var ix = new IndexExpression { Object = e, Index = index, Span = TextSpan.Cover(e.Span, Previous.span) };
+                    IndexExpression ix = new() { @object = e, index = index, span = TextSpan.Cover(e.span, Previous.span) };
                     e = CheckHeight(WithHeight(ix, e, index));
                     continue;
                 }
                 Token name = ExpectName();
-                if (name == null) return new ErrorExpression { Span = TextSpan.Cover(e.Span, Previous.span) };
+                if (name == null) return new ErrorExpression { span = TextSpan.Cover(e.span, Previous.span) };
                 if (Current.kind == TokenKind.OpenParen)
                 {
                     e = ParseCallArguments(name, e);
                     continue;
                 }
-                var m = new MemberExpression { Object = e, Name = new(name.text, name.span), Span = TextSpan.Cover(e.Span, name.span) };
+                MemberExpression m = new() { 
+	                @object = e,
+	                name = new NameToken(name.text, name.span),
+	                span = TextSpan.Cover(e.span, name.span) };
                 e = CheckHeight(WithHeight(m, e));
             }
             return e;
@@ -1342,51 +1341,51 @@ namespace Tiny.Compiler
 
         Expression ParseCallArguments(Token name, Expression obj = null)
         {
-            var call = new CallExpression { Name = new(name.text, name.span), IsMethod = obj != null };
-            if (obj != null) call.Arguments.Add(obj);
+            CallExpression call = new() { name = new NameToken(name.text, name.span), isMethod = obj != null };
+            if (obj != null) call.arguments.Add(obj);
             Next(); // (
             if (Current.kind != TokenKind.CloseParen)
             {
                 do
                 {
-                    call.Arguments.Add(ParseValue());
+                    call.arguments.Add(ParseValue());
                 } while (Match(TokenKind.Comma));
             }
             Expect(TokenKind.CloseParen, "')'");
-            call.Span = obj != null ? TextSpan.Cover(obj.Span, Previous.span) : From(name);
-            return CheckHeight(WithHeight(call, call.Arguments.ToArray()));
+            call.span = obj != null ? TextSpan.Cover(obj.span, Previous.span) : From(name);
+            return CheckHeight(WithHeight(call, call.arguments.ToArray()));
         }
 
         /// <summary>[a, b, c], ["k": v, …] or [].</summary>
         Expression ParseCollection()
         {
             Token open = Next();
-            var c = new CollectionExpression();
+            CollectionExpression c = new();
             if (Current.kind != TokenKind.CloseBracket)
             {
                 do
                 {
                     Expression item = ParseExpression();
-                    if (Current.kind == TokenKind.Colon || c.Keys != null)
+                    if (Current.kind == TokenKind.Colon || c.keys != null)
                     {
-                        if (c.Keys == null)
+                        if (c.keys == null)
                         {
-                            if (c.Elements.Count > 0) Error(Current.span, "A list or set literal can't have 'key: value' items");
-                            c.Keys = new();
-                            foreach (Expression earlier in c.Elements) c.Keys.Add(new ErrorExpression { Span = earlier.Span });
+                            if (c.elements.Count > 0) Error(Current.span, "A list or set literal can't have 'key: value' items");
+                            c.keys = [];
+                            foreach (Expression earlier in c.elements) c.keys.Add(new ErrorExpression { span = earlier.span });
                         }
-                        c.Keys.Add(item);
-                        if (Expect(TokenKind.Colon, "':' and the value of this key") == null) item = new ErrorExpression { Span = item.Span };
+                        c.keys.Add(item);
+                        if (Expect(TokenKind.Colon, "':' and the value of this key") == null) item = new ErrorExpression { span = item.span };
                         else item = ParseExpression();
                     }
-                    c.Elements.Add(item);
+                    c.elements.Add(item);
                 } while (Match(TokenKind.Comma));
             }
             Expect(TokenKind.CloseBracket, "']'");
-            c.Span = From(open);
-            var children = new List<Node>(c.Elements);
-            if (c.Keys != null) children.AddRange(c.Keys);
-            return CheckHeight(WithHeight(c, children.ToArray()));
+            c.span = From(open);
+            List<Node> children = [.. c.elements];
+            if (c.keys != null) children.AddRange(c.keys);
+            return CheckHeight(WithHeight(c, [.. children]));
         }
 
         /// <summary>( expression ) or a vector literal (a, b) / (a, b, c).</summary>
@@ -1397,7 +1396,7 @@ namespace Tiny.Compiler
             {
                 Next();
                 Error(From(open), "Empty '( )' has no value");
-                return new ErrorExpression { Span = From(open) };
+                return new ErrorExpression { span = From(open) };
             }
             Expression first = ParseValue();
             if (Current.kind != TokenKind.Comma)
@@ -1405,13 +1404,13 @@ namespace Tiny.Compiler
                 Expect(TokenKind.CloseParen, "')'");
                 return first;
             }
-            var vector = new VectorExpression();
-            vector.Elements.Add(first);
+            VectorExpression vector = new();
+            vector.elements.Add(first);
             while (Match(TokenKind.Comma))
-                vector.Elements.Add(ParseExpression());
+                vector.elements.Add(ParseExpression());
             Expect(TokenKind.CloseParen, "')'");
-            vector.Span = From(open);
-            return CheckHeight(WithHeight(vector, vector.Elements.ToArray()));
+            vector.span = From(open);
+            return CheckHeight(WithHeight(vector, vector.elements.ToArray()));
         }
     }
 }

@@ -278,7 +278,7 @@ namespace Tiny.Compiler.Tests
 
         static string CompileErrors(string source, LanguageSchema lang)
         {
-            CompiledScript.Compile(source, lang, new() { WarnUnusedVariables = false }, out CompileResult r);
+            CompiledScript.Compile(source, lang, new() { warnUnusedVariables = false }, out CompileResult r);
             return TestUtil.Dump(r);
         }
 

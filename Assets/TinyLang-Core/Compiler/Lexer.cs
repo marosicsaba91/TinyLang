@@ -162,9 +162,8 @@ namespace Tiny.Compiler
                 if (last == TokenKind.NewLine || last == TokenKind.Indent || last == TokenKind.Dedent ||
                     (last == TokenKind.Semicolon && _groupDepth == 0 && t.kind != TokenKind.CloseParen && t.kind != TokenKind.CloseBracket))
                     _header = false;
-                bool first = last == TokenKind.NewLine || last == TokenKind.Indent || last == TokenKind.Dedent;
-                if (t.kind == TokenKind.Fork || (first && (t.kind == TokenKind.If || t.kind == TokenKind.Else || t.kind == TokenKind.While ||
-                                                           t.kind == TokenKind.For || t.kind == TokenKind.Loop)))
+                bool first = last is TokenKind.NewLine or TokenKind.Indent or TokenKind.Dedent;
+                if (t.kind == TokenKind.Fork || (first && t.kind is TokenKind.If or TokenKind.Else or TokenKind.While or TokenKind.For or TokenKind.Loop))
                     _header = true;
                 t.PrecededByNewLine = _sawNewLine;
                 _sawNewLine = false;
@@ -180,7 +179,7 @@ namespace Tiny.Compiler
 
         public static List<Token> Tokenize(string text, DiagnosticBag diagnostics)
         {
-            var lexer = new Lexer(text, diagnostics);
+            Lexer lexer = new(text, diagnostics);
             lexer.Run();
             return lexer._tokens;
         }
@@ -210,11 +209,11 @@ namespace Tiny.Compiler
                 int column = _pos - _lineStart + 1;
                 char c = Current;
 
-                if (c == '\n' || c == '\r')
+                if (c is '\n' or '\r')
                 {
                     if (!_hasBreak && _tokens.Count > 0 && LastKind != TokenKind.NewLine)
                     {
-                        _breakSpan = new(start, 0, line, column);
+                        _breakSpan = new TextSpan(start, 0, line, column);
                         _hasBreak = true;
                     }
                     ConsumeNewLine();
@@ -228,7 +227,7 @@ namespace Tiny.Compiler
                     while (IsIdentPart(Current)) _pos++;
                     string word = _text.Substring(start, _pos - start);
                     TokenKind kind = _keywords.TryGetValue(word, out TokenKind kw) ? kw : TokenKind.Identifier;
-                    Add(new(kind, word, SpanFrom(start, line, column)));
+                    Add(new Token(kind, word, SpanFrom(start, line, column)));
                     continue;
                 }
 
@@ -244,7 +243,7 @@ namespace Tiny.Compiler
                     continue;
                 }
 
-                if (c == '{' || c == '}')
+                if (c is '{' or '}')
                 {
                     _pos++;
                     _diagnostics.Error(SpanFrom(start, line, column),
@@ -256,13 +255,13 @@ namespace Tiny.Compiler
                 if (op.HasValue)
                 {
                     TokenKind k = op.Value;
-                    if (k == TokenKind.OpenParen || k == TokenKind.OpenBracket) _groupDepth++;
-                    else if ((k == TokenKind.CloseParen || k == TokenKind.CloseBracket) && _groupDepth > 0) _groupDepth--;
+                    if (k is TokenKind.OpenParen or TokenKind.OpenBracket) _groupDepth++;
+                    else if (k is TokenKind.CloseParen or TokenKind.CloseBracket && _groupDepth > 0) _groupDepth--;
                     string text = _text.Substring(start, _pos - start);
                     // TinyLang's & and | are already lazy, like C#'s && and ||: one form only (Csaba 2026-12-12).
-                    if (text == "&&" || text == "||")
+                    if (text is "&&" or "||")
                         _diagnostics.Error(SpanFrom(start, line, column), $"Write '{text[0]}' instead of '{text}': TinyLang's '{text[0]}' is already lazy (the right side runs only when needed)");
-                    Add(new(k, text, SpanFrom(start, line, column)));
+                    Add(new Token(k, text, SpanFrom(start, line, column)));
                     continue;
                 }
 
@@ -273,11 +272,11 @@ namespace Tiny.Compiler
             // Close the open blocks: the last line ends, then one Dedent per level.
             if (_indent > 0)
             {
-                TextSpan end = _hasBreak ? _breakSpan : new(_pos, 0, _line, _pos - _lineStart + 1);
-                if (LastKind != TokenKind.NewLine) Add(new(TokenKind.NewLine, "\\n", end));
-                for (; _indent > 0; _indent--) Add(new(TokenKind.Dedent, "", end));
+                TextSpan end = _hasBreak ? _breakSpan : new TextSpan(_pos, 0, _line, _pos - _lineStart + 1);
+                if (LastKind != TokenKind.NewLine) Add(new Token(TokenKind.NewLine, "\\n", end));
+                for (; _indent > 0; _indent--) Add(new Token(TokenKind.Dedent, "", end));
             }
-            Add(new(TokenKind.EndOfFile, "", new(_pos, 0, _line, _pos - _lineStart + 1)));
+            Add(new Token(TokenKind.EndOfFile, "", new TextSpan(_pos, 0, _line, _pos - _lineStart + 1)));
         }
 
         /// <summary>
@@ -300,10 +299,10 @@ namespace Tiny.Compiler
             // After the error, read four spaces as a tab (rounded) so the blocks still parse.
             if (space) tabs += (spaces + 2) / 4;
             char first = i < _text.Length ? _text[i] : '\0';
-            if (first == '\0' || first == '\n' || first == '\r') return; // blank line
+            if (first is '\0' or '\n' or '\r') return; // blank line
 
             if (space)
-                _diagnostics.Error(new(_pos, i - _pos, _line, 1),
+                _diagnostics.Error(new TextSpan(_pos, i - _pos, _line, 1),
                     "A line can't start with spaces: indent with tabs");
 
             // Block comments before the code are whitespace: the code after them is this line's.
@@ -314,7 +313,7 @@ namespace Tiny.Compiler
                 while (i < _text.Length && (_text[i] == ' ' || _text[i] == '\t')) i++;
                 first = i < _text.Length ? _text[i] : '\0';
             }
-            if (first == '\0' || first == '\n' || first == '\r') return; // comment-only line
+            if (first is '\0' or '\n' or '\r') return; // comment-only line
             if (first == '/' && i + 1 < _text.Length && _text[i + 1] == '/') return; // comment-only line
 
             bool deeper = _tokens.Count > 0 && LastKind != TokenKind.NewLine && tabs == _indent + 1;
@@ -324,10 +323,10 @@ namespace Tiny.Compiler
                 {
                     // A line that opens a block is one line (Csaba, 2026-12-18): a wrapped one sits at its body's depth.
                     if (_header)
-                        _diagnostics.Error(new(_pos, i - _pos, _line, 1),
+                        _diagnostics.Error(new TextSpan(_pos, i - _pos, _line, 1),
                             "A line that opens a block (if, else, while, for, loop, fork) must fit on one line");
                     else if (tabs != _indent + 1)
-                        _diagnostics.Error(new(_pos, i - _pos, _line, 1),
+                        _diagnostics.Error(new TextSpan(_pos, i - _pos, _line, 1),
                             "A statement goes on over lines indented exactly one tab deeper than its first line");
                     _hasBreak = false;
                     return;
@@ -348,14 +347,14 @@ namespace Tiny.Compiler
             }
 
             if (_tokens.Count > 0 && LastKind != TokenKind.NewLine)
-                Add(new(TokenKind.NewLine, "\\n", _hasBreak ? _breakSpan : new(_pos, 0, _line, 1)));
-            TextSpan dedentSpan = _hasBreak ? _breakSpan : new(_pos, 0, _line, 1);
+                Add(new Token(TokenKind.NewLine, "\\n", _hasBreak ? _breakSpan : new TextSpan(_pos, 0, _line, 1)));
+            TextSpan dedentSpan = _hasBreak ? _breakSpan : new TextSpan(_pos, 0, _line, 1);
             _hasBreak = false;
 
             for (; _indent < tabs; _indent++)
-                Add(new(TokenKind.Indent, "\t", new(_pos + _indent, 1, _line, _indent + 1)));
+                Add(new Token(TokenKind.Indent, "\t", new TextSpan(_pos + _indent, 1, _line, _indent + 1)));
             for (; _indent > tabs; _indent--)
-                Add(new(TokenKind.Dedent, "", dedentSpan));
+                Add(new Token(TokenKind.Dedent, "", dedentSpan));
         }
 
         /// <summary>Inside ( ) or [ ]: does the line starting with <paramref name="first"/> continue them?</summary>
@@ -416,7 +415,7 @@ namespace Tiny.Compiler
             while (_pos < _text.Length)
             {
                 char c = Current;
-                if (c == ' ' || c == '\t' || c == '\f' || c == '\v' || c == '﻿')
+                if (c is ' ' or '\t' or '\f' or '\v' or '﻿')
                 {
                     _pos++;
                 }
@@ -429,12 +428,12 @@ namespace Tiny.Compiler
                     int end = BlockCommentEnd(_text, _pos);
                     if (end < 0)
                     {
-                        _diagnostics.Error(new(_pos, 2, _line, _pos - _lineStart + 1), "Unclosed comment: missing '*/'");
+                        _diagnostics.Error(new TextSpan(_pos, 2, _line, _pos - _lineStart + 1), "Unclosed comment: missing '*/'");
                         end = _text.Length;
                     }
                     while (_pos < end)
                     {
-                        if (Current == '\n' || Current == '\r') ConsumeNewLine();
+                        if (Current is '\n' or '\r') ConsumeNewLine();
                         else _pos++;
                     }
                 }
@@ -456,9 +455,9 @@ namespace Tiny.Compiler
             return -1;
         }
 
-        static bool IsIdentStart(char c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+        static bool IsIdentStart(char c) => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '_';
         static bool IsIdentPart(char c) => IsIdentStart(c) || IsDigit(c);
-        static bool IsDigit(char c) => c >= '0' && c <= '9';
+        static bool IsDigit(char c) => c is >= '0' and <= '9';
 
         void LexNumber(int start, int line, int column)
         {
@@ -471,7 +470,7 @@ namespace Tiny.Compiler
                 while (IsDigit(Current)) _pos++;
             }
             int numberEnd = _pos;
-            if (Current == 'f' || Current == 'F')
+            if (Current is 'f' or 'F')
             {
                 isFloat = true;
                 _pos++;
@@ -483,7 +482,7 @@ namespace Tiny.Compiler
                 while (IsIdentPart(Current)) _pos++;
                 TextSpan bad = SpanFrom(start, line, column);
                 _diagnostics.Error(bad, $"'{_text.Substring(start, _pos - start)}' is not a valid number");
-                Add(new(TokenKind.IntLiteral, _text.Substring(start, _pos - start), bad, 0));
+                Add(new Token(TokenKind.IntLiteral, _text.Substring(start, _pos - start), bad, 0));
                 return;
             }
 
@@ -498,7 +497,7 @@ namespace Tiny.Compiler
                     _diagnostics.Error(span, $"'{text}' is too large for a float");
                     d = 0;
                 }
-                Add(new(TokenKind.FloatLiteral, text, span, (float)d));
+                Add(new Token(TokenKind.FloatLiteral, text, span, (float)d));
             }
             else
             {
@@ -507,7 +506,7 @@ namespace Tiny.Compiler
                     _diagnostics.Error(span, $"'{text}' is too large for an int");
                     i = 0;
                 }
-                Add(new(TokenKind.IntLiteral, text, span, i));
+                Add(new Token(TokenKind.IntLiteral, text, span, i));
             }
         }
 
@@ -521,29 +520,29 @@ namespace Tiny.Compiler
         void LexString(int start, int line, int column)
         {
             _pos++; // opening quote
-            var sb = new StringBuilder();
+            StringBuilder sb = new();
             while (true)
             {
                 char c = Current;
-                if (_pos >= _text.Length || ((c == '\n' || c == '\r') && !StringCloses(_pos)))
+                if (_pos >= _text.Length || (c is '\n' or '\r' && !StringCloses(_pos)))
                 {
-                    _diagnostics.Error(new(start, 1, line, column), "Unterminated string: missing closing '\"'");
+                    _diagnostics.Error(new TextSpan(start, 1, line, column), "Unterminated string: missing closing '\"'");
                     break;
                 }
-                if (c == '\n' || c == '\r')
+                if (c is '\n' or '\r')
                 {
                     ConsumeNewLine();
                     sb.Append('\n');
                     int tabs = 0;
                     bool space = false;
-                    while (Current == '\t' || Current == ' ')
+                    while (Current is '\t' or ' ')
                     {
                         if (Current == '\t') tabs++;
                         else space = true;
                         _pos++;
                     }
                     if (space || tabs != _indent + 1)
-                        _diagnostics.Error(new(_lineStart, _pos - _lineStart, _line, 1),
+                        _diagnostics.Error(new TextSpan(_lineStart, _pos - _lineStart, _line, 1),
                             "A string goes on over lines indented exactly one tab deeper than its statement's first line");
                     continue;
                 }
@@ -568,8 +567,8 @@ namespace Tiny.Compiler
                         case '0': sb.Append('\0'); _pos++; break;
                         default:
                             if (_pos < _text.Length && e != '\n' && e != '\r') _pos++;
-                            _diagnostics.Error(new(escStart, _pos - escStart, _line, escColumn),
-                                $"Unknown escape sequence '\\{(e == '\0' || e == '\n' || e == '\r' ? "" : Printable(e))}'");
+                            _diagnostics.Error(new TextSpan(escStart, _pos - escStart, _line, escColumn),
+                                $"Unknown escape sequence '\\{(e is '\0' or '\n' or '\r' ? "" : Printable(e))}'");
                             break;
                     }
                     continue;
@@ -577,7 +576,7 @@ namespace Tiny.Compiler
                 sb.Append(c);
                 _pos++;
             }
-            Add(new(TokenKind.StringLiteral, _text.Substring(start, _pos - start),
+            Add(new Token(TokenKind.StringLiteral, _text.Substring(start, _pos - start),
                 SpanFrom(start, line, column), sb.ToString()));
         }
 

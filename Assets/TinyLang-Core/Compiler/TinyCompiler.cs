@@ -52,17 +52,17 @@ namespace Tiny.Compiler
                 result.Script = script;
                 var checker = new TypeChecker(schema, options, diagnostics);
                 checker.Check(script);
-                result.Inputs = checker.Inputs;
-                result.Outputs = checker.Outputs;
-                result.Refs = checker.Refs;
-                result.Variables = checker.Variables;
+                result.Inputs = checker.inputs;
+                result.Outputs = checker.outputs;
+                result.Refs = checker.refs;
+                result.Variables = checker.variables;
             }
             catch (Exception e)
             {
                 // A bug in the compiler must never take the editor down with it.
-                diagnostics.Error(new(0, 0, 1, 1), "Internal compiler error: " + e.GetType().Name + ": " + e.Message);
+                diagnostics.Error(new TextSpan(0, 0, 1, 1), "Internal compiler error: " + e.GetType().Name + ": " + e.Message);
             }
-            if (result.Script == null) result.Script = new();
+            if (result.Script == null) result.Script = new Script();
             result.Diagnostics = diagnostics.ToSortedList();
             result.Success = !diagnostics.HasErrors;
             return result;

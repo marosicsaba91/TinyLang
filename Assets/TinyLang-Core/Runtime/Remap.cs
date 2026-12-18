@@ -34,15 +34,15 @@ namespace Tiny.Runtime
 
         public ScriptIndex(Script script)
         {
-            Visit(script.Statements, null);
+            Visit(script.statements, null);
         }
 
         void Add(Statement s, Location l)
         {
             loc[s] = l;
-            if (!byLine.TryGetValue(s.Span.Line, out List<Statement> list)) byLine[s.Span.Line] = list = [];
+            if (!byLine.TryGetValue(s.span.Line, out List<Statement> list)) byLine[s.span.Line] = list = [];
             list.Add(s);
-            if (s is VariableDeclaration d && d.Symbol != null) declarationOf[d.Symbol] = d;
+            if (s is VariableDeclaration d && d.symbol != null) declarationOf[d.symbol] = d;
         }
 
         void Visit(List<Statement> list, Block block)
@@ -55,25 +55,25 @@ namespace Tiny.Runtime
                 switch (s)
                 {
                     case IfStatement f:
-                        foreach (IfBranch b in f.Branches) Child(s, b.Body);
-                        if (f.Else != null) Child(s, f.Else);
+                        foreach (IfBranch b in f.branches) Child(s, b.body);
+                        if (f.@else != null) Child(s, f.@else);
                         break;
                     case WhileStatement w:
-                        Child(s, w.Body);
+                        Child(s, w.body);
                         break;
                     case ForStatement loop:
-                        if (loop.Initializer != null) Add(loop.Initializer, new()
+                        if (loop.initializer != null) Add(loop.initializer, new()
                             { list = list, block = block, index = i, role = Role.ForInit, loop = loop });
-                        if (loop.Step != null) Add(loop.Step, new()
+                        if (loop.step != null) Add(loop.step, new()
                             { list = list, block = block, index = i, role = Role.ForStep, loop = loop });
-                        Child(s, loop.Body);
+                        Child(s, loop.body);
                         break;
                     default:
                         ForkExpression fork = ForkOf(s);
-                        if (fork?.Body != null)
+                        if (fork?.body != null)
                         {
-                            forkBodies.Add(fork.Body);
-                            Child(s, fork.Body);
+                            forkBodies.Add(fork.body);
+                            Child(s, fork.body);
                         }
                         break;
                 }
@@ -84,16 +84,16 @@ namespace Tiny.Runtime
         {
             if (body == null) return;
             blockOwner[body] = owner;
-            Visit(body.Statements, body);
+            Visit(body.statements, body);
         }
 
         public static ForkExpression ForkOf(Statement s)
         {
             switch (s)
             {
-                case VariableDeclaration d: return d.Initializer as ForkExpression;
-                case Assignment a: return a.Value as ForkExpression;
-                case ExpressionStatement e: return e.Expression as ForkExpression;
+                case VariableDeclaration d: return d.initializer as ForkExpression;
+                case Assignment a: return a.value as ForkExpression;
+                case ExpressionStatement e: return e.expression as ForkExpression;
                 default: return null;
             }
         }
@@ -238,7 +238,7 @@ namespace Tiny.Runtime
 
             Statement MapStatement(Statement s)
             {
-                int line = s.Span.Line;
+                int line = s.span.Line;
                 if (line <= 0 || line >= lineMap.Length || lineMap[line] == 0) return null;
                 if (!oldIx.byLine.TryGetValue(line, out List<Statement> before)) return null;
                 if (!newIx.byLine.TryGetValue(lineMap[line], out List<Statement> after)) return null;
@@ -246,7 +246,7 @@ namespace Tiny.Runtime
                 return k >= 0 && k < after.Count ? after[k] : after[0];
             }
 
-            bool Identical(Statement s) => s.Span.Line > 0 && s.Span.Line < identical.Length && identical[s.Span.Line];
+            bool Identical(Statement s) => s.span.Line > 0 && s.span.Line < identical.Length && identical[s.span.Line];
 
             Program = next;
             shared = Translate(shared, slotMap, next);
@@ -258,7 +258,7 @@ namespace Tiny.Runtime
             for (int i = 0; i < next.rows.Length; i++)
             {
                 int s = next.rowSlots[i];
-                if (!shared.has[s]) shared.Set(s, next.rows[i].Symbol.type, RowDefaultSafe(next.rows[i]));
+                if (!shared.has[s]) shared.Set(s, next.rows[i].symbol.type, RowDefaultSafe(next.rows[i]));
             }
 
             // The main flow.
@@ -274,7 +274,7 @@ namespace Tiny.Runtime
                 if (!task.IsRunning) continue;
                 Statement forkStatement = MapStatement(task.ForkStatement);
                 ForkExpression fork = forkStatement != null ? ScriptIndex.ForkOf(forkStatement) : null;
-                if (fork?.Body == null || !next.forks.TryGetValue(fork, out ForkCode code) || _forkFlows[code.id] != null)
+                if (fork?.body == null || !next.forks.TryGetValue(fork, out ForkCode code) || _forkFlows[code.id] != null)
                 {
                     task.Stop();
                     continue;
@@ -288,7 +288,7 @@ namespace Tiny.Runtime
                 flow.captured = Translate(flow.captured, slotMap, next);
                 _forkFlows[code.id] = flow;
                 _taskFlows.Add(flow);
-                RemapFlow(flow, fork.Body, oldIx, newIx, MapStatement, Identical);
+                RemapFlow(flow, fork.body, oldIx, newIx, MapStatement, Identical);
             }
 
             List<Flow> flows = RentFlows();
@@ -314,7 +314,7 @@ namespace Tiny.Runtime
         object RowDefaultSafe(HeaderRow row)
         {
             try { return RowDefault(row); }
-            catch (Exception) { return RuntimeValues.Default(row.Symbol.type); }
+            catch (Exception) { return RuntimeValues.Default(row.symbol.type); }
         }
 
         static Slots Translate(Slots store, int[] slotMap, CompiledScript next)
@@ -383,8 +383,8 @@ namespace Tiny.Runtime
                 if (mapped != null && newIx.loc.ContainsKey(mapped) && newIx.RootOf(mapped) == root)
                 {
                     target = mapped;
-                    if (wait?.Statement != null && identical(oldTarget) && mapped.WaitCall is CallExpression call &&
-                        call.Function == wait.Call.Function)
+                    if (wait?.Statement != null && identical(oldTarget) && mapped.waitCall is CallExpression call &&
+                        call.function == wait.Call.function)
                     {
                         // The wait's line is unchanged: it keeps waiting where it was.
                         wait.site = Program.CodeOf(mapped).wait;
@@ -508,7 +508,7 @@ namespace Tiny.Runtime
             if (frames == null) return false;
             flow.ReplaceFrames(frames);
             // Continuing from here doesn't stop at a breakpoint on this very line.
-            flow.heldLine = target.Span.Line;
+            flow.heldLine = target.span.Line;
             BreakpointLine = 0;
             FillFrameVariables(flow, frames, ix);
             UpdateStatus();
@@ -520,7 +520,7 @@ namespace Tiny.Runtime
         {
             if (root == null) return main;
             foreach (ForkTask t in _tasks)
-                if (t.Fork.Body == root && t.IsRunning) return t.flow;
+                if (t.Fork.body == root && t.IsRunning) return t.flow;
             return null;
         }
 
@@ -559,7 +559,7 @@ namespace Tiny.Runtime
         object InitialValue(ScriptIndex ix, VariableSymbol v)
         {
             if (!ix.declarationOf.TryGetValue(v, out VariableDeclaration d)) return RuntimeValues.Default(v.type);
-            if (d.IsRef)
+            if (d.isRef)
             {
                 refs.TryGetValue(v.name, out object obj);
                 return RuntimeValues.Fits(obj, v.type, out object fitted) ? fitted : null;
@@ -596,7 +596,7 @@ namespace Tiny.Runtime
                 Statement owner = ix.blockOwner[l.block];
                 if (owner is ForStatement loop)
                 {
-                    if (loop.Step != null) yield return loop.Step;
+                    if (loop.step != null) yield return loop.step;
                     yield return loop;
                 }
                 else if (owner is WhileStatement)
@@ -613,22 +613,22 @@ namespace Tiny.Runtime
             switch (s)
             {
                 case IfStatement f:
-                    foreach (IfBranch b in f.Branches)
-                        foreach (Statement t in b.Body.Statements)
+                    foreach (IfBranch b in f.branches)
+                        foreach (Statement t in b.body.statements)
                         foreach (Statement u in WithInsides(ix, t))
                             yield return u;
-                    if (f.Else != null)
-                        foreach (Statement t in f.Else.Statements)
+                    if (f.@else != null)
+                        foreach (Statement t in f.@else.statements)
                         foreach (Statement u in WithInsides(ix, t))
                             yield return u;
                     break;
                 case WhileStatement w:
-                    foreach (Statement t in w.Body.Statements)
+                    foreach (Statement t in w.body.statements)
                     foreach (Statement u in WithInsides(ix, t))
                         yield return u;
                     break;
                 case ForStatement loop:
-                    foreach (Statement t in loop.Body.Statements)
+                    foreach (Statement t in loop.body.statements)
                     foreach (Statement u in WithInsides(ix, t))
                         yield return u;
                     break;

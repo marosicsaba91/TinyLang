@@ -303,7 +303,7 @@ namespace Tiny.Compiler.Tests
         {
             Level lv = new();
             Execution run = lv.Start("float a = wait seconds 0\nlog alloc \"a \" + a\nprog = (wait seconds 2) / 2\nlog alloc \"p \" + prog");
-            Assert.That(run.Program.script.UsesProgress, Is.True);
+            Assert.That(run.Program.script.usesProgress, Is.True);
             run.Tick(0);
             Assert.That(lv.log, Is.EqualTo(new[] { "a 1" }));
             run.Tick(1f);

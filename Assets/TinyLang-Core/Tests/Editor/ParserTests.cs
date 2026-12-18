@@ -21,8 +21,8 @@ namespace Tiny.Compiler.Tests
         static string Expr(string expression)
         {
             Script s = ParseClean("x = " + expression);
-            Assignment a = (Assignment)s.Statements.Single();
-            return AstPrinter.Print(a.Value);
+            Assignment a = (Assignment)s.statements.Single();
+            return AstPrinter.Print(a.value);
         }
 
         // ---- Precedence -----------------------------------------------------------------------
@@ -91,10 +91,10 @@ namespace Tiny.Compiler.Tests
         public void NegativeLiteralIsFolded()
         {
             Script s = ParseClean("x = -3");
-            LiteralExpression lit = (LiteralExpression)((Assignment)s.Statements[0]).Value;
-            Assert.That(lit.Value, Is.EqualTo(-3));
-            Assert.That(lit.Span.Column, Is.EqualTo(5));
-            Assert.That(lit.Span.Length, Is.EqualTo(2));
+            LiteralExpression lit = (LiteralExpression)((Assignment)s.statements[0]).value;
+            Assert.That(lit.value, Is.EqualTo(-3));
+            Assert.That(lit.span.Column, Is.EqualTo(5));
+            Assert.That(lit.span.Length, Is.EqualTo(2));
         }
 
         // ---- Statements -----------------------------------------------------------------------
@@ -103,16 +103,16 @@ namespace Tiny.Compiler.Tests
         public void Declarations()
         {
             Script s = ParseClean("int count = 10\nfloat f\nlink ILight lamp");
-            VariableDeclaration d0 = (VariableDeclaration)s.Statements[0];
-            Assert.That(d0.TypeName.Text, Is.EqualTo("int"));
-            Assert.That(d0.Name.Text, Is.EqualTo("count"));
-            Assert.That(AstPrinter.Print(d0.Initializer), Is.EqualTo("10"));
-            VariableDeclaration d1 = (VariableDeclaration)s.Statements[1];
-            Assert.That(d1.Initializer, Is.Null);
-            VariableDeclaration d2 = (VariableDeclaration)s.Statements[2];
-            Assert.That(d2.IsRef, Is.True);
-            Assert.That(d2.Initializer, Is.Null);
-            Assert.That(d1.IsRef, Is.False);
+            VariableDeclaration d0 = (VariableDeclaration)s.statements[0];
+            Assert.That(d0.typeName.text, Is.EqualTo("int"));
+            Assert.That(d0.name.text, Is.EqualTo("count"));
+            Assert.That(AstPrinter.Print(d0.initializer), Is.EqualTo("10"));
+            VariableDeclaration d1 = (VariableDeclaration)s.statements[1];
+            Assert.That(d1.initializer, Is.Null);
+            VariableDeclaration d2 = (VariableDeclaration)s.statements[2];
+            Assert.That(d2.isRef, Is.True);
+            Assert.That(d2.initializer, Is.Null);
+            Assert.That(d1.isRef, Is.False);
         }
 
         [TestCase("x = 1", AssignmentOperator.Assign)]
@@ -123,56 +123,56 @@ namespace Tiny.Compiler.Tests
         [TestCase("x ^= 1", AssignmentOperator.Power)]
         public void Assignments(string source, AssignmentOperator op)
         {
-            Assignment a = (Assignment)ParseClean(source).Statements.Single();
-            Assert.That(a.Operator, Is.EqualTo(op));
-            Assert.That(a.Target.Text, Is.EqualTo("x"));
+            Assignment a = (Assignment)ParseClean(source).statements.Single();
+            Assert.That(a.@operator, Is.EqualTo(op));
+            Assert.That(a.target.text, Is.EqualTo("x"));
         }
 
         [Test]
         public void SemicolonsAlsoSeparateStatements()
         {
             Script s = ParseClean("a = 1; b = 2;\nc = 3");
-            Assert.That(s.Statements.Count, Is.EqualTo(3));
+            Assert.That(s.statements.Count, Is.EqualTo(3));
         }
 
         [Test]
         public void IfElseIfElseIsFlat()
         {
             Script s = ParseClean("if (a)\n\tx = 1\nelse if (b)\n\tx = 2\nelse if (c)\n\tx = 3\nelse\n\tx = 4");
-            IfStatement i = (IfStatement)s.Statements.Single();
-            Assert.That(i.Branches.Count, Is.EqualTo(3));
-            Assert.That(i.Else, Is.Not.Null);
-            Assert.That(i.Else.Statements.Count, Is.EqualTo(1));
-            Assert.That(AstPrinter.Print(i.Branches[2].Condition), Is.EqualTo("c"));
+            IfStatement i = (IfStatement)s.statements.Single();
+            Assert.That(i.branches.Count, Is.EqualTo(3));
+            Assert.That(i.@else, Is.Not.Null);
+            Assert.That(i.@else.statements.Count, Is.EqualTo(1));
+            Assert.That(AstPrinter.Print(i.branches[2].condition), Is.EqualTo("c"));
         }
 
         [Test]
         public void ElseIsOnTheLineAfterTheBlock()
         {
             Script s = ParseClean("if (a)\n\tx = 1\nelse\n\tx = 2\nx = 1");
-            IfStatement i = (IfStatement)s.Statements[0];
-            Assert.That(i.Else, Is.Not.Null);
-            Assert.That(s.Statements.Count, Is.EqualTo(2));
+            IfStatement i = (IfStatement)s.statements[0];
+            Assert.That(i.@else, Is.Not.Null);
+            Assert.That(s.statements.Count, Is.EqualTo(2));
         }
 
         [Test]
         public void NestedBlocksEndWithTheirIndentation()
         {
             Script s = ParseClean("while (b)\n\tif (a)\n\t\tx = 1\n\t\ty = 2\n\telse\n\t\tx = 2\n\tz = 3\ntask t = fork\n\twait Frame()\nw = 4");
-            Assert.That(s.Statements.Count, Is.EqualTo(3));
-            WhileStatement w = (WhileStatement)s.Statements[0];
-            Assert.That(w.Body.Statements.Count, Is.EqualTo(2));
-            IfStatement i = (IfStatement)w.Body.Statements[0];
-            Assert.That(i.Branches[0].Body.Statements.Count, Is.EqualTo(2));
-            Assert.That(i.Else.Statements.Count, Is.EqualTo(1));
+            Assert.That(s.statements.Count, Is.EqualTo(3));
+            WhileStatement w = (WhileStatement)s.statements[0];
+            Assert.That(w.body.statements.Count, Is.EqualTo(2));
+            IfStatement i = (IfStatement)w.body.statements[0];
+            Assert.That(i.branches[0].body.statements.Count, Is.EqualTo(2));
+            Assert.That(i.@else.statements.Count, Is.EqualTo(1));
         }
 
         [Test]
         public void BlankAndCommentLinesDontEndABlock()
         {
             Script s = ParseClean("if (a)\n\tx = 1\n\n// note\n\t// indented note\n/* block\n   note */\n\ty = 2 /* still\nthe same line */ + 1\nz = 3");
-            Assert.That(s.Statements.Count, Is.EqualTo(2));
-            Assert.That(((IfStatement)s.Statements[0]).Branches[0].Body.Statements.Count, Is.EqualTo(2));
+            Assert.That(s.statements.Count, Is.EqualTo(2));
+            Assert.That(((IfStatement)s.statements[0]).branches[0].body.statements.Count, Is.EqualTo(2));
         }
 
         [Test]
@@ -193,28 +193,28 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void While()
         {
-            WhileStatement w = (WhileStatement)ParseClean("while (true)\n\twait Frame()").Statements.Single();
-            Assert.That(AstPrinter.Print(w.Condition), Is.EqualTo("true"));
-            Assert.That(w.Body.Statements.Count, Is.EqualTo(1));
+            WhileStatement w = (WhileStatement)ParseClean("while (true)\n\twait Frame()").statements.Single();
+            Assert.That(AstPrinter.Print(w.condition), Is.EqualTo("true"));
+            Assert.That(w.body.statements.Count, Is.EqualTo(1));
         }
 
         [Test]
         public void For()
         {
-            ForStatement f = (ForStatement)ParseClean("for (int i = 1; i <= n; i += 1)\n\tx += i").Statements.Single();
-            Assert.That(f.Initializer, Is.InstanceOf<VariableDeclaration>());
-            Assert.That(AstPrinter.Print(f.Condition), Is.EqualTo("(i <= n)"));
-            Assert.That(((Assignment)f.Step).Operator, Is.EqualTo(AssignmentOperator.Add));
-            Assert.That(f.Body.Statements.Count, Is.EqualTo(1));
+            ForStatement f = (ForStatement)ParseClean("for (int i = 1; i <= n; i += 1)\n\tx += i").statements.Single();
+            Assert.That(f.initializer, Is.InstanceOf<VariableDeclaration>());
+            Assert.That(AstPrinter.Print(f.condition), Is.EqualTo("(i <= n)"));
+            Assert.That(((Assignment)f.step).@operator, Is.EqualTo(AssignmentOperator.Add));
+            Assert.That(f.body.statements.Count, Is.EqualTo(1));
         }
 
         [Test]
         public void ForWithEmptyParts()
         {
-            ForStatement f = (ForStatement)ParseClean("for (;;)\n\tx = 1").Statements.Single();
-            Assert.That(f.Initializer, Is.Null);
-            Assert.That(f.Condition, Is.Null);
-            Assert.That(f.Step, Is.Null);
+            ForStatement f = (ForStatement)ParseClean("for (;;)\n\tx = 1").statements.Single();
+            Assert.That(f.initializer, Is.Null);
+            Assert.That(f.condition, Is.Null);
+            Assert.That(f.step, Is.Null);
         }
 
         [Test]
@@ -229,50 +229,50 @@ namespace Tiny.Compiler.Tests
         public void Forks()
         {
             Script s = ParseClean("task a = fork\n\twait Spawn(l, g, 1, 0.5)\nfork\n\twait Frame()\nt = fork\n\tF()\nfork\n\tG()");
-            VariableDeclaration d = (VariableDeclaration)s.Statements[0];
-            ForkExpression f = (ForkExpression)d.Initializer;
-            Assert.That(f.Body.Statements.Count, Is.EqualTo(1));
-            ForkExpression block = (ForkExpression)((ExpressionStatement)s.Statements[1]).Expression;
-            Assert.That(block.Body.Statements.Count, Is.EqualTo(1));
-            Assert.That(((Assignment)s.Statements[2]).Value, Is.InstanceOf<ForkExpression>());
-            Assert.That(((ExpressionStatement)s.Statements[3]).Expression, Is.InstanceOf<ForkExpression>());
+            VariableDeclaration d = (VariableDeclaration)s.statements[0];
+            ForkExpression f = (ForkExpression)d.initializer;
+            Assert.That(f.body.statements.Count, Is.EqualTo(1));
+            ForkExpression block = (ForkExpression)((ExpressionStatement)s.statements[1]).expression;
+            Assert.That(block.body.statements.Count, Is.EqualTo(1));
+            Assert.That(((Assignment)s.statements[2]).value, Is.InstanceOf<ForkExpression>());
+            Assert.That(((ExpressionStatement)s.statements[3]).expression, Is.InstanceOf<ForkExpression>());
         }
 
         [Test]
         public void HeaderRows()
         {
             Script s = ParseClean("in  Vector2 hitDir = (1, 0)\nin  IStats  target\nout float   damage = 0\nout int n\n\nx = 1");
-            Assert.That(s.Header.Count, Is.EqualTo(4));
-            Assert.That(s.Statements.Take(4), Is.EqualTo(s.Header.Select(r => r.Statement))); // each row's line is a statement too
-            Assert.That(s.Header[0].IsOutput, Is.False);
-            Assert.That(s.Header[0].TypeName.Text, Is.EqualTo("Vector2"));
-            Assert.That(s.Header[0].Name.Text, Is.EqualTo("hitDir"));
-            Assert.That(AstPrinter.Print(s.Header[0].Default), Is.EqualTo("[1, 0]"));
-            Assert.That(s.Header[1].Default, Is.Null);
-            Assert.That(s.Header[2].IsOutput, Is.True);
-            Assert.That(s.Header[3].Default, Is.Null);
-            Assert.That(s.Statements.Count, Is.EqualTo(5));
+            Assert.That(s.header.Count, Is.EqualTo(4));
+            Assert.That(s.statements.Take(4), Is.EqualTo(s.header.Select(r => r.statement))); // each row's line is a statement too
+            Assert.That(s.header[0].isOutput, Is.False);
+            Assert.That(s.header[0].typeName.text, Is.EqualTo("Vector2"));
+            Assert.That(s.header[0].name.text, Is.EqualTo("hitDir"));
+            Assert.That(AstPrinter.Print(s.header[0].@default), Is.EqualTo("[1, 0]"));
+            Assert.That(s.header[1].@default, Is.Null);
+            Assert.That(s.header[2].isOutput, Is.True);
+            Assert.That(s.header[3].@default, Is.Null);
+            Assert.That(s.statements.Count, Is.EqualTo(5));
         }
 
         [Test]
         public void CommentsBetweenHeaderRows()
         {
             Script s = ParseClean("// inputs\nin int a = 1 // first\n// outputs\nout int b = 2\n");
-            Assert.That(s.Header.Count, Is.EqualTo(2));
+            Assert.That(s.header.Count, Is.EqualTo(2));
         }
 
         [Test]
         public void StatementSpans()
         {
             Script s = ParseClean("x = 1\nif (a)\n\ty = 2\n\tz = 3");
-            Statement i = s.Statements[1];
-            Assert.That(i.Span.Line, Is.EqualTo(2));
-            Assert.That(i.Span.Column, Is.EqualTo(1));
-            Statement inner = ((IfStatement)i).Branches[0].Body.Statements[0];
-            Assert.That(inner.Span.Line, Is.EqualTo(3));
-            Assert.That(inner.Span.Column, Is.EqualTo(2));
+            Statement i = s.statements[1];
+            Assert.That(i.span.Line, Is.EqualTo(2));
+            Assert.That(i.span.Column, Is.EqualTo(1));
+            Statement inner = ((IfStatement)i).branches[0].body.statements[0];
+            Assert.That(inner.span.Line, Is.EqualTo(3));
+            Assert.That(inner.span.Column, Is.EqualTo(2));
             // The if ends with its last statement, not on the next line.
-            Assert.That(i.Span.End, Is.EqualTo(s.Statements[1].Span.Start + "if (a)\n\ty = 2\n\tz = 3".Length));
+            Assert.That(i.span.End, Is.EqualTo(s.statements[1].span.Start + "if (a)\n\ty = 2\n\tz = 3".Length));
         }
 
         // ---- Syntax errors --------------------------------------------------------------------
@@ -362,11 +362,11 @@ namespace Tiny.Compiler.Tests
         public void IncrementAndDecrementStatements()
         {
             Script s = ParseClean("for (int i = 0; i < 3; i++)\n\tn--");
-            ForStatement f = (ForStatement)s.Statements[0];
-            Assert.That(((Assignment)f.Step).Operator, Is.EqualTo(AssignmentOperator.Increment));
-            Assignment n = (Assignment)f.Body.Statements[0];
-            Assert.That(n.Operator, Is.EqualTo(AssignmentOperator.Decrement));
-            Assert.That(n.Target.Text, Is.EqualTo("n"));
+            ForStatement f = (ForStatement)s.statements[0];
+            Assert.That(((Assignment)f.step).@operator, Is.EqualTo(AssignmentOperator.Increment));
+            Assignment n = (Assignment)f.body.statements[0];
+            Assert.That(n.@operator, Is.EqualTo(AssignmentOperator.Decrement));
+            Assert.That(n.target.text, Is.EqualTo("n"));
             Assert.That(Expr("- -a"), Is.EqualTo("(-(-a))"));
         }
 
@@ -409,9 +409,9 @@ namespace Tiny.Compiler.Tests
         public void RowsMayStandAmongTheCode()
         {
             Script s = ParseClean("x = 1\nout int b = 2\ny = 2\nin int a = 1\n// end");
-            Assert.That(s.Header.Select(r => r.Name.Text), Is.EqualTo(new[] { "b", "a" }));
-            Assert.That(s.Header[0].Span.Line, Is.EqualTo(2));
-            Assert.That(s.Statements.Select(st => st.GetType().Name), Is.EqualTo(new[] { "Assignment", "RowStatement", "Assignment", "RowStatement" }));
+            Assert.That(s.header.Select(r => r.name.text), Is.EqualTo(new[] { "b", "a" }));
+            Assert.That(s.header[0].span.Line, Is.EqualTo(2));
+            Assert.That(s.statements.Select(st => st.GetType().Name), Is.EqualTo(new[] { "Assignment", "RowStatement", "Assignment", "RowStatement" }));
         }
 
         [Test]

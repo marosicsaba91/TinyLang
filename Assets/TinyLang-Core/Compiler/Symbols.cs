@@ -93,7 +93,7 @@ namespace Tiny.Compiler
         internal static TinyType CreateCollection(TypeKind kind, TinyType key, TinyType element)
         {
             string name = kind == TypeKind.Map ? $"map<{key.name}, {element.name}>" : kind == TypeKind.Pair ? $"pair<{key.name}, {element.name}>" : $"{kind.ToString().ToLowerInvariant()}<{element.name}>";
-            return new(name, kind) { KeyType = key, ElementType = element };
+            return new TinyType(name, kind) { KeyType = key, ElementType = element };
         }
 
         internal ConstructorSymbol AddConstructor(TinyType[] parameters)
@@ -151,7 +151,7 @@ namespace Tiny.Compiler
             Dictionary<string, List<FunctionSymbol>> methods = isStatic ? _staticMethods : _methods;
             if (!isStatic && _properties.ContainsKey(name)) throw new ArgumentException($"Type '{this.name}' already has a property '{name}'");
             if (!methods.TryGetValue(name, out List<FunctionSymbol> list))
-                methods.Add(name, list = new());
+                methods.Add(name, list = new List<FunctionSymbol>());
             var all = new TinyType[parameters.Length + 1];
             all[0] = this;
             parameters.CopyTo(all, 1);
@@ -194,13 +194,13 @@ namespace Tiny.Compiler
             return true;
         }
 
-        public bool IsNumeric => kind == TypeKind.Int || kind == TypeKind.Float;
+        public bool IsNumeric => kind is TypeKind.Int or TypeKind.Float;
         public bool IsError => kind == TypeKind.Error;
         /// <summary>A type a variable can have.</summary>
         public bool IsStorable => kind != TypeKind.Error && kind != TypeKind.Void && kind != TypeKind.UntypedVector && kind != TypeKind.UntypedCollection && kind != TypeKind.UntypedPair && kind != TypeKind.Any && kind != TypeKind.Tuple;
-        public bool IsCollection => kind == TypeKind.List || kind == TypeKind.Set || kind == TypeKind.Map;
+        public bool IsCollection => kind is TypeKind.List or TypeKind.Set or TypeKind.Map;
         /// <summary>A literal waiting for its type from its target: a vector or a collection literal.</summary>
-        public bool IsUntyped => kind == TypeKind.UntypedVector || kind == TypeKind.UntypedCollection || kind == TypeKind.UntypedPair;
+        public bool IsUntyped => kind is TypeKind.UntypedVector or TypeKind.UntypedCollection or TypeKind.UntypedPair;
 
         public override string ToString() => name;
 

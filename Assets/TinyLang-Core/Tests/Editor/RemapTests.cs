@@ -41,7 +41,7 @@ namespace Tiny.Compiler.Tests
             }
         }
 
-        static int Line(Execution run) => run.CurrentStatement?.Span.Line ?? -1;
+        static int Line(Execution run) => run.CurrentStatement?.span.Line ?? -1;
 
         static object Value(Execution run, string name)
         {
@@ -278,7 +278,7 @@ namespace Tiny.Compiler.Tests
                     default: list[k] = list[k].Replace("1", "2"); break;
                 }
                 CompiledScript edited = CompiledScript.Compile(string.Join("\n", list), lv.lang, new()
-	                { Kind = ScriptKind.Coroutine });
+	                { kind = ScriptKind.Coroutine });
                 if (edited == null) continue;
                 Assert.DoesNotThrow(() => run.Recompile(edited));
                 remapped++;

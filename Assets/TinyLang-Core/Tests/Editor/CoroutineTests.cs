@@ -62,7 +62,7 @@ namespace Tiny.Compiler.Tests
             }
         }
 
-        static int Line(Execution run) => run.CurrentStatement?.Span.Line ?? -1;
+        static int Line(Execution run) => run.CurrentStatement?.span.Line ?? -1;
 
         [Test]
         public void WaitSecondsCountsScaledTime()

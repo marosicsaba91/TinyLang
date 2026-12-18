@@ -20,7 +20,7 @@ namespace Tiny
     public class TinyObservable<TLang, TOut> : TinyScript<TLang, ValueTuple, TOut> where TLang : TinyLang, new()
     {
         Action _onChanged;
-        readonly List<IChanging> _links = new();
+        readonly List<IChanging> _links = [];
         TOut _value;
         bool _running, _dirty;
 

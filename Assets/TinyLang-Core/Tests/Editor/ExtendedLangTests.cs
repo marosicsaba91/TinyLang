@@ -232,7 +232,7 @@ namespace Tiny.Compiler.Tests
         {
             CompileResult r = TestUtil.Method("Span s = (1, 2)\nfloat f = (s + 1).width\nbool b = (s + f).Contains(s.min)", Lang.Schema);
             TestUtil.AssertOk(r);
-            Assert.That(AstPrinter.Print(((VariableDeclaration)r.Script.Statements[2]).Initializer), Is.EqualTo("(s + f).Contains(s.min)"));
+            Assert.That(AstPrinter.Print(((VariableDeclaration)r.Script.statements[2]).initializer), Is.EqualTo("(s + f).Contains(s.min)"));
         }
 
         // ---- link ---------------------------------------------------------------------------

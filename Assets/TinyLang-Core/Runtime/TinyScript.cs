@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using Tiny.Compiler;
 using Tiny.Runtime;
 
@@ -107,7 +106,7 @@ namespace Tiny
             else Execution.Continue();
         }
 
-        /// <summary>Ends the run: no pointer any more. The values stay.</summary>
+        /// <summary>Ends the run: no pointer anymore. The values stay.</summary>
         public void Stop() => Execution?.Stop();
 
         /// <summary>Stops a run in progress, clears the pointers, and puts every variable back to default(T).</summary>
@@ -162,7 +161,7 @@ namespace Tiny
 
         public CompileOptions MakeOptions(TinyType[] ins, TinyType[] outs) =>
             new()
-                { Kind = Kind, ExpectedInputs = ins, ExpectedOutputs = outs, ExpectedInputNames = _inputNames, ExpectedOutputNames = _outputNames };
+                { kind = Kind, expectedInputs = ins, expectedOutputs = outs, expectedInputNames = _inputNames, expectedOutputNames = _outputNames };
 
         string[] _inputNames, _outputNames;
 
@@ -234,7 +233,7 @@ namespace Tiny
                 else
                 {
                     Execution?.Stop();
-                    Execution = new(script);
+                    Execution = new Execution(script);
                     Execution.ProgressChanged += p => ProgressChanged?.Invoke(p);
                     _executionScript = script;
                     Created(Execution);
@@ -265,8 +264,7 @@ namespace Tiny
             foreach (VariableSymbol v in run.Program.variables)
             {
                 if (!v.isRef || v.kind != VariableKind.Local) continue;
-                object host;
-                bool given = RefProvider != null ? RefProvider.TryGetRef(v.name, v.type, out host) : Refs.TryGetValue(v.name, out host);
+                bool given = RefProvider != null ? RefProvider.TryGetRef(v.name, v.type, out object host) : Refs.TryGetValue(v.name, out host);
                 if (given) run.refs[v.name] = RefValue(lang, v.type, host);
             }
         }

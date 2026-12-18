@@ -68,10 +68,10 @@ namespace Tiny.Compiler
         // ---- Collections --------------------------------------------------------------------
 
         /// <summary>The generic collection types: list&lt;T&gt;, set&lt;T&gt; and map&lt;K, V&gt;.</summary>
-        public static bool IsCollectionName(string name) => name == "list" || name == "set" || name == "map";
+        public static bool IsCollectionName(string name) => name is "list" or "set" or "map";
 
         /// <summary>List, Set and Map: the collections' names before they became lowercase (2026-12-09), or null.</summary>
-        public static string OldCollectionName(string name) => name == "List" || name == "Set" || name == "Map" ? name.ToLowerInvariant() : null;
+        public static string OldCollectionName(string name) => name is "List" or "Set" or "Map" ? name.ToLowerInvariant() : null;
 
         /// <summary>The built-in generic types: the collections and pair&lt;K, V&gt;.</summary>
         public static bool IsGenericName(string name) => IsCollectionName(name) || name == "pair";
@@ -270,7 +270,7 @@ namespace Tiny.Compiler
 
         public FunctionSymbol AddOperator(BinaryOperator op, TinyType left, TinyType right, TinyType result)
         {
-            if (op == BinaryOperator.And || op == BinaryOperator.Or)
+            if (op is BinaryOperator.And or BinaryOperator.Or)
                 throw new ArgumentException("& and | work on bool only");
             CheckValueType(left);
             CheckValueType(right);
@@ -380,7 +380,7 @@ namespace Tiny.Compiler
             if (Lexer.IsKeyword(name)) throw new ArgumentException($"'{name}' is a keyword");
         }
 
-        static bool IsIdentStart(char c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+        static bool IsIdentStart(char c) => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '_';
 
         public static string OperatorText(BinaryOperator op)
         {
