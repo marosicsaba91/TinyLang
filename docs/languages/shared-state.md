@@ -9,16 +9,15 @@ are the way scripts talk to each other and to the program.
 
 | In a script | In C# | |
 |---|---|---|
-| `state<T>` | `IGetState<T>`, `ISetState<T>`, `IState<T>` | A value of any type of the language: `state<bool>`, `state<Vector3>`, `state<Weather>` |
+| `state<T>` | `IState<T>` | A value of any type of the language: `state<bool>`, `state<Vector3>`, `state<Weather>` |
 | `IEvent` | `IEvent` | No value: `Raise()` and the `Raised` event |
 
 A state is used like its value: it converts to it by itself, and assigning a value sets it. Every wait on a state
 resumes the script at once, inside the change: nothing is polled.
 
-`IGetState<T>` can be read and tells when it changes (it is an `IChanging`), `ISetState<T>` can be set, and
-`IState<T>` is both. The compiler records what a script does with each state link, and the link takes any object that
-allows that: a script that only reads `speed` takes any `IGetState<float>`, a computed one too. The Inspector's picker
-lists only such objects, and C# that hands over one that doesn't fit gets an error that says why.
+`IState<T>` can be read and set, and tells when it changes (it is an `IChanging`). A `state<float>` link takes only an
+`IState<float>`, also when the script only reads it. The Inspector's picker lists only such objects, and C# that hands
+over one that doesn't fit gets an error that says why.
 
 `state`, `list`, `set`, `map` and `pair` are the only generic types: a language can't add others.
 
@@ -118,7 +117,7 @@ public class WeatherLang : TinyLang
 
 ## In C#
 
-Any class becomes a state by implementing the interfaces: a get-only one is `IGetState<T>`, a full one `IState<T>`.
+Any class becomes a state by implementing `IState<T>`.
 
 <!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsLanguages.cs -->
 ```csharp

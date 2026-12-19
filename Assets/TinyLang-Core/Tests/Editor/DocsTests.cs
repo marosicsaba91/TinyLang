@@ -23,7 +23,7 @@ namespace Tiny.Docs
 		/// <summary>The objects a docs script gets for its link rows and reference inputs.</summary>
 		public static object MakeHost(Type type)
 		{
-			if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IGetState<>))
+			if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IState<>))
 				return Activator.CreateInstance(typeof(SimpleState<>).MakeGenericType(type.GetGenericArguments()));
 			if (type == typeof(IEvent)) return new Signal();
 			if (type.IsClass && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) != null) return Activator.CreateInstance(type);

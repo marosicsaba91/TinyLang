@@ -85,7 +85,7 @@ namespace Tiny.Compiler
             new("(" + string.Join(", ", elements.Select(e => e.name)) + ")", TypeKind.Tuple) { TupleElements = elements };
 
         /// <summary>
-        /// The built-in state&lt;T&gt;: a reference to a shared value (Tiny.IGetState / ISetState / IState in C#). It converts to
+        /// The built-in state&lt;T&gt;: a reference to a shared value (Tiny.IState in C#). It converts to
         /// its value by itself, assigning a value sets it, and it tells when it changes.
         /// </summary>
         public bool IsState => kind == TypeKind.Reference && ElementType != null;
@@ -367,16 +367,6 @@ namespace Tiny.Compiler
         Subscribers,
     }
 
-    /// <summary>What a script does with a state: reads its value (or waits for its change), sets it, or both.</summary>
-    [Flags]
-    public enum StateAccess
-    {
-        None = 0,
-        Get = 1,
-        Set = 2,
-        GetSet = Get | Set,
-    }
-
     public sealed class VariableSymbol
     {
         public readonly string name;
@@ -388,11 +378,6 @@ namespace Tiny.Compiler
         /// <summary>0 for header rows and top-level code variables, deeper for block variables.</summary>
         public readonly int scopeDepth;
         public bool IsRead { get; internal set; }
-        /// <summary>
-        /// For a state&lt;T&gt; (or a collection of them): whether the code reads or sets it. Binding checks the object:
-        /// a state the code only reads may be any IGetState&lt;T&gt;.
-        /// </summary>
-        public StateAccess StateUse { get; internal set; }
         /// <summary>A name for a part of a loop's pair (for (string k, int v in map)): the code can't change it.</summary>
         public bool IsReadOnly { get; internal set; }
 

@@ -7,18 +7,11 @@ namespace Tiny.Compiler.Tests
 {
 	public class SharedStateTests
 	{
-		/// <summary>Only readable: a computed state.</summary>
-		sealed class ReadOnlyState<T>(T value) : IGetState<T>
+		/// <summary>Readable and watchable, but no IState: not enough for a state&lt;T&gt;.</summary>
+		sealed class ReadOnlyState<T>(T value) : IChanging
 		{
 			public T Value => value;
 			public event Action OnChanged { add { } remove { } }
-		}
-
-		/// <summary>Only settable: a sink.</summary>
-		sealed class Sink<T> : ISetState<T>
-		{
-			public T last;
-			public T Value { set => last = value; }
 		}
 
 		static VariableSymbol Link(TinyScript script, string name) => script.GetCompiled().variables.First(v => v.name == name);
@@ -71,43 +64,20 @@ namespace Tiny.Compiler.Tests
 		}
 
 		[Test]
-		public void TheCheckerRecordsWhatTheCodeDoesWithEachState()
+		public void AStateLinkTakesAnIState()
 		{
-			TinyMethod<GameLang, ValueTuple, bool> method = new("link state<bool> read\nlink state<bool> written\nlink state<bool> both\nlink state<int> unused\nwritten = true\nboth = !both\nreturn read");
-			Assert.That(Link(method, "read").StateUse, Is.EqualTo(StateAccess.Get));
-			Assert.That(Link(method, "written").StateUse, Is.EqualTo(StateAccess.Set));
-			Assert.That(Link(method, "both").StateUse, Is.EqualTo(StateAccess.GetSet));
-			Assert.That(Link(method, "unused").StateUse, Is.EqualTo(StateAccess.None));
-			Assert.That(Runtime.SharedState.LinkType(Link(method, "read")), Is.EqualTo(typeof(IGetState<bool>)));
-			Assert.That(Runtime.SharedState.LinkType(Link(method, "written")), Is.EqualTo(typeof(ISetState<bool>)));
-			Assert.That(Runtime.SharedState.LinkType(Link(method, "both")), Is.EqualTo(typeof(IState<bool>)));
+			TinyMethod<GameLang, ValueTuple, bool> method = new("link state<bool> open\nlink list<state<int>> scores\nreturn open");
+			Assert.That(Runtime.SharedState.LinkType(Link(method, "open")), Is.EqualTo(typeof(IState<bool>)));
+			Assert.That(Runtime.SharedState.LinkType(Link(method, "scores")), Is.EqualTo(typeof(IState<int>)));
 		}
 
 		[Test]
-		public void AReadOnlyStateIsEnoughForAScriptThatOnlyReadsIt()
+		public void BindingAnObjectThatIsNoIStateThrows()
 		{
-			TinyMethod<GameLang, ValueTuple, int> method = new("link state<int> hp\nreturn hp + 1");
-			method.Refs["hp"] = new ReadOnlyState<int>(41);
-			Assert.That(method.Run(default), Is.EqualTo(42));
-		}
-
-		[Test]
-		public void ASinkIsEnoughForAScriptThatOnlySetsIt()
-		{
-			Sink<string> sink = new();
-			TinyMethod<GameLang, ValueTuple, bool> method = new("link state<string> label\nlabel = \"hi\"\nreturn true");
-			method.Refs["label"] = sink;
-			method.Run(default);
-			Assert.That(sink.last, Is.EqualTo("hi"));
-		}
-
-		[Test]
-		public void BindingAStateThatCantDoWhatTheCodeDoesThrows()
-		{
-			TinyMethod<GameLang, ValueTuple, bool> method = new("link state<bool> open\nopen = !open\nreturn open");
+			TinyMethod<GameLang, ValueTuple, bool> method = new("link state<bool> open\nreturn open");
 			method.Refs["open"] = new ReadOnlyState<bool>(true);
 			ArgumentException e = Assert.Throws<ArgumentException>(() => method.Run(default));
-			Assert.That(e.Message, Does.Contain("reads and sets it").And.Contain("IState<Boolean>"));
+			Assert.That(e.Message, Does.Contain("IState<Boolean>"));
 		}
 
 		[Test]

@@ -85,7 +85,7 @@ namespace Tiny
 
         /// <summary>
         /// A registered type, or List&lt;T&gt; / HashSet&lt;T&gt; / Dictionary&lt;K, V&gt; of them (a List, Set or Map), or
-        /// IGetState&lt;T&gt; / ISetState&lt;T&gt; / IState&lt;T&gt; of one (a state&lt;T&gt;).
+        /// IState&lt;T&gt; of one (a state&lt;T&gt;).
         /// </summary>
         TinyType Lookup(Type clr, LanguageSchema schema)
         {
@@ -106,7 +106,7 @@ namespace Tiny
             if (first == null) return null;
             if (d == typeof(List<>)) return schema.ListOf(first);
             if (d == typeof(HashSet<>)) return schema.SetOf(first);
-            if (d == typeof(IGetState<>) || d == typeof(ISetState<>) || d == typeof(IState<>))
+            if (d == typeof(IState<>))
                 return LanguageSchema.CanBeState(first) ? schema.StateOf(first) : null;
             if (d != typeof(Dictionary<,>)) return null;
             TinyType second = Lookup(args[1], schema);

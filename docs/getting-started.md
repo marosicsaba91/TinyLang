@@ -76,7 +76,7 @@ once: a door that is open, a score, a bell. A script can wait until one changes.
 scripts use them; see [Shared state](languages/shared-state.md).
 
 They are part of the core, and every language knows them: a script links `state<bool>`, `state<float>` or a state of
-any other type of its language, and `IEvent`. In C# a state is an `IState<T>` (or a get-only `IGetState<T>`), and in
+any other type of its language, and `IEvent`. In C# a state is an `IState<T>`, and in
 Unity the ready state components and assets are part of TinyLang Unity. See [Shared state](languages/shared-state.md) and its [Unity side](unity/libraries.md#shared-state-in-unity).
 
 ## With Unity's Package Manager

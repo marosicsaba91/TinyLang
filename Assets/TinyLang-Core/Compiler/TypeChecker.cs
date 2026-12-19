@@ -883,13 +883,6 @@ namespace Tiny.Compiler
                 Error(at, $"A TinyObservable only reads its links: it can't change '{v.name}'");
         }
 
-        /// <summary>Records what the code does with a state on the variable it comes from: its object must allow that.</summary>
-        static void UseState(Expression e, StateAccess use)
-        {
-            VariableSymbol v = RootVariable(e);
-            if (v != null) v.StateUse |= use;
-        }
-
         /// <summary>The variable an object expression starts from (v, v.a.b, v[i]), or null.</summary>
         static VariableSymbol RootVariable(Expression e) => e switch
         {
@@ -984,7 +977,6 @@ namespace Tiny.Compiler
             a.symbol = v;
             a.setsValue = true;
             v.IsRead = true; // setting the value reads the variable's state
-            if (v.type.IsState) v.StateUse |= a.@operator == AssignmentOperator.Assign ? StateAccess.Set : StateAccess.GetSet;
             CheckLinkUnchanged(v, a.target.span);
             if (p.setter == null)
             {
@@ -1028,7 +1020,6 @@ namespace Tiny.Compiler
                 return TinyType.error;
             }
             CheckLinkUnchanged(RootVariable(a.@object), a.target.span);
-            if (a.@object.type.IsState) UseState(a.@object, a.@operator == AssignmentOperator.Assign ? StateAccess.Set : StateAccess.GetSet);
             if (a.@object.type.kind == TypeKind.Value)
             {
                 if (!(a.@object is NameExpression { variable: not null } n))
@@ -1341,7 +1332,6 @@ namespace Tiny.Compiler
 
                 case MemberExpression m:
                     m.property = CheckProperty(m.@object, m.name);
-                    if (m.property != null && m.@object.type.IsState) UseState(m.@object, StateAccess.Get);
                     return m.property?.type ?? TinyType.error;
 
                 case UnaryExpression u:
@@ -2009,8 +1999,6 @@ namespace Tiny.Compiler
         static void ApplyConversion(Expression e, TinyType target)
         {
             if (e.type == null || e.type.IsError || target.IsError) return;
-            // A state read as its value (or as any value: Log, wait until change) needs get; passed on as it is, both.
-            if (e.type.IsState) UseState(e, target == e.type ? StateAccess.GetSet : StateAccess.Get);
             if (e.type.IsUntyped)
             {
                 if (e is VectorExpression v)

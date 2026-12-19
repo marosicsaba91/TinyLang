@@ -117,7 +117,6 @@ namespace Tiny.Runtime
                 case TypeKind.Task: return value == null || value is TaskHandle;
                 case TypeKind.Reference:
                     if (value == null) return true;
-                    if (t.IsState) return SharedState.IsState(value, t); // get-only or set-only too: binding checks what the code does
                     return !(t.hostType is Type ht) || ht.IsInstanceOfType(value);
                 case TypeKind.Value:
                 case TypeKind.Enum:

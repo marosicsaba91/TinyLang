@@ -5,42 +5,27 @@ using Tiny.Compiler;
 namespace Tiny.Runtime
 {
     /// <summary>
-    /// The shared states and events every language knows. state&lt;T&gt; is IGetState&lt;T&gt; / ISetState&lt;T&gt; / IState&lt;T&gt;
-    /// in C#: a script reads it as its value, sets it by assigning a value, and waits for its change (wait until change open).
-    /// The checker records what each link does with its state (<see cref="VariableSymbol.StateUse"/>), and binding checks
-    /// the object against it: a state the script only reads may be get-only. IEvent: e.Raise() and wait Raised(e).
+    /// The shared states and events every language knows. state&lt;T&gt; is IState&lt;T&gt; in C#: a script reads it as its
+    /// value, sets it by assigning a value, and waits for its change (wait until change open). Binding checks that a link's
+    /// object is an IState&lt;T&gt;. IEvent: e.Raise() and wait Raised(e).
     /// </summary>
     public static class SharedState
     {
-        /// <summary>The C# interface a state's object must have for what the code does with it.</summary>
-        public static Type HostType(TinyType state, StateAccess use)
-        {
-            Type value = Collections.ClrType(state.ElementType);
-            Type d = use switch
-            {
-                StateAccess.Set => typeof(ISetState<>),
-                StateAccess.GetSet => typeof(IState<>),
-                _ => typeof(IGetState<>),
-            };
-            return d.MakeGenericType(value);
-        }
+        /// <summary>IState&lt;T&gt; of the state's value type.</summary>
+        public static Type HostType(TinyType state) => typeof(IState<>).MakeGenericType(Collections.ClrType(state.ElementType));
 
         /// <summary>
-        /// The C# type a link row's object must have: for a state (or a collection of them) the interface that allows what
-        /// the code does with it, otherwise the type's own host type. Null when any object fits.
+        /// The C# type a link row's object must have: IState&lt;T&gt; for a state (or a collection of them), otherwise the
+        /// type's own host type. Null when any object fits.
         /// </summary>
         public static Type LinkType(VariableSymbol v)
         {
             TinyType t = v.type.IsCollection ? v.type.ElementType : v.type;
-            return t.IsState ? HostType(t, v.StateUse) : t.hostType as Type;
+            return t.IsState ? HostType(t) : t.hostType as Type;
         }
 
-        /// <summary>Whether an object is a state of this type at all: readable or settable.</summary>
-        public static bool IsState(object obj, TinyType state) =>
-            HostType(state, StateAccess.Get).IsInstanceOfType(obj) || HostType(state, StateAccess.Set).IsInstanceOfType(obj);
-
         /// <summary>
-        /// Why the object can't be the state of link v (it can't be read or set as the code does), or null if it can.
+        /// Why the object can't be the state of link v (it isn't an IState&lt;T&gt;), or null if it can.
         /// For a collection of states, each of its items is checked.
         /// </summary>
         public static string Problem(VariableSymbol v, object obj)
@@ -59,19 +44,10 @@ namespace Tiny.Runtime
 
         static string Problem(VariableSymbol v, TinyType t, object obj)
         {
-            if (obj == null) return null;
-            Type need = HostType(t, v.StateUse);
-            if (need.IsInstanceOfType(obj)) return null;
-            string what = v.StateUse switch
-            {
-                StateAccess.Set => "sets",
-                StateAccess.GetSet => "reads and sets",
-                _ => "reads",
-            };
-            return $"'{v.name}' is {t.name}, and the script {what} it, so its object must be {TypeName(need)}: {obj.GetType().Name} is not";
+            Type need = HostType(t);
+            if (obj == null || need.IsInstanceOfType(obj)) return null;
+            return $"'{v.name}' is {t.name}, so its object must be IState<{need.GetGenericArguments()[0].Name}>: {obj.GetType().Name} is not";
         }
-
-        static string TypeName(Type t) => t.IsGenericType ? $"{t.Name.Substring(0, t.Name.IndexOf('`'))}<{t.GetGenericArguments()[0].Name}>" : t.Name;
 
         /// <summary>Gives a new state&lt;T&gt; type of the language its runtime (see <see cref="LanguageSchema.implementState"/>).</summary>
         internal static void Implement(TinyLang lang, TinyType state)
@@ -97,14 +73,14 @@ namespace Tiny.Runtime
         {
             public override void Implement(TinyLang lang, TinyType state)
             {
-                state.hostType = typeof(IGetState<T>);
-                Func<IGetState<T>, T> get = s => (s ?? throw new ArgumentNullException(nameof(s), $"no {state.name}")).Value;
-                state.valueProperty.getter.Implement(new HostFn<IGetState<T>, T>(get, lang));
-                state.valueProperty.setter.Implement(new HostAct<ISetState<T>, T>((s, v) =>
+                state.hostType = typeof(IState<T>);
+                Func<IState<T>, T> get = s => (s ?? throw new ArgumentNullException(nameof(s), $"no {state.name}")).Value;
+                state.valueProperty.getter.Implement(new HostFn<IState<T>, T>(get, lang));
+                state.valueProperty.setter.Implement(new HostAct<IState<T>, T>((s, v) =>
                     (s ?? throw new ArgumentNullException(nameof(s), $"no {state.name}")).Value = v, lang));
-                state.FindCast(state.ElementType, true).Implement(new HostFn<IGetState<T>, T>(get, lang));
+                state.FindCast(state.ElementType, true).Implement(new HostFn<IState<T>, T>(get, lang));
                 // Log(open) and the Inspector show the value.
-                state.format = o => o is IGetState<T> s ? lang.Text(HostValues.Ret(lang, s.Value)) : o.ToString();
+                state.format = o => o is IState<T> s ? lang.Text(HostValues.Ret(lang, s.Value)) : o.ToString();
             }
         }
 
