@@ -67,8 +67,9 @@ namespace Tiny.Editor
 			c.staticMembers = false;
 			if (start > 0 && m.code[start - 1] == '.')
 			{
-				if (!MemberOwner(m, start - 1, out c.memberOf, out c.staticMembers)) return;
-				c.all = MemberItems(c.memberOf, c.staticMembers);
+				if (MemberOwner(m, start - 1, out c.memberOf, out c.staticMembers)) c.all = MemberItems(c.memberOf, c.staticMembers);
+				else if (IsShorthandDot(m.code, start - 1)) c.all = EnumValueItems(m, start - 1);
+				else return;
 			}
 			else c.all = NameItems(m, start);
 
@@ -105,6 +106,29 @@ namespace Tiny.Editor
 			}
 
 			return type != null;
+		}
+
+		/// <summary>A '.' that starts an enum value written without its type (== .Fire), not one after a value.</summary>
+		static bool IsShorthandDot(string code, int dot) =>
+			dot == 0 || !IdentChar(code[dot - 1]) && code[dot - 1] is not (')' or ']' or '"' or '.');
+
+		/// <summary>
+		/// The values that fit an enum value written without its type: those of the enum on the other side of an
+		/// '==', '!=' or '=' before the '.', or else the values of every enum of the language.
+		/// </summary>
+		static List<CompletionItem> EnumValueItems(Model m, int dot)
+		{
+			string code = m.code;
+			int end = dot;
+			while (end > 0 && code[end - 1] == ' ') end--;
+			int operatorEnd = end;
+			if (end >= 2 && code[end - 1] == '=' && code[end - 2] is '=' or '!') end -= 2;
+			else if (end >= 1 && code[end - 1] == '=' && (end == 1 || code[end - 2] is not ('<' or '>' or '+' or '-' or '*' or '/' or '^'))) end--;
+			while (end > 0 && end < operatorEnd && code[end - 1] == ' ') end--;
+			IEnumerable<TinyType> enums = end < operatorEnd && MemberOwner(m, end, out TinyType target, out bool isStatic) && !isStatic && target.kind == TypeKind.Enum
+				? new[] { target }
+				: SchemaOf(m)?.Types.Where(t => t.kind == TypeKind.Enum) ?? Enumerable.Empty<TinyType>();
+			return enums.SelectMany(t => t.StaticProperties.Select(p => new CompletionItem { name = p.name, detail = t.name })).ToList();
 		}
 
 		static List<CompletionItem> MemberItems(TinyType type, bool isStatic)
@@ -248,15 +272,15 @@ namespace Tiny.Editor
 		}
 
 		/// <summary>
-		/// After an edit of the code box: the first letter of a name, or a '.' after a name, opens the list (not in a
-		/// string or a comment).
+		/// After an edit of the code box: the first letter of a name, or a '.' after a name or starting an enum value
+		/// (== .Fire), opens the list (not in a string or a comment).
 		/// </summary>
 		static void CompletionAfterEdit(SerializedProperty property, string before, string after)
 		{
 			Diff(before, after, out int start, out int removed, out int inserted);
 			if (removed != 0 || inserted != 1 || CompletionOf(property).open) return;
 			char typed = after[start];
-			bool dot = typed == '.' && start > 0 && IdentChar(after[start - 1]);
+			bool dot = typed == '.' && (start > 0 && IdentChar(after[start - 1]) || IsShorthandDot(after, start));
 			bool word = (char.IsLetter(typed) || typed == '_') && (start == 0 || !IdentChar(after[start - 1]) && after[start - 1] != '.');
 			int at = FromDisplay(after.Substring(0, start)).Length;
 			if (!dot && !word || InStringOrComment(FromDisplay(after), at)) return;

@@ -16,6 +16,8 @@ namespace Tiny.Compiler
         /// <summary>A collection literal such as [1, 2] or ["a": 1] before it gets its type from its target.</summary>
         UntypedCollection,
         UntypedPair,
+        /// <summary>An enum value written without its type, .Fire, before it gets its type from its target.</summary>
+        UntypedEnum,
         Bool,
         Int,
         Float,
@@ -197,10 +199,10 @@ namespace Tiny.Compiler
         public bool IsNumeric => kind is TypeKind.Int or TypeKind.Float;
         public bool IsError => kind == TypeKind.Error;
         /// <summary>A type a variable can have.</summary>
-        public bool IsStorable => kind != TypeKind.Error && kind != TypeKind.Void && kind != TypeKind.UntypedVector && kind != TypeKind.UntypedCollection && kind != TypeKind.UntypedPair && kind != TypeKind.Any && kind != TypeKind.Tuple;
+        public bool IsStorable => kind != TypeKind.Error && kind != TypeKind.Void && kind != TypeKind.UntypedVector && kind != TypeKind.UntypedCollection && kind != TypeKind.UntypedPair && kind != TypeKind.UntypedEnum && kind != TypeKind.Any && kind != TypeKind.Tuple;
         public bool IsCollection => kind is TypeKind.List or TypeKind.Set or TypeKind.Map;
         /// <summary>A literal waiting for its type from its target: a vector or a collection literal.</summary>
-        public bool IsUntyped => kind is TypeKind.UntypedVector or TypeKind.UntypedCollection or TypeKind.UntypedPair;
+        public bool IsUntyped => kind is TypeKind.UntypedVector or TypeKind.UntypedCollection or TypeKind.UntypedPair or TypeKind.UntypedEnum;
 
         public override string ToString() => name;
 
@@ -210,6 +212,7 @@ namespace Tiny.Compiler
         public static readonly TinyType untypedVector = new("vector literal", TypeKind.UntypedVector);
         public static readonly TinyType untypedCollection = new("collection literal", TypeKind.UntypedCollection);
         public static readonly TinyType untypedPair = new("pair literal", TypeKind.UntypedPair);
+        public static readonly TinyType untypedEnum = new("enum value", TypeKind.UntypedEnum);
         public static readonly TinyType @bool = new("bool", TypeKind.Bool);
         public static readonly TinyType @int = new("int", TypeKind.Int);
         public static readonly TinyType @float = new("float", TypeKind.Float);

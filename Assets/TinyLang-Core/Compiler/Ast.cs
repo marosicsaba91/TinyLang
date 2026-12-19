@@ -330,6 +330,11 @@ namespace Tiny.Compiler
     {
         public Expression @object;
         public NameToken name;
+        /// <summary>
+        /// .Fire: an enum value without its type, which comes from where it goes (Csaba, 2026-12-19). The object is
+        /// a name with no text, on the '.', bound to that type like Element in Element.Fire.
+        /// </summary>
+        public bool isShorthand;
 
         // Bound
         public PropertySymbol property;

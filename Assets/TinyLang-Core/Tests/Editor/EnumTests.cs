@@ -16,6 +16,8 @@ namespace Tiny.Compiler.Tests
             b.AddEnum<Element>();
             b.AddType<Size>();
             b.AddFunction("Weakness", (Element e) => e == Element.Fire ? Element.Water : Element.Fire);
+            b.AddFunction("Kind", (Element e) => "element");
+            b.AddFunction("Kind", (Size s) => "size");
         }
     }
 
@@ -101,6 +103,28 @@ namespace Tiny.Compiler.Tests
             TestUtil.AssertError(Compile("out int o\no = Element.Value"), "Element has no value 'Value'");
             TestUtil.AssertError(Compile("out int o\nElement e\no = e.All().Count"), "write Element.All()");
             TestUtil.AssertError(Compile("out int o\nElement.Fire = Element.Water"), "read-only");
+        }
+
+        [Test]
+        public void TheTypeComesFromTheTarget()
+        {
+            Assert.That(Out("in Element e\nout string o\no = alloc \"\" + (e == .Water) + (.Fire != e)", Element.Water), Is.EqualTo("truetrue"));
+            Assert.That(Out("out Element o\no = .Earth"), Is.EqualTo(Element.Earth));
+            Assert.That(Out("out Element o\nElement e = .All\no = e"), Is.EqualTo(Element.All));
+            Assert.That(Out("out Element o\no = Weakness(.Fire)"), Is.EqualTo(Element.Water));
+            Assert.That(Out("out string o\no = alloc Kind(.Big) + Kind(.Earth)"), Is.EqualTo("sizeelement"));
+            Assert.That(Out("in bool b\nout Element o\no = b ? .Water : .Earth", true), Is.EqualTo(Element.Water));
+            Assert.That(Out("out string o\nlist<Element> l = alloc [.Fire, .Earth]\nmap<Element, int> m = alloc [.Water: 2]\no = alloc l + \" \" + m[.Water]"), Is.EqualTo("[Fire, Earth] 2"));
+            Assert.That(Out("in Element e = .Earth\nout Element o\no = e"), Is.EqualTo(Element.Earth));
+        }
+
+        [Test]
+        public void WithoutATargetTheTypeIsWritten()
+        {
+            TestUtil.AssertError(Compile("out string o\no = alloc \"\" + .Fire"), "write its type too, for example Element.Fire");
+            TestUtil.AssertError(Compile("out bool o\no = .Fire == .Fire"), "write its type too");
+            TestUtil.AssertError(Compile("out Element o\no = .Air"), "Element has no value 'Air'");
+            TestUtil.AssertError(Compile("out int o\no = .Fire"), "'.Fire' is an enum value, but here it would be an int");
         }
     }
 }

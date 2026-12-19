@@ -84,12 +84,19 @@ An enum the language registered is named like C#: `Rarity.Rare`, compared with `
 TinyLang's own (in C# you would cast and call `Enum.GetValues`): `r.Value` is its `int`, `Rarity(2)` makes one from an
 `int`, and `Rarity.All()` lists every value.
 
+Where the type is clear from the other side, the value can leave it out, like in Swift: `.Rare`. That works after `==`
+or `!=` with an enum, in an assignment, a declaration or a row's default of an enum type, as a function's enum
+argument, and inside a list, a map or `?:` going to one. Anywhere else (`log .Rare`, `"x" + .Rare`) the type is
+unknown, and it is a compile error that asks for `Rarity.Rare`.
+
 <!-- check: method shop -->
 ```tiny
 in Item item
 out bool special = item.Rarity != Rarity.Common
 
 Rarity best = Rarity(2)              // Rarity.Epic
+Rarity common = .Common              // the type comes from the variable
+bool isEpic = item.Rarity == .Epic
 int rank = item.Rarity.Value         // 0, 1 or 2
 for (Rarity r in Rarity.All())
 	if (r == item.Rarity)

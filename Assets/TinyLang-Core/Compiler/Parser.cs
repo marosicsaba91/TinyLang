@@ -1287,6 +1287,19 @@ namespace Tiny.Compiler
                 case TokenKind.OpenBracket:
                     return ParseCollection();
 
+                case TokenKind.Dot:
+                {
+                    Next();
+                    Token name = ExpectName();
+                    if (name == null) return new ErrorExpression { span = From(t) };
+                    NameExpression type = new() { name = new NameToken("", t.span), span = t.span };
+                    return new MemberExpression
+                    {
+                        @object = type, name = new NameToken(name.text, name.span), isShorthand = true,
+                        span = TextSpan.Cover(t.span, name.span),
+                    };
+                }
+
                 case TokenKind.Fork:
                     Error(t.span, "'fork' must start a statement or be the whole value of an assignment");
                     ParseFork();

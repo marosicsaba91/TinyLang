@@ -6,6 +6,7 @@
 ```tiny
 int lives = 3               // C#'s int
 float speed = 2.5           // C#'s float
+float step = .1             // the 0 before the point can go, but 1. is not a number
 bool ready = true
 string name = "Ada"
 

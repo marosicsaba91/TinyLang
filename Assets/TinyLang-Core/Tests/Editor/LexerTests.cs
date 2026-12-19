@@ -48,6 +48,21 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void ANumberMayStartWithItsPoint()
+        {
+            List<Token> tokens = Lex(".5 .25f a.b", out DiagnosticBag d);
+            Assert.That(d.HasErrors, Is.False);
+            Assert.That(tokens[0].kind, Is.EqualTo(TokenKind.FloatLiteral));
+            Assert.That(tokens[0].value, Is.EqualTo(0.5f));
+            Assert.That(tokens[1].value, Is.EqualTo(0.25f));
+            Assert.That(tokens[3].kind, Is.EqualTo(TokenKind.Dot));
+            // 1. is not a number: a digit must follow the point.
+            tokens = Lex("1.", out _);
+            Assert.That(tokens[0].kind, Is.EqualTo(TokenKind.IntLiteral));
+            Assert.That(tokens[1].kind, Is.EqualTo(TokenKind.Dot));
+        }
+
+        [Test]
         public void FloatsUseInvariantCulture()
         {
             CultureInfo old = System.Threading.Thread.CurrentThread.CurrentCulture;

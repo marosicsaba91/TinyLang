@@ -74,7 +74,9 @@ namespace Tiny.Compiler
         static bool NoSpaceBefore(Token prev, Token t) => t.kind switch
         {
             TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Semicolon or
-                TokenKind.Dot or TokenKind.PlusPlus or TokenKind.MinusMinus => true,
+                TokenKind.PlusPlus or TokenKind.MinusMinus => true,
+            // v.x, but == .Fire
+            TokenKind.Dot => EndsValue(prev),
             // A call, and an index.
             TokenKind.OpenParen or TokenKind.OpenBracket => prev.kind is TokenKind.Identifier or TokenKind.CloseParen or
                 TokenKind.CloseBracket,

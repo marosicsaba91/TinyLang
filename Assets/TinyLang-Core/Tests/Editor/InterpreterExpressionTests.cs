@@ -88,6 +88,8 @@ namespace Tiny.Compiler.Tests
         [TestCase("(float)i7 / 2", 3.5f)]
         [TestCase("f2 ^ 2", 6.25f)]
         [TestCase("16 ^ 0.5", 4f)]
+        [TestCase(".5 + .25", 0.75f)]
+        [TestCase("-.5 * 2", -1f)]
         [TestCase("Lerp(0, 10, 0.25)", 2.5f)]
         [TestCase("Lerp(0, 10, 1.5)", 15f)]
         [TestCase("Remap(f2, 0, 5, 10, 20)", 15f)]

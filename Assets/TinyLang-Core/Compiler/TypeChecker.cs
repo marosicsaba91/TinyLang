@@ -407,6 +407,7 @@ namespace Tiny.Compiler
         /// <summary>A literal, where an enum value (Element.Fire) counts as one too, also inside a collection literal.</summary>
         bool IsDefaultLiteral(Expression e)
         {
+            if (e is MemberExpression { isShorthand: true }) return true;
             if (e is MemberExpression { @object: NameExpression n })
                 return FindVariable(n.name.text) == null && _schema.FindGlobal(n.name.text) == null && _schema.FindType(n.name.text)?.kind == TypeKind.Enum;
             if (e is PairExpression p) return IsDefaultLiteral(p.key) && IsDefaultLiteral(p.value);
@@ -448,8 +449,8 @@ namespace Tiny.Compiler
             IReadOnlyList<TinyType> expected = _options.expectedOutputs;
             if (_valueReturns.Count > 0 && outputs.Count == 0 && expected?.Count == 1)
             {
-                // No out row: the C# signature's only output takes the value.
-                string name = _options.expectedOutputNames is { Count: > 0 } names && !string.IsNullOrEmpty(names[0]) ? names[0] : "result";
+                // No out row: the C# signature's only output takes the value, named after its C# name, or 'out' (a keyword: no clash).
+                string name = _options.expectedOutputNames is { Count: > 0 } names && !string.IsNullOrEmpty(names[0]) ? names[0] : "out";
                 TextSpan at = _valueReturns[0].span;
                 var v = new VariableSymbol(name, expected[0], VariableKind.Output, at, false, 0);
                 variables.Add(v);
@@ -1321,6 +1322,9 @@ namespace Tiny.Compiler
                 case TupleItemExpression item:
                     return item.type ?? TinyType.error;
 
+                case MemberExpression { isShorthand: true }:
+                    return TinyType.untypedEnum;
+
                 case MemberExpression m:
                     m.property = CheckProperty(m.@object, m.name);
                     return m.property?.type ?? TinyType.error;
@@ -1882,7 +1886,9 @@ namespace Tiny.Compiler
                 return true;
             }
             if (e.type.IsError) return false;
-            Error(e.span, e.type == TinyType.untypedVector
+            if (e is MemberExpression { isShorthand: true } m)
+                Error(e.span, $"The enum type of '.{m.name.text}' is unknown here: write its type too, for example Element.{m.name.text}");
+            else Error(e.span, e.type == TinyType.untypedVector
                 ? "The type of this vector literal is unknown here. Store it in a typed variable first, for example Vector2 v = (1, 2)"
                 : "The type of this literal is unknown here. Store it in a typed variable first, for example list<int> numbers = [1, 2]");
             e.type = e.convertedType = TinyType.error;
@@ -1909,6 +1915,7 @@ namespace Tiny.Compiler
             if (!t.IsUntyped) return ConversionCost(t, target);
             if (e is VectorExpression v) return BestConstructor(v, target, out _);
             if (e is CollectionExpression col) return CollectionCost(col, target);
+            if (e is MemberExpression { isShorthand: true } m) return EnumValue(target, m.name.text) != null ? 0 : -1;
             if (e is PairExpression p)
             {
                 if (target.kind != TypeKind.Pair) return -1;
@@ -1925,6 +1932,10 @@ namespace Tiny.Compiler
             }
             return -1;
         }
+
+        /// <summary>The value 'name' of an enum target, the property behind Element.Fire; null if there is none.</summary>
+        static PropertySymbol EnumValue(TinyType target, string name) =>
+            target.kind == TypeKind.Enum ? target.FindStaticProperty(name) : null;
 
         /// <summary>A literal fits a collection type when each item (key, value) converts to it; [] fits any.</summary>
         static int CollectionCost(CollectionExpression c, TinyType target)
@@ -1996,6 +2007,13 @@ namespace Tiny.Compiler
                     if (col.keys != null)
                         foreach (Expression k in col.keys) ApplyConversion(k, pairs ? target.ElementType.KeyType : target.KeyType);
                 }
+                else if (e is MemberExpression { isShorthand: true } m)
+                {
+                    m.property = EnumValue(target, m.name.text);
+                    if (m.property == null) return;
+                    NameExpression n = (NameExpression)m.@object;
+                    n.typeName = n.type = n.convertedType = target;
+                }
                 else if (e is PairExpression p)
                 {
                     if (target.kind != TypeKind.Pair) return;
@@ -2033,6 +2051,14 @@ namespace Tiny.Compiler
             if (e is CollectionExpression col)
             {
                 ConvertCollection(col, target);
+                return;
+            }
+            if (e is MemberExpression { isShorthand: true } shorthand)
+            {
+                Error(e.span, target.kind == TypeKind.Enum
+                    ? $"{target.name} has no value '{shorthand.name.text}'"
+                    : $"'.{shorthand.name.text}' is an enum value, but here it would be {Article(target)}");
+                e.type = e.convertedType = TinyType.error;
                 return;
             }
             if (e is PairExpression pair)

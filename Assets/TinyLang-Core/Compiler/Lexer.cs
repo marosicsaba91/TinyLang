@@ -231,7 +231,7 @@ namespace Tiny.Compiler
                     continue;
                 }
 
-                if (IsDigit(c))
+                if (IsDigit(c) || (c == '.' && IsDigit(Peek(1))))
                 {
                     LexNumber(start, line, column);
                     continue;
@@ -459,6 +459,7 @@ namespace Tiny.Compiler
         static bool IsIdentPart(char c) => IsIdentStart(c) || IsDigit(c);
         static bool IsDigit(char c) => c is >= '0' and <= '9';
 
+        /// <summary>12, 1.5, .5 (Csaba, 2026-12-19), 2f; but not 1. (a digit must follow the point).</summary>
         void LexNumber(int start, int line, int column)
         {
             while (IsDigit(Current)) _pos++;
