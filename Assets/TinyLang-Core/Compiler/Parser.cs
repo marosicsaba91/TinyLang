@@ -139,9 +139,14 @@ namespace Tiny.Compiler
             return true;
         }
 
+        /// <summary>Line breaks between statements. A ';' is an error (Csaba, 2026-12-19): only a for header has them.</summary>
         void SkipSeparators()
         {
-            while (Current.kind is TokenKind.NewLine or TokenKind.Semicolon) Next();
+            while (Current.kind is TokenKind.NewLine or TokenKind.Semicolon)
+            {
+                Token t = Next();
+                if (t.kind == TokenKind.Semicolon) Error(t.span, "A statement ends with its line: remove the ';' (only a for header has them)");
+            }
         }
 
         void SkipNewLines()

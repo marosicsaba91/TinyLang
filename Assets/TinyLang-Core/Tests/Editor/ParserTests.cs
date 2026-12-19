@@ -129,10 +129,12 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
-        public void SemicolonsAlsoSeparateStatements()
+        public void ASemicolonIsAnError()
         {
-            Script s = ParseClean("a = 1; b = 2;\nc = 3");
+            Script s = Parse("a = 1; b = 2;\nc = 3", out DiagnosticBag d);
             Assert.That(s.statements.Count, Is.EqualTo(3));
+            Assert.That(d.Items.Count(i => i.Message.Contains("remove the ';'")), Is.EqualTo(2));
+            ParseClean("for (int i = 0; i < 3; i++)\n\tx = i");
         }
 
         [Test]
@@ -178,9 +180,8 @@ namespace Tiny.Compiler.Tests
         [Test]
         public void ASemicolonLineIsNoBody()
         {
-            Assert.That(SingleError("while (b)\n\t;").Message, Does.Contain("can't be empty"));
-            Assert.That(SingleError("if (b)\n\tx = 1\nelse\n\t;").Message, Does.Contain("can't be empty"));
-            ParseClean("while (b)\n\tx = 1;\n\t;");   // ';' still ends a statement
+            Parse("while (b)\n\t;", out DiagnosticBag d);
+            Assert.That(d.Items.Select(i => i.Message), Has.Some.Contains("remove the ';'").And.Some.Contains("can't be empty"));
         }
 
         [Test]
