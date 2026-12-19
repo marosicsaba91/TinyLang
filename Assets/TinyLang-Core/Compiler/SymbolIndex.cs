@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 
 namespace Tiny.Compiler
 {
@@ -61,6 +63,39 @@ namespace Tiny.Compiler
             foreach (SymbolReference r in ReferencesTo(symbol))
                 if (r.IsDeclaration)
                     return r;
+            return null;
+        }
+
+        /// <summary>A variable the code can rename: not a built-in one ('prog', 'subscribers').</summary>
+        public static bool CanRename(object symbol) =>
+            symbol is VariableSymbol { kind: not (VariableKind.Progress or VariableKind.Subscribers) };
+
+        /// <summary>The code with every name of the symbol (its declaration and each use) replaced by the new name.</summary>
+        public string Renamed(string code, object symbol, string name)
+        {
+            StringBuilder sb = new(code);
+            foreach (SymbolReference r in ReferencesTo(symbol).OrderByDescending(r => r.Span.Start))
+                sb.Remove(r.Span.Start, r.Span.Length).Insert(r.Span.Start, name);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Why the variable can't take the name (null: it can): not a name, or the renamed code would get an error the
+        /// code doesn't have. Pass the options the script is compiled with (its kind and C# signature).
+        /// </summary>
+        public string RenameError(string code, VariableSymbol v, string name, CompileOptions options = null)
+        {
+            List<Token> tokens = Lexer.Tokenize(name ?? "", new DiagnosticBag());
+            if (tokens.Count != 2 || tokens[0].kind != TokenKind.Identifier || tokens[0].text != name)
+                return $"'{name}' is not a name";
+            if (name == v.name) return null;
+
+            // An error the code already has stays: after the rename its message names the variable by its new name.
+            List<string> before = TinyCompiler.Compile(code, _schema, options).Errors
+                .Select(d => d.Message.Replace("'" + v.name + "'", "'" + name + "'")).ToList();
+            foreach (Diagnostic d in TinyCompiler.Compile(Renamed(code, v, name), _schema, options).Errors)
+                if (!before.Remove(d.Message))
+                    return d.Message;
             return null;
         }
 
@@ -145,6 +180,12 @@ namespace Tiny.Compiler
                     break;
                 case StopStatement st:
                     foreach (Expression t in st.tasks) Expression(t);
+                    break;
+                case ReturnStatement r:
+                    Expression(r.value);
+                    break;
+                case LogStatement l:
+                    Expression(l.value);
                     break;
             }
         }

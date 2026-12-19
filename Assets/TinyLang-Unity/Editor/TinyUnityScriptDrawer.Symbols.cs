@@ -139,7 +139,7 @@ namespace Tiny.Editor
 			}
 
 			bool variable = r?.Symbol is VariableSymbol { kind: not VariableKind.Progress };
-			Item("Rename…", TinyCommand.Rename, variable);
+			Item("Rename…", TinyCommand.Rename, SymbolIndex.CanRename(r?.Symbol));
 			if (r == null || r.Symbol is VariableSymbol) Item("Go to declaration", TinyCommand.GoToDeclaration, variable);
 			else Item("Go to registration", TinyCommand.GoToDeclaration, true);
 			Item("Info", TinyCommand.Info, r != null || DiagnosticsAt(m, at, at).Any());
@@ -155,21 +155,23 @@ namespace Tiny.Editor
 			SymbolReference r = IndexOf(s, m)?.At(at);
 			switch (command)
 			{
-				case TinyCommand.Rename when r?.Symbol is VariableSymbol { kind: not VariableKind.Progress } v:
-					LanguageSchema schema = SchemaOf(m);
+				case TinyCommand.Rename when SymbolIndex.CanRename(r?.Symbol):
+					VariableSymbol v = (VariableSymbol)r.Symbol;
 					SymbolIndex index = s.index;
 					string code = m.code;
+					// Checked as the script is compiled: with its kind and C# signature.
+					CompileOptions options = m.field.Script.MakeOptions(m.inTypes, m.outTypes);
 					int declaration = index.DeclarationOf(v)?.Span.Start ?? r.Span.Start;
 					PopupWindow.Show(WordRect(s, m, r.Span.Start, r.Span.End),
-						new RenamePopup(v.name, name => RenameError(code, schema, index, v, name), name =>
+						new RenamePopup(v.name, name => index.RenameError(code, v, name, options), name =>
 						{
 							s.renameTo = name;
 							s.renameAt = declaration;
 							UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
 						}));
 					break;
-				case TinyCommand.GoToDeclaration when r?.Symbol is VariableSymbol v:
-					if (s.index.DeclarationOf(v) is SymbolReference d) Select(state, m.code, d.Span.Start, d.Span.End);
+				case TinyCommand.GoToDeclaration when r?.Symbol is VariableSymbol variable:
+					if (s.index.DeclarationOf(variable) is SymbolReference d) Select(state, m.code, d.Span.Start, d.Span.End);
 					break;
 				case TinyCommand.GoToDeclaration when r != null:
 					string missing = GoToRegistration(r.Symbol, m.field.Script.LanguageType);
@@ -286,31 +288,10 @@ namespace Tiny.Editor
 
 		// ---- Rename -----------------------------------------------------------------------------
 
-		static string Renamed(string code, SymbolIndex index, VariableSymbol v, string name)
-		{
-			StringBuilder sb = new(code);
-			foreach (SymbolReference r in index.ReferencesTo(v).OrderByDescending(r => r.Span.Start))
-				sb.Remove(r.Span.Start, r.Span.Length).Insert(r.Span.Start, name);
-			return sb.ToString();
-		}
-
-		/// <summary>Why the variable can't take the name (null: it can): not a name, or the code would get an error it doesn't have.</summary>
-		static string RenameError(string code, LanguageSchema schema, SymbolIndex index, VariableSymbol v, string name)
-		{
-			List<Token> tokens = Lexer.Tokenize(name, new DiagnosticBag());
-			if (tokens.Count != 2 || tokens[0].kind != TokenKind.Identifier || tokens[0].text != name)
-				return $"'{name}' is not a name";
-			if (name == v.name) return null;
-			HashSet<string> before = new(TinyCompiler.Compile(code, schema).Errors.Select(d => d.Message));
-			Diagnostic added = TinyCompiler.Compile(Renamed(code, index, v, name), schema).Errors
-				.FirstOrDefault(d => !before.Contains(d.Message));
-			return added?.Message;
-		}
-
 		void ApplyRename(SerializedProperty property, Model m, State state, SymbolState s, string name)
 		{
 			if (!(IndexOf(s, m)?.At(s.renameAt)?.Symbol is VariableSymbol v) || name == v.name) return;
-			string code = Renamed(m.code, s.index, v, name);
+			string code = s.index.Renamed(m.code, v, name);
 			// The caret stays on the same character: each renamed name before it moves it by the change in length.
 			int before = CodeIndex(m.display, state.cursor), caret = before;
 			foreach (SymbolReference r in s.index.ReferencesTo(v))
