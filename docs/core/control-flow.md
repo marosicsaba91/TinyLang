@@ -50,7 +50,7 @@ loop                         // while (true)
 
 When the C# signature has exactly one output, `return value` gives it the value and ends the run. The script needs no
 out row for it: the type comes from C# (here a `TinyMethod` whose output is a `string`), and the debugger names the
-value after its C# tuple name, or `result`.
+value after its C# tuple name, or `out`.
 
 <!-- check: none -->
 ```tiny

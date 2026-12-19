@@ -1619,6 +1619,15 @@ namespace Tiny.Editor
 				DrawValueCell(cell, m, row.symbol, row.@default ?? row.computed, row.symbol.type);
 			}
 
+			// The 'return value' lines: the output's value.
+			foreach (KeyValuePair<int, ReturnStatement> kv in m.lines.returns)
+			{
+				int line = kv.Key;
+				if (line < 1 || line - 1 < first - 1 || line - 1 > last || kv.Value.output == null ||
+				    m.declarationsByLine.ContainsKey(line) || m.rowsByLine.ContainsKey(line)) continue;
+				DrawValueCell(CellRect(cellX, cellWidth, rows.Top(line), lineH), m, kv.Value.output, kv.Value.value, kv.Value.output.type);
+			}
+
 			// Every flow's current wait (the main code's and each running task's) shows its progress on its own line.
 			if (m.Active)
 			{

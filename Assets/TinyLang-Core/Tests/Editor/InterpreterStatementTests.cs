@@ -61,7 +61,7 @@ namespace Tiny.Compiler.Tests
             const string src = "in int n\nif (n < 0) return 0\nreturn n * 1.5";
             CompiledScript script = CompiledScript.Compile(src, Lang(), Signature(TinyType.@float), out CompileResult r);
             TestUtil.AssertOk(r);
-            Assert.That(r.Outputs.Single().name, Is.EqualTo("result"));
+            Assert.That(r.Outputs.Single().name, Is.EqualTo("out"));
             Assert.That(MethodRunner.Run(script, new object[] { 4 }).outputs, Is.EqualTo(new object[] { 6f }));
             Assert.That(MethodRunner.Run(script, new object[] { -4 }).outputs, Is.EqualTo(new object[] { 0f }));
             // The C# type rules, not the value's.

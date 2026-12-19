@@ -31,6 +31,9 @@ namespace Tiny
 		/// <summary>The declarations a for loop makes (its counter, or its item, key and value).</summary>
 		public readonly HashSet<VariableDeclaration> loops = new();
 
+		/// <summary>The 'return value' lines: they show the output's value.</summary>
+		public readonly Dictionary<int, ReturnStatement> returns = new();
+
 		/// <summary>The variables table's rows, in code order.</summary>
 		public readonly List<VariableRow> rows = new();
 
@@ -53,6 +56,11 @@ namespace Tiny
 			foreach (KeyValuePair<int, HeaderRow> kv in headers)
 				if (!declarations.ContainsKey(kv.Key))
 					rows.Add(new VariableRow { line = kv.Key, role = kv.Value.isOutput ? "out" : "in", symbol = kv.Value.symbol, header = kv.Value });
+
+			// An output with no out row ('return value' only) is listed at its first return.
+			HeaderRow output = result.Script.result;
+			if (output?.symbol != null)
+				rows.Add(new VariableRow { line = output.span.Line, role = "out", symbol = output.symbol, header = output });
 			rows.Sort((a, b) => a.line.CompareTo(b.line));
 		}
 
@@ -86,6 +94,9 @@ namespace Tiny
 					break;
 				case Assignment a when a.value is ForkExpression fa && fa.body != null:
 					Collect(fa.body.statements);
+					break;
+				case ReturnStatement { value: not null } r:
+					returns.TryAdd(r.span.Line, r);
 					break;
 			}
 		}
