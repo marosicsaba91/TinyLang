@@ -40,6 +40,11 @@ namespace Tiny.Compiler
         /// <summary>The main code (outside the fork blocks) uses 'prog'.</summary>
         /// <summary>A TinyEvent's built-in 'subscribers' (null in the other kinds).</summary>
         public VariableSymbol subscribers;
+        /// <summary>
+        /// The output of a script with no out row that uses 'return value': its type and name come from the
+        /// C# signature. It has no line, so it is not in <see cref="header"/>. Null otherwise.
+        /// </summary>
+        public HeaderRow result;
         public bool usesProgress;
     }
 

@@ -48,8 +48,21 @@ loop                         // while (true)
 
 ## return with a value
 
-In a script with exactly one out row, `return value` sets that row and ends the run: `return "fine"` below is
-`state = "fine"` and then `return`. With no out row, or with several, write `return` alone.
+When the C# signature has exactly one output, `return value` gives it the value and ends the run. The script needs no
+out row for it: the type comes from C# (here a `TinyMethod` whose output is a `string`), and the debugger names the
+value after its C# tuple name, or `result`.
+
+<!-- check: none -->
+```tiny
+in float health = 40
+
+if (health <= 0) return "dead"
+if (health < 50) return "hurt"
+return "fine"
+```
+
+An out row is still allowed, and then `return value` sets it: `return "fine"` is `state = "fine"` and then `return`.
+With no output, or with several (a tuple, one out row each), write `return` alone.
 
 <!-- check: method -->
 ```tiny
@@ -57,7 +70,6 @@ in float health = 40
 out string state
 
 if (health <= 0) return "dead"
-if (health < 50) return "hurt"
 return "fine"
 ```
 

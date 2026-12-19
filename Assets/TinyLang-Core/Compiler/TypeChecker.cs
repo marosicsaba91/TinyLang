@@ -445,13 +445,26 @@ namespace Tiny.Compiler
         /// <summary>'return value' gives the value to the script's only out row (which may stand below it).</summary>
         void BindValueReturns()
         {
+            IReadOnlyList<TinyType> expected = _options.expectedOutputs;
+            if (_valueReturns.Count > 0 && outputs.Count == 0 && expected?.Count == 1)
+            {
+                // No out row: the C# signature's only output takes the value.
+                string name = _options.expectedOutputNames is { Count: > 0 } names && !string.IsNullOrEmpty(names[0]) ? names[0] : "result";
+                TextSpan at = _valueReturns[0].span;
+                var v = new VariableSymbol(name, expected[0], VariableKind.Output, at, false, 0);
+                variables.Add(v);
+                outputs.Add(v);
+                _script.result = new HeaderRow { isOutput = true, name = new NameToken(name, at), symbol = v, span = at };
+            }
+
             foreach (ReturnStatement r in _valueReturns)
             {
                 if (outputs.Count != 1)
                 {
-                    Error(r.value.span, outputs.Count == 0
-                        ? "'return' with a value needs an out row to give it to"
-                        : $"'return' with a value works only with one out row, and this script has {outputs.Count}: set them, then write 'return' alone");
+                    Error(r.value.span, outputs.Count > 1
+                        ? $"'return' with a value works only with one output, and this script has {outputs.Count}: set them, then write 'return' alone"
+                        : expected == null ? "'return' with a value needs an out row, or a C# signature with one output"
+                        : $"'return' with a value needs one output, but the C# signature has {expected.Count}");
                     continue;
                 }
                 r.output = outputs[0];
@@ -472,6 +485,7 @@ namespace Tiny.Compiler
             List<HeaderRow> rows = [];
             foreach (HeaderRow r in script.header)
                 if (r.isOutput == output) rows.Add(r);
+            if (output && script.result != null) rows.Add(script.result);
 
             for (int i = 0; i < expected.Count || i < rows.Count; i++)
             {

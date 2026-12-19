@@ -53,13 +53,36 @@ namespace Tiny.Compiler.Tests
             Assert.That(Outputs("return alloc \"a\" + 1\nout string s")[0], Is.EqualTo("a1"));
         }
 
-        [TestCase("in int a\nreturn a", "needs an out row")]
-        [TestCase("out int a\nout int b\nreturn 1", "only with one out row")]
+        static CompileOptions Signature(params TinyType[] outputs) => new() { expectedInputs = [TinyType.@int], expectedOutputs = outputs };
+
+        [Test]
+        public void ReturnWithAValueNeedsNoOutRowWhenCSharpHasOneOutput()
+        {
+            const string src = "in int n\nif (n < 0) return 0\nreturn n * 1.5";
+            CompiledScript script = CompiledScript.Compile(src, Lang(), Signature(TinyType.@float), out CompileResult r);
+            TestUtil.AssertOk(r);
+            Assert.That(r.Outputs.Single().name, Is.EqualTo("result"));
+            Assert.That(MethodRunner.Run(script, new object[] { 4 }).outputs, Is.EqualTo(new object[] { 6f }));
+            Assert.That(MethodRunner.Run(script, new object[] { -4 }).outputs, Is.EqualTo(new object[] { 0f }));
+            // The C# type rules, not the value's.
+            TestUtil.AssertError(TinyCompiler.Compile("in int n\nreturn \"x\"", Lang(), Signature(TinyType.@int)), "", 2);
+        }
+
+        [TestCase("in int a\nreturn a", "a C# signature with one output")]
+        [TestCase("out int a\nout int b\nreturn 1", "only with one output")]
         [TestCase("out int a\nreturn \"x\"", "")]
         [TestCase("out string s\nreturn \"a\" + 1", "alloc")]
         public void ReturnWithAValueErrors(string src, string fragment)
         {
             TestUtil.AssertError(TestUtil.Method(src), fragment, src.Split('\n').Length);
+        }
+
+        [TestCase("in int n\nreturn 1", "the C# signature has 0")]
+        [TestCase("in int n\nreturn 1", "the C# signature has 2", true)]
+        public void ReturnWithAValueNeedsExactlyOneCSharpOutput(string src, string fragment, bool two = false)
+        {
+            CompileOptions options = two ? Signature(TinyType.@int, TinyType.@int) : Signature();
+            TestUtil.AssertError(TinyCompiler.Compile(src, Lang(), options), fragment, 2);
         }
 
         [Test]

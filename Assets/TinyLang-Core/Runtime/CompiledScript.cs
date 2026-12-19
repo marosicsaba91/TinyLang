@@ -56,6 +56,11 @@ namespace Tiny.Runtime
                 (row.isOutput ? outRows : inRows).Add(row);
                 all.Add(row);
             }
+            if (script.result != null)
+            {
+                outRows.Add(script.result);
+                all.Add(script.result);
+            }
             inputRows = inRows;
             outputRows = outRows;
             rows = [.. all];
