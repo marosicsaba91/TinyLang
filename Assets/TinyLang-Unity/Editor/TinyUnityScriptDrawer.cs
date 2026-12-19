@@ -342,6 +342,8 @@ namespace Tiny.Editor
 
 			m.lines = new ScriptLines(m.result);
 
+			// Before the panel: a link renamed in the code keeps its object at once, never shown as orphaned for a pass.
+			MaintainRefs(property, m);
 			BuildPanel(m);
 			return m;
 		}
@@ -495,7 +497,6 @@ namespace Tiny.Editor
 				EditorGUI.indentLevel = 0;
 				try
 				{
-					MaintainRefs(property, m);
 					float y = body.y;
 					DrawControls(new Rect(body.x, y, body.width, _buttonHeight), property, m);
 					y += _buttonHeight + _spacing;

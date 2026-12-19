@@ -297,6 +297,11 @@ namespace Tiny.Editor
 			foreach (SymbolReference r in s.index.ReferencesTo(v))
 				if (r.Span.End <= before) caret += name.Length - r.Span.Length;
 				else if (r.Span.Start < before) caret += Mathf.Min(before - r.Span.Start, name.Length) - (before - r.Span.Start);
+			// A link's object goes with its new name in the same step: left to MaintainRefs (a pass later, and only
+			// once the code compiles) the old entry showed as an orphaned link meanwhile.
+			SerializedProperty refs = property.FindPropertyRelative("refs");
+			int link = v.isRef && FindRef(refs, name) < 0 ? FindRef(refs, v.name) : -1;
+			if (link >= 0) refs.GetArrayElementAtIndex(link).FindPropertyRelative("name").stringValue = name;
 			SetCode(property, m, code, "Rename " + v.name, caret);
 			ShowEdit(state, code, caret);
 		}
