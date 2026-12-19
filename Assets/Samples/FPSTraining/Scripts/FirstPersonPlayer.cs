@@ -1,4 +1,4 @@
-using SharedState;
+using Tiny;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -8,7 +8,7 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(CharacterController))]
 public class FirstPersonPlayer : MonoBehaviour
 {
-	[SerializeField] UniRef<IFloat> turned;
+	[SerializeField] UniRef<IState<float>> turned;
 	[SerializeField] UniRef<IEvent> jumped;
 	[SerializeField] Transform head;
 	[SerializeField] float speed = 3;

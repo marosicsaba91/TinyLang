@@ -5,7 +5,7 @@ there are no races. `wait` joins them, `stop` ends them. Only coroutines and eve
 
 <!-- check: coroutine -->
 ```tiny
-link IBool goal
+link state<bool> goal
 out float elapsed
 
 task clock = fork loop                    // fork loop, fork while (...), fork for (...)

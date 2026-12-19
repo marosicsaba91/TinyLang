@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
-using SharedState;
 using UnityEngine;
 using None = System.ValueTuple;
 
@@ -20,8 +19,6 @@ namespace Tiny.Docs
 			TinyLibrary_Unity.AddTransform(b);        // needs vectors and quaternions
 			TinyLibrary_Unity.AddCamera(b);           // needs vectors and colors
 			TinyLibrary_Unity.AddRandom(b);
-			TinySharedState.Add(b);                   // IBool, IInt, IFloat, IString, IEvent
-			TinySharedState_Unity.Add(b);             // IVector2, IVector3, IColor
 			b.AddClass<Renderer>();
 			b.AddProperty("Color", (Renderer r) => r.material.color, (Renderer r, Color c) => r.material.color = c);
 		}

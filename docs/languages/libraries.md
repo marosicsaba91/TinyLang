@@ -5,11 +5,9 @@ A language starts empty and adds the sets it needs in `Define`, one call each.
 | Call in `Define` | Adds | Assembly |
 |---|---|---|
 | `TinyLibrary.AddMathBasics(b)` | [Math functions and constants](#math-basics) | `Tiny.Core.Runtime` |
-| `TinySharedState.Add(b)` | `IBool`, `IInt`, `IFloat`, `IString` states and `IEvent`: [Shared state](shared-state.md) | `Tiny.SharedState` |
-| `TinySharedState.AddState<TState, T>(b)` | One more state type, for example of an enum | `Tiny.SharedState` |
 
-The Unity libraries (vectors, colors, quaternions, transforms, the camera, random, time, the Unity shared states) are
-on [UniLang libraries](../unity/libraries.md).
+`state<T>` and `IEvent` need no call: every language has them ([Shared state](shared-state.md)). The Unity libraries
+(vectors, colors, quaternions, transforms, the camera, random, time) are on [UniLang libraries](../unity/libraries.md).
 
 ## Math basics
 

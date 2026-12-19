@@ -12,7 +12,6 @@ public class GameLang : TinyLang
 	protected override void Define(TinyLangBuilder b)
 	{
 		TinyLibrary.AddMathBasics(b);   // Abs, Min, Max, Clamp, Round, Sin, Lerp, PI ...
-		TinySharedState.Add(b);         // IBool, IInt, IFloat, IString states and IEvent
 	}
 ```
 

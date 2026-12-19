@@ -23,7 +23,10 @@ namespace Tiny.Compiler
         Float,
         String,
         Task,
-        /// <summary>A whitelisted reference type (an interface, a class, a UnityEngine.Object type...): an opaque handle, can be a link row.</summary>
+        /// <summary>
+        /// A whitelisted reference type (an interface, a class, a UnityEngine.Object type...): an opaque handle, can be a link row.
+        /// The built-in state&lt;T&gt; is one too (see <see cref="TinyType.IsState"/>).
+        /// </summary>
         Reference,
         /// <summary>Any other registered value type (for example a Vector2 or a Color). Built from a vector literal if it has a constructor.</summary>
         Value,
@@ -71,7 +74,7 @@ namespace Tiny.Compiler
         public string[] EnumNames { get; internal set; }
         /// <summary>The runtime values of an Enum type (set by the engine layer); the first is its default.</summary>
         public object[] enumValues;
-        /// <summary>The item type of a List or Set, the value type of a Map or a pair.</summary>
+        /// <summary>The item type of a List or Set, the value type of a Map, a pair or a state.</summary>
         public TinyType ElementType { get; private set; }
         /// <summary>The key type of a Map or a pair.</summary>
         public TinyType KeyType { get; private set; }
@@ -80,6 +83,15 @@ namespace Tiny.Compiler
 
         internal static TinyType CreateTuple(TinyType[] elements) =>
             new("(" + string.Join(", ", elements.Select(e => e.name)) + ")", TypeKind.Tuple) { TupleElements = elements };
+
+        /// <summary>
+        /// The built-in state&lt;T&gt;: a reference to a shared value (Tiny.IGetState / ISetState / IState in C#). It converts to
+        /// its value by itself, assigning a value sets it, and it tells when it changes.
+        /// </summary>
+        public bool IsState => kind == TypeKind.Reference && ElementType != null;
+
+        internal static TinyType CreateState(TinyType value) =>
+            new($"state<{value.name}>", TypeKind.Reference) { ElementType = value, isChanging = true };
 
         readonly List<ConstructorSymbol> _constructors = new();
         public IReadOnlyList<ConstructorSymbol> Constructors => _constructors;
@@ -174,13 +186,14 @@ namespace Tiny.Compiler
         /// <summary>A state's "Value": assigning a value to a variable of this type sets it (turned = 0 means turned.Value = 0).</summary>
         public PropertySymbol valueProperty;
 
-        /// <summary>The bool, int, float or string this type implicitly converts to (a shared state's value), else this type.</summary>
+        /// <summary>The value of a state&lt;T&gt;, the bool, int, float, string or enum this type implicitly converts to (a registered state's value), else this type.</summary>
         public TinyType ValueType
         {
             get
             {
+                if (IsState) return ElementType;
                 foreach (KeyValuePair<TinyType, (FunctionSymbol function, bool isImplicit)> c in _casts)
-                    if (c.Value.isImplicit && c.Key.kind is TypeKind.Bool or TypeKind.Int or TypeKind.Float or TypeKind.String)
+                    if (c.Value.isImplicit && c.Key.kind is TypeKind.Bool or TypeKind.Int or TypeKind.Float or TypeKind.String or TypeKind.Enum)
                         return c.Key;
                 return this;
             }
@@ -354,6 +367,16 @@ namespace Tiny.Compiler
         Subscribers,
     }
 
+    /// <summary>What a script does with a state: reads its value (or waits for its change), sets it, or both.</summary>
+    [Flags]
+    public enum StateAccess
+    {
+        None = 0,
+        Get = 1,
+        Set = 2,
+        GetSet = Get | Set,
+    }
+
     public sealed class VariableSymbol
     {
         public readonly string name;
@@ -365,6 +388,11 @@ namespace Tiny.Compiler
         /// <summary>0 for header rows and top-level code variables, deeper for block variables.</summary>
         public readonly int scopeDepth;
         public bool IsRead { get; internal set; }
+        /// <summary>
+        /// For a state&lt;T&gt; (or a collection of them): whether the code reads or sets it. Binding checks the object:
+        /// a state the code only reads may be any IGetState&lt;T&gt;.
+        /// </summary>
+        public StateAccess StateUse { get; internal set; }
         /// <summary>A name for a part of a loop's pair (for (string k, int v in map)): the code can't change it.</summary>
         public bool IsReadOnly { get; internal set; }
 

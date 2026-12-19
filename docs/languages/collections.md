@@ -28,15 +28,15 @@ if (tags.Contains("ice"))
 list<int> buffer = reuse [1, 2, 3]   // refills the list the variable holds
 ```
 
-- The item type is any type of the language: `list<Item>`, `map<string, IBool>`.
+- The item type is any type of the language: `list<Item>`, `map<string, state<bool>>`.
 - The item of a `map` is a [pair](../core/syntax.md#pairs): `"apple": 3`.
 - C# hands over its own collections as links: `link list<T>`, `link set<T>`, `link map<K, T>`.
 
 <!-- check: method -->
 ```tiny
-link list<IBool> switches
+link list<state<bool>> switches
 int on = 0
-for (IBool s in switches)
+for (state<bool> s in switches)
 	if (s)
 		on++
 ```

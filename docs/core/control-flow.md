@@ -61,13 +61,13 @@ if (health < 50) return "hurt"
 return "fine"
 ```
 
-An out row is still allowed, and then `return value` sets it: `return "fine"` is `state = "fine"` and then `return`.
+An out row is still allowed, and then `return value` sets it: `return "fine"` is `status = "fine"` and then `return`.
 With no output, or with several (a tuple, one out row each), write `return` alone.
 
 <!-- check: method -->
 ```tiny
 in float health = 40
-out string state
+out string status
 
 if (health <= 0) return "dead"
 return "fine"

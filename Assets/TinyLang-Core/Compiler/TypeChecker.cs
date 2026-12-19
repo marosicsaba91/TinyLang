@@ -573,7 +573,7 @@ namespace Tiny.Compiler
             return TinyType.error;
         }
 
-        /// <summary>list&lt;T&gt;, set&lt;T&gt;, map&lt;K, V&gt; or pair&lt;K, V&gt;.</summary>
+        /// <summary>list&lt;T&gt;, set&lt;T&gt;, map&lt;K, V&gt;, pair&lt;K, V&gt; or state&lt;T&gt;.</summary>
         TinyType ResolveCollectionType(NameToken name)
         {
             int open = name.text.IndexOf('<');
@@ -585,13 +585,14 @@ namespace Tiny.Compiler
             }
             if (!LanguageSchema.IsGenericName(kind))
             {
-                Error(name.span, $"'{kind}' has no type arguments: only list<T>, set<T>, map<K, V> and pair<K, V> have");
+                Error(name.span, $"'{kind}' has no type arguments: only list<T>, set<T>, map<K, V>, pair<K, V> and state<T> have");
                 return TinyType.error;
             }
             int want = kind is "map" or "pair" ? 2 : 1;
             if ((name.arguments?.Length ?? 0) != want)
             {
-                Error(name.span, want == 2 ? $"A {kind} needs its key and value types, for example {kind}<string, int>" : $"A {kind} needs its item type, for example {kind}<int>");
+                Error(name.span, want == 2 ? $"A {kind} needs its key and value types, for example {kind}<string, int>"
+                    : kind == "state" ? "A state needs its value type, for example state<bool>" : $"A {kind} needs its item type, for example {kind}<int>");
                 return TinyType.error;
             }
             var args = new TinyType[want];
@@ -602,6 +603,10 @@ namespace Tiny.Compiler
             }
             switch (kind)
             {
+                case "state":
+                    if (LanguageSchema.CanBeState(args[0])) return _schema.StateOf(args[0]);
+                    Error(name.span, $"A state can't hold {Article(args[0])}");
+                    return TinyType.error;
                 case "list": return _schema.ListOf(args[0]);
                 case "set": return _schema.SetOf(args[0]);
                 case "pair": return _schema.PairOf(args[0], args[1]);
@@ -878,6 +883,13 @@ namespace Tiny.Compiler
                 Error(at, $"A TinyObservable only reads its links: it can't change '{v.name}'");
         }
 
+        /// <summary>Records what the code does with a state on the variable it comes from: its object must allow that.</summary>
+        static void UseState(Expression e, StateAccess use)
+        {
+            VariableSymbol v = RootVariable(e);
+            if (v != null) v.StateUse |= use;
+        }
+
         /// <summary>The variable an object expression starts from (v, v.a.b, v[i]), or null.</summary>
         static VariableSymbol RootVariable(Expression e) => e switch
         {
@@ -972,6 +984,7 @@ namespace Tiny.Compiler
             a.symbol = v;
             a.setsValue = true;
             v.IsRead = true; // setting the value reads the variable's state
+            if (v.type.IsState) v.StateUse |= a.@operator == AssignmentOperator.Assign ? StateAccess.Set : StateAccess.GetSet;
             CheckLinkUnchanged(v, a.target.span);
             if (p.setter == null)
             {
@@ -1015,6 +1028,7 @@ namespace Tiny.Compiler
                 return TinyType.error;
             }
             CheckLinkUnchanged(RootVariable(a.@object), a.target.span);
+            if (a.@object.type.IsState) UseState(a.@object, a.@operator == AssignmentOperator.Assign ? StateAccess.Set : StateAccess.GetSet);
             if (a.@object.type.kind == TypeKind.Value)
             {
                 if (!(a.@object is NameExpression { variable: not null } n))
@@ -1327,6 +1341,7 @@ namespace Tiny.Compiler
 
                 case MemberExpression m:
                     m.property = CheckProperty(m.@object, m.name);
+                    if (m.property != null && m.@object.type.IsState) UseState(m.@object, StateAccess.Get);
                     return m.property?.type ?? TinyType.error;
 
                 case UnaryExpression u:
@@ -1748,7 +1763,8 @@ namespace Tiny.Compiler
                         ApplyConversion(r, fn.parameters[1]);
                         result = fn.returnType;
                     }
-                    else result = ResolveBuiltInBinary(b, lt, rt) ?? ResolveBuiltInBinary(b, lt.ValueType, rt.ValueType);
+                    // Two states compare (and add) their values, not which states they are.
+                    else result = (lt.IsState || rt.IsState ? null : ResolveBuiltInBinary(b, lt, rt)) ?? ResolveBuiltInBinary(b, lt.ValueType, rt.ValueType);
                     if (result == null)
                     {
                         if (lt.IsUntyped) { RequireTyped(l); return; }
@@ -1797,14 +1813,17 @@ namespace Tiny.Compiler
                         ApplyConversion(r, common);
                         return TinyType.@bool;
                     }
+                    // lt / rt may be the values of shared states (weather == .Rain): both sides convert.
                     if (!lt.IsUntyped && ConversionCost(r, lt) >= 0)
                     {
+                        ApplyConversion(l, lt);
                         ApplyConversion(r, lt);
                         return TinyType.@bool;
                     }
                     if (!rt.IsUntyped && ConversionCost(l, rt) >= 0)
                     {
                         ApplyConversion(l, rt);
+                        ApplyConversion(r, rt);
                         return TinyType.@bool;
                     }
                     return null;
@@ -1887,7 +1906,7 @@ namespace Tiny.Compiler
             }
             if (e.type.IsError) return false;
             if (e is MemberExpression { isShorthand: true } m)
-                Error(e.span, $"The enum type of '.{m.name.text}' is unknown here: write its type too, for example Element.{m.name.text}");
+                Error(e.span, $"The enum type of '.{m.name.text}' is unknown here: write its type too, for example MyEnum.{m.name.text}");
             else Error(e.span, e.type == TinyType.untypedVector
                 ? "The type of this vector literal is unknown here. Store it in a typed variable first, for example Vector2 v = (1, 2)"
                 : "The type of this literal is unknown here. Store it in a typed variable first, for example list<int> numbers = [1, 2]");
@@ -1990,6 +2009,8 @@ namespace Tiny.Compiler
         static void ApplyConversion(Expression e, TinyType target)
         {
             if (e.type == null || e.type.IsError || target.IsError) return;
+            // A state read as its value (or as any value: Log, wait until change) needs get; passed on as it is, both.
+            if (e.type.IsState) UseState(e, target == e.type ? StateAccess.GetSet : StateAccess.Get);
             if (e.type.IsUntyped)
             {
                 if (e is VectorExpression v)

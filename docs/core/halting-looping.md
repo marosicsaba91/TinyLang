@@ -6,7 +6,7 @@ and `IsDone` is true. To keep it going, the script loops by itself:
 
 <!-- check: coroutine -->
 ```tiny
-link IFloat heat
+link state<float> heat
 loop                         // runs until C# stops it
 	if (heat > 0)
 		heat -= 1

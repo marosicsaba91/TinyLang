@@ -4,9 +4,9 @@
 (function () {
 	var KEYWORDS = ["if", "else", "while", "for", "fork", "loop", "stop", "break", "continue",
 		"return", "invoke", "wait", "alloc", "reuse", "log"];
-	var REFERENCE_TYPES = ["list", "set", "map", "task",
+	var REFERENCE_TYPES = ["list", "set", "map", "task", "state",
 		"Item", "Wallet", "Transform", "Camera", "Renderer", "GameObject",
-		"IBool", "IInt", "IFloat", "IString", "INumber", "IEvent", "IVector2", "IVector3", "IColor", "IWeather"];
+		"IEvent"];
 	var VALUE_TYPES = ["bool", "int", "float", "string", "pair",
 		"Vector2", "Vector3", "Vector2Int", "Vector3Int", "Color", "Quaternion",
 		"Rarity", "Weather", "Discount"];

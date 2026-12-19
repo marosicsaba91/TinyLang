@@ -16,8 +16,6 @@ compile in the docs' `GameplayLang` (see [UniLang](unilang.md)), which has all o
 | `AddTransform(b)` | `Transform` (after `AddVectors` and `AddQuaternion`) | |
 | `AddCamera(b)` | `Camera`, `mainCamera` (after `AddVectors` and `AddColor`) | |
 | `AddRandom(b)` | `Random(min, max)` | |
-| `TinySharedState.Add(b)` | [Shared states and events](../languages/shared-state.md) | |
-| `TinySharedState_Unity.Add(b)` | `IVector2`, `IVector3`, `IColor` states (after `AddVectors` and `AddColor`) | |
 
 Names follow one rule: raw fields are lowercase (`v.x`, `c.r`), other members PascalCase (`v.Magnitude`,
 `t.Position`), and functions of two or more values are global like Unity's statics (`Distance(a, b)`).
@@ -94,14 +92,14 @@ Error("Something went wrong", roll)      // one or two values of any type
 The [shared states](../languages/shared-state.md) are how scripts read and drive the program. In Unity they are
 components, assets or UI controls: drag one onto a `link` row's object field.
 
-`Assets/TinyLang-Unity-SharedState` (assembly `Tiny.Unity.SharedState`) has ready objects for the shared state
-interfaces. Drag any of them onto a `link` row.
+TinyLang Unity has ready ones (assembly `Tiny.Unity`, the UI controls and bindings in `Tiny.Unity.UI`). Drag any of
+them onto a `link` row: the picker lists only the objects that allow what the script does with the state.
 
 | Kind | Types | Notes |
 |---|---|---|
 | Components | `BoolState`, `IntState`, `FloatState`, `StringState`, `Vector2State`, `Vector3State`, `ColorState`, `SharedEvent` | Start at the default value each Play mode. |
 | Assets | Create > Shared State > Global Bool, Int, Float, String, Vector2, Vector3, Color, Event | One state for the whole project. |
-| UI controls as states | `ToggleState` (`IBool`), `SliderState` (`IFloat`), `DropdownState` (`IInt`, the index), `TextState` (`IString`), `ButtonEvent` (`IEvent`) | Put them on the control: the control itself is the state. |
+| UI controls as states | `ToggleState` (`state<bool>`), `SliderState` (`state<float>`), `DropdownState` (`state<int>`, the index), `TextState` (`state<string>`), `ButtonEvent` (`IEvent`) | Put them on the control: the control itself is the state. |
 | Bindings | `ToggleBinding`, `SliderBinding`, `TextBinding`, `ButtonEventBinding` | Keep a control and a separate state in step. `TextBinding` shows a state of any type as text. |
 
 Every state, component, asset or UI control, has the same Inspector: a **Debug Log Changed** checkbox that logs every
@@ -110,13 +108,13 @@ change with its old and new value, the live value (editable in Play mode), and t
 what `TextBinding` shows.
 
 Events show when they were last raised, and a button raises them by hand in Play mode. For your own C# fields of these
-interfaces, `UniRef<T>` (`[SerializeField] UniRef<IFloat> speed;` then `speed.Interface`) accepts only objects that
-implement `T`.
+interfaces, `[SerializeField, Implements(typeof(IState<float>))] Object speed;` accepts only objects that implement
+`IState<float>`, and its picker lists only them.
 
 <!-- check: coroutine unity -->
 ```tiny
-link IVector3 spawnPoint
-link IColor tint
+link state<Vector3> spawnPoint
+link state<Color> tint
 link Transform self
 
 self.Position = spawnPoint               // a state converts to its value

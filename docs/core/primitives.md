@@ -60,7 +60,7 @@ its default), and stepping stops on the row's line. An `out` row is set where it
 ```tiny
 in float damage = 10        // an input; the value is the default for test runs (Inspector, TinyLang.Run)
 in bool critical = false
-link IFloat armor           // an object given by C#, or picked in the Inspector
+link state<float> armor           // an object given by C#, or picked in the Inspector
 out float taken             // an output, read by C# when the run ends
 
 float multiplier = critical ? 2 : 1

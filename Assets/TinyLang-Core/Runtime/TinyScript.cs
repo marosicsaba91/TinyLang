@@ -265,7 +265,10 @@ namespace Tiny
             {
                 if (!v.isRef || v.kind != VariableKind.Local) continue;
                 bool given = RefProvider != null ? RefProvider.TryGetRef(v.name, v.type, out object host) : Refs.TryGetValue(v.name, out host);
-                if (given) run.refs[v.name] = RefValue(lang, v.type, host);
+                if (!given) continue;
+                object value = RefValue(lang, v.type, host);
+                if (SharedState.Problem(v, value) is string problem) throw new ArgumentException(problem);
+                run.refs[v.name] = value;
             }
         }
 

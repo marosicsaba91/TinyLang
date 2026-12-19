@@ -2,7 +2,7 @@
   <!--
     Runs the Unity EditMode tests of the engine-agnostic compiler outside Unity:
       dotnet test DotNet
-    It compiles the same source files Unity uses, in the same assemblies (Core/, SharedState/).
+    It compiles the same source files Unity uses, in the same assemblies (Core/).
     Unity ignores this folder (it is outside Assets).
   -->
   <PropertyGroup>
@@ -19,7 +19,6 @@
   <ItemGroup>
     <Compile Include="../Assets/TinyLang-Core/Tests/Editor/**/*.cs" />
     <ProjectReference Include="Core/Tiny.Core.csproj" />
-    <ProjectReference Include="SharedState/Tiny.SharedState.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- NUnit 3 to match the NUnit that ships with the Unity Test Framework. -->

@@ -3597,7 +3597,7 @@ namespace Tiny.Editor
 				: null;
 			SerializedObject serializedObject = property.serializedObject;
 			string listPath = list.propertyPath;
-			DrawObjectField(cell, property, symbol.type, current, picked =>
+			DrawObjectField(cell, property, SharedState.LinkType(symbol), current, picked =>
 			{
 				// The picker's dropdown calls back after this GUI pass: find the list again.
 				serializedObject.Update();
@@ -3744,7 +3744,7 @@ namespace Tiny.Editor
 				float width = rect.width - _pad * 2;
 				GUI.Label(new Rect(_pad, _pad, width, _rowHeight), RefType.name, EditorStyles.boldLabel);
 
-				Type objectType = RefType.ElementType.hostType as Type ?? typeof(Object);
+				Type objectType = SharedState.LinkType(_symbol) ?? typeof(Object);
 				Rect view = new(_pad, _pad + _rowHeight, width, _rowHeight * Mathf.Min(_maxRows, count));
 				float rowWidth = count > _maxRows ? width - GUI.skin.verticalScrollbar.fixedWidth - _gap : width;
 				_scroll = GUI.BeginScrollView(view, _scroll, new Rect(0, 0, rowWidth, _rowHeight * count));
@@ -3825,10 +3825,13 @@ namespace Tiny.Editor
 			return -1;
 		}
 
-		/// <summary>An Object field that only accepts objects of the reference type (an interface: a component or asset implementing it), and its picker lists only those.</summary>
-		static void DrawObjectField(Rect cell, SerializedProperty property, TinyType type, Object current,
+		/// <summary>
+		/// An Object field that only accepts objects of the link's type (an interface: a component or asset implementing it;
+		/// for a state, the interface that allows what the code does with it), and its picker lists only those.
+		/// </summary>
+		static void DrawObjectField(Rect cell, SerializedProperty property, Type objectType, Object current,
 			Action<Object> set) =>
-			ObjectPickerField.Draw(cell, current, type?.hostType as Type ?? typeof(Object),
+			ObjectPickerField.Draw(cell, current, objectType ?? typeof(Object),
 				!EditorUtility.IsPersistent(property.serializedObject.targetObject), set);
 
 		/// <summary>

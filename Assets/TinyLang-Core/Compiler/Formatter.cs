@@ -29,7 +29,7 @@ namespace Tiny.Compiler
 
             foreach (Token t in tokens)
             {
-                bool genericOpen = t.kind == TokenKind.Less && prev is { kind: TokenKind.Identifier, text: "list" or "set" or "map" or "pair" };
+                bool genericOpen = t.kind == TokenKind.Less && prev is { kind: TokenKind.Identifier, text: "list" or "set" or "map" or "pair" or "state" };
                 bool genericClose = t.kind == TokenKind.Greater && generics.Count > 0 && generics.Peek() == depth;
                 bool pairColon = false;
                 if (t.kind == TokenKind.Colon)

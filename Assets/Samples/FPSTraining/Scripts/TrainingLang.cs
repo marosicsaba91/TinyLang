@@ -1,4 +1,4 @@
-using SharedState;
+using Tiny;
 
 namespace Tiny.Samples;
 
@@ -10,7 +10,6 @@ public class TrainingLang : UniLang
 		TinyLibrary.AddMathBasics(b);
 		TinyLibrary_Unity.AddUnityTime(b);
 		TinyLibrary_Unity.AddLogging(b);
-		TinySharedState.Add(b);
 		TinyLibrary_Unity.AddVectors(b);
 	}
 }

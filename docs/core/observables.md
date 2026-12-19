@@ -18,8 +18,8 @@ leverB.Value = true;   // Door open: True
 
 <!-- check: observable doorOpen.tiny -->
 ```tiny
-link IBool leverA
-link IBool leverB
+link state<bool> leverA
+link state<bool> leverB
 out bool open = leverA & leverB
 ```
 
@@ -34,8 +34,8 @@ run, but changing it doesn't run the observable again.
 
 <!-- check: observable -->
 ```tiny
-link IInt hp
-link IInt maxHp
+link state<int> hp
+link state<int> maxHp
 out float ratio
 out bool low
 

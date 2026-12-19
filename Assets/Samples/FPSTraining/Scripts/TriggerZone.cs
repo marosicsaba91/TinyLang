@@ -1,4 +1,4 @@
-using SharedState;
+using Tiny;
 using UnityEngine;
 
 namespace Tiny.Samples;
@@ -7,7 +7,7 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(Collider))]
 public class TriggerZone : MonoBehaviour
 {
-	[SerializeField] UniRef<IBool> inside;
+	[SerializeField] UniRef<IState<bool>> inside;
 
 	void Awake() => inside.Interface.Value = false;
 

@@ -4402,11 +4402,11 @@ MonoBehaviour:
   ball: {fileID: 2165}
   label: {fileID: 2171}
   observable:
-    code: "link IFloat health\nfloat ratio = health / 100\nout float size = 0.5 + ratio\nout Color color = Lerp((1, 0.2, 0.2), (0.3, 1, 0.4), ratio)\nout string message = alloc \"HP \" + Round(health)\nif (health <= 0)\n\tmessage = \"Dead\"\nelse if (health < 30)\n\tmessage = alloc \"Critical: \" + Round(health)"
+    code: "link state<float> health\nfloat ratio = health / 100\nout float size = 0.5 + ratio\nout Color color = Lerp((1, 0.2, 0.2), (0.3, 1, 0.4), ratio)\nout string message = alloc \"HP \" + Round(health)\nif (health <= 0)\n\tmessage = \"Dead\"\nelse if (health < 30)\n\tmessage = alloc \"Critical: \" + Round(health)"
     refs:
     - name: health
       value: {fileID: 2179}
-      typeName: IFloat
+      typeName: state<float>
       items: []
       keys: []
     visibleLines: 9
@@ -5222,9 +5222,9 @@ MonoBehaviour:
   ball: {fileID: 2201}
   label: {fileID: 2207}
   observable:
-    code: 'link IBool leverA
+    code: 'link state<bool> leverA
 
-      link IBool leverB
+      link state<bool> leverB
 
       bool open = leverA & leverB
 
@@ -5236,12 +5236,12 @@ MonoBehaviour:
     refs:
     - name: leverA
       value: {fileID: 2235}
-      typeName: IBool
+      typeName: state<bool>
       items: []
       keys: []
     - name: leverB
       value: {fileID: 2247}
-      typeName: IBool
+      typeName: state<bool>
       items: []
       keys: []
     visibleLines: 6
@@ -6213,9 +6213,9 @@ MonoBehaviour:
   ball: {fileID: 2261}
   label: {fileID: 2267}
   observable:
-    code: 'link IBool power
+    code: 'link state<bool> power
 
-      link IFloat brightness
+      link state<float> brightness
 
       float level = power ? brightness / 100 : 0
 
@@ -6227,12 +6227,12 @@ MonoBehaviour:
     refs:
     - name: power
       value: {fileID: 2295}
-      typeName: IBool
+      typeName: state<bool>
       items: []
       keys: []
     - name: brightness
       value: {fileID: 2275}
-      typeName: IFloat
+      typeName: state<float>
       items: []
       keys: []
     visibleLines: 6
@@ -9875,9 +9875,9 @@ MonoBehaviour:
   onClick:
     code: 'in Unit unit
 
-      link IFloat damage
+      link state<float> damage
 
-      link IFloat critChance
+      link state<float> critChance
 
       float shield = unit.Shield
 
@@ -9889,12 +9889,12 @@ MonoBehaviour:
     refs:
     - name: damage
       value: {fileID: 2588}
-      typeName: IFloat
+      typeName: state<float>
       items: []
       keys: []
     - name: critChance
       value: {fileID: 2612}
-      typeName: IFloat
+      typeName: state<float>
       items: []
       keys: []
     visibleLines: 7
@@ -10296,20 +10296,20 @@ MonoBehaviour:
   onClick:
     code: 'in Unit unit
 
-      link IFloat min
+      link state<float> min
 
-      link IFloat max
+      link state<float> max
 
       unit.HP += Random(min, max)'
     refs:
     - name: min
       value: {fileID: 2970}
-      typeName: IFloat
+      typeName: state<float>
       items: []
       keys: []
     - name: max
       value: {fileID: 2994}
-      typeName: IFloat
+      typeName: state<float>
       items: []
       keys: []
     visibleLines: 6
@@ -11685,20 +11685,20 @@ MonoBehaviour:
   onClick:
     code: 'in Unit unit
 
-      link IFloat power
+      link state<float> power
 
-      link IFloat focus
+      link state<float> focus
 
       unit.HP -= power * focus'
     refs:
     - name: power
       value: {fileID: 2716}
-      typeName: IFloat
+      typeName: state<float>
       items: []
       keys: []
     - name: focus
       value: {fileID: 2740}
-      typeName: IFloat
+      typeName: state<float>
       items: []
       keys: []
     visibleLines: 4
@@ -22353,16 +22353,16 @@ MonoBehaviour:
   scaledObject: {fileID: 1809}
   label: {fileID: 2031}
   onEvent:
-    code: "link IBool leverA\nlink IBool leverB\nlink IEvent event\nout string message\n\ntask levers = fork loop\n\twait until change any leverA, leverB\n\tif (leverA & leverB)\n\t\tmessage = \"Both boxes checked\"\n\t\tinvoke\n\ntask button = fork loop\n\twait Raised(event)\n\tmessage = \"Button pressed\"\n\tinvoke\n\nwait all levers, button"
+    code: "link state<bool> leverA\nlink state<bool> leverB\nlink IEvent event\nout string message\n\ntask levers = fork loop\n\twait until change any leverA, leverB\n\tif (leverA & leverB)\n\t\tmessage = \"Both boxes checked\"\n\t\tinvoke\n\ntask button = fork loop\n\twait Raised(event)\n\tmessage = \"Button pressed\"\n\tinvoke\n\nwait all levers, button"
     refs:
     - name: leverA
       value: {fileID: 1837}
-      typeName: IBool
+      typeName: state<bool>
       items: []
       keys: []
     - name: leverB
       value: {fileID: 1853}
-      typeName: IBool
+      typeName: state<bool>
       items: []
       keys: []
     - name: event
@@ -22877,7 +22877,7 @@ MonoBehaviour:
   scaledObject: {fileID: 2019}
   label: {fileID: 2036}
   onEvent:
-    code: 'link IFloat pressure
+    code: 'link state<float> pressure
 
       out string message
 
@@ -22893,7 +22893,7 @@ MonoBehaviour:
     refs:
     - name: pressure
       value: {fileID: 1988}
-      typeName: IFloat
+      typeName: state<float>
       items: []
       keys: []
     visibleLines: 8

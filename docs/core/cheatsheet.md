@@ -12,7 +12,7 @@ are the headings. Every script compiles and runs in `GameLang` (the math functio
 // ---- Rows: inputs, outputs, links ----
 in int level = 3               // the value is the default for test runs
 in float damage = 10
-link IFloat armor              // an object C# hands over
+link state<float> armor              // an object C# hands over
 out int xp
 out string rank = "Novice"     // an out row may compute its value
 
@@ -70,8 +70,8 @@ int fresh = 0                  // reset every run
 <!-- check: coroutine -->
 ```tiny
 // ---- Rows ----
-link IBool doorOpen
-link IFloat heat
+link state<bool> doorOpen
+link state<float> heat
 link IEvent bell
 in float delay = 1
 out int steps
@@ -110,9 +110,9 @@ loop
 <!-- check: observable -->
 ```tiny
 // ---- Rows: no in, only links and outs ----
-link IInt hp
-link IInt maxHp
-link IBool shielded
+link state<int> hp
+link state<int> maxHp
+link state<bool> shielded
 out float ratio
 out string status = "Fine"
 
@@ -134,7 +134,7 @@ else if (ratio < 0.25)
 <!-- check: event -->
 ```tiny
 // ---- Rows: no in, only links and outs ----
-link IInt score
+link state<int> score
 link IEvent hit
 out int combo
 

@@ -126,7 +126,7 @@ log alloc item.Name + " is back for " + item.Price
 | `b.AddGlobal("day", () => …)` | A read-only global, read on every use. |
 | `b.AddOperator(BinaryOperator.Add, (A a, B b) => …)` | `a + b`; also unary operators. A registered operator wins over the built-in one. |
 | `b.AddCast((A a) => (B)…, isImplicit)` | `(B) a`, or without the cast when implicit. |
-| `b.AddValue((S s) => s.Value, (s, v) => s.Value = v)` | The object converts to its value and assigning a value sets it (how shared states work). |
+| `b.AddValue((S s) => s.Value, (s, v) => s.Value = v)` | The object converts to its value and assigning a value sets it, like a `state<T>`. |
 | `b.AddCoroutine("Name", (…) => IEnumerator)` | `wait Name(…)`. `yield return null` is a tick, a number that many seconds, `ProgressReport.Of(p)` its progress. |
 | `b.AddWait("Name", (…) => new MyWait(…))`, `b.AddReusableWait<MyWait>("Name")` | `wait Name(…)` ended by a `TinyWait` subclass (below). |
 | `b.AddWait("Name", (Action resume) => …)` | `wait Name()` ended when C# calls `resume`. |
@@ -135,11 +135,11 @@ log alloc item.Name + " is back for " + item.Price
 A `TinyWait` subscribes in `Begin`, unsubscribes in `End`, and calls `Complete()` to resume the script, at once and
 inside the call that ended it. This is the shared events' `wait Raised(e)`:
 
-<!-- check: csharp Assets/TinyLang-SharedState/TinySharedState.cs -->
+<!-- check: csharp Assets/TinyLang-Core/Runtime/SharedState.cs -->
 ```csharp
 sealed class RaiseWait(IEvent e) : TinyWait
 {
-    protected override void Begin() => e.Raised += Complete;
+    protected internal override void Begin() => e.Raised += Complete;
     protected override void End() => e.Raised -= Complete;
 }
 ```

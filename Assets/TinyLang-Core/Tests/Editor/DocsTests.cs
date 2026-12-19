@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using SharedState;
 using Tiny.Compiler;
 
 namespace Tiny.Docs
@@ -24,12 +23,9 @@ namespace Tiny.Docs
 		/// <summary>The objects a docs script gets for its link rows and reference inputs.</summary>
 		public static object MakeHost(Type type)
 		{
-			if (type == typeof(IBool)) return new Lever();
-			if (type == typeof(IInt)) return new Score();
-			if (type == typeof(IFloat)) return new Amount();
-			if (type == typeof(IString)) return new Label();
+			if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IGetState<>))
+				return Activator.CreateInstance(typeof(SimpleState<>).MakeGenericType(type.GetGenericArguments()));
 			if (type == typeof(IEvent)) return new Signal();
-			if (type == typeof(INumber)) return new Score();
 			if (type.IsClass && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) != null) return Activator.CreateInstance(type);
 			return null;
 		}
@@ -53,7 +49,7 @@ namespace Tiny.Docs
 		public void CoreBlock(DocBlock b) => Assert.That(DocBlocks.Check(b, TinyLang.Get<GameLang>(), MakeHost, true), Is.Null);
 
 		[Test]
-		public void WeatherLangDefines() => Assert.That(TinyLang.Get<WeatherLang>().Schema.FindType("IWeather"), Is.Not.Null);
+		public void WeatherLangDefines() => Assert.That(TinyLang.Get<WeatherLang>().Schema.FindType("Weather"), Is.Not.Null);
 
 [TestCaseSource(nameof(ShopBlocks))]
 		public void ShopBlock(DocBlock b) => Assert.That(DocBlocks.Check(b, TinyLang.Get<ShopLang>(), MakeHost, true), Is.Null);

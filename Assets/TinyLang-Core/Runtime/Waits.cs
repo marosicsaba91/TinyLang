@@ -441,13 +441,13 @@ namespace Tiny.Runtime
 
     /// <summary>
     /// wait until change x / change all a, b / change any a, b. An <see cref="IChanging"/> object changes at its
-    /// OnChanged, without ticking; any other value is read again on every tick and has changed when it differs
-    /// from its value at the start (a collection by its items).
+    /// OnChanged, without ticking, and so does a collection of them (states: at the change of any of its items); any
+    /// other value is read again on every tick and has changed when it differs from its value at the start (a collection by its items).
     /// all: each has changed at least once.
     /// </summary>
     sealed class ChangeWait : TinyWait
     {
-        readonly List<IChanging> _sources = new();
+        readonly List<(IChanging source, Action handler)> _sources = new();
         object[] _values, _start;
         bool[] _changed;
         Action[] _handlers;
@@ -475,11 +475,11 @@ namespace Tiny.Runtime
             Array.Clear(_changed, 0, _changed.Length);
             for (int i = 0; i < _values.Length; i++)
             {
-                if (_values[i] is IChanging c)
+                if (_values[i] is IChanging c) Listen(c, i);
+                else if (IsChangingCollection(_values[i]))
                 {
-                    c.OnChanged += _handlers[i];
-                    _sources.Add(c);
-                    _start[i] = null;
+                    foreach (object item in (IEnumerable)_values[i])
+                        if (item is IChanging each) Listen(each, i);
                 }
                 else
                 {
@@ -489,12 +489,28 @@ namespace Tiny.Runtime
             }
         }
 
+        void Listen(IChanging source, int index)
+        {
+            source.OnChanged += _handlers[index];
+            _sources.Add((source, _handlers[index]));
+            _start[index] = null;
+        }
+
+        /// <summary>A collection of IChanging objects (link list&lt;state&lt;bool&gt;&gt;): it changes when any of them does.</summary>
+        static bool IsChangingCollection(object value)
+        {
+            if (value is not IEnumerable items || value is string) return false;
+            foreach (object item in items)
+                if (item is IChanging) return true;
+            return false;
+        }
+
         protected internal override void Tick(float deltaTime)
         {
             try
             {
                 for (int i = 0; i < _values.Length; i++)
-                    if (_values[i] is not IChanging && !Same(_start[i], Snapshot(Run.EvaluateIn(flow, site.args[i]))))
+                    if (_values[i] is not IChanging && !IsChangingCollection(_values[i]) && !Same(_start[i], Snapshot(Run.EvaluateIn(flow, site.args[i]))))
                         _changed[i] = true;
             }
             catch (Exception e)
@@ -529,8 +545,7 @@ namespace Tiny.Runtime
 
         protected override void End()
         {
-            for (int i = 0; i < _values.Length; i++)
-                if (_values[i] is IChanging c) c.OnChanged -= _handlers[i];
+            foreach ((IChanging source, Action handler) in _sources) source.OnChanged -= handler;
             _sources.Clear();
         }
 

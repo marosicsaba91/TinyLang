@@ -1,4 +1,4 @@
-using SharedState;
+using Tiny;
 using UnityEngine;
 
 namespace Tiny.Samples;
@@ -10,7 +10,7 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(Rigidbody))]
 public class CarryBox : MonoBehaviour
 {
-	[SerializeField] UniRef<IBool> delivered;
+	[SerializeField] UniRef<IState<bool>> delivered;
 	[SerializeField] Collider targetArea;
 
 	Rigidbody body;

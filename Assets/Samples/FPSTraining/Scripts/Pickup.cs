@@ -1,4 +1,4 @@
-using SharedState;
+using Tiny;
 using UnityEngine;
 
 namespace Tiny.Samples;
@@ -7,7 +7,7 @@ namespace Tiny.Samples;
 [RequireComponent(typeof(Collider))]
 public class Pickup : MonoBehaviour
 {
-	[SerializeField] UniRef<IBool> pickedUp;
+	[SerializeField] UniRef<IState<bool>> pickedUp;
 
 	void Awake()
 	{

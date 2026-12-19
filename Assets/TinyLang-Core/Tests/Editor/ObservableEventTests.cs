@@ -42,35 +42,20 @@ namespace Tiny.Compiler.Tests
         }
     }
 
-    public interface IEvent
-    {
-        event Action Raised;
-        void Raise();
-    }
-
     public sealed class Bell : IEvent
     {
         public event Action Raised;
+        public float LastRaisedTime => 0;
         public void Raise() => Raised?.Invoke();
     }
 
-    /// <summary>The shared state names the samples use: IBool, IEvent and wait Raised(e).</summary>
+    /// <summary>An IBool of its own; IEvent and wait Raised(e) are built in.</summary>
     public class StateLang : TinyLang
     {
         protected override void Define(TinyLangBuilder b)
         {
             b.AddInterface<IBool>();
             b.AddValue((IBool s) => s.Value, (IBool s, bool v) => s.Value = v);
-            b.AddInterface<IEvent>();
-            b.AddWait("Raised", (IEvent e, Action resume) =>
-            {
-                void Once()
-                {
-                    e.Raised -= Once;
-                    resume();
-                }
-                e.Raised += Once;
-            });
         }
     }
 

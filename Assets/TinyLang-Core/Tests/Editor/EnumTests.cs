@@ -119,9 +119,19 @@ namespace Tiny.Compiler.Tests
         }
 
         [Test]
+        public void AStateGivesItsEnumToo()
+        {
+            LanguageSchema lang = TinyLang.Get<Tiny.Docs.WeatherLang>().Schema;
+            Tiny.Docs.SimpleState<Tiny.Docs.Weather> weather = new() { Value = Tiny.Docs.Weather.Rain };
+            string code = "in state<Weather> weather\nout bool o\no = weather == .Rain &\n\tweather != .Sun\nweather = .Sun";
+            Assert.That(RunOk(code, lang, weather).outputs[0], Is.EqualTo(true));
+            Assert.That(weather.Value, Is.EqualTo(Tiny.Docs.Weather.Sun));
+        }
+
+        [Test]
         public void WithoutATargetTheTypeIsWritten()
         {
-            TestUtil.AssertError(Compile("out string o\no = alloc \"\" + .Fire"), "write its type too, for example Element.Fire");
+            TestUtil.AssertError(Compile("out string o\no = alloc \"\" + .Fire"), "write its type too, for example MyEnum.Fire");
             TestUtil.AssertError(Compile("out bool o\no = .Fire == .Fire"), "write its type too");
             TestUtil.AssertError(Compile("out Element o\no = .Air"), "Element has no value 'Air'");
             TestUtil.AssertError(Compile("out int o\no = .Fire"), "'.Fire' is an enum value, but here it would be an int");

@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using SharedState;
+using Tiny;
 using UnityEngine;
 
 namespace Tiny.Samples;

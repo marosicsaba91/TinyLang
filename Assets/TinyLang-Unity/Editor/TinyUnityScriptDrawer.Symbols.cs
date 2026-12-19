@@ -445,6 +445,7 @@ namespace Tiny.Editor
 					string kind = t.kind switch
 					{
 						TypeKind.Value => "value type",
+						TypeKind.Reference when t.IsState => "shared state",
 						TypeKind.Reference => "reference type",
 						TypeKind.Enum => "enum",
 						_ => "built-in type",
@@ -452,7 +453,7 @@ namespace Tiny.Editor
 					return Bold(t.name) + "   " + kind + (t.hostType is Type host ? " (" + host.FullName + ")" : "");
 				case string generic:
 					return Bold(generic + (generic is "map" or "pair" ? "<K, V>" : "<T>")) + "   built-in " +
-					       (generic == "pair" ? "type" : "collection");
+					       (generic switch { "pair" => "type", "state" => "shared state", _ => "collection" });
 				default:
 					return null;
 			}

@@ -73,13 +73,36 @@ namespace Tiny.Compiler
         /// <summary>List, Set and Map: the collections' names before they became lowercase (2026-12-09), or null.</summary>
         public static string OldCollectionName(string name) => name is "List" or "Set" or "Map" ? name.ToLowerInvariant() : null;
 
-        /// <summary>The built-in generic types: the collections and pair&lt;K, V&gt;.</summary>
-        public static bool IsGenericName(string name) => IsCollectionName(name) || name == "pair";
+        /// <summary>The built-in generic types: the collections, pair&lt;K, V&gt; and state&lt;T&gt;. There are no others.</summary>
+        public static bool IsGenericName(string name) => IsCollectionName(name) || name is "pair" or "state";
 
         public TinyType ListOf(TinyType item) => CollectionOf(TypeKind.List, null, item);
         public TinyType SetOf(TinyType item) => CollectionOf(TypeKind.Set, null, item);
         public TinyType MapOf(TinyType key, TinyType value) => CollectionOf(TypeKind.Map, key, value);
         public TinyType PairOf(TinyType key, TinyType value) => CollectionOf(TypeKind.Pair, key, value);
+
+        /// <summary>Gives a new state&lt;T&gt; type its runtime (a TinyLang sets it): the Value getter and setter, and the cast to T.</summary>
+        public Action<TinyType> implementState;
+
+        /// <summary>Whether state&lt;T&gt; may hold a value of this type: any stored type but a task or another state.</summary>
+        public static bool CanBeState(TinyType value) => value.IsStorable && value.kind != TypeKind.Task && !value.IsState;
+
+        /// <summary>
+        /// state&lt;T&gt;: a shared value. A script uses it like a T: it converts to its value (if open), assigning a value
+        /// sets it (open = true), and wait until change open waits for its next change. Made on first use, like a collection.
+        /// </summary>
+        public TinyType StateOf(TinyType value)
+        {
+            CheckValueType(value);
+            if (!CanBeState(value)) throw new ArgumentException($"A state can't hold {value.name}");
+            if (_types.TryGetValue($"state<{value.name}>", out TinyType t)) return t;
+            TinyType made = TinyType.CreateState(value);
+            _types.Add(made.name, made);
+            made.valueProperty = made.AddProperty("Value", value, true);
+            AddCast(made, value, true);
+            implementState?.Invoke(made);
+            return made;
+        }
 
         readonly Dictionary<string, TinyType> _tuples = new();
 

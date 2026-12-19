@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using SharedState;
 using Tiny.Compiler;
 using Tiny.Runtime;
 
@@ -15,7 +14,6 @@ namespace Tiny.Docs
 		protected override void Define(TinyLangBuilder b)
 		{
 			TinyLibrary.AddMathBasics(b);   // Abs, Min, Max, Clamp, Round, Sin, Lerp, PI ...
-			TinySharedState.Add(b);         // IBool, IInt, IFloat, IString states and IEvent
 		}
 
 		public readonly List<string> logged = new();
@@ -23,7 +21,7 @@ namespace Tiny.Docs
 	}
 
 	/// <summary>A minimal shared state, as a game keeps them (in Unity: the BoolState component, the Global Bool asset...).</summary>
-	public class SimpleState<T> : IStateSettable<T>
+	public class SimpleState<T> : IState<T>
 	{
 		T _value;
 
@@ -36,22 +34,19 @@ namespace Tiny.Docs
 			}
 		}
 
-		public event ValueChanged<T> ValueChangedFromTo;
 		public event Action OnChanged;
 
 		public void SetValueWithForcedInvoke(T value)
 		{
-			T old = _value;
 			_value = value;
-			ValueChangedFromTo?.Invoke(old, value);
 			OnChanged?.Invoke();
 		}
 	}
 
-	public class Lever : SimpleState<bool>, IBool { }
-	public class Score : SimpleState<int>, IInt { }
-	public class Amount : SimpleState<float>, IFloat { }
-	public class Label : SimpleState<string>, IString { }
+	public class Lever : SimpleState<bool> { }
+	public class Score : SimpleState<int> { }
+	public class Amount : SimpleState<float> { }
+	public class Label : SimpleState<string> { }
 
 	public class Signal : IEvent
 	{
@@ -68,15 +63,12 @@ namespace Tiny.Docs
 	// ---- docs/languages/shared-state.md ----------------------------------------------------------
 
 	public enum Weather { Sun, Rain }
-	public interface IWeather : IStateSettable<Weather> { }
 
 	public class WeatherLang : TinyLang
 	{
 		protected override void Define(TinyLangBuilder b)
 		{
-			TinySharedState.Add(b);
-			b.AddEnum<Weather>();
-			TinySharedState.AddState<IWeather, Weather>(b);   // link IWeather weather ... if (weather == Weather.Rain)
+			b.AddEnum<Weather>();   // link state<Weather> weather ... if (weather == .Rain)
 		}
 	}
 

@@ -4,7 +4,6 @@
     "references": [
         "Tiny.Core.Compiler",
         "Tiny.Core.Runtime",
-        "Tiny.SharedState",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

@@ -1,6 +1,6 @@
 # Getting started
 
-TinyLang comes in four parts. The core runs in any .NET host; the Unity and shared state parts are optional. The
+TinyLang comes in two parts. The core runs in any .NET host; the Unity part is optional. The
 source is on GitHub: [marosicsaba91/TinyLang](https://github.com/marosicsaba91/TinyLang). In Unity, add the parts you
 need with the [Package Manager](#with-unitys-package-manager); anywhere else, download the repository as a zip or
 clone it, and copy the folders you need.
@@ -8,16 +8,14 @@ clone it, and copy the folders you need.
 | Folder | Assembly | What it holds | Needs |
 |---|---|---|---|
 | `Assets/TinyLang-Core` | `Tiny.Core.Compiler`, `Tiny.Core.Runtime` | The language, the compiler, the runtime objects | nothing |
-| `Assets/TinyLang-SharedState` | `Tiny.SharedState` | The shared state interfaces and their TinyLang registration | the core |
-| `Assets/TinyLang-Unity` | `Tiny.Unity`, `Tiny.Unity.Editor`, `Tiny.Unity.UI` | The serialized fields, `UniLang`, the Unity libraries, the runner and the Inspector editor | the core, `Assets/ObjectPicker` (an Inspector object field filtered by type) |
-| `Assets/TinyLang-Unity-SharedState` | `Tiny.Unity.SharedState` | State components and assets, UI bindings, `UniRef<T>` | all of the above |
+| `Assets/TinyLang-Unity` | `Tiny.Unity`, `Tiny.Unity.Editor`, `Tiny.Unity.UI` | The serialized fields, `UniLang`, the Unity libraries, the shared state components, the runner and the Inspector editor | the core, `Assets/ObjectPicker` (an Inspector object field filtered by type) |
 
 ## Compatibility
 
 | | Needs | Tested with |
 |---|---|---|
-| TinyLang Core, Shared state | .NET 9 or later, C# 14 (the code uses `System.Threading.Lock` and `field`) | .NET 10 |
-| TinyLang Unity, Unity shared state, Object picker | A Unity version with C# 14 | Unity 7000.0 (7000.0.0a22), in the editor (Mono) |
+| TinyLang Core | .NET 9 or later, C# 14 (the code uses `System.Threading.Lock` and `field`) | .NET 10 |
+| TinyLang Unity, Object picker | A Unity version with C# 14 | Unity 7000.0 (7000.0.0a22), in the editor (Mono) |
 | Player builds | | Not tested yet, with Mono or with IL2CPP |
 
 Unity 6 and older can't compile it: they support C# 9. The registration of types and functions uses typed lambdas,
@@ -30,7 +28,7 @@ IL2CPP build is tested, treat IL2CPP as not yet verified.
 Without Unity, compile the `.cs` files of `Assets/TinyLang-Core/Compiler` and `Assets/TinyLang-Core/Runtime` into your project
 (the repository's `DotNet/Core/Tiny.Core.csproj` does exactly that, for `net10.0` and C# 14). The core has no
 dependencies. Then make a [language](languages/index.md): a class that registers what its scripts may use. The
-examples on these pages use `GameLang`, a bare `TinyLang` plus the math functions and the shared states:
+examples on these pages use `GameLang`, a bare `TinyLang` plus the math functions:
 
 <!-- check: csharp Assets/TinyLang-Core/Tests/Editor/DocsLanguages.cs -->
 ```csharp
@@ -39,7 +37,6 @@ public class GameLang : TinyLang
 	protected override void Define(TinyLangBuilder b)
 	{
 		TinyLibrary.AddMathBasics(b);   // Abs, Min, Max, Clamp, Round, Sin, Lerp, PI ...
-		TinySharedState.Add(b);         // IBool, IInt, IFloat, IString states and IEvent
 	}
 
 	public readonly List<string> logged = new();
@@ -78,16 +75,9 @@ Shared states are small C# objects, such as a bool, a number or an event, that m
 once: a door that is open, a score, a bell. A script can wait until one changes. You need this part only if your
 scripts use them; see [Shared state](languages/shared-state.md).
 
-Add or copy `Assets/TinyLang-SharedState` (engine-free) and, in Unity, `Assets/TinyLang-Unity-SharedState`. Reference
-`Tiny.SharedState` (and `Tiny.Unity.SharedState`) and register the states in your language; nothing registers them on
-its own:
-
-```csharp
-TinySharedState.Add(b);         // IBool, IInt, IFloat, IString, IEvent
-TinySharedState_Unity.Add(b);   // IVector2, IVector3, IColor (Unity, after the vectors and colors)
-```
-
-See [Shared state](languages/shared-state.md) and its [Unity side](unity/libraries.md#shared-state-in-unity).
+They are part of the core, and every language knows them: a script links `state<bool>`, `state<float>` or a state of
+any other type of its language, and `IEvent`. In C# a state is an `IState<T>` (or a get-only `IGetState<T>`), and in
+Unity the ready state components and assets are part of TinyLang Unity. See [Shared state](languages/shared-state.md) and its [Unity side](unity/libraries.md#shared-state-in-unity).
 
 ## With Unity's Package Manager
 
@@ -97,10 +87,8 @@ URL**, and add the parts you need, in this order:
 | Part | Git URL |
 |---|---|
 | TinyLang Core | `https://github.com/marosicsaba91/TinyLang.git?path=/Assets/TinyLang-Core` |
-| Shared state | `https://github.com/marosicsaba91/TinyLang.git?path=/Assets/TinyLang-SharedState` |
 | Object picker | `https://github.com/marosicsaba91/TinyLang.git?path=/Assets/ObjectPicker` |
 | TinyLang Unity | `https://github.com/marosicsaba91/TinyLang.git?path=/Assets/TinyLang-Unity` |
-| Unity shared state | `https://github.com/marosicsaba91/TinyLang.git?path=/Assets/TinyLang-Unity-SharedState` |
 
 The Package Manager doesn't fetch a git package's dependencies by itself, so add each part a later one needs first
 (the **Needs** column of the table at the top). To pin a version, end a URL with `#` and a commit or tag.

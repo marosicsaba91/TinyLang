@@ -59,8 +59,8 @@ The two-lever ball (Observable › Blue): it runs again whenever a lever changes
 
 <!-- check: observable unity -->
 ```tiny
-link IBool leverA
-link IBool leverB
+link state<bool> leverA
+link state<bool> leverB
 bool open = leverA & leverB
 out float size = open ? 1.3 : 0.8
 out Color color = open ? (0.3, 1, 0.4) : (0.4, 0.4, 0.4)
@@ -129,10 +129,10 @@ The timed run, step 2: a fork per way the attempt can end.
 
 <!-- check: coroutine unity -->
 ```tiny
-link IString instruction
-link IString message
-link IBool inStart
-link IBool inMarker
+link state<string> instruction
+link state<string> message
+link state<bool> inStart
+link state<bool> inMarker
 float runLimit = 5
 
 bool inTime = false

@@ -709,6 +709,7 @@ namespace Tiny.Runtime
             if (variable == null || !variable.isRef) throw new ArgumentException("Not a link variable");
             if (!RuntimeValues.Fits(obj, variable.type, out object fitted))
                 throw new ArgumentException($"'{variable.name}' is {variable.type.name}, not {Describe(obj)}");
+            if (SharedState.Problem(variable, obj) is string problem) throw new ArgumentException(problem);
             if (variable.kind == VariableKind.Input)
             {
                 for (int i = 0; i < Program.inputs.Count && i < _inputs.Length; i++)

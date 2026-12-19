@@ -15,7 +15,7 @@ while (heatUp.IsRunning) heatUp.Tick(0.1f);   // in Unity the shared runner tick
 
 <!-- check: coroutine heatUp.tiny -->
 ```tiny
-link IFloat heat
+link state<float> heat
 in float target = 100
 out int steps = 0
 while (heat < target)
@@ -37,9 +37,9 @@ Every pause starts with `wait`, and nothing else pauses.
 
 <!-- check: coroutine -->
 ```tiny
-link IBool a
-link IBool b
-link IFloat level
+link state<bool> a
+link state<bool> b
+link state<float> level
 link IEvent bell
 
 wait seconds 0.5
@@ -49,8 +49,7 @@ wait until any a, b             // a | b
 wait until change level         // until the value changes
 wait until change all a, b      // each changed at least once
 wait until change any a, b
-wait Raised(bell)               // waits that a library adds
-wait Changed(level)
+wait Raised(bell)               // waits that a language adds
 ```
 
 - A `wait until` is checked again only when one of its shared states changes, not every frame.

@@ -69,7 +69,7 @@ nothing until then.
 
 <!-- check: event -->
 ```tiny
-link IInt score
+link state<int> score
 out int milestone
 
 wait until change score

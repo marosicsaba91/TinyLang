@@ -40,7 +40,7 @@ point = center.Position + turn * offset
 // ---- Rows ----
 link Transform follower
 link Transform target
-link IFloat speed
+link state<float> speed
 
 // ---- Setup ----
 follower.Scale = (1, 1, 1)
@@ -68,8 +68,8 @@ Warning(alloc "Arrived at " + time)
 <!-- check: observable unity -->
 ```tiny
 // ---- Rows: links and outs only ----
-link IFloat health
-link IBool shielded
+link state<float> health
+link state<bool> shielded
 
 // ---- Computed from the links, again on every change ----
 out float size = 0.5 + health / 100

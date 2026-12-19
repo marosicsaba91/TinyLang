@@ -28,7 +28,7 @@ first:
 
 <!-- check: coroutine -->
 ```tiny
-link IBool doorOpen
+link state<bool> doorOpen
 in float delay = 1
 out int opened
 

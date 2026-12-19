@@ -180,7 +180,7 @@ namespace Tiny.Editor
 				foreach (TinyType t in schema.Types) Add(t.name, "type");
 			}
 
-			foreach (string g in new[] { "list", "set", "map", "pair" }) Add(g, "built-in type");
+			foreach (string g in new[] { "list", "set", "map", "pair", "state" }) Add(g, "built-in type");
 			foreach (string k in _keywords) Add(k, "keyword");
 			return items;
 		}

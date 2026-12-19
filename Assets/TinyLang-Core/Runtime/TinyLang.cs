@@ -37,9 +37,12 @@ namespace Tiny
                     _types[typeof(int)] = TinyType.@int;
                     _types[typeof(float)] = TinyType.@float;
                     _types[typeof(string)] = TinyType.@string;
+                    schema.implementState = t => SharedState.Implement(this, t);
                     try
                     {
-                        Define(new TinyLangBuilder(this, schema));
+                        TinyLangBuilder builder = new(this, schema);
+                        SharedState.AddEvents(builder);
+                        Define(builder);
                     }
                     catch (Exception e)
                     {
@@ -80,7 +83,10 @@ namespace Tiny
         /// <summary>The TinyLang type of a C# type, or null when the language didn't register it.</summary>
         public TinyType FindType(Type clr) => clr != null ? Lookup(clr, Schema) : null;
 
-        /// <summary>A registered type, or List&lt;T&gt; / HashSet&lt;T&gt; / Dictionary&lt;K, V&gt; of them (a List, Set or Map).</summary>
+        /// <summary>
+        /// A registered type, or List&lt;T&gt; / HashSet&lt;T&gt; / Dictionary&lt;K, V&gt; of them (a List, Set or Map), or
+        /// IGetState&lt;T&gt; / ISetState&lt;T&gt; / IState&lt;T&gt; of one (a state&lt;T&gt;).
+        /// </summary>
         TinyType Lookup(Type clr, LanguageSchema schema)
         {
             if (_types.TryGetValue(clr, out TinyType t)) return t;
@@ -100,6 +106,8 @@ namespace Tiny
             if (first == null) return null;
             if (d == typeof(List<>)) return schema.ListOf(first);
             if (d == typeof(HashSet<>)) return schema.SetOf(first);
+            if (d == typeof(IGetState<>) || d == typeof(ISetState<>) || d == typeof(IState<>))
+                return LanguageSchema.CanBeState(first) ? schema.StateOf(first) : null;
             if (d != typeof(Dictionary<,>)) return null;
             TinyType second = Lookup(args[1], schema);
             return second != null ? schema.MapOf(first, second) : null;

@@ -1,0 +1,14 @@
+{
+  "name": "com.marosicsaba.uniref",
+  "version": "0.1.0",
+  "displayName": "UniRef",
+  "description": "UniRef<T>: a serialized reference to a component or an asset that implements an interface.",
+  "unity": "7000.0",
+  "author": {
+    "name": "Marosi Csaba",
+    "url": "https://github.com/marosicsaba91"
+  },
+  "dependencies": {
+    "com.marosicsaba.objectpicker": "0.1.0"
+  }
+}
